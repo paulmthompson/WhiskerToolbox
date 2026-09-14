@@ -6,6 +6,8 @@
 #include "MediaToolOptionsBar_Widget.hpp"
 
 #include "Core/MediaWidgetState.hpp"
+#include "EraserToolOptions_Widget.hpp"
+#include "PenToolOptions_Widget.hpp"
 #include "SelectToolOptions_Widget.hpp"
 
 #include <QHBoxLayout>
@@ -21,9 +23,13 @@ MediaToolOptionsBar_Widget::MediaToolOptionsBar_Widget(QWidget * parent)
     _stack = new QStackedWidget(this);
     _empty_page = new QWidget(_stack);
     _select_options = new SelectToolOptions_Widget(_stack);
+    _pen_options = new PenToolOptions_Widget(_stack);
+    _eraser_options = new EraserToolOptions_Widget(_stack);
 
     _stack->addWidget(_empty_page);
     _stack->addWidget(_select_options);
+    _stack->addWidget(_pen_options);
+    _stack->addWidget(_eraser_options);
 
     auto * layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -38,6 +44,12 @@ void MediaToolOptionsBar_Widget::setState(MediaWidgetState * state) {
     if (_select_options) {
         _select_options->setState(state);
     }
+    if (_pen_options) {
+        _pen_options->setState(state);
+    }
+    if (_eraser_options) {
+        _eraser_options->setState(state);
+    }
 }
 
 void MediaToolOptionsBar_Widget::setActiveTool(MediaToolId tool) {
@@ -49,6 +61,16 @@ void MediaToolOptionsBar_Widget::setActiveTool(MediaToolId tool) {
         case MediaToolId::Select:
             if (_select_options) {
                 _stack->setCurrentWidget(_select_options);
+            }
+            break;
+        case MediaToolId::Pen:
+            if (_pen_options) {
+                _stack->setCurrentWidget(_pen_options);
+            }
+            break;
+        case MediaToolId::Eraser:
+            if (_eraser_options) {
+                _stack->setCurrentWidget(_eraser_options);
             }
             break;
         case MediaToolId::None:

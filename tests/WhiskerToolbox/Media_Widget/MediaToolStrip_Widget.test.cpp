@@ -58,3 +58,19 @@ TEST_CASE("MediaToolStrip_Widget deactivates Select when clicked again", "[Media
     strip.setActiveTool(MediaToolId::Select);
     REQUIRE(strip.activeTool() == MediaToolId::Select);
 }
+
+TEST_CASE("MediaToolStrip_Widget selects Pen tool", "[MediaToolStrip]") {
+    ensureQtApplication();
+
+    MediaToolStrip_Widget strip;
+    strip.setActiveTool(MediaToolId::Pen);
+    REQUIRE(strip.activeTool() == MediaToolId::Pen);
+}
+
+TEST_CASE("MediaToolStrip_Widget selects Eraser tool", "[MediaToolStrip]") {
+    ensureQtApplication();
+
+    MediaToolStrip_Widget strip;
+    strip.setActiveTool(MediaToolId::Eraser);
+    REQUIRE(strip.activeTool() == MediaToolId::Eraser);
+}
