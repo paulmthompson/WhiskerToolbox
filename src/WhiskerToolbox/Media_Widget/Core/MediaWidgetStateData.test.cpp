@@ -73,7 +73,7 @@ TEST_CASE("TextOverlayData serialization", "[MediaWidgetStateData]") {
 
 TEST_CASE("LineInteractionPrefs serialization", "[MediaWidgetStateData]") {
     SECTION("Default values") {
-        LineInteractionPrefs prefs;
+        LineInteractionPrefs const prefs;
         auto json = rfl::json::write(prefs);
         auto result = rfl::json::read<LineInteractionPrefs>(json);
 
@@ -87,6 +87,8 @@ TEST_CASE("LineInteractionPrefs serialization", "[MediaWidgetStateData]") {
         REQUIRE(data.eraser_radius == 10);
         REQUIRE(data.selection_threshold == Approx(15.0f));
         REQUIRE(data.append_endpoint == LineAppendEndpoint::Tip);
+        REQUIRE(data.pen_target_mode == PenLineTargetMode::SelectedLine);
+        REQUIRE(data.pen_new_line_key.empty());
     }
 
     SECTION("Custom values round-trip") {
@@ -99,6 +101,8 @@ TEST_CASE("LineInteractionPrefs serialization", "[MediaWidgetStateData]") {
         prefs.eraser_radius = 15;
         prefs.selection_threshold = 20.0f;
         prefs.append_endpoint = LineAppendEndpoint::Nearest;
+        prefs.pen_target_mode = PenLineTargetMode::NewLine;
+        prefs.pen_new_line_key = "whisker_a";
 
         auto json = rfl::json::write(prefs);
         auto result = rfl::json::read<LineInteractionPrefs>(json);
@@ -113,6 +117,8 @@ TEST_CASE("LineInteractionPrefs serialization", "[MediaWidgetStateData]") {
         REQUIRE(data.eraser_radius == 15);
         REQUIRE(data.selection_threshold == Approx(20.0f));
         REQUIRE(data.append_endpoint == LineAppendEndpoint::Nearest);
+        REQUIRE(data.pen_target_mode == PenLineTargetMode::NewLine);
+        REQUIRE(data.pen_new_line_key == "whisker_a");
     }
 }
 
@@ -146,7 +152,7 @@ TEST_CASE("PointInteractionPrefs serialization", "[MediaWidgetStateData]") {
 
 TEST_CASE("EraserToolPrefs serialization", "[MediaWidgetStateData]") {
     SECTION("Default values") {
-        EraserToolPrefs prefs;
+        EraserToolPrefs const prefs;
         auto json = rfl::json::write(prefs);
         auto result = rfl::json::read<EraserToolPrefs>(json);
 
@@ -166,11 +172,39 @@ TEST_CASE("EraserToolPrefs serialization", "[MediaWidgetStateData]") {
     }
 }
 
+TEST_CASE("SmoothToolPrefs serialization", "[MediaWidgetStateData]") {
+    SECTION("Default values") {
+        SmoothToolPrefs const prefs;
+        auto json = rfl::json::write(prefs);
+        auto result = rfl::json::read<SmoothToolPrefs>(json);
+
+        REQUIRE(result);
+        REQUIRE(result.value().radius_px == 10);
+    }
+
+    SECTION("Custom values round-trip") {
+        SmoothToolPrefs prefs;
+        prefs.radius_px = 24;
+        prefs.algorithm = LineSmoothAlgorithm::PolynomialFit;
+        prefs.polynomial_order = 5;
+        prefs.strength = 2;
+
+        auto json = rfl::json::write(prefs);
+        auto result = rfl::json::read<SmoothToolPrefs>(json);
+
+        REQUIRE(result);
+        REQUIRE(result.value().radius_px == 24);
+        REQUIRE(result.value().algorithm == LineSmoothAlgorithm::PolynomialFit);
+        REQUIRE(result.value().polynomial_order == 5);
+        REQUIRE(result.value().strength == 2);
+    }
+}
+
 // ==================== ViewportState Tests ====================
 
 TEST_CASE("ViewportState serialization", "[MediaWidgetStateData]") {
     SECTION("Default values") {
-        ViewportState viewport;
+        ViewportState const viewport;
         auto json = rfl::json::write(viewport);
         auto result = rfl::json::read<ViewportState>(json);
 
@@ -226,7 +260,7 @@ TEST_CASE("Tool mode enums serialize as strings", "[MediaWidgetStateData]") {
             MaskToolMode mode = MaskToolMode::Brush;
         };
 
-        TestData data;
+        TestData const data;
         auto json = rfl::json::write(data);
         REQUIRE(json.find("\"Brush\"") != std::string::npos);
     }
@@ -236,7 +270,7 @@ TEST_CASE("Tool mode enums serialize as strings", "[MediaWidgetStateData]") {
             PointToolMode mode = PointToolMode::Select;
         };
 
-        TestData data;
+        TestData const data;
         auto json = rfl::json::write(data);
         REQUIRE(json.find("\"Select\"") != std::string::npos);
     }
@@ -246,7 +280,7 @@ TEST_CASE("Tool mode enums serialize as strings", "[MediaWidgetStateData]") {
 
 TEST_CASE("MediaWidgetStateData full serialization", "[MediaWidgetStateData]") {
     SECTION("Empty state serializes correctly") {
-        MediaWidgetStateData data;
+        MediaWidgetStateData const data;
         auto json = rfl::json::write(data);
         REQUIRE_FALSE(json.empty());
 

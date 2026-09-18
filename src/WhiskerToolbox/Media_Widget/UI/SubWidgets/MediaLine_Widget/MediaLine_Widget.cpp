@@ -1,6 +1,8 @@
 #include "MediaLine_Widget.hpp"
 #include "ui_MediaLine_Widget.h"
 
+#include "Core/LineDrawOperations.hpp"
+#include "Core/LineEditOperations.hpp"
 #include "Media_Widget/Core/MediaWidgetState.hpp"
 #include "Media_Widget/Rendering/Media_Window/Media_Window.hpp"
 #include "Media_Widget/UI/Tools/MediaToolId.hpp"
@@ -10,9 +12,7 @@
 #include "SelectionWidgets/LineNoneSelectionWidget.hpp"
 
 #include "CoreGeometry/point_geometry.hpp"
-#include "CoreMath/polynomial_fit.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager/transforms/Lines/Line_Angle/line_angle.hpp"
 #include "ImageProcessing/OpenCVUtility.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
@@ -44,8 +44,8 @@ namespace {
  * @param active_key Active line data key
  * @return True when Pen tool is active for a non-empty line key
  */
-[[nodiscard]] bool isPenLineEditActive(MediaWidgetState const * state, std::string const & active_key) {
-    return state != nullptr && !active_key.empty() && state->activeMediaTool() == MediaToolId::Pen;
+[[nodiscard]] bool isPenLineEditActive(MediaWidgetState const * state) {
+    return state != nullptr && state->activeMediaTool() == MediaToolId::Pen;
 }
 
 /**
@@ -53,6 +53,13 @@ namespace {
  */
 [[nodiscard]] bool isEraserToolActive(MediaWidgetState const * state, std::string const & active_key) {
     return state != nullptr && !active_key.empty() && state->activeMediaTool() == MediaToolId::Eraser;
+}
+
+/**
+ * @brief Whether the Smooth toolbar tool owns local smoothing gestures for the active line key
+ */
+[[nodiscard]] bool isSmoothToolActive(MediaWidgetState const * state, std::string const & active_key) {
+    return state != nullptr && !active_key.empty() && state->activeMediaTool() == MediaToolId::Smooth;
 }
 
 /**
@@ -165,6 +172,13 @@ MediaLine_Widget::MediaLine_Widget(std::shared_ptr<DataManager> data_manager, Me
 
 
     _setupSelectionModePages();
+
+    if (_scene != nullptr) {
+        connect(_scene, &Media_Window::leftClickMediaWithEvent, this, &MediaLine_Widget::_clickedInVideoWithModifiers);
+        connect(_scene, &Media_Window::mouseMove, this, &MediaLine_Widget::_mouseMovedInVideo);
+        connect(_scene, &Media_Window::leftRelease, this, &MediaLine_Widget::_mouseReleasedInVideo);
+        connect(_scene, &Media_Window::rightClickMedia, this, &MediaLine_Widget::_rightClickedInVideo);
+    }
 }
 
 void MediaLine_Widget::_setupSelectionModePages() {
@@ -225,11 +239,6 @@ void MediaLine_Widget::showEvent(QShowEvent * event) {
     // Debug: Check initial selection state
     auto initial_selections = _scene->getSelectedEntities();
     spdlog::debug("MediaLine_Widget: initial selected entities on show: {}", initial_selections.size());
-
-    connect(_scene, &Media_Window::leftClickMediaWithEvent, this, &MediaLine_Widget::_clickedInVideoWithModifiers);
-    connect(_scene, &Media_Window::mouseMove, this, &MediaLine_Widget::_mouseMovedInVideo);
-    connect(_scene, &Media_Window::leftRelease, this, &MediaLine_Widget::_mouseReleasedInVideo);
-    connect(_scene, &Media_Window::rightClickMedia, this, &MediaLine_Widget::_rightClickedInVideo);
 }
 
 void MediaLine_Widget::hideEvent(QHideEvent * event) {
@@ -242,11 +251,6 @@ void MediaLine_Widget::hideEvent(QHideEvent * event) {
     if (!_scene) {
         return;
     }
-
-    disconnect(_scene, &Media_Window::leftClickMediaWithEvent, this, &MediaLine_Widget::_clickedInVideoWithModifiers);
-    disconnect(_scene, &Media_Window::mouseMove, this, &MediaLine_Widget::_mouseMovedInVideo);
-    disconnect(_scene, &Media_Window::leftRelease, this, &MediaLine_Widget::_mouseReleasedInVideo);
-    disconnect(_scene, &Media_Window::rightClickMedia, this, &MediaLine_Widget::_rightClickedInVideo);
 
     _is_eraser_dragging = false;
 
@@ -311,6 +315,43 @@ void MediaLine_Widget::setActiveKey(std::string const & key) {
 }
 
 void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canvas, Qt::KeyboardModifiers modifiers) {
+    auto const x_media = static_cast<float>(x_canvas);
+    auto const y_media = static_cast<float>(y_canvas);
+
+    if (isPenLineEditActive(_state)) {
+        if (modifiers & Qt::AltModifier) {
+            std::string const line_key = _resolveSelectedLineKey();
+            auto const current_time_opt = _currentLineTime(line_key);
+            if (!current_time_opt.has_value()) {
+                return;
+            }
+            spdlog::debug("MediaLine_Widget: Pen tool Alt+click - deleting nearest vertex");
+            _deleteNearestVertexFromLine(x_media, y_media, current_time_opt.value());
+            return;
+        }
+
+        if (modifiers & Qt::ShiftModifier) {
+            return;
+        }
+
+        LineInteractionPrefs const & prefs = _state->linePrefs();
+
+        if (prefs.pen_target_mode == PenLineTargetMode::NewLine) {
+            if (modifiers & Qt::ControlModifier) {
+                return;
+            }
+            spdlog::debug("MediaLine_Widget: Pen tool click - new line");
+            _handlePenToolClick(x_media, y_media);
+            return;
+        }
+
+        if (modifiers & Qt::ControlModifier) {
+            spdlog::debug("MediaLine_Widget: Pen tool Ctrl+click - append");
+            _handlePenToolClick(x_media, y_media);
+        }
+        return;
+    }
+
     if (_active_key.empty()) {
         spdlog::debug("MediaLine_Widget: no active key");
         return;
@@ -322,21 +363,8 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
         return;
     }
 
-    auto const x_media = static_cast<float>(x_canvas);
-    auto const y_media = static_cast<float>(y_canvas);
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(line_data->getTimeFrame().get());
-
-    if (isPenLineEditActive(_state, _active_key)) {
-        if (modifiers & Qt::ControlModifier) {
-            spdlog::debug("MediaLine_Widget: Pen tool Ctrl+click - adding point to selected line");
-            _addPointToLine(x_media, y_media, current_time);
-        } else if (modifiers & Qt::AltModifier) {
-            spdlog::debug("MediaLine_Widget: Pen tool Alt+click - deleting nearest vertex");
-            _deleteNearestVertexFromLine(x_media, y_media, current_time);
-        }
-        return;
-    }
 
     if (isEraserToolActive(_state, _active_key)) {
         if ((modifiers & Qt::ControlModifier) || (modifiers & Qt::AltModifier)) {
@@ -346,6 +374,17 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
         spdlog::debug("MediaLine_Widget: Eraser tool click - erasing vertices within radius");
         _is_eraser_dragging = true;
         _erasePointsFromLine(x_media, y_media, current_time);
+        return;
+    }
+
+    if (isSmoothToolActive(_state, _active_key)) {
+        if ((modifiers & Qt::ControlModifier) || (modifiers & Qt::AltModifier)) {
+            return;
+        }
+
+        spdlog::debug("MediaLine_Widget: Smooth tool click - smoothing vertices within radius");
+        _is_smooth_dragging = true;
+        _smoothPointsInLine(x_media, y_media, current_time);
         return;
     }
 
@@ -366,23 +405,118 @@ void MediaLine_Widget::_clickedInVideoWithModifiers(qreal x_canvas, qreal y_canv
 }
 
 void MediaLine_Widget::_mouseMovedInVideo(qreal x_canvas, qreal y_canvas) {
-    if (!_is_eraser_dragging || !isEraserToolActive(_state, _active_key)) {
-        return;
-    }
-
     auto line_data = _data_manager->getData<LineData>(_active_key);
     if (!line_data) {
         return;
     }
 
     auto const current_time = _state->current_position.convertTo(line_data->getTimeFrame().get());
-    _erasePointsFromLine(static_cast<float>(x_canvas),
-                         static_cast<float>(y_canvas),
-                         current_time);
+
+    if (_is_eraser_dragging && isEraserToolActive(_state, _active_key)) {
+        _erasePointsFromLine(static_cast<float>(x_canvas),
+                             static_cast<float>(y_canvas),
+                             current_time);
+        return;
+    }
+
+    if (_is_smooth_dragging && isSmoothToolActive(_state, _active_key)) {
+        _smoothPointsInLine(static_cast<float>(x_canvas),
+                            static_cast<float>(y_canvas),
+                            current_time);
+    }
 }
 
 void MediaLine_Widget::_mouseReleasedInVideo() {
     _is_eraser_dragging = false;
+    _is_smooth_dragging = false;
+}
+
+std::optional<TimeFrameIndex> MediaLine_Widget::_currentLineTime(std::string const & line_key) const {
+    if (_state == nullptr || line_key.empty()) {
+        return std::nullopt;
+    }
+
+    auto line_data = _data_manager->getData<LineData>(line_key);
+    if (!line_data) {
+        return std::nullopt;
+    }
+
+    return _state->current_position.convertTo(line_data->getTimeFrame().get());
+}
+
+std::string MediaLine_Widget::_resolveSelectedLineKey() const {
+    if (_scene != nullptr && !_scene->selectedDataKey().empty()) {
+        return _scene->selectedDataKey();
+    }
+    return _active_key;
+}
+
+void MediaLine_Widget::_switchPenTargetToSelectedLine() {
+    if (_state == nullptr) {
+        return;
+    }
+
+    LineInteractionPrefs prefs = _state->linePrefs();
+    prefs.pen_target_mode = PenLineTargetMode::SelectedLine;
+    prefs.pen_new_line_key.clear();
+    _state->setLinePrefs(prefs);
+}
+
+void MediaLine_Widget::_handlePenToolClick(float x_media, float y_media) {
+    if (_state == nullptr) {
+        return;
+    }
+
+    LineInteractionPrefs const & prefs = _state->linePrefs();
+    if (prefs.pen_target_mode == PenLineTargetMode::NewLine) {
+        if (prefs.pen_new_line_key.empty()) {
+            spdlog::debug("MediaLine_Widget: Pen new-line target has no key");
+            return;
+        }
+        _createNewLineAtCurrentTime(x_media, y_media, prefs.pen_new_line_key);
+        return;
+    }
+
+    std::string const line_key = _resolveSelectedLineKey();
+    auto const current_time_opt = _currentLineTime(line_key);
+    if (!current_time_opt.has_value()) {
+        return;
+    }
+
+    _addPointToLine(x_media, y_media, current_time_opt.value());
+}
+
+void MediaLine_Widget::_createNewLineAtCurrentTime(float x_media, float y_media, std::string const & line_key) {
+    auto line_data = _data_manager->getData<LineData>(line_key);
+    if (!line_data) {
+        spdlog::debug("MediaLine_Widget: no line data for pen target key {}", line_key);
+        return;
+    }
+
+    auto const current_time_opt = _currentLineTime(line_key);
+    if (!current_time_opt.has_value()) {
+        return;
+    }
+
+    Point2D<float> const data_coords =
+            mediaCoordsToLineDataCoords(x_media, y_media, _scene, _state, *line_data, line_key);
+
+    std::optional<EntityId> const new_entity_id =
+            commitNewLineAtTime(*line_data, current_time_opt.value(), Line2D{data_coords}, NotifyObservers::Yes);
+    if (!new_entity_id.has_value()) {
+        spdlog::debug("MediaLine_Widget: failed to create new line at current time");
+        return;
+    }
+
+    _scene->selectEntity(new_entity_id.value(), line_key, "line");
+    _switchPenTargetToSelectedLine();
+    _scene->UpdateCanvas();
+
+    spdlog::debug("MediaLine_Widget: created new line entity {} in key {} at ({}, {})",
+                  new_entity_id.value().id,
+                  line_key,
+                  data_coords.x,
+                  data_coords.y);
 }
 
 void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIndex current_time) {
@@ -393,13 +527,20 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
         return;
     }
 
-    auto line_data = _data_manager->getData<LineData>(_active_key);
+    std::string const line_key = _resolveSelectedLineKey();
+    auto line_data = _data_manager->getData<LineData>(line_key);
     if (!line_data) {
-        spdlog::debug("MediaLine_Widget: no line data for active key");
+        spdlog::debug("MediaLine_Widget: no line data for key {}", line_key);
         return;
     }
 
     EntityId const selected_entity_id = *selected_entities.begin();
+
+    if (!entityExistsAtTime(*line_data, selected_entity_id, current_time)) {
+        spdlog::debug("MediaLine_Widget: selected line EntityID {} is not present at current frame",
+                      selected_entity_id.id);
+        return;
+    }
 
     auto line_ref = line_data->getMutableData(selected_entity_id, NotifyObservers::Yes);
     if (!line_ref.has_value()) {
@@ -408,6 +549,11 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
     }
 
     Line2D & line = line_ref.value().get();
+
+    Point2D<float> const data_coords =
+            mediaCoordsToLineDataCoords(x_media, y_media, _scene, _state, *line_data, line_key);
+    x_media = data_coords.x;
+    y_media = data_coords.y;
 
     // Check if edge snapping is enabled
     bool use_edge_snapping = false;
@@ -458,7 +604,7 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
             line = Line2D(std::move(updated_points));
 
             if (line.size() >= 3) {
-                _applyPolynomialFit(line, _polynomial_order);
+                applyPolynomialFitToLine(line, _polynomial_order);
             }
         }
     } else if (_smoothing_mode == Smoothing_Mode::SimpleSmooth) {
@@ -476,7 +622,7 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
         line.push_back(new_point);
 
         if (line.size() >= 3) {
-            _applyPolynomialFit(line, _polynomial_order);
+            applyPolynomialFitToLine(line, _polynomial_order);
         }
     }
 
@@ -484,26 +630,36 @@ void MediaLine_Widget::_addPointToLine(float x_media, float y_media, TimeFrameIn
                   x_media,
                   y_media,
                   append_endpoint == LineAppendEndpoint::Base ? "base" : "tip",
-                  _active_key,
+                  line_key,
                   selected_entity_id.id);
 }
 
 void MediaLine_Widget::_deleteNearestVertexFromLine(float x_media, float y_media, TimeFrameIndex current_time) {
-    static_cast<void>(current_time);
-
     auto selected_entities = _scene->getSelectedEntities();
     if (selected_entities.empty()) {
         spdlog::debug("MediaLine_Widget: no line selected - cannot delete vertex");
         return;
     }
 
-    auto line_data = _data_manager->getData<LineData>(_active_key);
+    std::string const line_key = _resolveSelectedLineKey();
+    auto line_data = _data_manager->getData<LineData>(line_key);
     if (!line_data) {
-        spdlog::debug("MediaLine_Widget: no line data for active key");
+        spdlog::debug("MediaLine_Widget: no line data for key {}", line_key);
         return;
     }
 
     EntityId const selected_entity_id = *selected_entities.begin();
+
+    if (!entityExistsAtTime(*line_data, selected_entity_id, current_time)) {
+        spdlog::debug("MediaLine_Widget: selected line EntityID {} is not present at current frame",
+                      selected_entity_id.id);
+        return;
+    }
+
+    Point2D<float> const data_coords =
+            mediaCoordsToLineDataCoords(x_media, y_media, _scene, _state, *line_data, line_key);
+    x_media = data_coords.x;
+    y_media = data_coords.y;
 
     auto line_ref = line_data->getMutableData(selected_entity_id, NotifyObservers::Yes);
     if (!line_ref.has_value()) {
@@ -554,7 +710,7 @@ void MediaLine_Widget::_deleteNearestVertexFromLine(float x_media, float y_media
     _scene->UpdateCanvas();
 
     spdlog::debug("MediaLine_Widget: deleted vertex {} near ({}, {}) from line {} (EntityID: {})",
-                  nearest_index, x_media, y_media, _active_key, selected_entity_id.id);
+                  nearest_index, x_media, y_media, line_key, selected_entity_id.id);
 }
 
 float MediaLine_Widget::_eraserRadiusPx() const {
@@ -629,54 +785,59 @@ void MediaLine_Widget::_erasePointsFromLine(float x_media, float y_media, TimeFr
                   line.size());
 }
 
-void MediaLine_Widget::_applyPolynomialFit(Line2D & line, int order) {
+void MediaLine_Widget::_smoothPointsInLine(float x_media, float y_media, TimeFrameIndex current_time) {
+    static_cast<void>(current_time);
 
-    assert(order >= 0 && "Order must be non-negative");
-
-    if (line.size() < static_cast<size_t>(order + 1)) {
-        // Not enough points for the requested polynomial order
+    auto selected_entities = _scene->getSelectedEntities();
+    if (selected_entities.empty()) {
+        spdlog::debug("MediaLine_Widget: no line selected - cannot smooth points");
         return;
     }
 
-    // Extract x and y coordinates
-    std::vector<double> t(line.size());
-    std::vector<double> x_coords(line.size());
-    std::vector<double> y_coords(line.size());
-
-    // Use parameter t along the curve (0 to 1)
-    for (size_t i = 0; i < line.size(); ++i) {
-        t[i] = static_cast<double>(i) / (line.size() - 1);
-        x_coords[i] = line[i].x;
-        y_coords[i] = line[i].y;
-    }
-
-    // Fit polynomials to x(t) and y(t) using the function from line_angle.hpp
-    std::vector<double> const x_coeffs = fit_polynomial(t, x_coords, order);
-    std::vector<double> const y_coeffs = fit_polynomial(t, y_coords, order);
-
-    if (x_coeffs.empty() || y_coeffs.empty()) {
-        // Fall back to simple smoothing if fitting failed
-        smooth_line(line);
+    auto line_data = _data_manager->getData<LineData>(_active_key);
+    if (!line_data) {
+        spdlog::debug("MediaLine_Widget: no line data for active key");
         return;
     }
 
-    // Generate smooth curve with more points
-    int const num_points = std::max(100, static_cast<int>(line.size()) * 2);
-    std::vector<Point2D<float>> smooth_line;
-    smooth_line.reserve(num_points);
-
-    for (int i = 0; i < num_points; ++i) {
-        double const t_param = static_cast<double>(i) / (num_points - 1);
-
-        // Evaluate polynomials at t_param using the function from line_angle.hpp
-        double const x_val = evaluate_polynomial(x_coeffs, t_param);
-        double const y_val = evaluate_polynomial(y_coeffs, t_param);
-
-        smooth_line.emplace_back(static_cast<float>(x_val), static_cast<float>(y_val));
+    if (_state == nullptr) {
+        return;
     }
 
-    // Replace the original line with the smooth one
-    line = Line2D(smooth_line);
+    EntityId const selected_entity_id = *selected_entities.begin();
+
+    auto line_ref = line_data->getMutableData(selected_entity_id, NotifyObservers::Yes);
+    if (!line_ref.has_value()) {
+        spdlog::debug("MediaLine_Widget: could not get mutable reference to line with EntityID {}", selected_entity_id.id);
+        return;
+    }
+
+    Line2D & line = line_ref.value().get();
+    if (line.empty()) {
+        spdlog::debug("MediaLine_Widget: selected line is empty - nothing to smooth");
+        return;
+    }
+
+    SmoothToolPrefs const & prefs = _state->smoothPrefs();
+    LineSmoothBrushParams params;
+    params.center = {x_media, y_media};
+    params.radius_px = static_cast<float>(prefs.radius_px);
+    params.algorithm = prefs.algorithm;
+    params.polynomial_order = prefs.polynomial_order;
+    params.strength = prefs.strength;
+
+    if (!smoothPolylineLocally(line, params)) {
+        return;
+    }
+
+    line_data->notifyObservers();
+    _scene->UpdateCanvas();
+    spdlog::debug("MediaLine_Widget: smoothed vertices near ({}, {}) on line {} (EntityID: {}, {} vertices)",
+                  x_media,
+                  y_media,
+                  _active_key,
+                  selected_entity_id.id,
+                  line.size());
 }
 
 void MediaLine_Widget::_setSmoothingMode(int index) {
@@ -1041,7 +1202,7 @@ void MediaLine_Widget::_setSegmentEndPercentage(int percentage) {
 }
 
 void MediaLine_Widget::_rightClickedInVideo(qreal x_canvas, qreal y_canvas) {
-    if (!isPenLineEditActive(_state, _active_key)) {
+    if (!isPenLineEditActive(_state)) {
         return;
     }
 

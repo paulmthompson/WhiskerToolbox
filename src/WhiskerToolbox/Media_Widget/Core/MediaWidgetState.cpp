@@ -562,6 +562,19 @@ void MediaWidgetState::setEraserPrefs(EraserToolPrefs const & prefs) {
     emit eraserPrefsChanged();
 }
 
+void MediaWidgetState::setSmoothPrefs(SmoothToolPrefs const & prefs) {
+    if (_data.smooth_prefs.radius_px == prefs.radius_px &&
+        _data.smooth_prefs.algorithm == prefs.algorithm &&
+        _data.smooth_prefs.polynomial_order == prefs.polynomial_order &&
+        _data.smooth_prefs.strength == prefs.strength) {
+        return;
+    }
+
+    _data.smooth_prefs = prefs;
+    markDirty();
+    emit smoothPrefsChanged();
+}
+
 // === Text Overlays ===
 
 int MediaWidgetState::addTextOverlay(TextOverlayData overlay) {

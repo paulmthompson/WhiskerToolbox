@@ -1,6 +1,7 @@
 #ifndef MEDIA_WIDGET_STATE_DATA_HPP
 #define MEDIA_WIDGET_STATE_DATA_HPP
 
+#include "Core/LineEditOperations.hpp"
 #include "UI/Tools/MediaToolId.hpp"
 
 /**
@@ -102,20 +103,32 @@ enum class LineAppendEndpoint {
 };
 
 /**
+ * @brief Pen tool target for line create/edit operations
+ *
+ * Serializes as "SelectedLine" or "NewLine"
+ */
+enum class PenLineTargetMode {
+    SelectedLine,///< Append to or delete from the currently selected line entity
+    NewLine      ///< Create a new Line2D entity in pen_new_line_key on click
+};
+
+/**
  * @brief User preferences for line interaction tools
  * 
  * These are tool settings that persist across sessions, not transient
  * state like "currently drawing" or "drag in progress".
  */
 struct LineInteractionPrefs {
-    std::string smoothing_mode = "SimpleSmooth";                 ///< "SimpleSmooth" or "PolynomialFit"
-    int polynomial_order = 3;                                    ///< Order for polynomial fit (2-10)
-    bool edge_snapping_enabled = false;                          ///< Whether to snap new points to edges
-    int edge_threshold = 100;                                    ///< Canny edge detection threshold
-    int edge_search_radius = 20;                                 ///< Radius in pixels for edge search
-    int eraser_radius = 10;                                      ///< Radius in pixels for line eraser
-    float selection_threshold = 15.0f;                           ///< Pixel distance for line selection
-    LineAppendEndpoint append_endpoint = LineAppendEndpoint::Tip;///< Pen append target endpoint
+    std::string smoothing_mode = "SimpleSmooth";                        ///< "SimpleSmooth" or "PolynomialFit"
+    int polynomial_order = 3;                                           ///< Order for polynomial fit (2-10)
+    bool edge_snapping_enabled = false;                                 ///< Whether to snap new points to edges
+    int edge_threshold = 100;                                           ///< Canny edge detection threshold
+    int edge_search_radius = 20;                                        ///< Radius in pixels for edge search
+    int eraser_radius = 10;                                             ///< Radius in pixels for line eraser
+    float selection_threshold = 15.0f;                                  ///< Pixel distance for line selection
+    LineAppendEndpoint append_endpoint = LineAppendEndpoint::Tip;       ///< Pen append target endpoint
+    PenLineTargetMode pen_target_mode = PenLineTargetMode::SelectedLine;///< Pen create vs edit target
+    std::string pen_new_line_key;                                       ///< LineData key when pen_target_mode == NewLine
 };
 
 /**
@@ -225,6 +238,16 @@ struct EraserToolPrefs {
     int radius_px = 10;///< Eraser hover circle radius in scene pixels
 };
 
+/**
+ * @brief Preferences for the Media Viewer Smooth tool
+ */
+struct SmoothToolPrefs {
+    int radius_px = 10;///< Smooth brush hover circle radius in scene pixels
+    LineSmoothAlgorithm algorithm = LineSmoothAlgorithm::MovingAverage;
+    int polynomial_order = 3;///< Polynomial order when algorithm is PolynomialFit
+    int strength = 1;        ///< Moving-average passes (1-3)
+};
+
 // ==================== Main State Structure ====================
 
 /**
@@ -302,6 +325,7 @@ struct MediaWidgetStateData {
     RulerPrefs ruler_prefs;           ///< Pixel ruler display preferences
     SelectToolPrefs select_prefs;     ///< Select tool key-filter preferences
     EraserToolPrefs eraser_prefs;     ///< Eraser tool hover circle preferences
+    SmoothToolPrefs smooth_prefs;     ///< Smooth tool hover circle preferences
 
     // === Text Overlays ===
     std::vector<TextOverlayData> text_overlays;///< All text overlays
