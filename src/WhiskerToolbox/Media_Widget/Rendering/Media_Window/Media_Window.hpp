@@ -6,6 +6,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CorePlotting/Layout/CanvasCoordinateSystem.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Media_Widget/Core/MediaSceneDiagnostics.hpp"
 #include "TimeFrame/TimeFrame.hpp"// TimePosition
 
 #include <QGraphicsScene>
@@ -113,8 +114,8 @@ public:
     /**
      * @brief Set the KeymapManager for configurable keyboard shortcuts
      *
-     * Creates a KeyActionAdapter that handles group-assignment actions
-     * (media.assign_group_1 through media.assign_group_9).
+     * Creates a KeyActionAdapter that handles Media Viewer keymap actions
+     * (tool switching, pen options, and group assignment).
      *
      * @param manager Pointer to the KeymapManager instance (can be nullptr)
      */
@@ -135,6 +136,12 @@ public:
      *
      */
     void UpdateCanvas();
+
+    /**
+     * @brief Get current scene element counts for developer diagnostics
+     * @return Snapshot of internal vector sizes and total scene item count
+     */
+    [[nodiscard]] MediaSceneDiagnostics getSceneDiagnostics() const;
 
     /**
      * @brief Get X scaling factor from canvas coordinate system to canvas pixels
