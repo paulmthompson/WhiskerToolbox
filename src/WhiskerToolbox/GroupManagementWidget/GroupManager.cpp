@@ -406,7 +406,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
         }
         
         // Delete the source group
-        m_entity_group_manager->deleteGroup(source_entity_group_id);
+        static_cast<void>(m_entity_group_manager->deleteGroup(source_entity_group_id));
         
         // Clean up our mappings
         m_group_colors.remove(source_group_id);

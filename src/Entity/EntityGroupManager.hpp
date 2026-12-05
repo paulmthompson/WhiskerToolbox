@@ -182,7 +182,7 @@ public:
      * @param entity_ids The entities to remove
      * @return Number of entities successfully removed
      */
-    [[nodiscard]] std::size_t removeEntitiesFromGroup(GroupId group_id, std::vector<EntityId> const & entity_ids);
+    std::size_t removeEntitiesFromGroup(GroupId group_id, std::vector<EntityId> const & entity_ids);
 
     /**
      * @brief Get all entities in a group.

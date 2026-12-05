@@ -578,7 +578,7 @@ void PSTHPlotOpenGLWidget::rebuildScene() {
 
     // Update y_max to match the maximum histogram value (with some padding).
     // Sync both vertical axis state and view_state Y bounds so y panning uses correct range.
-    if (_state && max_count > 0.0) {
+    if (max_count > 0.0) {
         auto * vertical_axis_state = _state->verticalAxisState();
         if (vertical_axis_state) {
             double const new_y_max = max_count * 1.1;

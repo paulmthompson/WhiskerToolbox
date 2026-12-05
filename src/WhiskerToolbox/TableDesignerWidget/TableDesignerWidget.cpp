@@ -1865,16 +1865,14 @@ void TableDesignerWidget::rebuildPreviewNow() {
 
     // Capture the current visual order from the viewer
     QStringList currentOrder;
-    if (_table_viewer) {
-        auto * tv = _table_viewer->findChild<QTableView *>();
-        if (tv && tv->model()) {
-            auto * header = tv->horizontalHeader();
-            int cols = tv->model()->columnCount();
-            for (int v = 0; header && v < cols; ++v) {
-                int logical = header->logicalIndex(v);
-                auto name = tv->model()->headerData(logical, Qt::Horizontal, Qt::DisplayRole).toString();
-                currentOrder.push_back(name);
-            }
+    auto * tv = _table_viewer->findChild<QTableView *>();
+    if (tv && tv->model()) {
+        auto * header = tv->horizontalHeader();
+        int cols = tv->model()->columnCount();
+        for (int v = 0; header && v < cols; ++v) {
+            int logical = header->logicalIndex(v);
+            auto name = tv->model()->headerData(logical, Qt::Horizontal, Qt::DisplayRole).toString();
+            currentOrder.push_back(name);
         }
     }
     if (!currentOrder.isEmpty()) {

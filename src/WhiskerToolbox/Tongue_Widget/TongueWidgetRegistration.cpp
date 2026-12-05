@@ -61,11 +61,9 @@ void registerTypes(EditorRegistry * registry,
             widget->setMinimumSize(350, 400);
             widget->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
 
-            // Register the state
-            reg->registerState(state);
-
-            // Initialize current_position from EditorRegistry's current position
+            // Register the state and initialize current_position from EditorRegistry
             if (reg) {
+                reg->registerState(state);
                 state->current_position = reg->currentPosition();
                 
                 // Connect EditorRegistry time changes to update state's current_position

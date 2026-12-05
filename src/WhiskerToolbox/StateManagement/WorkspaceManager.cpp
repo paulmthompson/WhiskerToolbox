@@ -452,7 +452,10 @@ void WorkspaceManager::_performAutoSave()
     }
 
     auto data = _captureCurrentState();
-    _writeWorkspaceFile(recoveryFilePath(), data);
+    if (!_writeWorkspaceFile(recoveryFilePath(), data)) {
+        std::cerr << "WorkspaceManager: failed to write auto-recovery workspace file"
+                  << std::endl;
+    }
 }
 
 void WorkspaceManager::_setDirty(bool dirty)

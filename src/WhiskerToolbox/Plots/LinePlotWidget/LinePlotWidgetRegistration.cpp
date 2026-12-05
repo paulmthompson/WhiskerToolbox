@@ -87,7 +87,9 @@ void registerTypes(EditorRegistry * registry,
                                                      });
                                 }
 
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

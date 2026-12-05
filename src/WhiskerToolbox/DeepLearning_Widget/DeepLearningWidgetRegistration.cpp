@@ -128,7 +128,9 @@ void registerTypes(EditorRegistry * registry,
                                                  view, &DeepLearningViewWidget::updateRecurrentProgress);
 
                                 // Register the state
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

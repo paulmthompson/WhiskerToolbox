@@ -994,16 +994,18 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     layout_file.version = 2;
     layout_file.mode = LaneLayoutLoadMode::Merge;
 
+    if (_state == nullptr) {
+        return rfl::json::write(layout_file);
+    }
+
     std::unordered_map<std::string, int> visual_orders;
-    if (_state != nullptr) {
-        if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
-            auto const & lanes = axis_state->lanes();
-            int const n = static_cast<int>(lanes.size());
-            for (int i = n - 1; i >= 0; --i) {
-                int const visual_idx = (n - 1) - i;
-                visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
-                        (n - visual_idx) * kDerivedLaneOrderStep;
-            }
+    if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
+        auto const & lanes = axis_state->lanes();
+        int const n = static_cast<int>(lanes.size());
+        for (int i = n - 1; i >= 0; --i) {
+            int const visual_idx = (n - 1) - i;
+            visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
+                    (n - visual_idx) * kDerivedLaneOrderStep;
         }
     }
 

@@ -750,7 +750,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return true if the data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
+    bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
         _invalidateStorageCache();
         bool const removed = _storage.removeByEntityId(entity_id);
         _updateStorageCache();
@@ -793,7 +793,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return true if data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
+    bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -1424,7 +1424,7 @@ protected:
      * @param notify Whether to notify observers after the operation
      * @return true if data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
+    bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
         _invalidateStorageCache();
         size_t const removed = _storage.removeAtTime(time);
         _updateStorageCache();
