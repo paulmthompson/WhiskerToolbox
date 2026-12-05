@@ -15,6 +15,10 @@
 #include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
 #endif
 
+#ifdef ENABLE_HDF5
+#include "IO/formats/HDF5/HDF5FormatLoader.hpp"
+#endif
+
 #include <string>
 #include <vector>
 
@@ -674,6 +678,29 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
         CHECK(info.format == "capnp");
         CHECK(info.data_type == DM_DataType::Line);
         REQUIRE(info.schema.fields.size() == 2);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif
+
+#ifdef ENABLE_HDF5
+TEST_CASE("HDF5FormatLoader Mask loader schema is annotated",
+          "[LoaderRegistry][HDF5FormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<HDF5FormatLoader>());
+
+    SECTION("HDF5MaskLoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "hdf5");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 4);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
