@@ -322,15 +322,11 @@ void Feature_Table_Widget::_setAdaptiveColumnWidths() {
         return;
     }
 
-    // Get the viewport width (this automatically accounts for scrollbar if present)
-    int const tableWidth = ui->available_features_table->viewport()->width();
     int const numColumns = ui->available_features_table->columnCount();
     // Calculate the maximum content width for each column
     QFontMetrics const fm(ui->available_features_table->font());
     QFontMetrics const headerFm(ui->available_features_table->horizontalHeader()->font());
 
-    // Track total width used by non-Feature columns
-    int totalFixedWidth = 0;
     int featureColumnIndex = -1;
 
     // First pass: set widths for all columns except "Feature"
@@ -366,7 +362,6 @@ void Feature_Table_Widget::_setAdaptiveColumnWidths() {
         // This prevents Qt from adjusting the column automatically
         ui->available_features_table->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Fixed);
         ui->available_features_table->horizontalHeader()->resizeSection(col, maxWidth);
-        totalFixedWidth += maxWidth;
     }
 
     // Second pass: give "Feature" column all remaining space

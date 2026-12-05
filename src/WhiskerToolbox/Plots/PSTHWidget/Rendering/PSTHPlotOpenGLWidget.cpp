@@ -374,8 +374,7 @@ void PSTHPlotOpenGLWidget::mouseReleaseEvent(QMouseEvent * event) {
 
 void PSTHPlotOpenGLWidget::mouseDoubleClickEvent(QMouseEvent * event) {
     if (event->button() == Qt::LeftButton) {
-        auto world_pos = screenToWorld(event->pos());
-        // TODO: Convert world position to time frame index
+        // TODO: Convert screenToWorld(event->pos()) to time frame index
         // For now, emit with 0
         emit plotDoubleClicked(0);
     }

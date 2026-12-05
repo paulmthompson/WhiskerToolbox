@@ -906,7 +906,6 @@ QImage Media_Window::_combineMultipleMedia() {
                         uint8_t const b = colormap_data[pixel_idx];    // Blue channel
                         uint8_t const g = colormap_data[pixel_idx + 1];// Green channel
                         uint8_t const r = colormap_data[pixel_idx + 2];// Red channel
-                        uint8_t const a = colormap_data[pixel_idx + 3];// Alpha channel
 
                         // Get current pixel from combined image
                         QRgb const current_pixel = combined_image.pixel(x, y);
@@ -965,7 +964,6 @@ QImage Media_Window::_combineMultipleMedia() {
                         uint8_t const b = colormap_data[pixel_idx];    // Blue channel
                         uint8_t const g = colormap_data[pixel_idx + 1];// Green channel
                         uint8_t const r = colormap_data[pixel_idx + 2];// Red channel
-                        uint8_t const a = colormap_data[pixel_idx + 3];// Alpha channel
 
                         // Get current pixel from combined image
                         QRgb const current_pixel = combined_image.pixel(x, y);

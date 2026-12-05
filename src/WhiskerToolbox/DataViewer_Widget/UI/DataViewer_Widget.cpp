@@ -2036,11 +2036,8 @@ void DataViewer_Widget::_handleSeriesRelativePlacement(QString const & source_ke
     }
 
     int const src_visual_idx = static_cast<int>(src_it - visual_order.begin());
-    int const tgt_visual_idx = static_cast<int>(tgt_it - visual_order.begin());
 
     // Build new visual order: remove source, insert adjacent to target.
-    // Insert at tgt_visual_idx for "above", tgt_visual_idx+1 for "below"
-    // (adjusting for the removal of source which may shift indices).
     std::vector<std::string> new_visual_order;
     new_visual_order.reserve(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {
