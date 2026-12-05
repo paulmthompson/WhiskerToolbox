@@ -5,6 +5,9 @@
  *                                                                         *
  *   This is a public domain program                                       *
  ***************************************************************************/
+// Local modifications (WhiskerToolbox):
+// - Value-initialized remaining SweepEvent fields in SweepEvent::SweepEvent()
+//   to satisfy clangsa optin.cplusplus.UninitializedObject.
 
 #include "CoreGeometry/bop12/booleanop.h"
 
@@ -17,7 +20,7 @@
 using namespace cbop;
 
 SweepEvent::SweepEvent (bool b, const Point_2& p, SweepEvent* other, PolygonType pt, EdgeType et) : 
-  left (b), point (p), otherEvent (other), pol (pt), type (et), prevInResult (0), inResult (false)
+  left (b), point (p), otherEvent (other), pol (pt), type (et), inOut (false), otherInOut (false), prevInResult (0), inResult (false), pos (0), resultInOut (false), contourId (0)
 {
 }
 
