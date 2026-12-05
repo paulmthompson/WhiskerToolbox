@@ -19,11 +19,7 @@
 
 #include "CoreGeometry/masks.hpp"
 #include "IO/core/LoaderOptionsConcepts.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
 
 #include <map>
 #include <optional>
@@ -35,36 +31,32 @@ class MaskData;
 /**
  * @struct CSVMaskRLELoaderOptions
  *
- * @brief Options for loading MaskData from a single CSV file using Run-Length Encoding.
+ * @brief Plain options struct for loading MaskData from a single CSV file using Run-Length Encoding.
  *
  * The CSV file should have a frame column followed by a quoted RLE-encoded string
  * of (y, x_start, length) triplets representing horizontal pixel runs.
  *
- * Uses reflect-cpp for automatic JSON serialization/deserialization.
- * Optional fields can be omitted from JSON and will use default values.
- *
  * @note This struct conforms to ValidLoaderOptions concept.
  */
 struct CSVMaskRLELoaderOptions {
-    std::string filepath;///< Path to the CSV file (required)
-
-    std::optional<std::string> delimiter;                      ///< Column delimiter (default: ",")
-    std::optional<std::string> rle_delimiter;                  ///< Delimiter within RLE data (default: ",")
-    std::optional<bool> has_header;                            ///< Whether file has a header row (default: true)
-    std::optional<std::string> header_identifier;              ///< String to identify header row (default: "Frame")
-    std::optional<rfl::Validator<int, rfl::Minimum<1>>> height;///< Image height in pixels
-    std::optional<rfl::Validator<int, rfl::Minimum<1>>> width; ///< Image width in pixels
-
-    // Helper methods to get values with defaults
-    [[nodiscard]] std::string getDelimiter() const { return delimiter.value_or(","); }
-    [[nodiscard]] std::string getRLEDelimiter() const { return rle_delimiter.value_or(","); }
-    [[nodiscard]] bool getHasHeader() const { return has_header.value_or(true); }
-    [[nodiscard]] std::string getHeaderIdentifier() const { return header_identifier.value_or("Frame"); }
+    std::string filepath;                   ///< Path to the CSV file (required)
+    std::string delimiter = ",";            ///< Column delimiter
+    std::string rle_delimiter = ",";        ///< Delimiter within RLE data
+    bool has_header = true;                 ///< Whether file has a header row
+    std::string header_identifier = "Frame";///< String to identify header row
+    std::optional<int> height;              ///< Optional image height in pixels (>= 1)
+    std::optional<int> width;               ///< Optional image width in pixels (>= 1)
 };
 
 // Compile-time validation that CSVMaskRLELoaderOptions conforms to loader requirements
 static_assert(Neuralyzer::ValidLoaderOptions<CSVMaskRLELoaderOptions>,
               "CSVMaskRLELoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields");
+
+/**
+ * @brief Validate constraints on CSVMaskRLELoaderOptions.
+ * @return Error message if invalid, or std::nullopt if valid.
+ */
+DATAMANAGERIO_EXPORT std::optional<std::string> validate(CSVMaskRLELoaderOptions const & opts);
 
 /**
  * @struct CSVMaskRLESaverOptions
@@ -116,36 +108,6 @@ DATAMANAGERIO_EXPORT Mask2D decode_mask_rle(std::string const & rle_str, std::st
  */
 DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const & opts);
 
-template<>
-struct ParameterUIHints<CSVMaskRLELoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to CSV with a frame column and quoted RLE strings (y, x_start, length triplets)";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Character separating the frame column from the RLE column";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("rle_delimiter")) {
-            f->tooltip = "Separator between numbers inside the quoted RLE triplet list";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("has_header")) {
-            f->tooltip = "Whether the first row is a header line to skip when parsing";
-        }
-        if (auto * f = schema.field("header_identifier")) {
-            f->tooltip = "Expected name of the frame column in the header row (default Frame)";
-        }
-        if (auto * f = schema.field("height")) {
-            f->tooltip = "Image height in pixels (used for coordinate normalization)";
-        }
-        if (auto * f = schema.field("width")) {
-            f->tooltip = "Image width in pixels (used for coordinate normalization)";
-        }
-    }
-};
-
 /**
  * @brief Save MaskData to a single CSV file with RLE encoding
  *
@@ -159,29 +121,5 @@ struct ParameterUIHints<CSVMaskRLELoaderOptions> {
  * @pre mask_data must not be null.
  */
 DATAMANAGERIO_EXPORT bool save(MaskData const * mask_data, CSVMaskRLESaverOptions const & opts);
-
-template<>
-struct ParameterUIHints<CSVMaskRLESaverOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filename")) {
-            f->tooltip = "Output filename (combined with parent_dir)";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory in which to create the output file";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Delimiter between columns (frame and RLE data)";
-        }
-        if (auto * f = schema.field("rle_delimiter")) {
-            f->tooltip = "Delimiter between values within RLE triplet data";
-        }
-        if (auto * f = schema.field("save_header")) {
-            f->tooltip = "Whether to write a header row as the first line";
-        }
-        if (auto * f = schema.field("header")) {
-            f->tooltip = "Header text to write when save_header is true";
-        }
-    }
-};
 
 #endif// MASK_DATA_CSV_HPP

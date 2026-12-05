@@ -99,6 +99,22 @@ Mask2D decode_mask_rle(std::string const & rle_str, std::string const & rle_deli
     return Mask2D(std::move(points));
 }
 
+std::optional<std::string> validate(CSVMaskRLELoaderOptions const & opts) {
+    if (opts.delimiter.empty()) {
+        return "Invalid delimiter: must not be empty";
+    }
+    if (opts.rle_delimiter.empty()) {
+        return "Invalid rle_delimiter: must not be empty";
+    }
+    if (opts.height.has_value() && *opts.height < 1) {
+        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
+    }
+    if (opts.width.has_value() && *opts.width < 1) {
+        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
+    }
+    return std::nullopt;
+}
+
 std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const & opts) {
     std::map<TimeFrameIndex, std::vector<Mask2D>> data_map;
 
@@ -112,10 +128,10 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const
     int loaded_masks = 0;
     bool is_first_line = true;
 
-    std::string const delimiter = opts.getDelimiter();
-    std::string const rle_delimiter = opts.getRLEDelimiter();
-    bool const has_header = opts.getHasHeader();
-    std::string const header_identifier = opts.getHeaderIdentifier();
+    std::string const & delimiter = opts.delimiter;
+    std::string const & rle_delimiter = opts.rle_delimiter;
+    bool const has_header = opts.has_header;
+    std::string const & header_identifier = opts.header_identifier;
 
     while (std::getline(file, line)) {
         // Skip header if present

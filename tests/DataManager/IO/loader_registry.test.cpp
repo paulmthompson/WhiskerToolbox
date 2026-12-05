@@ -497,3 +497,50 @@ TEST_CASE("CSVLoader Line loader and saver schemas are annotated",
         }
     }
 }
+
+TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVMaskRLELoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * height = info.schema.field("height");
+        REQUIRE(height != nullptr);
+        CHECK(height->is_optional);
+        CHECK(height->min_value == std::optional<double>{1.0});
+
+        auto const * rle_delim = info.schema.field("rle_delimiter");
+        REQUIRE(rle_delim != nullptr);
+        CHECK_FALSE(rle_delim->is_optional);
+        CHECK(rle_delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("CSVMaskRLESaverOptions via getSaverInfo") {
+        auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
+        REQUIRE(mask_savers.size() == 1);
+
+        auto const & info = mask_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Mask);
+        REQUIRE(info.schema.fields.size() == 6);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}

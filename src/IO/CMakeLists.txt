@@ -70,6 +70,8 @@ set(IO_CORE_SOURCES
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
     formats/CSV/mask/Mask_Data_CSV.cpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.hpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.cpp
     formats/CSV/points/Point_Data_CSV.hpp
     formats/CSV/points/Point_Data_CSV.cpp
     formats/CSV/lines/Line_Data_CSV.hpp

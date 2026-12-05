@@ -21,6 +21,7 @@
 #include "lines/Line_Data_CSV.hpp"
 #include "lines/Line_Data_CSV_Schema.hpp"
 #include "mask/Mask_Data_CSV.hpp"
+#include "mask/Mask_Data_CSV_Schema.hpp"
 #include "tensors/Tensor_Data_CSV.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
@@ -926,6 +927,10 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
             opts.width = config["width"].get<int>();
         }
 
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVMaskRLELoader validation failed: " + *err);
+        }
+
         auto mask_map = ::load(opts);
 
         auto mask_data = std::make_shared<MaskData>();
@@ -1004,7 +1009,7 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
             {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)",
              getCSVIntervalSaverSchema()},
             {"csv", DM_DataType::Mask, "CSV mask RLE data",
-             extractParameterSchema<CSVMaskRLESaverOptions>()},
+             getCSVMaskRLESaverSchema()},
             {"csv", DM_DataType::Line, "CSV line data (single file)",
              getCSVSingleFileLineSaverSchema()},
             {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
@@ -1022,6 +1027,8 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              getCSVIntervalLoaderSchema()},
             {"csv", DM_DataType::Line, "CSV line data (single file)", false,
              getCSVSingleFileLineLoaderSchema()},
+            {"csv", DM_DataType::Mask, "CSV mask RLE data", false,
+             getCSVMaskRLELoaderSchema()},
     };
 }
 
