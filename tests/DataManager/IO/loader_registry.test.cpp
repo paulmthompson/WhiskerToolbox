@@ -21,6 +21,10 @@
 #include "IO/formats/HDF5/HDF5FormatLoader.hpp"
 #endif
 
+#ifdef ENABLE_OPENCV
+#include "IO/formats/OpenCV/OpenCVFormatLoader.hpp"
+#endif
+
 #include <string>
 #include <vector>
 
@@ -744,3 +748,45 @@ TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
         }
     }
 }
+
+#ifdef ENABLE_OPENCV
+TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
+          "[LoaderRegistry][OpenCVFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
+
+    SECTION("ImageMaskLoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "image");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 6);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * threshold = info.schema.field("threshold_value");
+        REQUIRE(threshold != nullptr);
+        CHECK(threshold->min_value == std::optional<double>{0.0});
+        CHECK(threshold->max_value == std::optional<double>{255.0});
+    }
+
+    SECTION("ImageMaskSaverOptions via getSaverInfo") {
+        auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
+        REQUIRE(mask_savers.size() == 1);
+
+        auto const & info = mask_savers[0];
+        CHECK(info.format == "image");
+        CHECK(info.data_type == DM_DataType::Mask);
+        REQUIRE(info.schema.fields.size() == 9);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif

@@ -1,8 +1,8 @@
 #include "OpenCVFormatLoader.hpp"
 
 #include "Masks/Mask_Data.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "maskdata/Mask_Data_Image.hpp"
+#include "maskdata/Mask_Data_Image_Schema.hpp"
 
 #include <iostream>
 
@@ -73,10 +73,17 @@ std::string OpenCVFormatLoader::getLoaderName() const {
     return "OpenCVFormatLoader";
 }
 
+std::vector<LoaderInfo> OpenCVFormatLoader::getLoaderInfo() const {
+    return {
+            {"image", DM_DataType::Mask, "OpenCV binary image masks (one file per frame)", false,
+             getImageMaskLoaderSchema()},
+    };
+}
+
 std::vector<SaverInfo> OpenCVFormatLoader::getSaverInfo() const {
     return {
             {"image", DM_DataType::Mask, "OpenCV binary image masks (one file per frame)",
-             extractParameterSchema<ImageMaskSaverOptions>()},
+             getImageMaskSaverSchema()},
     };
 }
 
