@@ -25,7 +25,10 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrameIndexReflector.hpp"
 
+#include <cassert>
 #include <concepts>
+#include <cstdlib>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -282,6 +285,30 @@ ParameterSchema extractSchemaImpl() {
 // ============================================================================
 // Explicit-Annotator Extraction Entry Points (ODR-safe, no ParameterUIHints)
 // ============================================================================
+
+/**
+ * @brief Look up a field descriptor by name, failing loudly if it does not exist.
+ *
+ * Prefer this over `if (auto * f = schema.field("..."))` inside schema
+ * annotators so renaming a struct field catches stale annotations immediately
+ * instead of silently dropping tooltips or constraints.
+ *
+ * @param schema Schema being annotated
+ * @param name   Exact C++ member name in the parameter struct
+ * @return Mutable reference to the matching ParameterFieldDescriptor
+ */
+[[nodiscard]] inline ParameterFieldDescriptor & requireField(
+        ParameterSchema & schema,
+        std::string const & name) {
+    auto * const f = schema.field(name);
+    assert(f != nullptr && "Schema annotator referenced unknown field name");
+    if (f == nullptr) {
+        std::cerr << "Fatal: ParameterSchema annotator referenced unknown field '"
+                  << name << "' on " << schema.params_type_name << std::endl;
+        std::abort();
+    }
+    return *f;
+}
 
 /// Tag type used to explicitly opt into raw schema extraction without UI hints.
 struct NoUIHintsTag {};

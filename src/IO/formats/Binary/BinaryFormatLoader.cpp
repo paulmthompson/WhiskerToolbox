@@ -4,10 +4,12 @@
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "analogtimeseries/Analog_Time_Series_Binary_Schema.hpp"
 #include "digitaltimeseries/Digital_Event_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 
@@ -18,92 +20,6 @@
 using namespace Neuralyzer::Reflection;
 
 namespace {
-
-void annotateBinaryAnalogLoaderSchema(ParameterSchema & schema) {
-    if (auto * f = schema.field("filepath")) {
-        f->tooltip = "Path to the binary file; if relative, it is resolved against parent_dir";
-    }
-    if (auto * f = schema.field("parent_dir")) {
-        f->tooltip = "Base directory used when filepath is not absolute";
-    }
-    if (auto * f = schema.field("header_size")) {
-        f->tooltip = "Number of bytes to skip at the start of the file before sample data";
-        f->min_value = 0.0;
-    }
-    if (auto * f = schema.field("num_channels")) {
-        f->tooltip = "Number of interleaved channels in the binary file";
-        f->min_value = 1.0;
-    }
-    if (auto * f = schema.field("use_memory_mapped")) {
-        f->tooltip =
-                "Use memory-mapped I/O for large files (required for offset, stride, sample type, and scaling options)";
-    }
-    if (auto * f = schema.field("offset")) {
-        f->tooltip =
-                "Starting index in the interleaved stream; per-channel start is offset + channel index (memory-mapped path only)";
-        f->min_value = 0.0;
-    }
-    if (auto * f = schema.field("stride")) {
-        f->tooltip =
-                "Stride between consecutive samples of the same channel in elements; combined with channel count for interleaved data (memory-mapped path)";
-        f->min_value = 1.0;
-    }
-    if (auto * f = schema.field("binary_data_type")) {
-        f->tooltip = "Binary encoding of each sample on disk";
-        f->allowed_values = {"int8", "int16", "uint16", "float32", "float64"};
-    }
-    if (auto * f = schema.field("scale_factor")) {
-        f->tooltip = "Multiply each sample by this value after loading (memory-mapped path)";
-    }
-    if (auto * f = schema.field("offset_value")) {
-        f->tooltip = "Add this value to each sample after scaling (memory-mapped path)";
-    }
-    if (auto * f = schema.field("num_samples")) {
-        f->tooltip = "Maximum samples per channel to expose; 0 means load all available (memory-mapped path)";
-    }
-    if (auto * f = schema.field("use_tensor_backed")) {
-        f->tooltip =
-                "Store multi-channel data in a shared TensorData matrix with zero-copy per-channel views (in-memory path, num_channels > 1)";
-    }
-}
-
-void annotateBinaryEventLoaderSchema(ParameterSchema & schema) {
-    if (auto * f = schema.field("filepath")) {
-        f->tooltip = "Path to the binary file; each packed word holds one digital sample across bit channels";
-    }
-    if (auto * f = schema.field("header_size_bytes")) {
-        f->tooltip = "Number of bytes to skip at the start of the file before packed sample data";
-    }
-    if (auto * f = schema.field("data_type_bytes")) {
-        f->tooltip = "Width of each packed word in bytes: 1 (8 channels), 2 (16), 4 (32), or 8 (64)";
-    }
-    if (auto * f = schema.field("channel")) {
-        f->tooltip = "Bit index (0-based) within each word to treat as the digital signal for event detection";
-    }
-    if (auto * f = schema.field("transition_type")) {
-        f->tooltip = "Rising: low->high transition records an event. Falling: high->low transition records an event.";
-        f->allowed_values = {"rising", "falling"};
-    }
-}
-
-void annotateBinaryIntervalLoaderSchema(ParameterSchema & schema) {
-    if (auto * f = schema.field("filepath")) {
-        f->tooltip = "Path to the binary file; each packed word holds one digital sample across bit channels";
-    }
-    if (auto * f = schema.field("header_size_bytes")) {
-        f->tooltip = "Number of bytes to skip at the start of the file before packed sample data";
-    }
-    if (auto * f = schema.field("data_type_bytes")) {
-        f->tooltip = "Width of each packed word in bytes: 1 (8 channels), 2 (16), 4 (32), or 8 (64)";
-    }
-    if (auto * f = schema.field("channel")) {
-        f->tooltip = "Bit index (0-based) within each word to treat as the digital signal for interval detection";
-    }
-    if (auto * f = schema.field("transition_type")) {
-        f->tooltip = "Rising: low->high opens an interval, high->low closes it. Falling: the opposite.";
-        f->allowed_values = {"rising", "falling"};
-    }
-}
 
 std::optional<std::string> validateBinaryDigitalOptions(std::string const & filepath,
                                                         int data_type_bytes,
@@ -237,24 +153,12 @@ std::string BinaryFormatLoader::getLoaderName() const {
 
 std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
     return {
-            {"binary",
-             DM_DataType::Analog,
-             "Binary multi-channel analog time series",
-             true,
-             parameter_schema::detail::extractParameterSchema<BinaryAnalogLoaderOptions>(
-                     annotateBinaryAnalogLoaderSchema)},
-            {"binary",
-             DM_DataType::DigitalEvent,
-             "Binary packed digital events",
-             false,
-             parameter_schema::detail::extractParameterSchema<BinaryEventLoaderOptions>(
-                     annotateBinaryEventLoaderSchema)},
-            {"binary",
-             DM_DataType::DigitalInterval,
-             "Binary packed digital intervals",
-             false,
-             parameter_schema::detail::extractParameterSchema<BinaryIntervalLoaderOptions>(
-                     annotateBinaryIntervalLoaderSchema)},
+            {"binary", DM_DataType::Analog, "Binary multi-channel analog time series", true,
+             getBinaryAnalogLoaderSchema()},
+            {"binary", DM_DataType::DigitalEvent, "Binary packed digital events", false,
+             getBinaryEventLoaderSchema()},
+            {"binary", DM_DataType::DigitalInterval, "Binary packed digital intervals", false,
+             getBinaryIntervalLoaderSchema()},
     };
 }
 

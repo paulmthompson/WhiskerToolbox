@@ -8,6 +8,7 @@
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/Binary/BinaryFormatLoader.hpp"
+#include "IO/formats/CSV/CSVLoader.hpp"
 
 #include <string>
 #include <vector>
@@ -278,4 +279,63 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderO
     auto const * transition_type = info.schema.field("transition_type");
     REQUIRE(transition_type != nullptr);
     CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+}
+
+// ============================================================================
+// CSVLoader::getLoaderInfo() / getSaverInfo() schema verification
+// ============================================================================
+
+TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVAnalogLoaderOptions via getLoaderInfo") {
+        auto analog_loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
+        REQUIRE(analog_loaders.size() == 1);
+
+        auto const & info = analog_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Analog);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 6);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+            CHECK_FALSE(field.is_optional);
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+
+        auto const * time_col = info.schema.field("time_column");
+        REQUIRE(time_col != nullptr);
+        CHECK(time_col->min_value == std::optional<double>{0.0});
+
+        auto const * data_col = info.schema.field("data_column");
+        REQUIRE(data_col != nullptr);
+        CHECK(data_col->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVAnalogSaverOptions via getSaverInfo") {
+        auto analog_savers = registry.getSupportedSaveFormats(DM_DataType::Analog);
+        REQUIRE(analog_savers.size() == 1);
+
+        auto const & info = analog_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Analog);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * precision = info.schema.field("precision");
+        REQUIRE(precision != nullptr);
+        CHECK(precision->min_value == std::optional<double>{0.0});
+        CHECK(precision->max_value == std::optional<double>{15.0});
+    }
 }

@@ -38,6 +38,8 @@ set(IO_CORE_SOURCES
     formats/CSV/CSVLoader.cpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.hpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.cpp
     formats/CSV/common/CSV_Loaders.hpp
     formats/CSV/common/CSV_Loaders.cpp
     formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp
@@ -50,10 +52,16 @@ set(IO_CORE_SOURCES
     formats/Binary/BinaryFormatLoader.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.cpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.hpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.cpp
     formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.cpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
     formats/CSV/mask/Mask_Data_CSV.cpp
     formats/CSV/points/Point_Data_CSV.hpp

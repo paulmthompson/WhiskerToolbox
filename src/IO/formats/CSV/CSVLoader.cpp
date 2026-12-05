@@ -1,6 +1,7 @@
 #include "CSVLoader.hpp"
 
 #include "analogtimeseries/Analog_Time_Series_CSV.hpp"
+#include "analogtimeseries/Analog_Time_Series_CSV_Schema.hpp"
 #include "common/CSV_Loaders.hpp"
 #include "digitaltimeseries/Digital_Event_Series_CSV.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_CSV.hpp"
@@ -504,12 +505,17 @@ LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
         auto opts_result = parseJson<CSVAnalogLoaderOptions>(config);
 
         if (!opts_result) {
+            auto const err = opts_result.error();
             return LoadResult("CSVAnalogLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+                              std::string(err ? err->what() : "unknown error"));
         }
 
         auto opts = opts_result.value();
         opts.filepath = filepath;
+
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVAnalogLoader validation failed: " + *err);
+        }
 
         auto analog_series = ::load(opts);
 
@@ -993,7 +999,7 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
             {"csv", DM_DataType::Points, "CSV point data (frame, x, y)",
              extractParameterSchema<CSVPointSaverOptions>()},
             {"csv", DM_DataType::Analog, "CSV analog time series",
-             extractParameterSchema<CSVAnalogSaverOptions>()},
+             getCSVAnalogSaverSchema()},
             {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps",
              extractParameterSchema<CSVEventSaverOptions>()},
             {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)",
@@ -1004,6 +1010,13 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
              extractParameterSchema<CSVSingleFileLineSaverOptions>()},
             {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
              extractParameterSchema<CSVTensorSaverOptions>()},
+    };
+}
+
+std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
+    return {
+            {"csv", DM_DataType::Analog, "CSV analog time series", false,
+             getCSVAnalogLoaderSchema()},
     };
 }
 

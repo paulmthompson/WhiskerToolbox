@@ -97,6 +97,11 @@ public:
      */
     std::vector<SaverInfo> getSaverInfo() const override;
 
+    /**
+     * @brief Return metadata for load operations this loader supports
+     */
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
 private:
     /**
      * @brief Load LineData from CSV (single or multi-file)

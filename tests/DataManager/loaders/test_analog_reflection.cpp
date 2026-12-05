@@ -231,58 +231,61 @@ TEST_CASE("CSVAnalogLoaderOptions - Basic Parsing", "[reflection][analog][csv]")
 
     REQUIRE(result);
 
-    auto opts = result.value();
+    auto const opts = result.value();
     REQUIRE(opts.filepath == "test.csv");
     REQUIRE(opts.delimiter == ";");
     REQUIRE(opts.has_header == true);
     REQUIRE(opts.single_column_format == false);
-    REQUIRE(opts.time_column.value() == 1);
-    REQUIRE(opts.data_column.value() == 2);
+    REQUIRE(opts.time_column == 1);
+    REQUIRE(opts.data_column == 2);
 }
 
 TEST_CASE("CSVAnalogLoaderOptions - Default Values", "[reflection][analog][csv]") {
-    nlohmann::json json_obj = {
+    nlohmann::json const json_obj = {
             {"filepath", "minimal.csv"}};
 
     auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
 
     REQUIRE(result);
 
-    auto opts = result.value();
+    auto const opts = result.value();
     REQUIRE(opts.filepath == "minimal.csv");
-
-    // Optional fields should not be set when not provided in JSON
-    REQUIRE_FALSE(opts.delimiter.has_value());
-    REQUIRE_FALSE(opts.has_header.has_value());
-    REQUIRE_FALSE(opts.single_column_format.has_value());
-    REQUIRE_FALSE(opts.time_column.has_value());
-    REQUIRE_FALSE(opts.data_column.has_value());
-
-    // Check defaults via helper methods
-    REQUIRE(opts.getDelimiter() == ",");
-    REQUIRE(opts.getHasHeader() == false);
-    REQUIRE(opts.getSingleColumnFormat() == true);
-    REQUIRE(opts.getTimeColumn() == 0);
-    REQUIRE(opts.getDataColumn() == 1);
+    REQUIRE(opts.delimiter == ",");
+    REQUIRE(opts.has_header == false);
+    REQUIRE(opts.single_column_format == true);
+    REQUIRE(opts.time_column == 0);
+    REQUIRE(opts.data_column == 1);
 }
 
 TEST_CASE("CSVAnalogLoaderOptions - Validation", "[reflection][analog][csv]") {
     SECTION("Negative time_column should fail") {
-        nlohmann::json json_obj = {
+        nlohmann::json const json_obj = {
                 {"filepath", "test.csv"},
                 {"time_column", -1}};
 
         auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
-        REQUIRE_FALSE(result);
+        REQUIRE(result);
+        REQUIRE(validate(result.value()).has_value());
     }
 
     SECTION("Negative data_column should fail") {
-        nlohmann::json json_obj = {
+        nlohmann::json const json_obj = {
                 {"filepath", "test.csv"},
                 {"data_column", -5}};
 
         auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
-        REQUIRE_FALSE(result);
+        REQUIRE(result);
+        REQUIRE(validate(result.value()).has_value());
+    }
+
+    SECTION("Empty delimiter should fail") {
+        nlohmann::json const json_obj = {
+                {"filepath", "test.csv"},
+                {"delimiter", ""}};
+
+        auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+        REQUIRE(result);
+        REQUIRE(validate(result.value()).has_value());
     }
 }
 
@@ -302,13 +305,13 @@ TEST_CASE("CSVAnalogLoaderOptions - Serialization Round-trip", "[reflection][ana
     auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
     REQUIRE(result);
 
-    auto parsed = result.value();
+    auto const parsed = result.value();
     REQUIRE(parsed.filepath == original.filepath);
     REQUIRE(parsed.delimiter == original.delimiter);
     REQUIRE(parsed.has_header == original.has_header);
     REQUIRE(parsed.single_column_format == original.single_column_format);
-    REQUIRE(parsed.time_column.value() == original.time_column.value());
-    REQUIRE(parsed.data_column.value() == original.data_column.value());
+    REQUIRE(parsed.time_column == original.time_column);
+    REQUIRE(parsed.data_column == original.data_column);
 }
 
 
