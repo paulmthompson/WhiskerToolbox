@@ -78,13 +78,14 @@ void TableViewerWidget::setTableConfiguration(std::unique_ptr<IRowSelector> row_
 
     if (row_selector && data_manager) {
         _total_rows = row_selector->getRowCount();
+        auto const column_count = column_infos.size();
         QStringList desiredOrder = _currentColumnOrder;
         _model->setSourceTable(std::move(row_selector), std::move(column_infos), data_manager, row_source);
 
         // Update UI
         ui->table_name_label->setText(QString("Table: %1").arg(_table_name));
         ui->row_count_label->setText(QString("Rows: %1").arg(_total_rows));
-        ui->column_count_label->setText(QString("Columns: %1").arg(column_infos.size()));
+        ui->column_count_label->setText(QString("Columns: %1").arg(column_count));
         // Navigation hidden; skip controls
         // Initialize or reapply column order
         if (!desiredOrder.isEmpty()) {

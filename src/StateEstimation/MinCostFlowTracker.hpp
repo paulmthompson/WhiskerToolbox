@@ -1069,13 +1069,9 @@ private:
                             // do not double-claim it. Treat as no assignment and let fallback/termination handle it.
                             auto used_key_current = std::make_pair(static_cast<long long>(f.getValue()), best_entity);
                             if (used.count(used_key_current)) {
-                                // I think this might be a false positive
-                                //
                                 found_assignment = false;
-                            }
-
-                            Eigen::VectorXd obs = _feature_extractor->getFilterFeatures(*best_data);
-                            if (chain.filter) {
+                            } else if (chain.filter) {
+                                Eigen::VectorXd obs = _feature_extractor->getFilterFeatures(*best_data);
                                 chain.filter->update(chain.predicted, {obs});
 
                                 // Check covariance health
@@ -1107,6 +1103,7 @@ private:
                                 chain.curr_data = best_data;
                                 this_frame_entities.erase(best_entity);
                                 remaining_chains.push_back(std::move(chain));
+                                continue;
                             }
                         }
 
