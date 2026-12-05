@@ -6,11 +6,11 @@
 #include "Spike2PythonFormatLoader.hpp"
 
 #include "PythonEngine.hpp"
+#include "Spike2PythonFormatLoader_Schema.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <pybind11/embed.h>
@@ -226,7 +226,7 @@ std::string Spike2PythonFormatLoader::getLoaderName() const {
 }
 
 std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
-    auto schema = extractParameterSchema<Spike2SonPyLoaderOptions>();
+    auto schema = getSpike2SonPyLoaderSchema();
     return std::vector<LoaderInfo>{
             {kSpike2Format, DM_DataType::Analog, "Spike2 waveform/realwave channels via SonPy", true, schema},
             {kSpike2Format, DM_DataType::DigitalEvent, "Spike2 event channels via SonPy", true, schema},

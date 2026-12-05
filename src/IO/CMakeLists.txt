@@ -158,6 +158,8 @@ if(ENABLE_SPIKE2_SONPY)
     add_library(DataManagerIO_Spike2SonPy STATIC
         formats/Spike2/Spike2PythonFormatLoader.hpp
         formats/Spike2/Spike2PythonFormatLoader.cpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.hpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.cpp
     )
 
     target_include_directories(DataManagerIO_Spike2SonPy PUBLIC

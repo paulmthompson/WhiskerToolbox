@@ -4,6 +4,7 @@
  */
 
 #include "IO/formats/Spike2/Spike2PythonFormatLoader.hpp"
+#include "IO/formats/Spike2/Spike2PythonFormatLoader_Schema.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -150,4 +151,32 @@ TEST_CASE("Spike2PythonFormatLoader converts fake interval payload", "[io][spike
     REQUIRE(intervals->size() == 2);
     REQUIRE(intervals->getStoredInterval(0).start == TimeFrameIndex{20});
     REQUIRE(intervals->getStoredInterval(1).end == TimeFrameIndex{45});
+}
+
+TEST_CASE("Spike2PythonFormatLoader schemas are annotated", "[io][spike2]") {
+    Spike2PythonFormatLoader const loader(engine());
+
+    SECTION("Spike2SonPyLoaderOptions via getLoaderInfo") {
+        auto infos = loader.getLoaderInfo();
+        REQUIRE(infos.size() == 3);
+
+        for (auto const & info: infos) {
+            CHECK(info.format == "spike2");
+            CHECK(info.supports_batch);
+            REQUIRE(info.schema.fields.size() == 4);
+            for (auto const & field: info.schema.fields) {
+                INFO("Checking tooltip for field: " << field.name);
+                CHECK_FALSE(field.tooltip.empty());
+            }
+        }
+    }
+
+    SECTION("Spike2ProcessingOptions schema factory") {
+        auto const schema = getSpike2ProcessingOptionsSchema();
+        REQUIRE(schema.fields.size() == 2);
+        for (auto const & field: schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
 }
