@@ -5,11 +5,90 @@ format: html
 
 ### Clang Format
 
+Use `.clang-format` at the repository root to format modified C++ files:
+
+```bash
+clang-format -i path/to/file.cpp
+```
+
 ### Clang Tidy
 
-### Include What you Use (IWYU)
+The repository root contains an aspirational `.clang-tidy` configuration used for IDE hints and
+PR diff checks. Because older files still accumulate warnings under the full `.clang-tidy` rule set,
+regression-free enforcement uses the **CodeChecker Passing Floor** described below.
 
-### Code Checker
+### Code Checker (Passing Floor / Ratchet)
+
+We maintain an always-green **static analysis floor** under `tools/static_analysis/` using
+[CodeChecker](https://codechecker.readthedocs.io/). Unlike the aspirational `.clang-tidy`, every
+check listed in a floor config has been driven to **0 warnings** across its declared scope.
+
+As additional checks or modules are cleaned up, promote them into the corresponding floor config
+in the same commit as the fixes so regressions are caught immediately.
+
+#### Config files (`tools/static_analysis/`)
+
+| File | Scope | What it enforces |
+|---|---|---|
+| `floor_clang_tidy.json` | All `src/` production code | 9 high-SNR `clang-tidy` bug checks (see ledger below) |
+| `floor_clangsa_core.json` | `src/DataObjects/*`, `src/DataManager/*` (incl. tests) | Full `clangsa --enable sensitive` profile (68 checkers) |
+| `floor_clangsa_gui.json` | `src/WhiskerToolbox/*` | `cplusplus.NewDelete`, `core.CallAndMessage`, `core.NonNullParamChecker` |
+| `skipfile.txt` | — | Includes `*/src/*`, excludes `_autogen`, `cmake_pch`, third-party & system headers |
+| `skipfile_prod.txt` | — | Same as `skipfile.txt`, plus excludes `*.test.cpp` / `*.test.hpp` |
+| `tidyargs.txt` / `saargs.txt` | — | Passes `-Wdeprecated` so Clang's `__DEPRECATED` macro matches CMake PCH files |
+
+#### Current Passing Floor Ledger
+
+**`clang-tidy` (`floor_clang_tidy.json` — all `src/` production code):**
+
+- `bugprone-use-after-move`
+- `cppcoreguidelines-slicing`
+- `bugprone-dangling-handle`
+- `bugprone-unchecked-optional-access` *(tests excluded via `skipfile_prod.txt` because Catch2's `REQUIRE` macro is not marked `[[noreturn]]`)*
+- `bugprone-infinite-loop`
+- `bugprone-suspicious-stringview-data-usage`
+- `bugprone-stringview-nullptr`
+- `bugprone-copy-constructor-init`
+- `bugprone-virtual-near-miss`
+
+**`clangsa` (`floor_clangsa_core.json` — `src/DataObjects/*` and `src/DataManager/*`):**
+
+- Full `default` + `sensitive` profile (68 checkers, including `core.*`, `cplusplus.*`, `deadcode.DeadStores`, `optin.cplusplus.UninitializedObject`, `optin.cplusplus.VirtualCall`, `optin.core.EnumCastOutOfRange`).
+
+**`clangsa` (`floor_clangsa_gui.json` — `src/WhiskerToolbox/*`):**
+
+- `cplusplus.NewDelete` (use-after-free, double-free, e.g. `QCache::insert()` ownership traps)
+- `core.CallAndMessage` (null-pointer method calls)
+- `core.NonNullParamChecker` (forming references to null pointers / passing null to non-null params)
+
+#### Running the floor
+
+From the repository root (with `CodeChecker` on `PATH` or installed in a conda env named `codechecker`):
+
+```bash
+# Fast check on only git-modified production files under src/ (~5-15s):
+./tools/static_analysis/run_floor.sh tidy --diff
+
+# Full clang-tidy floor across all src/ production files:
+./tools/static_analysis/run_floor.sh tidy
+
+# Module-scoped Clang Static Analyzer floors:
+./tools/static_analysis/run_floor.sh clangsa-core
+./tools/static_analysis/run_floor.sh clangsa-gui
+
+# Everything in the passing floor:
+./tools/static_analysis/run_floor.sh all
+```
+
+Override defaults with environment variables if needed (for example, `BUILD_DIR=out/build/Clang/Debug JOBS=6 ./tools/static_analysis/run_floor.sh tidy`).
+
+#### Notes & Known Quirks
+
+- **PCH compatibility:** When CodeChecker disables default compiler warnings (`-Wno-everything` / `-Wno-deprecated`), Clang toggles its predefined `__DEPRECATED` macro off and rejects `.pch` files built without `-Wno-deprecated`. `tidyargs.txt` (`--extra-arg=-Wdeprecated`) and `saargs.txt` (`-Wdeprecated`) restore `__DEPRECATED` cleanly and are harmless on non-PCH builds.
+- **Test files and `bugprone-unchecked-optional-access`:** Catch2's `REQUIRE(opt.has_value())` does not expand to a `[[noreturn]]` path, so Clang's dataflow engine treats subsequent `*opt` / `opt->` accesses in tests as unchecked. Production code is checked strictly via `skipfile_prod.txt`.
+- **Memory usage on 16 GiB hosts:** `JOBS=4` is the default to avoid excessive RAM usage on heavy Qt/libtorch/mlpack translation units.
+
+### Include What you Use (IWYU)
 
 ### Optview2
 

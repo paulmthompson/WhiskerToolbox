@@ -141,7 +141,9 @@ QVariant NpyDatasetPreviewModel::data(QModelIndex const & index, int role) const
         if (!chunk) {
             return QVariant("Error");
         }
-        _chunk_cache.insert(chunk_idx, chunk);
+        if (!_chunk_cache.insert(chunk_idx, chunk)) {
+            return QVariant("Error");
+        }
     }
 
     qint64 row_in_chunk = row - chunk->start_row;

@@ -152,7 +152,9 @@ QVariant HDF5DatasetPreviewModel::data(QModelIndex const & index, int role) cons
         if (!chunk) {
             return QVariant("Error");
         }
-        _chunk_cache.insert(chunk_idx, chunk);
+        if (!_chunk_cache.insert(chunk_idx, chunk)) {
+            return QVariant("Error");
+        }
     }
     
     // Get data from chunk

@@ -1883,13 +1883,13 @@ void TableDesignerWidget::rebuildPreviewNow() {
 }
 
 void TableDesignerWidget::refreshComputersTree() {
-    if (!_data_manager) return;
+    if (!_data_manager || !ui->computers_tree) return;
 
     _updating_computers_tree = true;
 
     // Preserve previous checkbox states and custom column names
     std::map<std::string, std::pair<Qt::CheckState, QString>> previous_states;
-    if (ui->computers_tree && ui->computers_tree->topLevelItemCount() > 0) {
+    if (ui->computers_tree->topLevelItemCount() > 0) {
         for (int i = 0; i < ui->computers_tree->topLevelItemCount(); ++i) {
             auto * top_level_item = ui->computers_tree->topLevelItem(i);
             // Handle both grouped and individual modes
