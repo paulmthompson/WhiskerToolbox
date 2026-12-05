@@ -666,3 +666,48 @@ TEST_CASE("parameter_schema::detail::extractParameterSchema with NoUIHints tag",
     REQUIRE(mode != nullptr);
     CHECK(mode->allowed_values.empty());
 }
+
+TEST_CASE("ElementRegistry applies explicit schema annotators for TransformsV2 algorithms",
+          "[transforms][v2][schema][registry]") {
+    auto const & registry = ElementRegistry::instance();
+
+    std::vector<std::string> const annotated_transforms = {
+            "AnalogDifference",
+            "TensorCAR",
+            "TensorCentralDifference",
+            "TensorTemporalNeighbors",
+            "TensorWhitening",
+            "SpikeWaveformExtraction",
+            "SwindaleEventDetection",
+    };
+
+    for (auto const & name: annotated_transforms) {
+        DYNAMIC_SECTION("Transform: " << name) {
+            auto const * schema = registry.getParameterSchema(name);
+            REQUIRE(schema != nullptr);
+            REQUIRE_FALSE(schema->fields.empty());
+            for (auto const & field: schema->fields) {
+                INFO("Checking tooltip for " << name << "." << field.name);
+                CHECK_FALSE(field.tooltip.empty());
+            }
+        }
+    }
+
+    SECTION("TensorTemporalNeighbors preserves min_value hints") {
+        auto const * schema = registry.getParameterSchema("TensorTemporalNeighbors");
+        REQUIRE(schema != nullptr);
+        REQUIRE(schema->field("lag_range") != nullptr);
+        CHECK(schema->field("lag_range")->min_value == std::optional<double>{0.0});
+        REQUIRE(schema->field("lag_step") != nullptr);
+        CHECK(schema->field("lag_step")->min_value == std::optional<double>{1.0});
+    }
+
+    SECTION("SwindaleEventDetection preserves FilePath hint") {
+        auto const * schema = registry.getParameterSchema("SwindaleEventDetection");
+        REQUIRE(schema != nullptr);
+        auto const * cfg = schema->field("probe_config_path");
+        REQUIRE(cfg != nullptr);
+        CHECK(cfg->path_field_kind == PathFieldKind::FilePath);
+        CHECK(cfg->file_dialog_id == "swindale_probe_cfg_open");
+    }
+}

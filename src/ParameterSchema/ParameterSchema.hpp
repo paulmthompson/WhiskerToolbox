@@ -198,4 +198,23 @@ struct ConstraintInfo {
 /// Extract validator constraint information from a type string
 ConstraintInfo extractConstraints(std::string const & type_str);
 
+namespace parameter_schema::detail {
+
+/**
+ * @brief Look up a field descriptor by name, failing loudly if it does not exist.
+ *
+ * Prefer this over `if (auto * f = schema.field("..."))` inside schema
+ * annotators so renaming a struct field catches stale annotations immediately
+ * instead of silently dropping tooltips or constraints.
+ *
+ * @param schema Schema being annotated
+ * @param name   Exact C++ member name in the parameter struct
+ * @return Mutable reference to the matching ParameterFieldDescriptor
+ */
+[[nodiscard]] ParameterFieldDescriptor & requireField(
+        ParameterSchema & schema,
+        std::string const & name);
+
+}// namespace parameter_schema::detail
+
 #endif// NEURALYZER_V2_PARAMETER_SCHEMA_HPP

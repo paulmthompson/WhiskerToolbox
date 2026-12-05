@@ -125,7 +125,9 @@ TEST_CASE("SwindaleEventDetection supports NegativeTrough alignment", "[Transfor
 }
 
 TEST_CASE("SwindaleEventDetectionParams extracts valid schema with FilePath hint", "[TransformsV2][SwindaleEventDetection]") {
-    auto schema = extractParameterSchema<Neuralyzer::Transforms::V2::SwindaleEventDetectionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            Neuralyzer::Transforms::V2::SwindaleEventDetectionParams>(
+            Neuralyzer::Transforms::V2::annotateSwindaleEventDetectionSchema);
 
     auto const * cfg_field = schema.field("probe_config_path");
     REQUIRE(cfg_field != nullptr);
@@ -162,4 +164,3 @@ TEST_CASE("SwindaleEventDetection with template realignment refines timestamps",
     REQUIRE(events != nullptr);
     REQUIRE(events->size() == 3);
 }
-

@@ -10,6 +10,7 @@
 #include <vector>
 
 class TensorData;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -66,6 +67,9 @@ struct TensorWhiteningParams {
         TensorData const & input,
         TensorWhiteningParams const & params,
         ComputeContext const & ctx) -> std::shared_ptr<TensorData>;
+
+/// @brief Annotate ParameterSchema for TensorWhiteningParams UI hints.
+void annotateTensorWhiteningSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2::Examples
 

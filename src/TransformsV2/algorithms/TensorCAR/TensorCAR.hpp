@@ -13,6 +13,7 @@
 #include <vector>
 
 class TensorData;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -72,6 +73,9 @@ struct TensorCARParams {
         TensorData const & input,
         TensorCARParams const & params,
         ComputeContext const & ctx) -> std::shared_ptr<TensorData>;
+
+/// @brief Annotate ParameterSchema for TensorCARParams UI hints.
+void annotateTensorCARSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2::Examples
 

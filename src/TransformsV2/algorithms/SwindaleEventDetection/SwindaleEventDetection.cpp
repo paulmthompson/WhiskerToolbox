@@ -7,6 +7,7 @@
 
 #include "CoreUtilities/ProbeGeometry/SwindaleSpikeSorterLoader.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "ParameterSchema/ParameterSchema.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
@@ -482,6 +483,41 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
 
     ctx.reportProgress(100);
     return out_series;
+}
+
+void annotateSwindaleEventDetectionSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & cfg = requireField(schema, "probe_config_path");
+    cfg.path_field_kind = PathFieldKind::FilePath;
+    cfg.file_dialog_id = "swindale_probe_cfg_open";
+    cfg.tooltip =
+            "Path to SpikeSorter electrode configuration file (.cfg) specifying probe geometry (e.g. electrode.cfg)";
+
+    requireField(schema, "channel_positions").tooltip =
+            "Explicit probe channel coordinates in micrometers (used when probe_config_path is empty)";
+    requireField(schema, "enable_template_realignment").tooltip =
+            "Enable iterative multichannel template realignment to refine spike times against cluster mean waveforms (matches SpikeSorter)";
+    requireField(schema, "template_search_window_ms").tooltip =
+            "Maximum temporal search shift in milliseconds for template realignment (default: 0.50 ms)";
+    requireField(schema, "template_max_iterations").tooltip =
+            "Maximum Expectation-Maximization iterations for template realignment (default: 3)";
+    requireField(schema, "method").tooltip =
+            "Stage 1 candidate proto-event detection method (DynamicMultiphasic recommended for extracellular APs)";
+    requireField(schema, "threshold_multiplier").tooltip =
+            "Primary detection threshold multiplier in units of noise (threshold = multiplier * MAD / 0.6745; default: 5.0)";
+    requireField(schema, "multiphasic_window_ms").tooltip =
+            "Temporal window width in milliseconds for 2T excursion test (default: 0.20 ms)";
+    requireField(schema, "alignment_method").tooltip =
+            "Spike event time alignment method on center channel (V2WeightedCOG or NegativeTrough)";
+    requireField(schema, "clustering_method").tooltip =
+            "Stage 2 spatio-temporal proto-event clustering method (GradientAscent or SpatioTemporalWindow)";
+    requireField(schema, "temporal_sigma_ms").tooltip =
+            "Temporal clustering lockout / GAC kernel sigma in milliseconds (default: 0.25 ms)";
+    requireField(schema, "spatial_sigma_um").tooltip =
+            "Spatial clustering lockout / GAC kernel sigma in micrometers (default: 80.0 um)";
+    requireField(schema, "sampling_rate_hz").tooltip =
+            "Acquisition sampling rate in Hz (default: 30000 Hz)";
 }
 
 }// namespace Neuralyzer::Transforms::V2

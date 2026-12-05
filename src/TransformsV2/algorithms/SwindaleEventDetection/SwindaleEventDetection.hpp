@@ -18,7 +18,6 @@
  */
 
 #include "CoreUtilities/ProbeGeometry/ChannelPosition.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <rfl.hpp>
 #include <rfl/json.hpp>
@@ -28,6 +27,7 @@
 #include <vector>
 
 class TensorData;
+struct ParameterSchema;
 class DigitalEventSeries;
 
 namespace Neuralyzer::Transforms::V2 {
@@ -127,53 +127,9 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
         SwindaleEventDetectionParams const & params,
         ComputeContext const & ctx);
 
-}// namespace Neuralyzer::Transforms::V2
+/// @brief Annotate ParameterSchema for SwindaleEventDetectionParams UI hints.
+void annotateSwindaleEventDetectionSchema(ParameterSchema & schema);
 
-/**
- * @brief ParameterUIHints specialization for SwindaleEventDetectionParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::SwindaleEventDetectionParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("probe_config_path")) {
-            f->path_field_kind = PathFieldKind::FilePath;
-            f->file_dialog_id = "swindale_probe_cfg_open";
-            f->tooltip = "Path to SpikeSorter electrode configuration file (.cfg) specifying probe geometry (e.g. electrode.cfg)";
-        }
-        if (auto * f = schema.field("enable_template_realignment")) {
-            f->tooltip = "Enable iterative multichannel template realignment to refine spike times against cluster mean waveforms (matches SpikeSorter)";
-        }
-        if (auto * f = schema.field("template_search_window_ms")) {
-            f->tooltip = "Maximum temporal search shift in milliseconds for template realignment (default: 0.50 ms)";
-        }
-        if (auto * f = schema.field("template_max_iterations")) {
-            f->tooltip = "Maximum Expectation-Maximization iterations for template realignment (default: 3)";
-        }
-        if (auto * f = schema.field("method")) {
-            f->tooltip = "Stage 1 candidate proto-event detection method (DynamicMultiphasic recommended for extracellular APs)";
-        }
-        if (auto * f = schema.field("threshold_multiplier")) {
-            f->tooltip = "Primary detection threshold multiplier in units of noise (threshold = multiplier * MAD / 0.6745; default: 5.0)";
-        }
-        if (auto * f = schema.field("multiphasic_window_ms")) {
-            f->tooltip = "Temporal window width in milliseconds for 2T excursion test (default: 0.20 ms)";
-        }
-        if (auto * f = schema.field("alignment_method")) {
-            f->tooltip = "Spike event time alignment method on center channel (V2WeightedCOG or NegativeTrough)";
-        }
-        if (auto * f = schema.field("clustering_method")) {
-            f->tooltip = "Stage 2 spatio-temporal proto-event clustering method (GradientAscent or SpatioTemporalWindow)";
-        }
-        if (auto * f = schema.field("temporal_sigma_ms")) {
-            f->tooltip = "Temporal clustering lockout / GAC kernel sigma in milliseconds (default: 0.25 ms)";
-        }
-        if (auto * f = schema.field("spatial_sigma_um")) {
-            f->tooltip = "Spatial clustering lockout / GAC kernel sigma in micrometers (default: 80.0 um)";
-        }
-        if (auto * f = schema.field("sampling_rate_hz")) {
-            f->tooltip = "Acquisition sampling rate in Hz (default: 30000 Hz)";
-        }
-    }
-};
+}// namespace Neuralyzer::Transforms::V2
 
 #endif// NEURALYZER_V2_SWINDALE_EVENT_DETECTION_HPP

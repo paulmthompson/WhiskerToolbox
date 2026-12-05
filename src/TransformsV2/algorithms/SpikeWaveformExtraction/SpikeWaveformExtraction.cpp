@@ -7,6 +7,7 @@
 
 #include "CoreMath/sinc_interpolation.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "ParameterSchema/ParameterSchema.hpp"
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
@@ -308,6 +309,29 @@ std::shared_ptr<TensorData> extractSpikeWaveforms(
     }
 
     return detail::extractWaveformSnippetsImpl(voltage_data, events, params, ctx);
+}
+
+void annotateSpikeWaveformExtractionSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "pre_window_ms").tooltip =
+            "Pre-spike temporal extraction window in milliseconds (default: 0.50 ms)";
+    requireField(schema, "post_window_ms").tooltip =
+            "Post-spike temporal extraction window in milliseconds (default: 1.00 ms)";
+    requireField(schema, "channels_of_interest").tooltip =
+            "0-based channel indices of interest (e.g. tetrode or shank subset). Leave empty to extract all channels.";
+    requireField(schema, "filter_by_primary_channel").tooltip =
+            "If true, only events whose center channel falls within channels_of_interest are extracted.";
+    requireField(schema, "alignment_mode").tooltip =
+            "Waveform re-alignment method (OriginalEventTime, LocalNegativeTrough, SincSubSampleCOG).";
+    requireField(schema, "search_window_ms").tooltip =
+            "Maximum search window width in milliseconds for template / peak alignment (default: 0.50 ms).";
+    requireField(schema, "sinc_upsample_factor").tooltip =
+            "Upsampling factor for sub-sample sinc interpolation (default: 4x).";
+    requireField(schema, "output_upsampled_points").tooltip =
+            "If true, output columns contain the full upsampled waveform points instead of grid-resampled points.";
+    requireField(schema, "sampling_rate_hz").tooltip =
+            "Acquisition sampling rate in Hz (default: 30000 Hz).";
 }
 
 }// namespace Neuralyzer::Transforms::V2

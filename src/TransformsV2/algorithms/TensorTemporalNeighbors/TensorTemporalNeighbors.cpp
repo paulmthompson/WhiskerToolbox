@@ -246,35 +246,29 @@ auto tensorTemporalNeighbors(
                     out_col_names));
 }
 
-}// namespace Neuralyzer::Transforms::V2::Examples
+void annotateTensorTemporalNeighborsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
 
-/**
- * @brief ParameterUIHints specialization for TensorTemporalNeighborParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::Examples::TensorTemporalNeighborParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("lag_range")) {
-            f->tooltip = "Maximum lag offset magnitude (past). 0 disables lags.";
-            f->min_value = 0;
-        }
-        if (auto * f = schema.field("lag_step")) {
-            f->tooltip = "Step size between lag offsets";
-            f->min_value = 1;
-        }
-        if (auto * f = schema.field("lead_range")) {
-            f->tooltip = "Maximum lead offset magnitude (future). 0 disables leads.";
-            f->min_value = 0;
-        }
-        if (auto * f = schema.field("lead_step")) {
-            f->tooltip = "Step size between lead offsets";
-            f->min_value = 1;
-        }
-        if (auto * f = schema.field("boundary_policy")) {
-            f->tooltip = "How to handle rows where an offset falls outside the tensor";
-        }
-        if (auto * f = schema.field("include_original")) {
-            f->tooltip = "Include the original (unshifted) columns in the output";
-        }
-    }
-};
+    auto & lag_range = requireField(schema, "lag_range");
+    lag_range.tooltip = "Maximum lag offset magnitude (past). 0 disables lags.";
+    lag_range.min_value = 0.0;
+
+    auto & lag_step = requireField(schema, "lag_step");
+    lag_step.tooltip = "Step size between lag offsets";
+    lag_step.min_value = 1.0;
+
+    auto & lead_range = requireField(schema, "lead_range");
+    lead_range.tooltip = "Maximum lead offset magnitude (future). 0 disables leads.";
+    lead_range.min_value = 0.0;
+
+    auto & lead_step = requireField(schema, "lead_step");
+    lead_step.tooltip = "Step size between lead offsets";
+    lead_step.min_value = 1.0;
+
+    requireField(schema, "boundary_policy").tooltip =
+            "How to handle rows where an offset falls outside the tensor";
+    requireField(schema, "include_original").tooltip =
+            "Include the original (unshifted) columns in the output";
+}
+
+}// namespace Neuralyzer::Transforms::V2::Examples
