@@ -4,6 +4,7 @@
 #include "analogtimeseries/Analog_Time_Series_CSV_Schema.hpp"
 #include "common/CSV_Loaders.hpp"
 #include "digitaltimeseries/Digital_Event_Series_CSV.hpp"
+#include "digitaltimeseries/Digital_Event_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_CSV.hpp"
 #include "digitaltimeseries/MultiColumnBinaryCSV.hpp"
 
@@ -1001,7 +1002,7 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
             {"csv", DM_DataType::Analog, "CSV analog time series",
              getCSVAnalogSaverSchema()},
             {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps",
-             extractParameterSchema<CSVEventSaverOptions>()},
+             getCSVEventSaverSchema()},
             {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)",
              extractParameterSchema<CSVIntervalSaverOptions>()},
             {"csv", DM_DataType::Mask, "CSV mask RLE data",
@@ -1017,6 +1018,8 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
     return {
             {"csv", DM_DataType::Analog, "CSV analog time series", false,
              getCSVAnalogLoaderSchema()},
+            {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps", true,
+             getCSVEventLoaderSchema()},
     };
 }
 

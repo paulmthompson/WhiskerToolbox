@@ -339,3 +339,49 @@ TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
         CHECK(precision->max_value == std::optional<double>{15.0});
     }
 }
+
+TEST_CASE("CSVLoader DigitalEvent loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVEventLoaderOptions via getLoaderInfo") {
+        auto event_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
+        REQUIRE(event_loaders.size() == 1);
+
+        auto const & info = event_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalEvent);
+        CHECK(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 8);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("CSVEventSaverOptions via getSaverInfo") {
+        auto event_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalEvent);
+        REQUIRE(event_savers.size() == 1);
+
+        auto const & info = event_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalEvent);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * precision = info.schema.field("precision");
+        REQUIRE(precision != nullptr);
+        CHECK(precision->min_value == std::optional<double>{0.0});
+        CHECK(precision->max_value == std::optional<double>{15.0});
+    }
+}
