@@ -7,6 +7,23 @@
 #include "IO/core/LoaderInfo.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "IO/formats/Binary/BinaryFormatLoader.hpp"
+#include "IO/formats/CSV/CSVLoader.hpp"
+#include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
+#include "IO/formats/Numpy/NumpyFormatLoader.hpp"
+#include "IO/formats/Numpy/tensordata/Tensor_Data_numpy_Schema.hpp"
+
+#ifdef ENABLE_CAPNPROTO
+#include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
+#endif
+
+#ifdef ENABLE_HDF5
+#include "IO/formats/HDF5/HDF5FormatLoader.hpp"
+#endif
+
+#ifdef ENABLE_OPENCV
+#include "IO/formats/OpenCV/OpenCVFormatLoader.hpp"
+#endif
 
 #include <string>
 #include <vector>
@@ -183,3 +200,593 @@ TEST_CASE("LoaderInfo supports_batch flag is preserved through registry", "[Load
     REQUIRE(all.size() == 1);
     REQUIRE(all[0].supports_batch);
 }
+
+// ============================================================================
+// BinaryFormatLoader::getLoaderInfo() schema verification
+// ============================================================================
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto interval_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
+    REQUIRE(interval_loaders.size() == 1);
+
+    auto const & info = interval_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::DigitalInterval);
+    CHECK_FALSE(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 5);
+
+    auto const * filepath = info.schema.field("filepath");
+    REQUIRE(filepath != nullptr);
+    CHECK_FALSE(filepath->tooltip.empty());
+
+    auto const * header_size = info.schema.field("header_size_bytes");
+    REQUIRE(header_size != nullptr);
+    CHECK_FALSE(header_size->tooltip.empty());
+
+    auto const * data_type_bytes = info.schema.field("data_type_bytes");
+    REQUIRE(data_type_bytes != nullptr);
+    CHECK_FALSE(data_type_bytes->tooltip.empty());
+
+    auto const * channel = info.schema.field("channel");
+    REQUIRE(channel != nullptr);
+    CHECK_FALSE(channel->tooltip.empty());
+
+    auto const * transition_type = info.schema.field("transition_type");
+    REQUIRE(transition_type != nullptr);
+    CHECK_FALSE(transition_type->tooltip.empty());
+    CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+}
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto analog_loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
+    REQUIRE(analog_loaders.size() == 1);
+
+    auto const & info = analog_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::Analog);
+    CHECK(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 12);
+
+    for (auto const & field: info.schema.fields) {
+        INFO("Checking tooltip for field: " << field.name);
+        CHECK_FALSE(field.tooltip.empty());
+    }
+
+    auto const * binary_data_type = info.schema.field("binary_data_type");
+    REQUIRE(binary_data_type != nullptr);
+    CHECK(binary_data_type->allowed_values ==
+          std::vector<std::string>{"int8", "int16", "uint16", "float32", "float64"});
+
+    auto const * num_channels = info.schema.field("num_channels");
+    REQUIRE(num_channels != nullptr);
+    CHECK(num_channels->min_value == std::optional<double>{1.0});
+}
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto event_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
+    REQUIRE(event_loaders.size() == 1);
+
+    auto const & info = event_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::DigitalEvent);
+    CHECK_FALSE(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 5);
+    for (auto const & field: info.schema.fields) {
+        INFO("Checking tooltip for field: " << field.name);
+        CHECK_FALSE(field.tooltip.empty());
+    }
+
+    auto const * transition_type = info.schema.field("transition_type");
+    REQUIRE(transition_type != nullptr);
+    CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+}
+
+// ============================================================================
+// CSVLoader::getLoaderInfo() / getSaverInfo() schema verification
+// ============================================================================
+
+TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVAnalogLoaderOptions via getLoaderInfo") {
+        auto analog_loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
+        REQUIRE(analog_loaders.size() == 1);
+
+        auto const & info = analog_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Analog);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 6);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+            CHECK_FALSE(field.is_optional);
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+
+        auto const * time_col = info.schema.field("time_column");
+        REQUIRE(time_col != nullptr);
+        CHECK(time_col->min_value == std::optional<double>{0.0});
+
+        auto const * data_col = info.schema.field("data_column");
+        REQUIRE(data_col != nullptr);
+        CHECK(data_col->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVAnalogSaverOptions via getSaverInfo") {
+        auto analog_savers = registry.getSupportedSaveFormats(DM_DataType::Analog);
+        REQUIRE(analog_savers.size() == 1);
+
+        auto const & info = analog_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Analog);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * precision = info.schema.field("precision");
+        REQUIRE(precision != nullptr);
+        CHECK(precision->min_value == std::optional<double>{0.0});
+        CHECK(precision->max_value == std::optional<double>{15.0});
+    }
+}
+
+TEST_CASE("CSVLoader DigitalEvent loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVEventLoaderOptions via getLoaderInfo") {
+        auto event_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
+        REQUIRE(event_loaders.size() == 1);
+
+        auto const & info = event_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalEvent);
+        CHECK(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 8);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("CSVEventSaverOptions via getSaverInfo") {
+        auto event_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalEvent);
+        REQUIRE(event_savers.size() == 1);
+
+        auto const & info = event_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalEvent);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * precision = info.schema.field("precision");
+        REQUIRE(precision != nullptr);
+        CHECK(precision->min_value == std::optional<double>{0.0});
+        CHECK(precision->max_value == std::optional<double>{15.0});
+    }
+}
+
+TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVIntervalLoaderOptions via getLoaderInfo") {
+        auto interval_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
+        REQUIRE(interval_loaders.size() == 1);
+
+        auto const & info = interval_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalInterval);
+        CHECK(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 5);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+
+        auto const * start_col = info.schema.field("start_column");
+        REQUIRE(start_col != nullptr);
+        CHECK(start_col->min_value == std::optional<double>{0.0});
+
+        auto const * end_col = info.schema.field("end_column");
+        REQUIRE(end_col != nullptr);
+        CHECK(end_col->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVIntervalSaverOptions via getSaverInfo") {
+        auto interval_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalInterval);
+        REQUIRE(interval_savers.size() == 1);
+
+        auto const & info = interval_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalInterval);
+        REQUIRE(info.schema.fields.size() == 6);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+TEST_CASE("CSVLoader Line loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVSingleFileLineLoaderOptions via getLoaderInfo") {
+        auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
+        REQUIRE(line_loaders.size() == 1);
+
+        auto const & info = line_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Line);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * height = info.schema.field("height");
+        REQUIRE(height != nullptr);
+        CHECK(height->is_optional);
+        CHECK(height->min_value == std::optional<double>{1.0});
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK_FALSE(delimiter->is_optional);
+    }
+
+    SECTION("CSVSingleFileLineSaverOptions via getSaverInfo") {
+        auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
+        REQUIRE(line_savers.size() == 1);
+
+        auto const & info = line_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Line);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+
+    SECTION("CSVMultiFileLineLoaderOptions and CSVMultiFileLineSaverOptions schemas") {
+        auto const multi_load = getCSVMultiFileLineLoaderSchema();
+        REQUIRE(multi_load.fields.size() == 8);
+        for (auto const & field: multi_load.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const multi_save = getCSVMultiFileLineSaverSchema();
+        REQUIRE(multi_save.fields.size() == 8);
+        for (auto const & field: multi_save.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVMaskRLELoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * height = info.schema.field("height");
+        REQUIRE(height != nullptr);
+        CHECK(height->is_optional);
+        CHECK(height->min_value == std::optional<double>{1.0});
+
+        auto const * rle_delim = info.schema.field("rle_delimiter");
+        REQUIRE(rle_delim != nullptr);
+        CHECK_FALSE(rle_delim->is_optional);
+        CHECK(rle_delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("CSVMaskRLESaverOptions via getSaverInfo") {
+        auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
+        REQUIRE(mask_savers.size() == 1);
+
+        auto const & info = mask_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Mask);
+        REQUIRE(info.schema.fields.size() == 6);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVPointLoaderOptions and DLCPointLoaderOptions via getLoaderInfo") {
+        auto point_loaders = registry.getSupportedLoadFormats(DM_DataType::Points);
+        REQUIRE(point_loaders.size() == 2);
+
+        auto const & csv_info = point_loaders[0];
+        CHECK(csv_info.format == "csv");
+        CHECK(csv_info.data_type == DM_DataType::Points);
+        CHECK_FALSE(csv_info.supports_batch);
+        REQUIRE(csv_info.schema.fields.size() == 8);
+        for (auto const & field: csv_info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+        auto const * nan_field = csv_info.schema.field("nan_handling");
+        REQUIRE(nan_field != nullptr);
+        CHECK(nan_field->type_name == "enum");
+        CHECK_FALSE(nan_field->is_optional);
+
+        auto const & dlc_info = point_loaders[1];
+        CHECK(dlc_info.format == "dlc_csv");
+        CHECK(dlc_info.data_type == DM_DataType::Points);
+        CHECK(dlc_info.supports_batch);
+        REQUIRE(dlc_info.schema.fields.size() == 5);
+        for (auto const & field: dlc_info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+        auto const * likelihood = dlc_info.schema.field("likelihood_threshold");
+        REQUIRE(likelihood != nullptr);
+        CHECK(likelihood->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVPointSaverOptions via getSaverInfo") {
+        auto point_savers = registry.getSupportedSaveFormats(DM_DataType::Points);
+        REQUIRE(point_savers.size() == 1);
+
+        auto const & info = point_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Points);
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVTensorLoaderOptions via getLoaderInfo") {
+        auto tensor_loaders = registry.getSupportedLoadFormats(DM_DataType::Tensor);
+        REQUIRE(tensor_loaders.size() == 1);
+
+        auto const & info = tensor_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Tensor);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 3);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("CSVTensorSaverOptions via getSaverInfo") {
+        auto tensor_savers = registry.getSupportedSaveFormats(DM_DataType::Tensor);
+        REQUIRE(tensor_savers.size() == 1);
+
+        auto const & info = tensor_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Tensor);
+        REQUIRE(info.schema.fields.size() == 5);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * precision = info.schema.field("precision");
+        REQUIRE(precision != nullptr);
+        CHECK(precision->min_value == std::optional<double>{0.0});
+        CHECK(precision->max_value == std::optional<double>{15.0});
+    }
+}
+
+#ifdef ENABLE_CAPNPROTO
+TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
+          "[LoaderRegistry][CapnProtoFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CapnProtoFormatLoader>());
+
+    SECTION("BinaryLineLoaderOptions via getLoaderInfo") {
+        auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
+        REQUIRE(line_loaders.size() == 1);
+
+        auto const & info = line_loaders[0];
+        CHECK(info.format == "capnp");
+        CHECK(info.data_type == DM_DataType::Line);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 1);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+
+    SECTION("BinaryLineSaverOptions via getSaverInfo") {
+        auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
+        REQUIRE(line_savers.size() == 1);
+
+        auto const & info = line_savers[0];
+        CHECK(info.format == "capnp");
+        CHECK(info.data_type == DM_DataType::Line);
+        REQUIRE(info.schema.fields.size() == 2);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif
+
+#ifdef ENABLE_HDF5
+TEST_CASE("HDF5FormatLoader Mask loader schema is annotated",
+          "[LoaderRegistry][HDF5FormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<HDF5FormatLoader>());
+
+    SECTION("HDF5MaskLoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "hdf5");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 4);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif
+
+TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
+          "[LoaderRegistry][NumpyFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<NumpyFormatLoader>());
+
+    SECTION("NpyTensorLoaderOptions via getLoaderInfo") {
+        auto tensor_loaders = registry.getSupportedLoadFormats(DM_DataType::Tensor);
+        REQUIRE(tensor_loaders.size() == 1);
+
+        auto const & info = tensor_loaders[0];
+        CHECK(info.format == "numpy");
+        CHECK(info.data_type == DM_DataType::Tensor);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 2);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * row_type = info.schema.field("row_type");
+        REQUIRE(row_type != nullptr);
+        CHECK(row_type->allowed_values == std::vector<std::string>{"ordinal", "time", "interval"});
+    }
+
+    SECTION("NpyTensorSaverOptions schema factory") {
+        auto const schema = getNpyTensorSaverSchema();
+        REQUIRE(schema.fields.size() == 2);
+        for (auto const & field: schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+#ifdef ENABLE_OPENCV
+TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
+          "[LoaderRegistry][OpenCVFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
+
+    SECTION("ImageMaskLoaderOptions via getLoaderInfo") {
+        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(mask_loaders.size() == 1);
+
+        auto const & info = mask_loaders[0];
+        CHECK(info.format == "image");
+        CHECK(info.data_type == DM_DataType::Mask);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 6);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * threshold = info.schema.field("threshold_value");
+        REQUIRE(threshold != nullptr);
+        CHECK(threshold->min_value == std::optional<double>{0.0});
+        CHECK(threshold->max_value == std::optional<double>{255.0});
+    }
+
+    SECTION("ImageMaskSaverOptions via getSaverInfo") {
+        auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
+        REQUIRE(mask_savers.size() == 1);
+
+        auto const & info = mask_savers[0];
+        CHECK(info.format == "image");
+        CHECK(info.data_type == DM_DataType::Mask);
+        REQUIRE(info.schema.fields.size() == 9);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif

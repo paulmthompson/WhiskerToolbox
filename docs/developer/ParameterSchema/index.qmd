@@ -16,8 +16,10 @@ The library has no Qt dependency and depends only on reflect-cpp and the C++ sta
 ```
 src/ParameterSchema/
 ├── CMakeLists.txt
-├── ParameterSchema.hpp   — All types, template function, and helper declarations
-└── ParameterSchema.cpp   — Non-template helper implementations
+├── PathFieldKind.hpp            — PathFieldKind enum (None, FilePath, DirectoryPath)
+├── ParameterSchema.hpp          — Lightweight runtime schema types, ParameterUIHints<T>, and string helpers (no reflect-cpp)
+├── ExtractParameterSchema.hpp   — Compile-time reflect-cpp extraction (parameter_schema::detail and legacy extractParameterSchema<T>())
+└── ParameterSchema.cpp          — Non-template helper implementations
 ```
 
 ## Key Types
@@ -83,13 +85,44 @@ struct ParameterUIHints<MyParams> {
 };
 ```
 
-## `extractParameterSchema<T>()`
+## Schema Extraction (`ExtractParameterSchema.hpp`)
 
-The core function template. Enumerates all fields of a reflect-cpp struct at compile time,
-parses type strings (stripping `std::optional<>`, `rfl::Validator<>` wrappers), extracts
-validator constraints, and applies any `ParameterUIHints<T>` specialization:
+Compile-time extraction lives in `"ParameterSchema/ExtractParameterSchema.hpp"`, keeping
+`<rfl.hpp>` and `<rfl/json.hpp>` out of `"ParameterSchema/ParameterSchema.hpp"` so runtime
+consumers (`IFormatLoader`, `LoaderInfo`, `SaverInfo`, `AutoParamWidget`, etc.) do not pull
+in reflect-cpp headers.
+
+### Explicit-Annotator Extraction (`parameter_schema::detail`)
+
+Preferred for format loaders and registries that own their UI hints locally in a `.cpp` file
+without global `ParameterUIHints<T>` template specializations (avoiding ODR and missing-include
+hazards):
 
 ```cpp
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+
+// With an explicit annotator callable (does not consult ParameterUIHints<T>):
+// Use requireField() so field-name typos fail loudly instead of silently skipping hints.
+ParameterSchema schema = parameter_schema::detail::extractParameterSchema<MyOptions>(
+    [](ParameterSchema & s) {
+        parameter_schema::detail::requireField(s, "threshold").tooltip =
+            "Detection threshold (0.0–1.0)";
+    });
+
+// Explicitly opting out of UI hints:
+ParameterSchema raw = parameter_schema::detail::extractParameterSchema<MyOptions>(
+    parameter_schema::detail::NoUIHints);
+```
+
+### Legacy `extractParameterSchema<T>()`
+
+Enumerates all fields of a reflect-cpp struct at compile time, parses type strings (stripping
+`std::optional<>`, `rfl::Validator<>` wrappers), extracts validator constraints, and applies
+any visible `ParameterUIHints<T>` specialization:
+
+```cpp
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+
 ParameterSchema schema = extractParameterSchema<MyParams>();
 ```
 
@@ -303,13 +336,76 @@ All types live in `WhiskerToolbox::Transforms::V2`. The namespace was preserved 
 extraction from TransformsV2 to avoid breaking all existing code that uses
 `using namespace WhiskerToolbox::Transforms::V2`.
 
-## Include Path
+## Include Paths
 
 ```cpp
+// Lightweight runtime types only (no reflect-cpp):
 #include "ParameterSchema/ParameterSchema.hpp"
+
+// Compile-time reflect-cpp extraction:
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 ```
 
 The library's `target_include_directories` exposes `src/` as the include root, so this
 include works from any target that links `WhiskerToolbox::ParameterSchema` (directly or
 transitively through TransformsV2).
+
+## Migration Tracker: Legacy `ParameterUIHints<T>` & 0-Arg `extractParameterSchema<T>()`
+
+New schema producers should use `parameter_schema::detail::extractParameterSchema<Params>(annotator)`
+(or `parameter_schema::detail::NoUIHints`) rather than global `ParameterUIHints<T>` template
+specializations. Once all items below are migrated, the legacy 0-arg `extractParameterSchema<T>()`
+and `ParameterUIHints<T>` trait can be removed.
+
+### Completed
+
+- [x] `BinaryIntervalLoaderOptions` — plain struct in `Digital_Interval_Series_Binary.hpp` with colocated `Digital_Interval_Series_Binary_Schema.hpp/.cpp`.
+- [x] `BinaryEventLoaderOptions` — plain struct in `Digital_Event_Series_Binary.hpp` with colocated `Digital_Event_Series_Binary_Schema.hpp/.cpp`.
+- [x] `BinaryAnalogLoaderOptions` — plain struct in `Analog_Time_Series_Binary.hpp` with colocated `Analog_Time_Series_Binary_Schema.hpp/.cpp`.
+- [x] `CSVAnalogLoaderOptions` & `CSVAnalogSaverOptions` — plain structs in `Analog_Time_Series_CSV.hpp` with colocated `Analog_Time_Series_CSV_Schema.hpp/.cpp`.
+- [x] `CSVEventLoaderOptions`, `CSVEventMultiFileLoaderOptions`, & `CSVEventSaverOptions` — plain structs in `Digital_Event_Series_CSV.hpp` with colocated `Digital_Event_Series_CSV_Schema.hpp/.cpp`.
+- [x] `CSVIntervalLoaderOptions` & `CSVIntervalSaverOptions` — plain structs in `Digital_Interval_Series_CSV.hpp` with colocated `Digital_Interval_Series_CSV_Schema.hpp/.cpp`.
+- [x] `MultiColumnBinaryCSVLoaderOptions` & `MultiColumnBinaryCSVTimeFrameOptions` — plain structs in `MultiColumnBinaryCSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `MultiColumnBinaryCSV_Schema.hpp/.cpp`.
+- [x] `CSVSingleFileLineLoaderOptions`, `CSVMultiFileLineLoaderOptions`, `CSVSingleFileLineSaverOptions`, & `CSVMultiFileLineSaverOptions` — plain structs in `Line_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Line_Data_CSV_Schema.hpp/.cpp`.
+- [x] `CSVMaskRLELoaderOptions` & `CSVMaskRLESaverOptions` — plain structs in `Mask_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Mask_Data_CSV_Schema.hpp/.cpp`.
+- [x] `CSVPointLoaderOptions`, `DLCPointLoaderOptions`, & `CSVPointSaverOptions` — plain structs in `Point_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Point_Data_CSV_Schema.hpp/.cpp`.
+- [x] `CSVTensorLoaderOptions` & `CSVTensorSaverOptions` — plain structs in `Tensor_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Tensor_Data_CSV_Schema.hpp/.cpp` (`CSVLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`).
+- [x] `BinaryLineLoaderOptions` & `BinaryLineSaverOptions` — plain structs in `Line_Data_Binary.hpp` (now free of `ParameterSchema`) with colocated `Line_Data_Binary_Schema.hpp/.cpp` (`CapnProtoFormatLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`).
+
+### Known Buggy `.cpp`-Only Specializations (High Priority — ODR / Silent Fallback)
+
+These define `ParameterUIHints<T>` only inside the algorithm `.cpp`, while `extractParameterSchema<T>()` is instantiated in `src/TransformsV2/core/RegisteredTransforms.cpp`, so the hints are never visible at instantiation time:
+
+- [ ] `src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.cpp` (`AnalogDifferenceParams`)
+- [ ] `src/TransformsV2/algorithms/TensorWhitening/TensorWhitening.cpp` (`TensorWhiteningParams`)
+- [ ] `src/TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.cpp` (`TensorCentralDifferenceParams`)
+- [ ] `src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp` (`TensorTemporalNeighborParams`)
+- [ ] `src/TransformsV2/algorithms/TensorCAR/TensorCAR.cpp` (`TensorCARParams`)
+
+### Legacy Callers by Module
+
+#### `src/IO` (Format Loaders & Savers)
+
+- [ ] `src/IO/formats/OpenCV/OpenCVFormatLoader.cpp` + `formats/OpenCV/maskdata/Mask_Data_Image.hpp` (`ImageMaskLoaderOptions`, `ImageMaskSaverOptions`)
+- [ ] `src/IO/formats/Spike2/Spike2PythonFormatLoader.cpp` + `formats/Spike2/Spike2PythonFormatLoader.hpp` (`Spike2ProcessingOptions`, `Spike2SonPyLoaderOptions`)
+- [ ] `src/IO/formats/Numpy/tensordata/Tensor_Data_numpy.hpp` (`NpyTensorLoaderOptions`, `NpyTensorSaverOptions`)
+- [ ] `src/IO/formats/HDF5/maskdata/Mask_Data_HDF5.hpp` (`HDF5MaskLoaderOptions`)
+
+#### Registries
+
+- [ ] `src/TransformsV2/core/ElementRegistry.hpp` (lines 955, 1050) + inline hints in `SpikeWaveformExtraction.hpp`, `SwindaleEventDetection.hpp` (plus the 5 `.cpp` files above)
+- [ ] `src/Commands/Core/CommandRegistry.hpp` (line 155) + `src/Commands/CommandUIHints.hpp`, `src/TransformsV2/Commands/RunTransformsV2PipelineUIHints.hpp`, `src/TransformsV2/Commands/RunTransformsV2PipelineAtTimeUIHints.hpp`
+- [ ] `src/DataSynthesizer/Registration.hpp` (lines 79, 106)
+- [ ] `src/MediaProcessingPipeline/ProcessingStepRegistry.hpp` (line 60) + `src/MediaProcessingPipeline/ProcessingOptionsSchema.hpp`
+- [ ] `src/DeepLearning/registry/RegisterModelConfiguration.hpp` (line 81) + `GeneralEncoderParamSchemas.hpp`
+- [ ] `src/DeepLearning/post_encoder/RegisterPostEncoderModule.hpp` (line 69) + `PostEncoderParamSchemas.hpp`
+
+#### Direct Widget Callers
+
+- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/MemorySlotWidget.cpp` (`StaticFrameSourceForm`, `RecurrentFrameSourceForm`)
+- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/OutputSlotWidget.cpp` (`OutputBindingForm`)
+- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.cpp` (`DynamicInputBindingForm`)
+  - Hints in `BindingParamSchemas.hpp/.cpp`, `EncoderParamSchemas.hpp`, `DecoderParamSchemas.hpp`
+- [ ] `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaProcessing_Widget/MediaProcessing_Widget.cpp` (`MagicEraserParams`, `ColormapOptions`, `MedianOptions`)
+
 

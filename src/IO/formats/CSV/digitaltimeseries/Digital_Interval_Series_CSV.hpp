@@ -3,7 +3,6 @@
 
 #include "datamanagerio_export.h"
 
-#include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <string>
@@ -50,29 +49,6 @@ struct CSVIntervalLoaderOptions {
  * @return Vector of Interval objects loaded from the CSV file
  */
 DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(CSVIntervalLoaderOptions const & options);
-
-template<>
-struct ParameterUIHints<CSVIntervalLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to the CSV file with start and end columns for each interval";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Character separating columns";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("has_header")) {
-            f->tooltip = "Whether the first row is a header line to skip when parsing";
-        }
-        if (auto * f = schema.field("start_column")) {
-            f->tooltip = "0-based column index for interval start values";
-        }
-        if (auto * f = schema.field("end_column")) {
-            f->tooltip = "0-based column index for interval end values";
-        }
-    }
-};
 
 /**
  * @struct CSVIntervalSaverOptions
@@ -123,30 +99,5 @@ struct CSVIntervalSaverOptions {
  */
 DATAMANAGERIO_EXPORT bool save(DigitalIntervalSeries const * interval_data,
                                CSVIntervalSaverOptions const & opts);
-
-
-template<>
-struct ParameterUIHints<CSVIntervalSaverOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filename")) {
-            f->tooltip = "Output filename (combined with parent_dir)";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory in which to create the output file";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Delimiter between start and end columns";
-        }
-        if (auto * f = schema.field("line_delim")) {
-            f->tooltip = "Line delimiter (newline character)";
-        }
-        if (auto * f = schema.field("save_header")) {
-            f->tooltip = "Whether to write a header row as the first line";
-        }
-        if (auto * f = schema.field("header")) {
-            f->tooltip = "Header text to write when save_header is true";
-        }
-    }
-};
 
 #endif// DIGITAL_INTERVAL_SERIES_CSV_HPP

@@ -1,9 +1,12 @@
 #include "CSVLoader.hpp"
 
 #include "analogtimeseries/Analog_Time_Series_CSV.hpp"
+#include "analogtimeseries/Analog_Time_Series_CSV_Schema.hpp"
 #include "common/CSV_Loaders.hpp"
 #include "digitaltimeseries/Digital_Event_Series_CSV.hpp"
+#include "digitaltimeseries/Digital_Event_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_CSV.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/MultiColumnBinaryCSV.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -11,16 +14,19 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
+#include "IO/formats/CSV/points/Point_Data_CSV_Schema.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "lines/Line_Data_CSV.hpp"
+#include "lines/Line_Data_CSV_Schema.hpp"
 #include "mask/Mask_Data_CSV.hpp"
+#include "mask/Mask_Data_CSV_Schema.hpp"
 #include "tensors/Tensor_Data_CSV.hpp"
+#include "tensors/Tensor_Data_CSV_Schema.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <filesystem>
 #include <iostream>
@@ -213,6 +219,10 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
                 opts.width = config["width"].get<int>();
             }
 
+            if (auto err = ::validate(opts)) {
+                return LoadResult("CSVMultiFileLineLoader validation failed: " + *err);
+            }
+
             line_map = ::load(opts);
         } else {
             // Single-file CSV loading
@@ -236,6 +246,10 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
             }
             if (config.contains("width")) {
                 opts.width = config["width"].get<int>();
+            }
+
+            if (auto err = ::validate(opts)) {
+                return LoadResult("CSVSingleFileLineLoader validation failed: " + *err);
             }
 
             line_map = ::load(opts);
@@ -337,13 +351,17 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
         auto opts = opts_result.value();
         opts.filepath = filepath;
 
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVPointLoader validation failed: " + *err);
+        }
+
         auto point_map = ::load(opts);
 
         auto point_data = std::make_shared<PointData>(point_map);
 
         // Apply image size if specified in loader options
         if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
         } else if (config.contains("image_width") && config.contains("image_height")) {
             int const width = config["image_width"];
             int const height = config["image_height"];
@@ -375,6 +393,9 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         }
 
         auto opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return LoadResult("DLCPointLoader validation failed: " + *err);
+        }
 
         // Check for specific bodypart
         std::string const bodypart = config.value("bodypart", "");
@@ -393,7 +414,7 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
             }
             auto point_data = std::make_shared<PointData>(it->second);
             if (opts.height.has_value() && opts.width.has_value()) {
-                point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+                point_data->setImageSize(ImageSize{*opts.width, *opts.height});
             } else if (config.contains("image_width") && config.contains("image_height")) {
                 point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
             }
@@ -406,7 +427,7 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         auto const & first = all_bodyparts.begin();
         auto point_data = std::make_shared<PointData>(first->second);
         if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
         } else if (config.contains("image_width") && config.contains("image_height")) {
             point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
         }
@@ -434,6 +455,9 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
         }
 
         auto opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
+        }
 
         auto all_bodyparts = load_dlc_csv(opts);
 
@@ -510,6 +534,10 @@ LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
 
         auto opts = opts_result.value();
         opts.filepath = filepath;
+
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVAnalogLoader validation failed: " + *err);
+        }
 
         auto analog_series = ::load(opts);
 
@@ -790,31 +818,19 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepath,
                                                      nlohmann::json const & config) {
     try {
-        MultiColumnBinaryCSVLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
 
-        // Parse optional configuration
-        if (config.contains("header_lines_to_skip")) {
-            opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["header_lines_to_skip"].get<int>());
+        auto opts_result = parseJson<MultiColumnBinaryCSVLoaderOptions>(config_with_filepath);
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
         }
-        if (config.contains("time_column")) {
-            opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["time_column"].get<int>());
-        }
-        if (config.contains("data_column")) {
-            opts.data_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["data_column"].get<int>());
-        }
-        if (config.contains("delimiter")) {
-            opts.delimiter = config["delimiter"].get<std::string>();
-        }
-        if (config.contains("binary_threshold")) {
-            opts.binary_threshold = config["binary_threshold"].get<double>();
-        }
-        if (config.contains("sampling_rate")) {
-            opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(
-                    config["sampling_rate"].get<double>());
+
+        auto const & opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return LoadResult("MultiColumnBinaryCSVLoader validation failed: " + *err);
         }
 
         auto interval_series = ::load(opts);
@@ -824,7 +840,7 @@ LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepat
         }
 
         std::cout << "CSVLoader: Loaded " << interval_series->size()
-                  << " intervals from binary state column " << opts.getDataColumn()
+                  << " intervals from binary state column " << opts.data_column
                   << " in " << filepath << std::endl;
 
         return LoadResult(interval_series);
@@ -921,6 +937,10 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
             opts.width = config["width"].get<int>();
         }
 
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVMaskRLELoader validation failed: " + *err);
+        }
+
         auto mask_map = ::load(opts);
 
         auto mask_data = std::make_shared<MaskData>();
@@ -991,19 +1011,40 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
 std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
     return {
             {"csv", DM_DataType::Points, "CSV point data (frame, x, y)",
-             extractParameterSchema<CSVPointSaverOptions>()},
+             getCSVPointSaverSchema()},
             {"csv", DM_DataType::Analog, "CSV analog time series",
-             extractParameterSchema<CSVAnalogSaverOptions>()},
+             getCSVAnalogSaverSchema()},
             {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps",
-             extractParameterSchema<CSVEventSaverOptions>()},
+             getCSVEventSaverSchema()},
             {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)",
-             extractParameterSchema<CSVIntervalSaverOptions>()},
+             getCSVIntervalSaverSchema()},
             {"csv", DM_DataType::Mask, "CSV mask RLE data",
-             extractParameterSchema<CSVMaskRLESaverOptions>()},
+             getCSVMaskRLESaverSchema()},
             {"csv", DM_DataType::Line, "CSV line data (single file)",
-             extractParameterSchema<CSVSingleFileLineSaverOptions>()},
+             getCSVSingleFileLineSaverSchema()},
             {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
-             extractParameterSchema<CSVTensorSaverOptions>()},
+             getCSVTensorSaverSchema()},
+    };
+}
+
+std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
+    return {
+            {"csv", DM_DataType::Analog, "CSV analog time series", false,
+             getCSVAnalogLoaderSchema()},
+            {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps", true,
+             getCSVEventLoaderSchema()},
+            {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)", true,
+             getCSVIntervalLoaderSchema()},
+            {"csv", DM_DataType::Line, "CSV line data (single file)", false,
+             getCSVSingleFileLineLoaderSchema()},
+            {"csv", DM_DataType::Mask, "CSV mask RLE data", false,
+             getCSVMaskRLELoaderSchema()},
+            {"csv", DM_DataType::Points, "CSV point data (frame, x, y)", false,
+             getCSVPointLoaderSchema()},
+            {"dlc_csv", DM_DataType::Points, "DeepLabCut multi-bodypart CSV point data", true,
+             getDLCPointLoaderSchema()},
+            {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)", false,
+             getCSVTensorLoaderSchema()},
     };
 }
 

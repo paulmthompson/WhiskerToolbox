@@ -38,28 +38,52 @@ set(IO_CORE_SOURCES
     formats/CSV/CSVLoader.cpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp
     formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.hpp
+    formats/CSV/analogtimeseries/Analog_Time_Series_CSV_Schema.cpp
     formats/CSV/common/CSV_Loaders.hpp
     formats/CSV/common/CSV_Loaders.cpp
     formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp
     formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.cpp
+    formats/CSV/digitaltimeseries/Digital_Event_Series_CSV_Schema.hpp
+    formats/CSV/digitaltimeseries/Digital_Event_Series_CSV_Schema.cpp
     formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp
     formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.cpp
+    formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV_Schema.hpp
+    formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV_Schema.cpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.cpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.cpp
     formats/Binary/BinaryFormatLoader.hpp
     formats/Binary/BinaryFormatLoader.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.cpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.hpp
+    formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.cpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.cpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp
+    formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
     formats/CSV/mask/Mask_Data_CSV.cpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.hpp
+    formats/CSV/mask/Mask_Data_CSV_Schema.cpp
     formats/CSV/points/Point_Data_CSV.hpp
     formats/CSV/points/Point_Data_CSV.cpp
+    formats/CSV/points/Point_Data_CSV_Schema.hpp
+    formats/CSV/points/Point_Data_CSV_Schema.cpp
     formats/CSV/lines/Line_Data_CSV.hpp
     formats/CSV/lines/Line_Data_CSV.cpp
+    formats/CSV/lines/Line_Data_CSV_Schema.hpp
+    formats/CSV/lines/Line_Data_CSV_Schema.cpp
     formats/CSV/tensors/Tensor_Data_CSV.hpp
     formats/CSV/tensors/Tensor_Data_CSV.cpp
+    formats/CSV/tensors/Tensor_Data_CSV_Schema.hpp
+    formats/CSV/tensors/Tensor_Data_CSV_Schema.cpp
 )
 
 
@@ -134,6 +158,8 @@ if(ENABLE_SPIKE2_SONPY)
     add_library(DataManagerIO_Spike2SonPy STATIC
         formats/Spike2/Spike2PythonFormatLoader.hpp
         formats/Spike2/Spike2PythonFormatLoader.cpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.hpp
+        formats/Spike2/Spike2PythonFormatLoader_Schema.cpp
     )
 
     target_include_directories(DataManagerIO_Spike2SonPy PUBLIC

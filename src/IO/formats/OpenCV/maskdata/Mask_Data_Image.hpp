@@ -1,9 +1,11 @@
+/**
+ * @file Mask_Data_Image.hpp
+ * @brief OpenCV binary image loading and saving options for MaskData.
+ */
 #ifndef MASK_DATA_IMAGE_HPP
 #define MASK_DATA_IMAGE_HPP
 
 #include "datamanagerio_opencv_export.h"
-
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <memory>
 #include <string>
@@ -110,35 +112,6 @@ struct ImageMaskSaverOptions {
  */
 DATAMANAGERIO_OPENCV_EXPORT std::shared_ptr<MaskData> load(ImageMaskLoaderOptions const & opts);
 
-template<>
-struct ParameterUIHints<ImageMaskLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("directory_path")) {
-            f->tooltip = "Directory containing one image per frame; filenames encode the frame index";
-        }
-        if (auto * f = schema.field("file_pattern")) {
-            f->tooltip = "Glob to match files under directory_path (e.g. *.png, *.jpg; formats supported by Qt QImage)";
-        }
-        if (auto * f = schema.field("filename_prefix")) {
-            f->tooltip = "Optional text before the frame number in each filename (e.g. mask_ for mask_0001.png)";
-        }
-        if (auto * f = schema.field("frame_number_padding")) {
-            f->tooltip = "Expected digit count for frame numbers in filenames; 0 allows unpadded numbers";
-            f->min_value = 0.0;
-            f->max_value = 12.0;
-        }
-        if (auto * f = schema.field("threshold_value")) {
-            f->tooltip = "Grayscale threshold (0-255); pixels at or above this value count as mask";
-            f->min_value = 0.0;
-            f->max_value = 255.0;
-        }
-        if (auto * f = schema.field("invert_mask")) {
-            f->tooltip = "If true, swap which intensities are treated as foreground mask";
-        }
-    }
-};
-
 /**
  * @brief Save MaskData to binary image files
  *
@@ -151,39 +124,5 @@ struct ParameterUIHints<ImageMaskLoaderOptions> {
  * @return true on success, false on error
  */
 DATAMANAGERIO_OPENCV_EXPORT bool save(MaskData const * mask_data, ImageMaskSaverOptions const & opts);
-
-
-template<>
-struct ParameterUIHints<ImageMaskSaverOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory where binary image files will be saved";
-        }
-        if (auto * f = schema.field("image_format")) {
-            f->tooltip = "Image format (e.g., PNG, BMP, TIFF)";
-        }
-        if (auto * f = schema.field("filename_prefix")) {
-            f->tooltip = "Optional prefix before the frame number in filenames";
-        }
-        if (auto * f = schema.field("frame_number_padding")) {
-            f->tooltip = "Number of digits for zero-padding frame numbers";
-        }
-        if (auto * f = schema.field("image_width")) {
-            f->tooltip = "Width of the output images in pixels";
-        }
-        if (auto * f = schema.field("image_height")) {
-            f->tooltip = "Height of the output images in pixels";
-        }
-        if (auto * f = schema.field("background_value")) {
-            f->tooltip = "Pixel value for background (non-mask) pixels (0-255)";
-        }
-        if (auto * f = schema.field("mask_value")) {
-            f->tooltip = "Pixel value for mask pixels (0-255)";
-        }
-        if (auto * f = schema.field("overwrite_existing")) {
-            f->tooltip = "If true, overwrite existing files; if false, skip them";
-        }
-    }
-};
 
 #endif// MASK_DATA_IMAGE_HPP

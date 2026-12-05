@@ -1,10 +1,11 @@
 #include "Line_Data_CSV.hpp"
 
+#include "CoreUtilities/string_manip.hpp"
 #include "IO/core/AtomicWrite.hpp"
 #include "Lines/Line_Data.hpp"
-#include "CoreUtilities/string_manip.hpp"
 
 #include <cassert>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
@@ -14,7 +15,6 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
-#include <charconv>
 
 void save_line_as_csv(Line2D const & line, std::string const & filename, int const point_precision) {
     std::fstream myfile;
@@ -159,6 +159,41 @@ std::vector<float> parse_string_to_float_vector(std::string_view str, std::strin
     return result;
 }
 
+std::optional<std::string> validate(CSVMultiFileLineLoaderOptions const & opts) {
+    if (opts.delimiter.empty()) {
+        return "Invalid delimiter: must not be empty";
+    }
+    if (opts.x_column < 0) {
+        return "Invalid x_column: " + std::to_string(opts.x_column) + ". Must be >= 0";
+    }
+    if (opts.y_column < 0) {
+        return "Invalid y_column: " + std::to_string(opts.y_column) + ". Must be >= 0";
+    }
+    if (opts.height.has_value() && *opts.height < 1) {
+        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
+    }
+    if (opts.width.has_value() && *opts.width < 1) {
+        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> validate(CSVSingleFileLineLoaderOptions const & opts) {
+    if (opts.delimiter.empty()) {
+        return "Invalid delimiter: must not be empty";
+    }
+    if (opts.coordinate_delimiter.empty()) {
+        return "Invalid coordinate_delimiter: must not be empty";
+    }
+    if (opts.height.has_value() && *opts.height < 1) {
+        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
+    }
+    if (opts.width.has_value() && *opts.width < 1) {
+        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
+    }
+    return std::nullopt;
+}
+
 std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptions const & opts) {
     auto t1 = std::chrono::high_resolution_clock::now();
     std::vector<std::pair<TimeFrameIndex, Line2D>> frame_data;
@@ -177,11 +212,10 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
     int loaded_lines = 0;
     bool is_first_line = true;
 
-    // Get options with defaults via helper methods
-    std::string const delimiter = opts.getDelimiter();
-    std::string const coordinate_delimiter = opts.getCoordinateDelimiter();
-    bool const has_header = opts.getHasHeader();
-    std::string const header_identifier = opts.getHeaderIdentifier();
+    std::string const & delimiter = opts.delimiter;
+    std::string const & coordinate_delimiter = opts.coordinate_delimiter;
+    bool const has_header = opts.has_header;
+    std::string const & header_identifier = opts.header_identifier;
 
     while (std::getline(file, line)) {
         // Skip header if present
@@ -300,11 +334,10 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVMultiFileLineLoaderOption
     int files_loaded = 0;
     int files_skipped = 0;
 
-    // Get options with defaults via helper methods
-    std::string const delimiter = opts.getDelimiter();
-    int const x_column = opts.getXColumn();
-    int const y_column = opts.getYColumn();
-    bool const has_header = opts.getHasHeader();
+    std::string const & delimiter = opts.delimiter;
+    int const x_column = opts.x_column;
+    int const y_column = opts.y_column;
+    bool const has_header = opts.has_header;
 
     // Iterate through all files in the directory
     for (auto const & entry: std::filesystem::directory_iterator(opts.parent_dir)) {

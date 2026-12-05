@@ -13,10 +13,7 @@ endif()
 # Set backend-specific variables
 if(TENSOR_BACKEND_LIBTORCH)
     message(STATUS "TensorData: Using LibTorch backend")
-    
-    # Find LibTorch
-    find_package(Torch REQUIRED)
-    
+
     # Backend sources
     set(BACKEND_SOURCES
        # Tensor_Data_LibTorch.cpp

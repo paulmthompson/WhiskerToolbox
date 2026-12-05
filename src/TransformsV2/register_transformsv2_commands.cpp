@@ -26,7 +26,8 @@ void register_transformsv2_commands() {
                          "Run a saved TransformsV2 pipeline on a single frame",
                  .category = "transforms",
                  .supports_undo = false,
-                 .supported_data_types = {"LineData", "MaskData", "PointData"}});
+                 .supported_data_types = {"LineData", "MaskData", "PointData"}},
+                commands::annotateRunTransformsV2PipelineAtTimeSchema);
     }
 
     if (!reg.isKnown("RunTransformsV2Pipeline")) {
@@ -45,7 +46,8 @@ void register_transformsv2_commands() {
                                           "AnalogTimeSeries",
                                           "RaggedAnalogTimeSeries",
                                           "DigitalEventSeries",
-                                          "DigitalIntervalSeries"}});
+                                          "DigitalIntervalSeries"}},
+                commands::annotateRunTransformsV2PipelineSchema);
     }
 }
 

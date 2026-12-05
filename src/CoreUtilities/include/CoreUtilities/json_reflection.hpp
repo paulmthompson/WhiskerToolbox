@@ -1,13 +1,14 @@
 #ifndef JSON_REFLECTION_HPP
 #define JSON_REFLECTION_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
 #include <nlohmann/json.hpp>
+#include <rfl.hpp>
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
 
-#include <string>
 #include <iostream>
 #include <optional>
+#include <string>
 
 namespace Neuralyzer {
 namespace Reflection {
@@ -24,11 +25,11 @@ namespace Reflection {
  * @return rfl::Result<T> containing either the parsed object or an error
  */
 template<typename T>
-rfl::Result<T> parseJson(nlohmann::json const& json) {
+rfl::Result<T> parseJson(nlohmann::json const & json) {
     try {
         std::string json_str = json.dump();
-        return rfl::json::read<T>(json_str);
-    } catch (std::exception const& e) {
+        return rfl::json::read<T, rfl::DefaultIfMissing>(json_str);
+    } catch (std::exception const & e) {
         return rfl::Error(std::string("JSON parse error: ") + e.what());
     }
 }
@@ -44,7 +45,7 @@ rfl::Result<T> parseJson(nlohmann::json const& json) {
  * @return nlohmann::json representation of the object
  */
 template<typename T>
-nlohmann::json toJson(T const& obj) {
+nlohmann::json toJson(T const & obj) {
     std::string json_str = rfl::json::write(obj);
     return nlohmann::json::parse(json_str);
 }
@@ -94,20 +95,20 @@ std::string generateSchema() {
  * @return std::optional<T> containing the parsed object if successful
  */
 template<typename T>
-std::optional<T> tryParseWithErrors(nlohmann::json const& json, 
-                                    std::string const& context_name = "") {
+std::optional<T> tryParseWithErrors(nlohmann::json const & json,
+                                    std::string const & context_name = "") {
     auto result = parseJson<T>(json);
-    
+
     if (!result) {
         std::string prefix = context_name.empty() ? "" : context_name + ": ";
         std::cerr << prefix << "Failed to parse JSON: " << result.error()->what() << "\n";
         return std::nullopt;
     }
-    
+
     return result.value();
 }
 
-} // namespace Reflection
-} // namespace Neuralyzer
+}// namespace Reflection
+}// namespace Neuralyzer
 
-#endif // JSON_REFLECTION_HPP
+#endif// JSON_REFLECTION_HPP

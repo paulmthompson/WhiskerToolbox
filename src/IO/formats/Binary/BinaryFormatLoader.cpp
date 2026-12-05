@@ -1,16 +1,68 @@
 #include "BinaryFormatLoader.hpp"
 
-#include "common/binary_loaders.hpp"
-
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "analogtimeseries/Analog_Time_Series_Binary_Schema.hpp"
+#include "digitaltimeseries/Digital_Event_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp"
 
+#include <rfl/DefaultIfMissing.hpp>
+
+#include <filesystem>
 #include <iostream>
+#include <optional>
 
 using namespace Neuralyzer::Reflection;
+
+namespace {
+
+std::optional<std::string> validateBinaryDigitalOptions(std::string const & filepath,
+                                                        int data_type_bytes,
+                                                        int channel,
+                                                        std::string const & transition_type) {
+    if (filepath.empty() || !std::filesystem::exists(filepath)) {
+        return "Binary file does not exist: " + filepath;
+    }
+
+    int max_channels = 0;
+    switch (data_type_bytes) {
+        case 1:
+            max_channels = 8;
+            break;
+        case 2:
+            max_channels = 16;
+            break;
+        case 4:
+            max_channels = 32;
+            break;
+        case 8:
+            max_channels = 64;
+            break;
+        default:
+            return "Invalid data_type_bytes '" + std::to_string(data_type_bytes) +
+                   "'. Must be 1, 2, 4, or 8";
+    }
+
+    if (channel < 0 || channel >= max_channels) {
+        return "Channel " + std::to_string(channel) + " is out of range for " +
+               std::to_string(data_type_bytes) + "-byte data type (0.." +
+               std::to_string(max_channels - 1) + ")";
+    }
+
+    if (transition_type != "rising" && transition_type != "falling") {
+        return "Invalid transition_type '" + transition_type +
+               "'. Must be 'rising' or 'falling'";
+    }
+
+    return std::nullopt;
+}
+
+}// namespace
 
 LoadResult BinaryFormatLoader::load(std::string const & filepath,
                                     DM_DataType dataType,
@@ -99,6 +151,17 @@ std::string BinaryFormatLoader::getLoaderName() const {
     return "BinaryFormatLoader (Analog/DigitalEvent/DigitalInterval)";
 }
 
+std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
+    return {
+            {"binary", DM_DataType::Analog, "Binary multi-channel analog time series", true,
+             getBinaryAnalogLoaderSchema()},
+            {"binary", DM_DataType::DigitalEvent, "Binary packed digital events", false,
+             getBinaryEventLoaderSchema()},
+            {"binary", DM_DataType::DigitalInterval, "Binary packed digital intervals", false,
+             getBinaryIntervalLoaderSchema()},
+    };
+}
+
 BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath,
                                                     nlohmann::json const & config) {
     try {
@@ -114,8 +177,11 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
                                           std::string(err->what()));
         }
 
-        // Successfully parsed with reflect-cpp, use validated options
-        auto opts = opts_result.value();
+        // Successfully parsed with reflect-cpp, validate range/enum constraints
+        auto const & opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return BatchLoadResult::error("BinaryAnalogLoader validation failed: " + *err);
+        }
 
         // Use tensor-backed loading (falls back to legacy when not applicable)
         auto load_result = ::loadTensorBacked(opts);
@@ -155,75 +221,61 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
 LoadResult BinaryFormatLoader::loadDigitalEvent(std::string const & filepath,
                                                 nlohmann::json const & config) {
     try {
-        // Validate required fields
-        if (!config.contains("channel") || !config.contains("transition")) {
-            return LoadResult("Missing required fields 'channel' and/or 'transition' for digital event binary format");
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
+
+        auto opts_result = rfl::json::read<BinaryEventLoaderOptions, rfl::DefaultIfMissing>(
+                config_with_filepath.dump());
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return {"BinaryEventLoader parsing failed: " +
+                    std::string(err ? err->what() : "unknown error")};
         }
 
-        int const channel = config["channel"];
-        std::string const transition = config["transition"];
-
-        int const header_size = config.value("header_size", 0);
-        int const num_channels = config.value("channel_count", 1);
-
-        auto opts = Loader::BinaryAnalogOptions{
-                .file_path = filepath,
-                .header_size_bytes = static_cast<size_t>(header_size),
-                .num_channels = static_cast<size_t>(num_channels)};
-
-        auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-        if (data.empty()) {
-            return LoadResult("No data read from binary file: " + filepath);
+        auto const & opts = opts_result.value();
+        if (auto err = validateBinaryDigitalOptions(
+                    opts.filepath, opts.data_type_bytes, opts.channel, opts.transition_type)) {
+            return {*err};
         }
 
-        auto digital_data = Loader::extractDigitalData(data, channel);
-        auto events = Loader::extractEvents(digital_data, transition);
-
-        std::cout << "BinaryFormatLoader: Loaded " << events.size()
+        auto series = ::loadIntoDigitalEventSeries(opts);
+        std::cout << "BinaryFormatLoader: Loaded " << series->size()
                   << " digital events from " << filepath << std::endl;
 
-        return LoadResult(std::make_shared<DigitalEventSeries>(events));
+        return {std::move(series)};
 
     } catch (std::exception const & e) {
-        return LoadResult("Digital event binary loading failed: " + std::string(e.what()));
+        return {"Digital event binary loading failed: " + std::string(e.what())};
     }
 }
 
 LoadResult BinaryFormatLoader::loadDigitalInterval(std::string const & filepath,
                                                    nlohmann::json const & config) {
     try {
-        // Validate required fields
-        if (!config.contains("channel") || !config.contains("transition")) {
-            return LoadResult("Missing required fields 'channel' and/or 'transition' for digital interval binary format");
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
+
+        auto opts_result = rfl::json::read<BinaryIntervalLoaderOptions, rfl::DefaultIfMissing>(
+                config_with_filepath.dump());
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return {"BinaryIntervalLoader parsing failed: " +
+                    std::string(err ? err->what() : "unknown error")};
         }
 
-        int const channel = config["channel"];
-        std::string const transition = config["transition"];
-
-        int const header_size = config.value("header_size", 0);
-        int const num_channels = config.value("channel_count", 1);
-
-        auto opts = Loader::BinaryAnalogOptions{
-                .file_path = filepath,
-                .header_size_bytes = static_cast<size_t>(header_size),
-                .num_channels = static_cast<size_t>(num_channels)};
-
-        auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-        if (data.empty()) {
-            return LoadResult("No data read from binary file: " + filepath);
+        auto const & opts = opts_result.value();
+        if (auto err = validateBinaryDigitalOptions(
+                    opts.filepath, opts.data_type_bytes, opts.channel, opts.transition_type)) {
+            return {*err};
         }
 
-        auto digital_data = Loader::extractDigitalData(data, channel);
-        auto intervals = Loader::extractIntervals(digital_data, transition);
-
-        std::cout << "BinaryFormatLoader: Loaded " << intervals.size()
+        auto series = ::loadIntoDigitalIntervalSeries(opts);
+        std::cout << "BinaryFormatLoader: Loaded " << series->size()
                   << " digital intervals from " << filepath << std::endl;
 
-        return LoadResult(std::make_shared<DigitalIntervalSeries>(intervals));
+        return {std::move(series)};
 
     } catch (std::exception const & e) {
-        return LoadResult("Digital interval binary loading failed: " + std::string(e.what()));
+        return {"Digital interval binary loading failed: " + std::string(e.what())};
     }
 }

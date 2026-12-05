@@ -1,53 +1,49 @@
+/**
+ * @file Analog_Time_Series_CSV.hpp
+ * @brief CSV loader/saver options and functions for AnalogTimeSeries data.
+ */
 #ifndef ANALOG_TIME_SERIES_CSV_HPP
 #define ANALOG_TIME_SERIES_CSV_HPP
 
 #include "datamanagerio_export.h"
 
 #include "IO/core/LoaderOptionsConcepts.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 class AnalogTimeSeries;
 
 /**
- * @brief CSV analog data loader options with validation
- * 
- * Uses reflect-cpp for automatic JSON serialization/deserialization
- * and includes validators to ensure data integrity.
- * Optional fields can be omitted from JSON and will use default values.
- * 
+ * @brief Plain options struct for loading AnalogTimeSeries data from CSV files.
+ *
+ * Omitted JSON fields receive their C++ default member initializers via
+ * `rfl::DefaultIfMissing`. Use `validate()` to check range/delimiter constraints.
+ *
  * @note This struct conforms to ValidLoaderOptions concept.
  */
 struct CSVAnalogLoaderOptions {
-    std::string filepath;
-
-    // Common delimiters: comma, tab, semicolon, pipe, space
-    std::optional<std::string> delimiter;
-
-    std::optional<bool> has_header;
-    std::optional<bool> single_column_format;
-
-    // Column indices should be non-negative
-    std::optional<rfl::Validator<int, rfl::Minimum<0>>> time_column;
-    std::optional<rfl::Validator<int, rfl::Minimum<0>>> data_column;
-
-    // Helper methods to get values with defaults
-    std::string getDelimiter() const { return delimiter.value_or(","); }
-    bool getHasHeader() const { return has_header.value_or(false); }
-    bool getSingleColumnFormat() const { return single_column_format.value_or(true); }
-    int getTimeColumn() const { return time_column.has_value() ? time_column.value().value() : 0; }
-    int getDataColumn() const { return data_column.has_value() ? data_column.value().value() : 1; }
+    std::string filepath;            ///< Path to the CSV file
+    std::string delimiter = ",";     ///< Column separator (comma, tab, semicolon, pipe, space)
+    bool has_header = false;         ///< Whether the first row is a header line to skip
+    bool single_column_format = true;///< If true, read single data column and use row index as time
+    int time_column = 0;             ///< 0-based time column index when single_column_format is false (>= 0)
+    int data_column = 1;             ///< 0-based data column index when single_column_format is false (>= 0)
 };
 
 // Compile-time validation that CSVAnalogLoaderOptions conforms to loader requirements
 static_assert(Neuralyzer::ValidLoaderOptions<CSVAnalogLoaderOptions>,
               "CSVAnalogLoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields");
+
+/**
+ * @brief Validate constraints on CSVAnalogLoaderOptions.
+ *
+ * @param options Options to validate
+ * @return Error message if invalid, or std::nullopt if valid
+ */
+DATAMANAGERIO_EXPORT std::optional<std::string> validate(CSVAnalogLoaderOptions const & options);
 
 /**
  * @brief load_analog_series_from_csv
@@ -68,38 +64,11 @@ DATAMANAGERIO_EXPORT std::vector<float> load_analog_series_from_csv(std::string 
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options);
 
-template<>
-struct ParameterUIHints<CSVAnalogLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to the CSV file containing analog samples";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Character separating columns";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("has_header")) {
-            f->tooltip = "Whether the first row is a header line to skip when parsing";
-        }
-        if (auto * f = schema.field("single_column_format")) {
-            f->tooltip =
-                    "If true, values are read from one column and time is the row index; if false, use time_column and data_column";
-        }
-        if (auto * f = schema.field("time_column")) {
-            f->tooltip = "0-based column index for time values when single_column_format is false";
-        }
-        if (auto * f = schema.field("data_column")) {
-            f->tooltip = "0-based column index for analog values when single_column_format is false";
-        }
-    }
-};
-
 /**
  * @struct CSVAnalogSaverOptions
  *
  * @brief Options for saving AnalogTimeSeries data to a CSV file.
- * 
+ *
  * The CSV will typically have two columns: Time and Data.
  *
  * @var CSVAnalogSaverOptions::filename
@@ -121,7 +90,7 @@ struct ParameterUIHints<CSVAnalogLoaderOptions> {
  * The header string to use if save_header is true. Defaults to "Time,Data".
  *
  * @var CSVAnalogSaverOptions::precision
- * The number of decimal places for floating point data values. Defaults to 6.
+ * The number of decimal places for floating point data values. Defaults to 2.
  */
 struct CSVAnalogSaverOptions {
     std::string filename = "analog_output.csv";
@@ -147,34 +116,5 @@ struct CSVAnalogSaverOptions {
  */
 DATAMANAGERIO_EXPORT bool save(AnalogTimeSeries const * analog_data,
                                CSVAnalogSaverOptions const & opts);
-
-template<>
-struct ParameterUIHints<CSVAnalogSaverOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filename")) {
-            f->tooltip = "Output filename (combined with parent_dir)";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory in which to create the output file";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Delimiter between time and data columns";
-        }
-        if (auto * f = schema.field("line_delim")) {
-            f->tooltip = "Line delimiter (newline character)";
-        }
-        if (auto * f = schema.field("save_header")) {
-            f->tooltip = "Whether to write a header row as the first line";
-        }
-        if (auto * f = schema.field("header")) {
-            f->tooltip = "Header text to write when save_header is true";
-        }
-        if (auto * f = schema.field("precision")) {
-            f->tooltip = "Number of decimal places for floating-point data values";
-            f->min_value = 0.0;
-            f->max_value = 15.0;
-        }
-    }
-};
 
 #endif// ANALOG_TIME_SERIES_CSV_HPP

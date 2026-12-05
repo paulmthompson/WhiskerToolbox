@@ -5,16 +5,16 @@
 
 #include "DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.hpp"
 
-#include "DataManager/DataManager.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
+#include "DataManager/DataManager.hpp"
 #include "DeepLearning/bindings/BindingParamSchemas.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Video_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 
@@ -167,7 +167,7 @@ TEST_CASE("uint8 ImageEncoder AutoParam JSON round-trips data_key",
     slot.recommended_encoder = "ImageEncoder";
 
     AutoParamWidget auto_param;
-    auto schema = extractParameterSchema<dl::DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
     dl::applyDynamicInputSlotSchemaConstraints(schema, slot);
     auto_param.setSchema(schema);
     auto_param.updateAllowedValues("data_key", {"media"});

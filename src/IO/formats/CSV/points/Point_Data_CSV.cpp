@@ -28,6 +28,41 @@ inline void strip_cr(std::string & s) {
     }
 }
 
+std::optional<std::string> validate(CSVPointLoaderOptions const & opts) {
+    if (opts.frame_column < 0) {
+        return "Invalid frame_column: " + std::to_string(opts.frame_column) + ". Must be >= 0";
+    }
+    if (opts.x_column < 0) {
+        return "Invalid x_column: " + std::to_string(opts.x_column) + ". Must be >= 0";
+    }
+    if (opts.y_column < 0) {
+        return "Invalid y_column: " + std::to_string(opts.y_column) + ". Must be >= 0";
+    }
+    if (opts.height.has_value() && *opts.height < 1) {
+        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
+    }
+    if (opts.width.has_value() && *opts.width < 1) {
+        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> validate(DLCPointLoaderOptions const & opts) {
+    if (opts.frame_column < 0) {
+        return "Invalid frame_column: " + std::to_string(opts.frame_column) + ". Must be >= 0";
+    }
+    if (opts.likelihood_threshold < 0.0f) {
+        return "Invalid likelihood_threshold: must be >= 0.0";
+    }
+    if (opts.height.has_value() && *opts.height < 1) {
+        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
+    }
+    if (opts.width.has_value() && *opts.width < 1) {
+        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
+    }
+    return std::nullopt;
+}
+
 std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts) {
     std::string csv_line;
 
@@ -43,11 +78,10 @@ std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts
 
     std::vector<std::pair<TimeFrameIndex, Point2D<float>>> csv_vector = {};
 
-    // Get options with defaults via helper methods
-    int const frame_column = opts.getFrameColumn();
-    int const x_column = opts.getXColumn();
-    int const y_column = opts.getYColumn();
-    char const column_delim = opts.getColumnDelim();
+    int const frame_column = opts.frame_column;
+    int const x_column = opts.x_column;
+    int const y_column = opts.y_column;
+    char const column_delim = opts.column_delim.empty() ? ' ' : opts.column_delim[0];
 
     while (getline(myfile, csv_line)) {
 
@@ -68,7 +102,7 @@ std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts
         if (is_number(frame_str)) {
             float const x_val = std::stof(x_str);
             float const y_val = std::stof(y_str);
-            if (opts.getNaNHandling() == NaNHandling::Skip && (std::isnan(x_val) || std::isnan(y_val))) {
+            if (opts.nan_handling == NaNHandling::Skip && (std::isnan(x_val) || std::isnan(y_val))) {
                 continue;
             }
             csv_vector.emplace_back(TimeFrameIndex(std::stoi(frame_str)), Point2D<float>{x_val, y_val});
@@ -172,8 +206,8 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
     std::string ln, ele;
 
     // Get options with defaults via helper methods
-    int const frame_column = opts.getFrameColumn();
-    float const likelihood_threshold = opts.getLikelihoodThreshold();
+    int const frame_column = opts.frame_column;
+    float const likelihood_threshold = opts.likelihood_threshold;
 
     // Skip the "scorer" row (first row)
     getline(file, ln);
@@ -207,10 +241,10 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
 
     for (size_t i = 0; i < bodyparts.size(); ++i) {
         if (static_cast<int>(i) == frame_column) continue;
-        
+
         std::string const & bp = bodyparts[i];
         if (bp.empty()) continue;
-        
+
         if (bodypart_name_to_idx.find(bp) == bodypart_name_to_idx.end()) {
             bodypart_name_to_idx[bp] = static_cast<int>(unique_bodyparts.size());
             unique_bodyparts.push_back(bp);
@@ -224,21 +258,22 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
         bool has_likelihood = false;
         bool has_x = false;
         bool has_y = false;
-        
+
         void reset() {
-            point.x = 0; point.y = 0;
+            point.x = 0;
+            point.y = 0;
             likelihood = 1.0f;
             has_likelihood = false;
             has_x = false;
             has_y = false;
         }
     };
-    
+
     std::vector<ParsedPoint> row_points(unique_bodyparts.size());
     std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> data;
 
     // Cache pointers to the inner vectors to avoid O(log N) string lookups per row
-    std::vector<std::vector<std::pair<TimeFrameIndex, Point2D<float>>>*> inner_vectors(unique_bodyparts.size());
+    std::vector<std::vector<std::pair<TimeFrameIndex, Point2D<float>>> *> inner_vectors(unique_bodyparts.size());
     for (size_t i = 0; i < unique_bodyparts.size(); ++i) {
         inner_vectors[i] = &data[unique_bodyparts[i]];
     }
@@ -250,7 +285,7 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
         TimeFrameIndex frame_no(0);
 
         // Reset temporary storage for current row
-        for(auto& p : row_points) {
+        for (auto & p: row_points) {
             p.reset();
         }
 
@@ -271,7 +306,7 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
                     int bp_idx = col_to_bodypart_idx[col_no];
                     if (bp_idx >= 0) {
                         std::string const & coord_type = dims[col_no];
-                        
+
                         float val = 0.0f;
                         std::from_chars(ptr, ptr_end, val);
 
@@ -306,7 +341,7 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
     file.close();
 
     // Prune bodyparts with 0 points (created by pre-caching inner vectors)
-    for (auto it = data.begin(); it != data.end(); ) {
+    for (auto it = data.begin(); it != data.end();) {
         if (it->second.empty()) {
             it = data.erase(it);
         } else {
@@ -331,6 +366,10 @@ std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_d
     }
 
     auto const opts = result.value();
+    if (auto err = validate(opts)) {
+        std::cerr << "Error validating DLCPointLoaderOptions: " << *err << std::endl;
+        return {};
+    }
 
     auto dlc_data = load_dlc_csv(opts);
 

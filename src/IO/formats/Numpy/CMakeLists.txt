@@ -10,6 +10,8 @@ set(DATAMANAGER_NUMPY_SOURCES
     NumpyFormatLoader.cpp
     tensordata/Tensor_Data_numpy.hpp
     tensordata/Tensor_Data_numpy.cpp
+    tensordata/Tensor_Data_numpy_Schema.hpp
+    tensordata/Tensor_Data_numpy_Schema.cpp
 )
 
 

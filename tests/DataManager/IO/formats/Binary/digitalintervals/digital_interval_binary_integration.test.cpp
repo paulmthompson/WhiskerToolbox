@@ -114,8 +114,8 @@ TEST_CASE("DigitalInterval Binary Integration - Single Channel Rising Edge",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"},
-                                    {"header_size", 0}}});
+                                    {"transition_type", "rising"},
+                                    {"header_size_bytes", 0}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -138,7 +138,7 @@ TEST_CASE("DigitalInterval Binary Integration - Single Channel Rising Edge",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -162,7 +162,7 @@ TEST_CASE("DigitalInterval Binary Integration - Single Channel Rising Edge",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -185,7 +185,7 @@ TEST_CASE("DigitalInterval Binary Integration - Single Channel Rising Edge",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -224,7 +224,7 @@ TEST_CASE("DigitalInterval Binary Integration - Multiple Channels",
                                         {"filepath", binary_path.string()},
                                         {"format", "uint16"},
                                         {"channel", 0},
-                                        {"transition", "rising"}}});
+                                        {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config_ch0, temp_dir.getPathString());
@@ -239,7 +239,7 @@ TEST_CASE("DigitalInterval Binary Integration - Multiple Channels",
                                         {"filepath", binary_path.string()},
                                         {"format", "uint16"},
                                         {"channel", 5},
-                                        {"transition", "rising"}}});
+                                        {"transition_type", "rising"}}});
 
         load_data_from_json_config(&dm, config_ch5, temp_dir.getPathString());
 
@@ -260,7 +260,7 @@ TEST_CASE("DigitalInterval Binary Integration - Multiple Channels",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 15},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -303,7 +303,7 @@ TEST_CASE("DigitalInterval Binary Integration - Falling Edge Detection",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "falling"}}});
+                                    {"transition_type", "falling"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -342,8 +342,8 @@ TEST_CASE("DigitalInterval Binary Integration - Files with Headers",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"},
-                                    {"header_size", 256}}});
+                                    {"transition_type", "rising"},
+                                    {"header_size_bytes", 256}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -366,8 +366,8 @@ TEST_CASE("DigitalInterval Binary Integration - Files with Headers",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"},
-                                    {"header_size", 64}}});
+                                    {"transition_type", "rising"},
+                                    {"header_size_bytes", 64}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -399,7 +399,7 @@ TEST_CASE("DigitalInterval Binary Integration - Edge Cases",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -422,7 +422,7 @@ TEST_CASE("DigitalInterval Binary Integration - Edge Cases",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -444,7 +444,7 @@ TEST_CASE("DigitalInterval Binary Integration - Edge Cases",
                                     {"filepath", binary_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -469,7 +469,7 @@ TEST_CASE("DigitalInterval Binary Integration - Edge Cases",
                                     {"filepath", fake_path.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         auto result = load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -506,19 +506,19 @@ TEST_CASE("DigitalInterval Binary Integration - Multiple Series Loading",
                                     {"filepath", path1.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}},
+                                    {"transition_type", "rising"}},
                                    {{"data_type", "digital_interval"},
                                     {"name", "intervals_set_2"},
                                     {"filepath", path2.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}},
+                                    {"transition_type", "rising"}},
                                    {{"data_type", "digital_interval"},
                                     {"name", "intervals_set_3"},
                                     {"filepath", path3.string()},
                                     {"format", "uint16"},
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -557,7 +557,7 @@ TEST_CASE("DigitalInterval Binary Integration - Format Alias",
                                     {"filepath", binary_path.string()},
                                     {"format", "binary"},// Using "binary" instead of "uint16"
                                     {"channel", 0},
-                                    {"transition", "rising"}}});
+                                    {"transition_type", "rising"}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());

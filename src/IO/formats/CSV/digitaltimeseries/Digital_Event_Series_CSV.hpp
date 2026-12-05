@@ -3,8 +3,6 @@
 
 #include "datamanagerio_export.h"
 
-#include "ParameterSchema/ParameterSchema.hpp"
-
 #include <memory>
 #include <string>
 #include <vector>
@@ -147,72 +145,6 @@ DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEv
 DATAMANAGERIO_EXPORT std::vector<CSVEventMultiFileLoadEntry> load(
         CSVEventMultiFileLoaderOptions const & options);
 
-template<>
-struct ParameterUIHints<CSVEventLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to the CSV file with event timestamps (and optional identifier column)";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Character separating columns";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("has_header")) {
-            f->tooltip = "Whether the first row is a header line to skip when parsing";
-        }
-        if (auto * f = schema.field("event_column")) {
-            f->tooltip = "0-based column index for event time values";
-        }
-        if (auto * f = schema.field("identifier_column")) {
-            f->tooltip = "0-based column index for event identifiers; use -1 if there is no identifier column";
-        }
-        if (auto * f = schema.field("base_name")) {
-            f->tooltip =
-                    "Prefix for series names; with an identifier column, each series is base_name + '_' + identifier";
-        }
-        if (auto * f = schema.field("scale")) {
-            f->tooltip =
-                    "Factor applied to timestamps before conversion to integer indices (multiply unless scale_divide is true)";
-        }
-        if (auto * f = schema.field("scale_divide")) {
-            f->tooltip = "If true, divide timestamps by scale instead of multiplying";
-        }
-    }
-};
-
-template<>
-struct ParameterUIHints<CSVEventMultiFileLoaderOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory containing per-channel event timestamp files (.csv or .txt)";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Character separating columns within each file";
-            f->allowed_values = {",", "\t", ";", "|", " "};
-        }
-        if (auto * f = schema.field("has_header")) {
-            f->tooltip = "Whether each file's first row is a header line to skip";
-        }
-        if (auto * f = schema.field("event_column")) {
-            f->tooltip = "0-based column index for event time values in each file";
-        }
-        if (auto * f = schema.field("base_name")) {
-            f->tooltip = "Prefix used in loader log messages for each series";
-        }
-        if (auto * f = schema.field("scale")) {
-            f->tooltip =
-                    "Factor applied to timestamps before conversion to integer indices (multiply unless scale_divide is true)";
-        }
-        if (auto * f = schema.field("scale_divide")) {
-            f->tooltip = "If true, divide timestamps by scale instead of multiplying";
-        }
-        if (auto * f = schema.field("file_pattern")) {
-            f->tooltip = "Optional glob pattern (e.g. *.txt); when empty, loads .csv and .txt files";
-        }
-    }
-};
-
 /**
  * @brief Save DigitalEventSeries to a CSV file.
  *
@@ -227,35 +159,5 @@ struct ParameterUIHints<CSVEventMultiFileLoaderOptions> {
  */
 DATAMANAGERIO_EXPORT bool save(DigitalEventSeries const * event_data,
                                CSVEventSaverOptions const & opts);
-
-
-template<>
-struct ParameterUIHints<CSVEventSaverOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filename")) {
-            f->tooltip = "Output filename (combined with parent_dir)";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory in which to create the output file";
-        }
-        if (auto * f = schema.field("delimiter")) {
-            f->tooltip = "Delimiter between columns (if multiple columns)";
-        }
-        if (auto * f = schema.field("line_delim")) {
-            f->tooltip = "Line delimiter (newline character)";
-        }
-        if (auto * f = schema.field("save_header")) {
-            f->tooltip = "Whether to write a header row as the first line";
-        }
-        if (auto * f = schema.field("header")) {
-            f->tooltip = "Header text to write when save_header is true";
-        }
-        if (auto * f = schema.field("precision")) {
-            f->tooltip = "Number of decimal places for floating-point event times";
-            f->min_value = 0.0;
-            f->max_value = 15.0;
-        }
-    }
-};
 
 #endif// DIGITAL_EVENT_SERIES_CSV_HPP

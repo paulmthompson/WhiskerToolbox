@@ -6,7 +6,7 @@
 #include "SwindaleEventDetection.hpp"
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "core/ComputeContext.hpp"
@@ -125,7 +125,9 @@ TEST_CASE("SwindaleEventDetection supports NegativeTrough alignment", "[Transfor
 }
 
 TEST_CASE("SwindaleEventDetectionParams extracts valid schema with FilePath hint", "[TransformsV2][SwindaleEventDetection]") {
-    auto schema = extractParameterSchema<Neuralyzer::Transforms::V2::SwindaleEventDetectionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            Neuralyzer::Transforms::V2::SwindaleEventDetectionParams>(
+            Neuralyzer::Transforms::V2::annotateSwindaleEventDetectionSchema);
 
     auto const * cfg_field = schema.field("probe_config_path");
     REQUIRE(cfg_field != nullptr);
@@ -162,4 +164,3 @@ TEST_CASE("SwindaleEventDetection with template realignment refines timestamps",
     REQUIRE(events != nullptr);
     REQUIRE(events->size() == 3);
 }
-

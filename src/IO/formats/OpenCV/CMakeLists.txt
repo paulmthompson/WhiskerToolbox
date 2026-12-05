@@ -12,6 +12,8 @@ set(DATAMANAGER_OPENCV_SOURCES
     OpenCVInit.cpp
     maskdata/Mask_Data_Image.hpp
     maskdata/Mask_Data_Image.cpp
+    maskdata/Mask_Data_Image_Schema.hpp
+    maskdata/Mask_Data_Image_Schema.cpp
 )
 
 add_library(DataManagerOpenCV SHARED ${DATAMANAGER_OPENCV_SOURCES})

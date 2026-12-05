@@ -6,7 +6,7 @@
 #include "SpikeWaveformExtraction.hpp"
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "core/ComputeContext.hpp"
@@ -30,7 +30,7 @@ namespace {
             flat_data[(t_spike + 0) * num_channels + static_cast<size_t>(ch)] = -2.0f;
             flat_data[(t_spike + 1) * num_channels + static_cast<size_t>(ch)] = -15.0f;// Trough
             flat_data[(t_spike + 2) * num_channels + static_cast<size_t>(ch)] = -5.0f;
-            flat_data[(t_spike + 3) * num_channels + static_cast<size_t>(ch)] = +8.0f; // Rebound
+            flat_data[(t_spike + 3) * num_channels + static_cast<size_t>(ch)] = +8.0f;// Rebound
             flat_data[(t_spike + 4) * num_channels + static_cast<size_t>(ch)] = +2.0f;
         }
     }
@@ -131,7 +131,9 @@ TEST_CASE("SpikeWaveformExtraction filters by channels of interest", "[Transform
 }
 
 TEST_CASE("SpikeWaveformExtractionParams schema extraction", "[TransformsV2][SpikeWaveformExtraction]") {
-    auto schema = extractParameterSchema<Neuralyzer::Transforms::V2::SpikeWaveformExtractionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            Neuralyzer::Transforms::V2::SpikeWaveformExtractionParams>(
+            Neuralyzer::Transforms::V2::annotateSpikeWaveformExtractionSchema);
 
     auto const * pre_field = schema.field("pre_window_ms");
     REQUIRE(pre_field != nullptr);

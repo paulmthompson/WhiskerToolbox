@@ -1,79 +1,68 @@
 /// @file EncoderParamSchemas.hpp
-/// @brief ParameterUIHints specializations for per-encoder parameter structs.
+/// @brief ParameterSchema UI-hint annotators for per-encoder parameter structs.
 
 #ifndef NEURALYZER_ENCODER_PARAM_SCHEMAS_HPP
 #define NEURALYZER_ENCODER_PARAM_SCHEMAS_HPP
 
-#include "ChannelEncoder.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 
+namespace dl {
 
-template<>
-struct ParameterUIHints<dl::ImageEncoderParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("normalize")) {
-            f->tooltip = "Normalize pixel values to [0, 1]";
-        }
-        if (auto * f = schema.field("use_media_processing_chain")) {
-            f->display_name = "Apply Media processing chain";
-            f->tooltip =
-                    "When enabled, pixels come from the Media processing chain for "
-                    "this data key (same as the Media preview). When disabled, uses "
-                    "raw decoded file pixels.";
-        }
-    }
-};
+inline void annotateImageEncoderParamsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
 
-template<>
-struct ParameterUIHints<dl::Point2DEncoderParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("mode")) {
-            f->tooltip = "How to rasterize points onto the tensor channel";
-            f->allowed_values = {"Binary", "Heatmap"};
-        }
-        if (auto * f = schema.field("gaussian_sigma")) {
-            f->tooltip = "Sigma for Gaussian heatmap rendering (Heatmap mode only)";
-            f->min_value = 0.0;
-            f->max_value = 50.0;
-            f->is_exclusive_min = true;
-        }
-        if (auto * f = schema.field("normalize")) {
-            f->tooltip = "Normalize output channel to [0, 1]";
-        }
-    }
-};
+    requireField(schema, "normalize").tooltip = "Normalize pixel values to [0, 1]";
 
-template<>
-struct ParameterUIHints<dl::Mask2DEncoderParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("mode")) {
-            f->tooltip = "Rasterization mode for masks";
-            f->allowed_values = {"Binary"};
-        }
-        if (auto * f = schema.field("normalize")) {
-            f->tooltip = "Normalize output channel to [0, 1]";
-        }
-    }
-};
+    auto & chain = requireField(schema, "use_media_processing_chain");
+    chain.display_name = "Apply Media processing chain";
+    chain.tooltip =
+            "When enabled, pixels come from the Media processing chain for "
+            "this data key (same as the Media preview). When disabled, uses "
+            "raw decoded file pixels.";
+}
 
-template<>
-struct ParameterUIHints<dl::Line2DEncoderParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("mode")) {
-            f->tooltip = "How to rasterize lines onto the tensor channel";
-            f->allowed_values = {"Binary", "Heatmap"};
-        }
-        if (auto * f = schema.field("gaussian_sigma")) {
-            f->tooltip = "Sigma for Gaussian heatmap rendering (Heatmap mode only)";
-            f->min_value = 0.0;
-            f->max_value = 50.0;
-            f->is_exclusive_min = true;
-        }
-        if (auto * f = schema.field("normalize")) {
-            f->tooltip = "Normalize output channel to [0, 1]";
-        }
-    }
-};
+inline void annotatePoint2DEncoderParamsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
 
+    auto & mode = requireField(schema, "mode");
+    mode.tooltip = "How to rasterize points onto the tensor channel";
+    mode.allowed_values = {"Binary", "Heatmap"};
+
+    auto & sigma = requireField(schema, "gaussian_sigma");
+    sigma.tooltip = "Sigma for Gaussian heatmap rendering (Heatmap mode only)";
+    sigma.min_value = 0.0;
+    sigma.max_value = 50.0;
+    sigma.is_exclusive_min = true;
+
+    requireField(schema, "normalize").tooltip = "Normalize output channel to [0, 1]";
+}
+
+inline void annotateMask2DEncoderParamsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & mode = requireField(schema, "mode");
+    mode.tooltip = "Rasterization mode for masks";
+    mode.allowed_values = {"Binary"};
+
+    requireField(schema, "normalize").tooltip = "Normalize output channel to [0, 1]";
+}
+
+inline void annotateLine2DEncoderParamsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & mode = requireField(schema, "mode");
+    mode.tooltip = "How to rasterize lines onto the tensor channel";
+    mode.allowed_values = {"Binary", "Heatmap"};
+
+    auto & sigma = requireField(schema, "gaussian_sigma");
+    sigma.tooltip = "Sigma for Gaussian heatmap rendering (Heatmap mode only)";
+    sigma.min_value = 0.0;
+    sigma.max_value = 50.0;
+    sigma.is_exclusive_min = true;
+
+    requireField(schema, "normalize").tooltip = "Normalize output channel to [0, 1]";
+}
+
+}// namespace dl
 
 #endif// NEURALYZER_ENCODER_PARAM_SCHEMAS_HPP

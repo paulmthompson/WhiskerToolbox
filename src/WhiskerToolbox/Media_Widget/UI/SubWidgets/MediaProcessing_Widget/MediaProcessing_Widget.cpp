@@ -15,10 +15,11 @@
 #include "DataManager/DataManager.hpp"
 #include "ImageProcessing/OpenCVUtility.hpp"
 #include "Media/Media_Data.hpp"
-#include "MediaProcessingPipeline/ProcessingOptionsSchema.hpp"
 #include "MediaProcessingPipeline/MediaProcessingChainApply.hpp"
+#include "MediaProcessingPipeline/ProcessingOptionsSchema.hpp"
 #include "MediaProcessingPipeline/ProcessingStepRegistry.hpp"
 #include "Media_Widget/DisplayOptions/MediaDisplayProcessingOptions.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 
@@ -308,7 +309,8 @@ void MediaProcessing_Widget::_setupMagicEraserSection() {
 
     // AutoParamWidget for MagicEraserParams (brush_size, median_filter_size)
     _magic_eraser_param_widget = new AutoParamWidget(this);
-    auto schema = extractParameterSchema<MagicEraserParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<MagicEraserParams>(
+            annotateMagicEraserParamsSchema);
     _magic_eraser_param_widget->setSchema(schema);
     section_layout->addWidget(_magic_eraser_param_widget);
 
@@ -454,7 +456,8 @@ void MediaProcessing_Widget::_setupColormapSection() {
     section_layout->addWidget(_colormap_active_checkbox);
 
     _colormap_param_widget = new AutoParamWidget(this);
-    auto schema = extractParameterSchema<ColormapOptions>();
+    auto schema = parameter_schema::detail::extractParameterSchema<ColormapOptions>(
+            annotateColormapOptionsSchema);
     _colormap_param_widget->setSchema(schema);
     section_layout->addWidget(_colormap_param_widget);
 
@@ -610,14 +613,14 @@ void MediaProcessing_Widget::_updateMedianKernelConstraints() {
     for (auto & ps: _processing_sections) {
         if (ps.chain_key != "6__median") continue;
 
-        auto schema = extractParameterSchema<MedianOptions>();
-        if (auto * f = schema.field("kernel_size")) {
-            f->min_value = 3;
-            f->max_value = is_8bit_grayscale ? 21 : 5;
-            f->tooltip = "Kernel size for median filter (must be odd, >= 3)";
-            if (!is_8bit_grayscale) {
-                f->tooltip += " — Max 5 for non-8-bit grayscale (OpenCV)";
-            }
+        auto schema = parameter_schema::detail::extractParameterSchema<MedianOptions>(
+                annotateMedianOptionsSchema);
+        auto & f = parameter_schema::detail::requireField(schema, "kernel_size");
+        f.min_value = 3;
+        f.max_value = is_8bit_grayscale ? 21 : 5;
+        f.tooltip = "Kernel size for median filter (must be odd, >= 3)";
+        if (!is_8bit_grayscale) {
+            f.tooltip += " — Max 5 for non-8-bit grayscale (OpenCV)";
         }
         ps.param_widget->setSchema(schema);
         break;

@@ -1,6 +1,7 @@
 #include "HDF5FormatLoader.hpp"
 
 #include "HDF5Loader.hpp"
+#include "maskdata/Mask_Data_HDF5_Schema.hpp"
 
 #include <iostream>
 
@@ -47,6 +48,13 @@ bool HDF5FormatLoader::supportsFormat(std::string const & format, DM_DataType da
         default:
             return false;
     }
+}
+
+std::vector<LoaderInfo> HDF5FormatLoader::getLoaderInfo() const {
+    return {
+            {"hdf5", DM_DataType::Mask, "HDF5 ragged mask data", false,
+             getHDF5MaskLoaderSchema()},
+    };
 }
 
 std::string HDF5FormatLoader::getLoaderName() const {

@@ -161,6 +161,29 @@ TEST_CASE("ForEachKey commands field is marked advanced", "[commands][introspect
     CHECK(commands_field->is_advanced == true);
 }
 
+TEST_CASE("All annotated core commands have tooltips on every field", "[commands][introspection]") {
+    std::vector<std::string> const annotated_commands = {
+            "MoveByTimeRange",
+            "CopyByTimeRange",
+            "ClearLineDataAtTime",
+            "AddInterval",
+            "ForEachKey",
+            "SaveData",
+            "LoadData",
+            "UpsampleTimeFrame",
+    };
+
+    for (auto const & cmd_name: annotated_commands) {
+        auto const info = getCommandInfo(cmd_name);
+        REQUIRE(info.has_value());
+        REQUIRE_FALSE(info->parameter_schema.fields.empty());
+        for (auto const & field: info->parameter_schema.fields) {
+            INFO("Checking tooltip for " << cmd_name << "." << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
 // -- Schema type correctness --
 
 TEST_CASE("MoveByTimeRange schema reports correct field types", "[commands][introspection]") {
