@@ -106,17 +106,17 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         
         // Check that the subsegment is within the specified range
         // Parametric method generates exactly output_points with smooth interpolation
-        float total_length = 4.0f;
-        float start_distance = 0.3f * total_length; // 1.2
-        float end_distance = 0.7f * total_length;   // 2.8
+        float const total_length = 4.0f;
+        float const start_distance = 0.3f * total_length; // 1.2
+        float const end_distance = 0.7f * total_length;   // 2.8
         
         // First point should be at start_distance
-        REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(1.2f, 0.1f));
-        REQUIRE_THAT(subsegment[0].y, Catch::Matchers::WithinAbs(1.2f, 0.1f));
+        REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(start_distance, 0.1f));
+        REQUIRE_THAT(subsegment[0].y, Catch::Matchers::WithinAbs(start_distance, 0.1f));
         
         // Last point should be at end_distance
-        REQUIRE_THAT(subsegment.back().x, Catch::Matchers::WithinAbs(2.8f, 0.1f));
-        REQUIRE_THAT(subsegment.back().y, Catch::Matchers::WithinAbs(2.8f, 0.1f));
+        REQUIRE_THAT(subsegment.back().x, Catch::Matchers::WithinAbs(end_distance, 0.1f));
+        REQUIRE_THAT(subsegment.back().y, Catch::Matchers::WithinAbs(end_distance, 0.1f));
     }
 
     SECTION("Parametric method - small subsegment") {
@@ -139,17 +139,17 @@ TEST_CASE("Data Transform: Extract Line Subsegment - Happy Path", "[transforms][
         
         // Check that the subsegment is within the specified range
         // Parametric method generates exactly output_points with smooth interpolation
-        float total_length = 4.0f;
-        float start_distance = 0.45f * total_length; // 1.8
-        float end_distance = 0.55f * total_length;   // 2.2
+        float const total_length = 4.0f;
+        float const start_distance = 0.45f * total_length; // 1.8
+        float const end_distance = 0.55f * total_length;   // 2.2
         
         // First point should be at start_distance
-        REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(1.8f, 0.1f));
-        REQUIRE_THAT(subsegment[0].y, Catch::Matchers::WithinAbs(1.8f, 0.1f));
+        REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(start_distance, 0.1f));
+        REQUIRE_THAT(subsegment[0].y, Catch::Matchers::WithinAbs(start_distance, 0.1f));
         
         // Last point should be at end_distance
-        REQUIRE_THAT(subsegment.back().x, Catch::Matchers::WithinAbs(2.2f, 0.1f));
-        REQUIRE_THAT(subsegment.back().y, Catch::Matchers::WithinAbs(2.2f, 0.1f));
+        REQUIRE_THAT(subsegment.back().x, Catch::Matchers::WithinAbs(end_distance, 0.1f));
+        REQUIRE_THAT(subsegment.back().y, Catch::Matchers::WithinAbs(end_distance, 0.1f));
     }
 
     SECTION("Progress callback detailed check") {
@@ -372,11 +372,7 @@ TEST_CASE("Data Transform: Extract Line Subsegment - JSON pipeline", "[transform
     REQUIRE(subsegment.size() >= 2);
     
     // Check that the subsegment is within the specified range
-    // With preserve_original_spacing=true, we get original points within the range
-    float total_length = 4.0f;
-    float start_distance = 0.2f * total_length; // 0.8
-    float end_distance = 0.8f * total_length;   // 3.2
-    
+    // With preserve_original_spacing=true, we get original points within [0.8, 3.2]
     // First point should be the first original point within range (position 1.0)
     REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(subsegment[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
@@ -494,10 +490,8 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     REQUIRE(subsegment.size() >= 2);
     
     // Check that the subsegment is within the specified range
-    // With preserve_original_spacing=true, we get original points within the range
-    float total_length = 4.0f;
-    float start_distance = 0.2f * total_length; // 0.8
-    float end_distance = 0.8f * total_length;   // 3.2
+    // With preserve_original_spacing=true, we get original points within [0.8, 3.2]
+    float const total_length = 4.0f;
     
     // First point should be the first original point within range (position 1.0)
     REQUIRE_THAT(subsegment[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
@@ -558,13 +552,13 @@ TEST_CASE("Data Transform: Extract Line Subsegment - load_data_from_json_config"
     REQUIRE(subsegment_parametric.size() == 50); // Exactly output_points
     
     // Check that the parametric subsegment is within the specified range
-    float start_distance_parametric = 0.3f * total_length; // 1.2
-    float end_distance_parametric = 0.7f * total_length;   // 2.8
+    float const start_distance_parametric = 0.3f * total_length; // 1.2
+    float const end_distance_parametric = 0.7f * total_length;   // 2.8
     
-    REQUIRE_THAT(subsegment_parametric[0].x, Catch::Matchers::WithinAbs(1.2f, 0.1f));
-    REQUIRE_THAT(subsegment_parametric[0].y, Catch::Matchers::WithinAbs(1.2f, 0.1f));
-    REQUIRE_THAT(subsegment_parametric.back().x, Catch::Matchers::WithinAbs(2.8f, 0.1f));
-    REQUIRE_THAT(subsegment_parametric.back().y, Catch::Matchers::WithinAbs(2.8f, 0.1f));
+    REQUIRE_THAT(subsegment_parametric[0].x, Catch::Matchers::WithinAbs(start_distance_parametric, 0.1f));
+    REQUIRE_THAT(subsegment_parametric[0].y, Catch::Matchers::WithinAbs(start_distance_parametric, 0.1f));
+    REQUIRE_THAT(subsegment_parametric.back().x, Catch::Matchers::WithinAbs(end_distance_parametric, 0.1f));
+    REQUIRE_THAT(subsegment_parametric.back().y, Catch::Matchers::WithinAbs(end_distance_parametric, 0.1f));
     
     // Test full line extraction
     const char* json_config_full = 

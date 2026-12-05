@@ -1614,7 +1614,6 @@ TEST_CASE_METHOD(EventTableRegistryTestFixture, "DM - TV - EventInIntervalComput
 
         // Additional verification: check EntityID-to-event mapping
         auto event_data = table.getColumnValues<std::vector<float>>("Neuron1_Events");
-        auto source_events = neuron1_source->view();
 
         std::cout << "Source has " << neuron1_source->size() << " events total" << std::endl;
 
@@ -1625,24 +1624,9 @@ TEST_CASE_METHOD(EventTableRegistryTestFixture, "DM - TV - EventInIntervalComput
             // Verify EntityID count matches event count
             REQUIRE(row_entity_ids.size() == row_events.size());
 
-            // For each event in this row, verify its EntityID corresponds to an event in the source
             for (size_t event_idx = 0; event_idx < row_events.size(); ++event_idx) {
                 auto event_value = row_events[event_idx];
                 auto entity_id = row_entity_ids[event_idx];
-
-                // Find this event in the source data
-                bool event_found = false;
-                for (auto source_event: source_events) {
-                    if (std::abs(source_event.time().getValue() - static_cast<int64_t>(event_value)) < 1) {
-
-                        if (source_event.id() == entity_id) {
-                            event_found = true;
-                            break;
-                        }
-                    }
-                }
-                // We expect to find the event in the source, but the exact EntityID mapping
-                // depends on the implementation details of time frame conversion
                 INFO("Event " << event_value << " processed with EntityID " << entity_id.id);
             }
         }
