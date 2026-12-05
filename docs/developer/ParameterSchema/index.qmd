@@ -360,6 +360,8 @@ and `ParameterUIHints<T>` trait can be removed.
 ### Completed
 
 - [x] `BinaryIntervalLoaderOptions` — migrated to local annotator in `src/IO/formats/Binary/BinaryFormatLoader.cpp` (`Digital_Interval_Series_Binary.hpp` is now free of `ParameterSchema` / `rfl`).
+- [x] `BinaryEventLoaderOptions` — added in `src/IO/formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp` (free of `ParameterSchema` / `rfl`) with local annotator in `BinaryFormatLoader.cpp`.
+- [x] `BinaryAnalogLoaderOptions` — migrated to local annotator in `src/IO/formats/Binary/BinaryFormatLoader.cpp` (`Analog_Time_Series_Binary.hpp` is now free of `ParameterSchema`).
 
 ### Known Buggy `.cpp`-Only Specializations (High Priority — ODR / Silent Fallback)
 
@@ -375,7 +377,6 @@ These define `ParameterUIHints<T>` only inside the algorithm `.cpp`, while `extr
 
 #### `src/IO` (Format Loaders & Savers)
 
-- [ ] `src/IO/formats/Binary/BinaryFormatLoader.cpp` + `formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp` (`BinaryAnalogLoaderOptions`)
 - [ ] `src/IO/formats/CSV/CSVLoader.cpp` (`getSaverInfo()` and future `getLoaderInfo()`):
   - `formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp` (`CSVAnalogLoaderOptions`, `CSVAnalogSaverOptions`)
   - `formats/CSV/points/Point_Data_CSV.hpp` (`CSVPointLoaderOptions`, `CSVPointSaverOptions`, `DLCPointLoaderOptions`)

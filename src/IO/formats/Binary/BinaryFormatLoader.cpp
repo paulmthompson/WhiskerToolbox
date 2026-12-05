@@ -1,20 +1,86 @@
 #include "BinaryFormatLoader.hpp"
 
-#include "common/binary_loaders.hpp"
-
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Event_Series_Binary.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_Binary.hpp"
 
+#include <rfl/DefaultIfMissing.hpp>
+
+#include <filesystem>
 #include <iostream>
+#include <optional>
 
 using namespace Neuralyzer::Reflection;
 
 namespace {
+
+void annotateBinaryAnalogLoaderSchema(ParameterSchema & schema) {
+    if (auto * f = schema.field("filepath")) {
+        f->tooltip = "Path to the binary file; if relative, it is resolved against parent_dir";
+    }
+    if (auto * f = schema.field("parent_dir")) {
+        f->tooltip = "Base directory used when filepath is not absolute";
+    }
+    if (auto * f = schema.field("header_size")) {
+        f->tooltip = "Number of bytes to skip at the start of the file before sample data";
+    }
+    if (auto * f = schema.field("num_channels")) {
+        f->tooltip = "Number of interleaved channels in the binary file";
+    }
+    if (auto * f = schema.field("use_memory_mapped")) {
+        f->tooltip =
+                "Use memory-mapped I/O for large files (required for offset, stride, sample type, and scaling options)";
+    }
+    if (auto * f = schema.field("offset")) {
+        f->tooltip =
+                "Starting index in the interleaved stream; per-channel start is offset + channel index (memory-mapped path only)";
+    }
+    if (auto * f = schema.field("stride")) {
+        f->tooltip =
+                "Stride between consecutive samples of the same channel in elements; combined with channel count for interleaved data (memory-mapped path)";
+    }
+    if (auto * f = schema.field("binary_data_type")) {
+        f->tooltip = "Binary encoding of each sample on disk";
+        f->allowed_values = {"int8", "int16", "uint16", "float32", "float64"};
+    }
+    if (auto * f = schema.field("scale_factor")) {
+        f->tooltip = "Multiply each sample by this value after loading (memory-mapped path)";
+    }
+    if (auto * f = schema.field("offset_value")) {
+        f->tooltip = "Add this value to each sample after scaling (memory-mapped path)";
+    }
+    if (auto * f = schema.field("num_samples")) {
+        f->tooltip = "Maximum samples per channel to expose; 0 means load all available (memory-mapped path)";
+    }
+    if (auto * f = schema.field("use_tensor_backed")) {
+        f->tooltip =
+                "Store multi-channel data in a shared TensorData matrix with zero-copy per-channel views (in-memory path, num_channels > 1)";
+    }
+}
+
+void annotateBinaryEventLoaderSchema(ParameterSchema & schema) {
+    if (auto * f = schema.field("filepath")) {
+        f->tooltip = "Path to the binary file; each packed word holds one digital sample across bit channels";
+    }
+    if (auto * f = schema.field("header_size_bytes")) {
+        f->tooltip = "Number of bytes to skip at the start of the file before packed sample data";
+    }
+    if (auto * f = schema.field("data_type_bytes")) {
+        f->tooltip = "Width of each packed word in bytes: 1 (8 channels), 2 (16), 4 (32), or 8 (64)";
+    }
+    if (auto * f = schema.field("channel")) {
+        f->tooltip = "Bit index (0-based) within each word to treat as the digital signal for event detection";
+    }
+    if (auto * f = schema.field("transition_type")) {
+        f->tooltip = "Rising: low->high transition records an event. Falling: high->low transition records an event.";
+        f->allowed_values = {"rising", "falling"};
+    }
+}
 
 void annotateBinaryIntervalLoaderSchema(ParameterSchema & schema) {
     if (auto * f = schema.field("filepath")) {
@@ -33,6 +99,47 @@ void annotateBinaryIntervalLoaderSchema(ParameterSchema & schema) {
         f->tooltip = "Rising: low->high opens an interval, high->low closes it. Falling: the opposite.";
         f->allowed_values = {"rising", "falling"};
     }
+}
+
+std::optional<std::string> validateBinaryDigitalOptions(std::string const & filepath,
+                                                        int data_type_bytes,
+                                                        int channel,
+                                                        std::string const & transition_type) {
+    if (filepath.empty() || !std::filesystem::exists(filepath)) {
+        return "Binary file does not exist: " + filepath;
+    }
+
+    int max_channels = 0;
+    switch (data_type_bytes) {
+        case 1:
+            max_channels = 8;
+            break;
+        case 2:
+            max_channels = 16;
+            break;
+        case 4:
+            max_channels = 32;
+            break;
+        case 8:
+            max_channels = 64;
+            break;
+        default:
+            return "Invalid data_type_bytes '" + std::to_string(data_type_bytes) +
+                   "'. Must be 1, 2, 4, or 8";
+    }
+
+    if (channel < 0 || channel >= max_channels) {
+        return "Channel " + std::to_string(channel) + " is out of range for " +
+               std::to_string(data_type_bytes) + "-byte data type (0.." +
+               std::to_string(max_channels - 1) + ")";
+    }
+
+    if (transition_type != "rising" && transition_type != "falling") {
+        return "Invalid transition_type '" + transition_type +
+               "'. Must be 'rising' or 'falling'";
+    }
+
+    return std::nullopt;
 }
 
 }// namespace
@@ -127,6 +234,18 @@ std::string BinaryFormatLoader::getLoaderName() const {
 std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
     return {
             {"binary",
+             DM_DataType::Analog,
+             "Binary multi-channel analog time series",
+             true,
+             parameter_schema::detail::extractParameterSchema<BinaryAnalogLoaderOptions>(
+                     annotateBinaryAnalogLoaderSchema)},
+            {"binary",
+             DM_DataType::DigitalEvent,
+             "Binary packed digital events",
+             false,
+             parameter_schema::detail::extractParameterSchema<BinaryEventLoaderOptions>(
+                     annotateBinaryEventLoaderSchema)},
+            {"binary",
              DM_DataType::DigitalInterval,
              "Binary packed digital intervals",
              false,
@@ -191,75 +310,61 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
 LoadResult BinaryFormatLoader::loadDigitalEvent(std::string const & filepath,
                                                 nlohmann::json const & config) {
     try {
-        // Validate required fields
-        if (!config.contains("channel") || !config.contains("transition")) {
-            return LoadResult("Missing required fields 'channel' and/or 'transition' for digital event binary format");
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
+
+        auto opts_result = rfl::json::read<BinaryEventLoaderOptions, rfl::DefaultIfMissing>(
+                config_with_filepath.dump());
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return {"BinaryEventLoader parsing failed: " +
+                    std::string(err ? err->what() : "unknown error")};
         }
 
-        int const channel = config["channel"];
-        std::string const transition = config["transition"];
-
-        int const header_size = config.value("header_size", 0);
-        int const num_channels = config.value("channel_count", 1);
-
-        auto opts = Loader::BinaryAnalogOptions{
-                .file_path = filepath,
-                .header_size_bytes = static_cast<size_t>(header_size),
-                .num_channels = static_cast<size_t>(num_channels)};
-
-        auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-        if (data.empty()) {
-            return LoadResult("No data read from binary file: " + filepath);
+        auto const & opts = opts_result.value();
+        if (auto err = validateBinaryDigitalOptions(
+                    opts.filepath, opts.data_type_bytes, opts.channel, opts.transition_type)) {
+            return {*err};
         }
 
-        auto digital_data = Loader::extractDigitalData(data, channel);
-        auto events = Loader::extractEvents(digital_data, transition);
-
-        std::cout << "BinaryFormatLoader: Loaded " << events.size()
+        auto series = ::loadIntoDigitalEventSeries(opts);
+        std::cout << "BinaryFormatLoader: Loaded " << series->size()
                   << " digital events from " << filepath << std::endl;
 
-        return LoadResult(std::make_shared<DigitalEventSeries>(events));
+        return {std::move(series)};
 
     } catch (std::exception const & e) {
-        return LoadResult("Digital event binary loading failed: " + std::string(e.what()));
+        return {"Digital event binary loading failed: " + std::string(e.what())};
     }
 }
 
 LoadResult BinaryFormatLoader::loadDigitalInterval(std::string const & filepath,
                                                    nlohmann::json const & config) {
     try {
-        // Validate required fields
-        if (!config.contains("channel") || !config.contains("transition")) {
-            return LoadResult("Missing required fields 'channel' and/or 'transition' for digital interval binary format");
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
+
+        auto opts_result = rfl::json::read<BinaryIntervalLoaderOptions, rfl::DefaultIfMissing>(
+                config_with_filepath.dump());
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return {"BinaryIntervalLoader parsing failed: " +
+                    std::string(err ? err->what() : "unknown error")};
         }
 
-        int const channel = config["channel"];
-        std::string const transition = config["transition"];
-
-        int const header_size = config.value("header_size", 0);
-        int const num_channels = config.value("channel_count", 1);
-
-        auto opts = Loader::BinaryAnalogOptions{
-                .file_path = filepath,
-                .header_size_bytes = static_cast<size_t>(header_size),
-                .num_channels = static_cast<size_t>(num_channels)};
-
-        auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-        if (data.empty()) {
-            return LoadResult("No data read from binary file: " + filepath);
+        auto const & opts = opts_result.value();
+        if (auto err = validateBinaryDigitalOptions(
+                    opts.filepath, opts.data_type_bytes, opts.channel, opts.transition_type)) {
+            return {*err};
         }
 
-        auto digital_data = Loader::extractDigitalData(data, channel);
-        auto intervals = Loader::extractIntervals(digital_data, transition);
-
-        std::cout << "BinaryFormatLoader: Loaded " << intervals.size()
+        auto series = ::loadIntoDigitalIntervalSeries(opts);
+        std::cout << "BinaryFormatLoader: Loaded " << series->size()
                   << " digital intervals from " << filepath << std::endl;
 
-        return LoadResult(std::make_shared<DigitalIntervalSeries>(intervals));
+        return {std::move(series)};
 
     } catch (std::exception const & e) {
-        return LoadResult("Digital interval binary loading failed: " + std::string(e.what()));
+        return {"Digital interval binary loading failed: " + std::string(e.what())};
     }
 }

@@ -4,7 +4,6 @@
 #include "datamanagerio_export.h"
 
 #include "IO/core/LoaderOptionsConcepts.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <nlohmann/json.hpp>
 #include <rfl.hpp>
@@ -110,53 +109,5 @@ struct BinaryAnalogLoadResult {
  * zero-copy TensorColumnAnalogStorage views.
  */
 DATAMANAGERIO_EXPORT BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts);
-
-template<>
-struct ParameterUIHints<BinaryAnalogLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to the binary file; if relative, it is resolved against parent_dir";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Base directory used when filepath is not absolute";
-        }
-        if (auto * f = schema.field("header_size")) {
-            f->tooltip = "Number of bytes to skip at the start of the file before sample data";
-        }
-        if (auto * f = schema.field("num_channels")) {
-            f->tooltip = "Number of interleaved channels in the binary file";
-        }
-        if (auto * f = schema.field("use_memory_mapped")) {
-            f->tooltip =
-                    "Use memory-mapped I/O for large files (required for offset, stride, sample type, and scaling options)";
-        }
-        if (auto * f = schema.field("offset")) {
-            f->tooltip =
-                    "Starting index in the interleaved stream; per-channel start is offset + channel index (memory-mapped path only)";
-        }
-        if (auto * f = schema.field("stride")) {
-            f->tooltip =
-                    "Stride between consecutive samples of the same channel in elements; combined with channel count for interleaved data (memory-mapped path)";
-        }
-        if (auto * f = schema.field("binary_data_type")) {
-            f->tooltip = "Binary encoding of each sample on disk";
-            f->allowed_values = {"int8", "int16", "uint16", "float32", "float64"};
-        }
-        if (auto * f = schema.field("scale_factor")) {
-            f->tooltip = "Multiply each sample by this value after loading (memory-mapped path)";
-        }
-        if (auto * f = schema.field("offset_value")) {
-            f->tooltip = "Add this value to each sample after scaling (memory-mapped path)";
-        }
-        if (auto * f = schema.field("num_samples")) {
-            f->tooltip = "Maximum samples per channel to expose; 0 means load all available (memory-mapped path)";
-        }
-        if (auto * f = schema.field("use_tensor_backed")) {
-            f->tooltip =
-                    "Store multi-channel data in a shared TensorData matrix with zero-copy per-channel views (in-memory path, num_channels > 1)";
-        }
-    }
-};
 
 #endif// ANALOG_TIME_SERIES_LOADER_HPP

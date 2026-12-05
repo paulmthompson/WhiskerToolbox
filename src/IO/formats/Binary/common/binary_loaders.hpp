@@ -47,6 +47,10 @@ inline std::vector<T> readBinaryFile(BinaryAnalogOptions const & options) {
     }
 
     std::streampos const file_size = file.tellg();
+    if (file_size < static_cast<std::streamoff>(options.header_size_bytes)) {
+        std::cout << "File size is smaller than header size: " << options.file_path << std::endl;
+        return std::vector<T>();
+    }
 
     size_t const data_size_bytes = static_cast<size_t>(file_size) - options.header_size_bytes;
     size_t num_samples = data_size_bytes / sizeof(T);
@@ -155,7 +159,7 @@ inline std::vector<std::vector<T>> readBinaryFileMultiChannel(BinaryAnalogOption
 template<typename T, typename std::enable_if<std::is_integral<T>::value && std::is_unsigned<T>::value, int>::type = 0>
 std::vector<int> extractDigitalData(std::vector<T> const & data, int channel) {
 
-    T const ttl_mask = 1 << channel;
+    T const ttl_mask = static_cast<T>(1) << channel;
 
     std::cout << "Extracting digital data from " << data.size() << " samples" << std::endl;
 

@@ -225,3 +225,57 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoad
     CHECK_FALSE(transition_type->tooltip.empty());
     CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
 }
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto analog_loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
+    REQUIRE(analog_loaders.size() == 1);
+
+    auto const & info = analog_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::Analog);
+    CHECK(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 12);
+
+    for (auto const & field: info.schema.fields) {
+        INFO("Checking tooltip for field: " << field.name);
+        CHECK_FALSE(field.tooltip.empty());
+    }
+
+    auto const * binary_data_type = info.schema.field("binary_data_type");
+    REQUIRE(binary_data_type != nullptr);
+    CHECK(binary_data_type->allowed_values ==
+          std::vector<std::string>{"int8", "int16", "uint16", "float32", "float64"});
+
+    auto const * num_channels = info.schema.field("num_channels");
+    REQUIRE(num_channels != nullptr);
+    CHECK(num_channels->min_value == std::optional<double>{1.0});
+}
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto event_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
+    REQUIRE(event_loaders.size() == 1);
+
+    auto const & info = event_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::DigitalEvent);
+    CHECK_FALSE(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 5);
+    for (auto const & field: info.schema.fields) {
+        INFO("Checking tooltip for field: " << field.name);
+        CHECK_FALSE(field.tooltip.empty());
+    }
+
+    auto const * transition_type = info.schema.field("transition_type");
+    REQUIRE(transition_type != nullptr);
+    CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+}

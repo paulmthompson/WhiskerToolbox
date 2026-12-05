@@ -50,6 +50,8 @@ set(IO_CORE_SOURCES
     formats/Binary/BinaryFormatLoader.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.cpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp
+    formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.cpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
