@@ -1508,12 +1508,18 @@ public:
 
     auto begin() const {
         ensureView();
-        return _cached_view->begin();
+        if (_cached_view.has_value()) {
+            return _cached_view->begin();
+        }
+        return std::ranges::iterator_t<ElementsView>{};
     }
 
     auto end() const {
         ensureView();
-        return _cached_view->end();
+        if (_cached_view.has_value()) {
+            return _cached_view->end();
+        }
+        return std::ranges::sentinel_t<ElementsView>{};
     }
 
     // Convenience method for explicit flattening

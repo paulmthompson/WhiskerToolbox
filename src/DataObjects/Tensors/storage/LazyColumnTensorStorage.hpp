@@ -212,10 +212,10 @@ private:
     mutable std::unique_ptr<std::mutex> _mutex;  ///< Guards cache population (heap-allocated for movability)
 
     /**
-     * @brief Ensure a column is materialized (caller must hold _mutex or
-     *        call from a method that does)
+     * @brief Ensure a column is materialized and return a reference to its cached data
+     *        (caller must hold _mutex or call from a method that does)
      */
-    void ensureMaterialized(std::size_t col) const;
+    std::vector<float> const & ensureMaterialized(std::size_t col) const;
 
     /**
      * @brief Validate column index

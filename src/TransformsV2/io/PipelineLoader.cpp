@@ -181,9 +181,9 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
 rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str) {
     // Parse JSON into descriptor
     auto descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
-    if (!descriptor_result) {
+    if (auto const err = descriptor_result.error()) {
         return rfl::Error("Failed to parse pipeline JSON: " +
-                          std::string(descriptor_result.error()->what()));
+                          std::string(err->what()));
     }
 
     auto const & descriptor = descriptor_result.value();
@@ -202,10 +202,10 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
             auto const & reduction_desc = descriptor.pre_reductions.value()[i];
 
             auto reduction_result = loadPreReductionFromDescriptor(reduction_desc);
-            if (!reduction_result) {
+            if (auto const err = reduction_result.error()) {
                 return rfl::Error("Failed to load pre-reduction " + std::to_string(i) +
                                   " ('" + reduction_desc.reduction_name + "'): " +
-                                  std::string(reduction_result.error()->what()));
+                                  std::string(err->what()));
             }
 
             // Add pre-reduction to pipeline
@@ -218,10 +218,10 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
         auto const & step_desc = descriptor.steps[i];
 
         auto step_result = loadStepFromDescriptor(step_desc);
-        if (!step_result) {
+        if (auto const err = step_result.error()) {
             return rfl::Error("Failed to load step " + std::to_string(i) +
                               " ('" + step_desc.step_id + "'): " +
-                              std::string(step_result.error()->what()));
+                              std::string(err->what()));
         }
 
         // Add step to pipeline
@@ -231,9 +231,9 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
     // Load range reduction if present
     if (descriptor.range_reduction.has_value()) {
         auto reduction_result = loadRangeReductionFromDescriptor(descriptor.range_reduction.value());
-        if (!reduction_result) {
+        if (auto const err = reduction_result.error()) {
             return rfl::Error("Failed to load range reduction: " +
-                              std::string(reduction_result.error()->what()));
+                              std::string(err->what()));
         }
 
         auto const & [name, params] = reduction_result.value();
@@ -293,9 +293,9 @@ rfl::Result<PipelineDescriptor> loadPipelineDescriptorFromJsonFile(std::string c
                                    std::istreambuf_iterator<char>());
 
         auto const descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
-        if (!descriptor_result) {
+        if (auto const err = descriptor_result.error()) {
             return rfl::Error("Failed to parse pipeline JSON: " +
-                              std::string(descriptor_result.error()->what()));
+                              std::string(err->what()));
         }
 
         return rfl::Result<PipelineDescriptor>(descriptor_result.value());

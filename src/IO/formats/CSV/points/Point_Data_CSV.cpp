@@ -325,8 +325,8 @@ std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_d
 
     // Use reflection-based parsing
     auto result = Neuralyzer::Reflection::parseJson<DLCPointLoaderOptions>(json_with_path);
-    if (!result) {
-        std::cerr << "Error parsing DLCPointLoaderOptions: " << result.error()->what() << std::endl;
+    if (auto const err = result.error()) {
+        std::cerr << "Error parsing DLCPointLoaderOptions: " << err->what() << std::endl;
         return {};
     }
 

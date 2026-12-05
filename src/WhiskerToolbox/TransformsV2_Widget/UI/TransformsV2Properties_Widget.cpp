@@ -70,9 +70,9 @@ TransformsV2Properties_Widget::TransformsV2Properties_Widget(
         if (dir_result) {
             _pipeline_library_dir =
                     QString::fromStdString(dir_result.value().string());
-        } else {
+        } else if (auto const err = dir_result.error()) {
             spdlog::warn("[TransformsV2Widget] Failed to create pipeline library directory: {}",
-                         dir_result.error()->what());
+                         err->what());
         }
     }
 
@@ -799,10 +799,10 @@ void TransformsV2Properties_Widget::onLoadJsonClicked() {
 
     auto const load_result =
             loadPipelineDescriptorFromFile(filepath.toStdString());
-    if (!load_result) {
+    if (auto const err = load_result.error()) {
         QMessageBox::warning(this, tr("Load Failed"),
                              tr("Could not load pipeline: %1")
-                                     .arg(QString::fromStdString(load_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
         return;
     }
 
@@ -881,10 +881,10 @@ void TransformsV2Properties_Widget::onSaveToLibraryClicked() {
     }
 
     auto const save_result = savePipelineDescriptorToFile(dest_path, descriptor);
-    if (!save_result) {
+    if (auto const err = save_result.error()) {
         QMessageBox::warning(this, tr("Save Failed"),
                              tr("Could not save to library:\n%1")
-                                     .arg(QString::fromStdString(save_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
     }
 }
 
@@ -913,10 +913,10 @@ void TransformsV2Properties_Widget::onSaveJsonClicked() {
     }
 
     auto const save_result = savePipelineDescriptorToFile(filepath.toStdString(), descriptor);
-    if (!save_result) {
+    if (auto const err = save_result.error()) {
         QMessageBox::warning(this, tr("Save Failed"),
                              tr("Could not save pipeline: %1")
-                                     .arg(QString::fromStdString(save_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
     }
 }
 
@@ -1245,8 +1245,8 @@ void TransformsV2Properties_Widget::onExecuteClicked() {
 
     // Build the TransformPipeline from the PipelineDescriptor JSON
     auto pipeline_result = loadPipelineFromJson(json_str);
-    if (!pipeline_result) {
-        auto err_msg = std::string(pipeline_result.error()->what());
+    if (auto const err = pipeline_result.error()) {
+        auto err_msg = std::string(err->what());
         spdlog::error("[TransformsV2Widget] loadPipelineFromJson FAILED: {}", err_msg);
         _error_label->setStyleSheet("color: red; font-weight: bold; padding: 4px;");
         _error_label->setText(

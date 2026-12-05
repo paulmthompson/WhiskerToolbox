@@ -109,9 +109,9 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
         // Try reflected version with validation first
         auto opts_result = parseJson<BinaryAnalogLoaderOptions>(config_with_filepath);
 
-        if (!opts_result) {
+        if (auto const err = opts_result.error()) {
             return BatchLoadResult::error("BinaryAnalogLoader parsing failed: " +
-                                          std::string(opts_result.error()->what()));
+                                          std::string(err->what()));
         }
 
         // Successfully parsed with reflect-cpp, use validated options

@@ -104,10 +104,10 @@ std::optional<PipelineLibraryEntry> PipelineLibraryDialog::_selectedEntry() cons
 
 void PipelineLibraryDialog::_setPreviewForEntry(PipelineLibraryEntry const & entry) {
     auto const load_result = loadPipelineDescriptorFromFile(entry.path);
-    if (!load_result) {
+    if (auto const err = load_result.error()) {
         ui->previewTextEdit->setPlainText(
                 tr("Failed to load preview:\n%1")
-                        .arg(QString::fromStdString(load_result.error()->what())));
+                        .arg(QString::fromStdString(err->what())));
         return;
     }
 
@@ -126,10 +126,10 @@ void PipelineLibraryDialog::_onLoadClicked() {
     }
 
     auto const load_result = loadPipelineDescriptorFromFile(entry->path);
-    if (!load_result) {
+    if (auto const err = load_result.error()) {
         QMessageBox::warning(this, tr("Load Failed"),
                              tr("Could not load pipeline:\n%1")
-                                     .arg(QString::fromStdString(load_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
         return;
     }
 
@@ -216,10 +216,10 @@ void PipelineLibraryDialog::_onDeleteClicked() {
     }
 
     auto const delete_result = deletePipelineFile(entry->path);
-    if (!delete_result) {
+    if (auto const err = delete_result.error()) {
         QMessageBox::warning(this, tr("Delete Failed"),
                              tr("Could not delete pipeline:\n%1")
-                                     .arg(QString::fromStdString(delete_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
         return;
     }
 
@@ -239,10 +239,10 @@ void PipelineLibraryDialog::_onImportClicked() {
     }
 
     auto const load_result = loadPipelineDescriptorFromFile(filepath.toStdString());
-    if (!load_result) {
+    if (auto const err = load_result.error()) {
         QMessageBox::warning(this, tr("Import Failed"),
                              tr("Could not read pipeline:\n%1")
-                                     .arg(QString::fromStdString(load_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
         return;
     }
 
@@ -272,10 +272,10 @@ void PipelineLibraryDialog::_onImportClicked() {
     }
 
     auto const save_result = savePipelineDescriptorToFile(dest_path, descriptor);
-    if (!save_result) {
+    if (auto const err = save_result.error()) {
         QMessageBox::warning(this, tr("Import Failed"),
                              tr("Could not import pipeline:\n%1")
-                                     .arg(QString::fromStdString(save_result.error()->what())));
+                                     .arg(QString::fromStdString(err->what())));
         return;
     }
 

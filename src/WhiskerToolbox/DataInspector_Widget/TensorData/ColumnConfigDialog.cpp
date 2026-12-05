@@ -712,11 +712,11 @@ void ColumnConfigDialog::_onValidateClicked() {
         _validation_label->setStyleSheet(QStringLiteral("color: green;"));
         _validation_label->setText(
                 QStringLiteral("\u2713 Valid pipeline: ") + detail);
-    } else {
+    } else if (auto const err = result.error()) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
                 QStringLiteral("Pipeline load error: ") +
-                QString::fromStdString(result.error()->what()));
+                QString::fromStdString(err->what()));
     }
 }
 

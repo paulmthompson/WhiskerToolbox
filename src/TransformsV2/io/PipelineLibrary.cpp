@@ -142,8 +142,8 @@ std::vector<PipelineLibraryEntry> listPipelineFiles(std::filesystem::path const 
 rfl::Result<PipelineDescriptor> loadPipelineDescriptorFromFile(
         std::filesystem::path const & filepath) {
     auto const result = loadPipelineDescriptorFromJsonFile(filepath.string());
-    if (!result) {
-        return rfl::Error(result.error()->what());
+    if (auto const err = result.error()) {
+        return *err;
     }
     return rfl::Result<PipelineDescriptor>(result.value());
 }
@@ -152,8 +152,8 @@ rfl::Result<rfl::Nothing> savePipelineDescriptorToFile(
         std::filesystem::path const & filepath,
         PipelineDescriptor const & descriptor) {
     auto const result = savePipelineToFile(filepath.string(), descriptor);
-    if (!result) {
-        return rfl::Error(result.error()->what());
+    if (auto const err = result.error()) {
+        return *err;
     }
     return rfl::Result<rfl::Nothing>(rfl::Nothing{});
 }
