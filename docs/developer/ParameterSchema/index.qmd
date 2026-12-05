@@ -102,11 +102,11 @@ hazards):
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
 // With an explicit annotator callable (does not consult ParameterUIHints<T>):
+// Use requireField() so field-name typos fail loudly instead of silently skipping hints.
 ParameterSchema schema = parameter_schema::detail::extractParameterSchema<MyOptions>(
     [](ParameterSchema & s) {
-        if (auto * f = s.field("threshold")) {
-            f->tooltip = "Detection threshold (0.0–1.0)";
-        }
+        parameter_schema::detail::requireField(s, "threshold").tooltip =
+            "Detection threshold (0.0–1.0)";
     });
 
 // Explicitly opting out of UI hints:
@@ -359,9 +359,12 @@ and `ParameterUIHints<T>` trait can be removed.
 
 ### Completed
 
-- [x] `BinaryIntervalLoaderOptions` — migrated to local annotator in `src/IO/formats/Binary/BinaryFormatLoader.cpp` (`Digital_Interval_Series_Binary.hpp` is now free of `ParameterSchema` / `rfl`).
-- [x] `BinaryEventLoaderOptions` — added in `src/IO/formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp` (free of `ParameterSchema` / `rfl`) with local annotator in `BinaryFormatLoader.cpp`.
-- [x] `BinaryAnalogLoaderOptions` — migrated to local annotator in `src/IO/formats/Binary/BinaryFormatLoader.cpp` (`Analog_Time_Series_Binary.hpp` is now free of `ParameterSchema`).
+- [x] `BinaryIntervalLoaderOptions` — plain struct in `Digital_Interval_Series_Binary.hpp` with colocated `Digital_Interval_Series_Binary_Schema.hpp/.cpp`.
+- [x] `BinaryEventLoaderOptions` — plain struct in `Digital_Event_Series_Binary.hpp` with colocated `Digital_Event_Series_Binary_Schema.hpp/.cpp`.
+- [x] `BinaryAnalogLoaderOptions` — plain struct in `Analog_Time_Series_Binary.hpp` with colocated `Analog_Time_Series_Binary_Schema.hpp/.cpp`.
+- [x] `CSVAnalogLoaderOptions` & `CSVAnalogSaverOptions` — plain structs in `Analog_Time_Series_CSV.hpp` with colocated `Analog_Time_Series_CSV_Schema.hpp/.cpp`.
+- [x] `CSVEventLoaderOptions`, `CSVEventMultiFileLoaderOptions`, & `CSVEventSaverOptions` — plain structs in `Digital_Event_Series_CSV.hpp` with colocated `Digital_Event_Series_CSV_Schema.hpp/.cpp`.
+- [x] `CSVIntervalLoaderOptions` & `CSVIntervalSaverOptions` — plain structs in `Digital_Interval_Series_CSV.hpp` with colocated `Digital_Interval_Series_CSV_Schema.hpp/.cpp`.
 
 ### Known Buggy `.cpp`-Only Specializations (High Priority — ODR / Silent Fallback)
 
@@ -377,14 +380,11 @@ These define `ParameterUIHints<T>` only inside the algorithm `.cpp`, while `extr
 
 #### `src/IO` (Format Loaders & Savers)
 
-- [ ] `src/IO/formats/CSV/CSVLoader.cpp` (`getSaverInfo()` and future `getLoaderInfo()`):
-  - `formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp` (`CSVAnalogLoaderOptions`, `CSVAnalogSaverOptions`)
+- [ ] `src/IO/formats/CSV/CSVLoader.cpp` (`getSaverInfo()` and `getLoaderInfo()`):
   - `formats/CSV/points/Point_Data_CSV.hpp` (`CSVPointLoaderOptions`, `CSVPointSaverOptions`, `DLCPointLoaderOptions`)
   - `formats/CSV/mask/Mask_Data_CSV.hpp` (`CSVMaskRLELoaderOptions`, `CSVMaskRLESaverOptions`)
   - `formats/CSV/lines/Line_Data_CSV.hpp` (`CSVMultiFileLineLoaderOptions`, `CSVSingleFileLineLoaderOptions`, `CSVSingleFileLineSaverOptions`, `CSVMultiFileLineSaverOptions`)
   - `formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp` (`MultiColumnBinaryCSVLoaderOptions`, `MultiColumnBinaryCSVTimeFrameOptions`)
-  - `formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp` (`CSVEventLoaderOptions`, `CSVEventMultiFileLoaderOptions`, `CSVEventSaverOptions`)
-  - `formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp` (`CSVIntervalLoaderOptions`, `CSVIntervalSaverOptions`)
   - `formats/CSV/tensors/Tensor_Data_CSV.hpp` (`CSVTensorLoaderOptions`, `CSVTensorSaverOptions`)
 - [ ] `src/IO/formats/CapnProto/CapnProtoFormatLoader.cpp` + `formats/CapnProto/linedata/Line_Data_Binary.hpp` (`BinaryLineLoaderOptions`, `BinaryLineSaverOptions`)
 - [ ] `src/IO/formats/OpenCV/OpenCVFormatLoader.cpp` + `formats/OpenCV/maskdata/Mask_Data_Image.hpp` (`ImageMaskLoaderOptions`, `ImageMaskSaverOptions`)

@@ -385,3 +385,52 @@ TEST_CASE("CSVLoader DigitalEvent loader and saver schemas are annotated",
         CHECK(precision->max_value == std::optional<double>{15.0});
     }
 }
+
+TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVIntervalLoaderOptions via getLoaderInfo") {
+        auto interval_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
+        REQUIRE(interval_loaders.size() == 1);
+
+        auto const & info = interval_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalInterval);
+        CHECK(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 5);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+
+        auto const * start_col = info.schema.field("start_column");
+        REQUIRE(start_col != nullptr);
+        CHECK(start_col->min_value == std::optional<double>{0.0});
+
+        auto const * end_col = info.schema.field("end_column");
+        REQUIRE(end_col != nullptr);
+        CHECK(end_col->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVIntervalSaverOptions via getSaverInfo") {
+        auto interval_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalInterval);
+        REQUIRE(interval_savers.size() == 1);
+
+        auto const & info = interval_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::DigitalInterval);
+        REQUIRE(info.schema.fields.size() == 6);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
