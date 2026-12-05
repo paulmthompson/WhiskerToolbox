@@ -362,12 +362,12 @@ TEST_CASE("Tensor-backed binary loading - JSON config integration",
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
     json const config = json::array({{{"data_type", "analog"},
-                                {"name", "tensor_test"},
-                                {"filepath", binary_path.string()},
-                                {"format", "binary"},
-                                {"num_channels", 4},
-                                {"header_size", 0},
-                                {"use_tensor_backed", true}}});
+                                      {"name", "tensor_test"},
+                                      {"filepath", binary_path.string()},
+                                      {"format", "binary"},
+                                      {"num_channels", 4},
+                                      {"header_size", 0},
+                                      {"use_tensor_backed", true}}});
 
     DataManager dm;
     load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -437,8 +437,8 @@ TEST_CASE("BinaryAnalogLoaderOptions - use_tensor_backed JSON round-trip",
     auto parsed = rfl::json::read<BinaryAnalogLoaderOptions>(json_str);
 
     REQUIRE(parsed);
-    REQUIRE(parsed.value().getUseTensorBacked() == true);
-    REQUIRE(parsed.value().getNumChannels() == 4);
+    REQUIRE(parsed.value().use_tensor_backed == true);
+    REQUIRE(parsed.value().num_channels == 4);
 }
 
 //=============================================================================

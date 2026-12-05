@@ -28,9 +28,11 @@ void annotateBinaryAnalogLoaderSchema(ParameterSchema & schema) {
     }
     if (auto * f = schema.field("header_size")) {
         f->tooltip = "Number of bytes to skip at the start of the file before sample data";
+        f->min_value = 0.0;
     }
     if (auto * f = schema.field("num_channels")) {
         f->tooltip = "Number of interleaved channels in the binary file";
+        f->min_value = 1.0;
     }
     if (auto * f = schema.field("use_memory_mapped")) {
         f->tooltip =
@@ -39,10 +41,12 @@ void annotateBinaryAnalogLoaderSchema(ParameterSchema & schema) {
     if (auto * f = schema.field("offset")) {
         f->tooltip =
                 "Starting index in the interleaved stream; per-channel start is offset + channel index (memory-mapped path only)";
+        f->min_value = 0.0;
     }
     if (auto * f = schema.field("stride")) {
         f->tooltip =
                 "Stride between consecutive samples of the same channel in elements; combined with channel count for interleaved data (memory-mapped path)";
+        f->min_value = 1.0;
     }
     if (auto * f = schema.field("binary_data_type")) {
         f->tooltip = "Binary encoding of each sample on disk";
@@ -269,8 +273,11 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
                                           std::string(opts_result.error()->what()));
         }
 
-        // Successfully parsed with reflect-cpp, use validated options
+        // Successfully parsed with reflect-cpp, validate range/enum constraints
         auto const & opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return BatchLoadResult::error("BinaryAnalogLoader validation failed: " + *err);
+        }
 
         // Use tensor-backed loading (falls back to legacy when not applicable)
         auto load_result = ::loadTensorBacked(opts);
