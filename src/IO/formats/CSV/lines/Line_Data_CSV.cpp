@@ -233,8 +233,9 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
         size_t const y_len = quote4 - y_start;
 
         // Parse coordinates directly using string_view to avoid copies
-        std::string_view const x_str(line.data() + x_start, x_len);
-        std::string_view const y_str(line.data() + y_start, y_len);
+        std::string_view const line_view(line);
+        std::string_view const x_str = line_view.substr(x_start, x_len);
+        std::string_view const y_str = line_view.substr(y_start, y_len);
 
         std::vector<float> const x_values = parse_string_to_float_vector(x_str, coordinate_delimiter);
         std::vector<float> const y_values = parse_string_to_float_vector(y_str, coordinate_delimiter);

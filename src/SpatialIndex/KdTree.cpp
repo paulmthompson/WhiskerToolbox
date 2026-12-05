@@ -7,6 +7,9 @@
 // License:   BSD style license
 //            (see the file LICENSE for details)
 //
+// Local modifications (WhiskerToolbox):
+// - Deleted copy operations on kdtree_node and DistanceL0/L1/L2 to prevent
+//   double-free of owned raw pointers.
 
 #include "KdTree.hpp"
 #include <math.h>
@@ -44,6 +47,8 @@ class kdtree_node {
     dataindex = cutdim = 0;
     loson = hison = (kdtree_node<T>*)NULL;
   }
+  kdtree_node(const kdtree_node&) = delete;
+  kdtree_node& operator=(const kdtree_node&) = delete;
   ~kdtree_node() {
     if (loson) delete loson;
     if (hison) delete hison;
@@ -84,6 +89,8 @@ class DistanceL0 : virtual public DistanceMeasure<T> {
     else
       w = (WeightVector*)NULL;
   }
+  DistanceL0(const DistanceL0&) = delete;
+  DistanceL0& operator=(const DistanceL0&) = delete;
   ~DistanceL0() {
     if (w) delete w;
   }
@@ -119,6 +126,8 @@ class DistanceL1 : virtual public DistanceMeasure<T> {
     else
       w = (WeightVector*)NULL;
   }
+  DistanceL1(const DistanceL1&) = delete;
+  DistanceL1& operator=(const DistanceL1&) = delete;
   ~DistanceL1() {
     if (w) delete w;
   }
@@ -152,6 +161,8 @@ class DistanceL2 : virtual public DistanceMeasure<T> {
     else
       w = (WeightVector*)NULL;
   }
+  DistanceL2(const DistanceL2&) = delete;
+  DistanceL2& operator=(const DistanceL2&) = delete;
   ~DistanceL2() {
     if (w) delete w;
   }

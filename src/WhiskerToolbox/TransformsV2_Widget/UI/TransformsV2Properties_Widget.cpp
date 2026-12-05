@@ -87,7 +87,7 @@ TransformsV2Properties_Widget::TransformsV2Properties_Widget(
         auto const & current_key = _selection_context->dataFocus();
         auto const & current_type = _selection_context->dataFocusType();
         if (!current_key.isEmpty()) {
-            onDataFocusChanged(current_key, current_type);
+            TransformsV2Properties_Widget::onDataFocusChanged(current_key, current_type);
         }
     }
 }
