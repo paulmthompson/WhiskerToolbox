@@ -1749,26 +1749,25 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                     // Parse optional fields from JSON
                     if (item.contains("header_lines_to_skip")) {
-                        opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(
-                                item["header_lines_to_skip"].get<int>());
+                        opts.header_lines_to_skip = item["header_lines_to_skip"].get<int>();
                     }
                     if (item.contains("time_column")) {
-                        opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(
-                                item["time_column"].get<int>());
+                        opts.time_column = item["time_column"].get<int>();
                     }
                     if (item.contains("delimiter")) {
                         opts.delimiter = item["delimiter"].get<std::string>();
                     }
                     if (item.contains("sampling_rate")) {
-                        opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(
-                                item["sampling_rate"].get<double>());
+                        opts.sampling_rate = item["sampling_rate"].get<double>();
                     }
 
-                    auto timeframe = load(opts);
-                    if (timeframe) {
+                    if (auto err = validate(opts)) {
+                        std::cerr << "Error: Invalid multi-column binary CSV options for "
+                                  << name << ": " << *err << std::endl;
+                    } else if (auto timeframe = load(opts)) {
                         dm->setTime(TimeKey(name), timeframe, true);
                         std::cout << "Created TimeFrame '" << name << "' from multi-column binary CSV "
-                                  << "(sampling rate: " << opts.getSamplingRate() << " Hz)" << std::endl;
+                                  << "(sampling rate: " << opts.sampling_rate << " Hz)" << std::endl;
                     } else {
                         std::cerr << "Error: Failed to create TimeFrame from multi-column binary CSV for "
                                   << name << std::endl;

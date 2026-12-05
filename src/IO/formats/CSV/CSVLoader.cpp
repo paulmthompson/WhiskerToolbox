@@ -798,31 +798,19 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepath,
                                                      nlohmann::json const & config) {
     try {
-        MultiColumnBinaryCSVLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json config_with_filepath = config;
+        config_with_filepath["filepath"] = filepath;
 
-        // Parse optional configuration
-        if (config.contains("header_lines_to_skip")) {
-            opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["header_lines_to_skip"].get<int>());
+        auto opts_result = parseJson<MultiColumnBinaryCSVLoaderOptions>(config_with_filepath);
+        if (!opts_result) {
+            auto const err = opts_result.error();
+            return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
         }
-        if (config.contains("time_column")) {
-            opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["time_column"].get<int>());
-        }
-        if (config.contains("data_column")) {
-            opts.data_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["data_column"].get<int>());
-        }
-        if (config.contains("delimiter")) {
-            opts.delimiter = config["delimiter"].get<std::string>();
-        }
-        if (config.contains("binary_threshold")) {
-            opts.binary_threshold = config["binary_threshold"].get<double>();
-        }
-        if (config.contains("sampling_rate")) {
-            opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(
-                    config["sampling_rate"].get<double>());
+
+        auto const & opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return LoadResult("MultiColumnBinaryCSVLoader validation failed: " + *err);
         }
 
         auto interval_series = ::load(opts);
@@ -832,7 +820,7 @@ LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepat
         }
 
         std::cout << "CSVLoader: Loaded " << interval_series->size()
-                  << " intervals from binary state column " << opts.getDataColumn()
+                  << " intervals from binary state column " << opts.data_column
                   << " in " << filepath << std::endl;
 
         return LoadResult(interval_series);

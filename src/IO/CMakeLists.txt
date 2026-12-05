@@ -52,6 +52,8 @@ set(IO_CORE_SOURCES
     formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV_Schema.cpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp
     formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.cpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp
+    formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.cpp
     formats/Binary/BinaryFormatLoader.hpp
     formats/Binary/BinaryFormatLoader.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp

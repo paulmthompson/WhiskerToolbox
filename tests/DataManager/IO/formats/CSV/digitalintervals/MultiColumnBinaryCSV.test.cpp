@@ -2,6 +2,7 @@
 
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp"
+#include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -51,8 +52,8 @@ TEST_CASE("MultiColumnBinaryCSV - Load intervals from real file", "[DataManager]
 
     MultiColumnBinaryCSVLoaderOptions opts;
     opts.filepath = test_file;
-    opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(5);
-    opts.data_column = rfl::Validator<int, rfl::Minimum<0>>(1);// v0 column (second column after Time)
+    opts.header_lines_to_skip = 5;
+    opts.data_column = 1;// v0 column (second column after Time)
     opts.delimiter = "\t";
     opts.binary_threshold = 0.5;
 
@@ -77,10 +78,10 @@ TEST_CASE("MultiColumnBinaryCSV - Load TimeFrame from real file", "[DataManager]
     SECTION("With sampling rate") {
         MultiColumnBinaryCSVTimeFrameOptions opts;
         opts.filepath = test_file;
-        opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(5);
-        opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(0);
+        opts.header_lines_to_skip = 5;
+        opts.time_column = 0;
         opts.delimiter = "\t";
-        opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(14000.0);// 14kHz
+        opts.sampling_rate = 14000.0;// 14kHz
 
         auto result = load(opts);
 
@@ -96,10 +97,10 @@ TEST_CASE("MultiColumnBinaryCSV - Load TimeFrame from real file", "[DataManager]
     SECTION("Check time progression") {
         MultiColumnBinaryCSVTimeFrameOptions opts;
         opts.filepath = test_file;
-        opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(5);
-        opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(0);
+        opts.header_lines_to_skip = 5;
+        opts.time_column = 0;
         opts.delimiter = "\t";
-        opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(1000.0);// 1kHz for easier values
+        opts.sampling_rate = 1000.0;// 1kHz for easier values
 
         auto result = load(opts);
 
@@ -125,8 +126,8 @@ TEST_CASE("MultiColumnBinaryCSV - Zero column (no intervals)", "[DataManager][Di
 
     MultiColumnBinaryCSVLoaderOptions opts;
     opts.filepath = test_file;
-    opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(5);
-    opts.data_column = rfl::Validator<int, rfl::Minimum<0>>(2);// v1 column (should be all zeros)
+    opts.header_lines_to_skip = 5;
+    opts.data_column = 2;// v1 column (should be all zeros)
     opts.delimiter = "\t";
     opts.binary_threshold = 0.5;
 
@@ -143,12 +144,13 @@ TEST_CASE("MultiColumnBinaryCSV - Options defaults", "[DataManager][DigitalInter
     MultiColumnBinaryCSVLoaderOptions opts;
     opts.filepath = "test.dat";
 
-    CHECK(opts.getHeaderLinesToSkip() == 5);
-    CHECK(opts.getTimeColumn() == 0);
-    CHECK(opts.getDataColumn() == 1);
-    CHECK(opts.getDelimiter() == "\t");
-    CHECK(opts.getSamplingRate() == 0.0);
-    CHECK(opts.getBinaryThreshold() == 0.5);
+    CHECK(opts.header_lines_to_skip == 5);
+    CHECK(opts.time_column == 0);
+    CHECK(opts.data_column == 1);
+    CHECK(opts.delimiter == "\t");
+    CHECK(opts.sampling_rate == 0.0);
+    CHECK(opts.binary_threshold == 0.5);
+    CHECK_FALSE(validate(opts).has_value());
 }
 
 
@@ -156,8 +158,37 @@ TEST_CASE("MultiColumnBinaryCSV - TimeFrame options defaults", "[DataManager][Di
     MultiColumnBinaryCSVTimeFrameOptions opts;
     opts.filepath = "test.dat";
 
-    CHECK(opts.getHeaderLinesToSkip() == 5);
-    CHECK(opts.getTimeColumn() == 0);
-    CHECK(opts.getDelimiter() == "\t");
-    CHECK(opts.getSamplingRate() == 1.0);
+    CHECK(opts.header_lines_to_skip == 5);
+    CHECK(opts.time_column == 0);
+    CHECK(opts.delimiter == "\t");
+    CHECK(opts.sampling_rate == 1.0);
+    CHECK_FALSE(validate(opts).has_value());
+}
+
+TEST_CASE("MultiColumnBinaryCSV - Schema annotations", "[DataManager][DigitalInterval][MultiColumnBinary]") {
+    SECTION("Loader options schema") {
+        auto const schema = getMultiColumnBinaryCSVLoaderSchema();
+        REQUIRE(schema.fields.size() == 7);
+        for (auto const & field: schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+            CHECK_FALSE(field.is_optional);
+        }
+        auto const * delim = schema.field("delimiter");
+        REQUIRE(delim != nullptr);
+        CHECK(delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    }
+
+    SECTION("TimeFrame options schema") {
+        auto const schema = getMultiColumnBinaryCSVTimeFrameSchema();
+        REQUIRE(schema.fields.size() == 5);
+        for (auto const & field: schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+            CHECK_FALSE(field.is_optional);
+        }
+        auto const * sr = schema.field("sampling_rate");
+        REQUIRE(sr != nullptr);
+        CHECK(sr->min_value == std::optional<double>{0.0});
+    }
 }
