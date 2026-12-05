@@ -14,7 +14,8 @@ TEST_CASE("StaticInputSourceVariant schema extraction",
         dl::StaticInputSourceVariant source = dl::DataManagerStaticSource{};
     };
 
-    auto schema = extractParameterSchema<Wrapper>();
+    auto schema = parameter_schema::detail::extractParameterSchema<Wrapper>(
+            parameter_schema::detail::NoUIHints);
     REQUIRE(schema.fields.size() == 1);
 
     auto * f = schema.field("source");
@@ -39,7 +40,8 @@ TEST_CASE("RecurrentInitVariant schema extraction",
         dl::RecurrentInitVariant init = dl::ZerosInit{};
     };
 
-    auto schema = extractParameterSchema<Wrapper>();
+    auto schema = parameter_schema::detail::extractParameterSchema<Wrapper>(
+            parameter_schema::detail::NoUIHints);
     auto * f = schema.field("init");
     REQUIRE(f != nullptr);
     CHECK(f->is_variant);
@@ -50,7 +52,8 @@ TEST_CASE("RecurrentInitVariant schema extraction",
 TEST_CASE("RecurrentInitVariant JSON round-trip",
           "[dl_bindings][param_schema][recurrent_init][roundtrip]") {
     dl::RecurrentInitVariant var{dl::StaticCaptureInit{
-            .data_key = "media/video_1", .frame = 10}};
+            .data_key = "media/video_1",
+            .frame = 10}};
     auto json = rfl::json::write(var);
     auto result = rfl::json::read<dl::RecurrentInitVariant>(json);
     REQUIRE(result);
@@ -74,16 +77,21 @@ TEST_CASE("MemoryFrameBinding JSON round-trip",
 
 TEST_CASE("StaticFrameSourceForm UIHints annotate source field",
           "[dl_bindings][param_schema][uihints]") {
-    auto schema = extractParameterSchema<dl::StaticFrameSourceForm>();
+    auto schema = dl::getStaticFrameSourceFormSchema();
     auto * f = schema.field("source");
     REQUIRE(f != nullptr);
     CHECK(f->display_name == "Source");
+    REQUIRE(f->variant_alternatives.size() == 2);
+    CHECK(f->variant_alternatives[0].schema->field("data_key")->display_name == "Data Source");
+    CHECK(f->variant_alternatives[1].schema->field("bank_entry_id")->display_name == "Bank Entry");
 }
 
 TEST_CASE("RecurrentFrameSourceForm UIHints annotate init field",
           "[dl_bindings][param_schema][uihints]") {
-    auto schema = extractParameterSchema<dl::RecurrentFrameSourceForm>();
+    auto schema = dl::getRecurrentFrameSourceFormSchema();
     auto * f = schema.field("init");
     REQUIRE(f != nullptr);
     CHECK(f->display_name == "Init Mode");
+    REQUIRE(f->variant_alternatives.size() == 3);
+    CHECK(f->variant_alternatives[1].schema->field("data_key")->dynamic_combo);
 }

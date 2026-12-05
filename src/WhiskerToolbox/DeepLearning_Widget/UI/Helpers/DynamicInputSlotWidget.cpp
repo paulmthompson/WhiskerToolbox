@@ -11,10 +11,8 @@
 #include "DataManager/utils/DataManagerKeys.hpp"
 #include "DeepLearning/channel_encoding/ChannelEncoder.hpp"
 #include "DeepLearning/channel_encoding/EncoderDispatch.hpp"
-#include "Media/Media_Data.hpp"
-#include "DeepLearning/channel_encoding/EncoderParamSchemas.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "Media/Media_Data.hpp"
 
 #include <QGroupBox>
 #include <QLabel>
@@ -82,7 +80,7 @@ DynamicInputSlotWidget::DynamicInputSlotWidget(
     _auto_param = new AutoParamWidget(group);
     group_layout->addWidget(_auto_param);
 
-    auto schema = extractParameterSchema<DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
     dl::applyDynamicInputSlotSchemaConstraints(schema, slot);
     _auto_param->setSchema(schema);
 

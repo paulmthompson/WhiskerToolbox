@@ -1373,7 +1373,8 @@ TEST_CASE("AutoParamWidget handles TaggedUnion variant fields",
 
     QtAppFixture const qt;
 
-    auto schema = extractParameterSchema<test_variant_widget::MovingPointParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_variant_widget::MovingPointParams>(parameter_schema::detail::NoUIHints);
     REQUIRE(schema.fields.size() == 3);
 
     AutoParamWidget widget;

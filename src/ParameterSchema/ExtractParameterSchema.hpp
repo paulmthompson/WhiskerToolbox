@@ -8,13 +8,11 @@
  *
  * Provides:
  * - parameter_schema::detail::extractRawParameterSchema<Params>():
- *     Reflect-cpp extraction without consulting ParameterUIHints<Params>.
+ *     Reflect-cpp extraction without UI annotations.
  * - parameter_schema::detail::extractParameterSchema<Params>(annotator):
  *     Reflect-cpp extraction followed by an explicit annotator callable.
  * - parameter_schema::detail::extractParameterSchema<Params>(NoUIHints):
  *     Explicitly opt into raw extraction without UI hints.
- * - extractParameterSchema<Params>():
- *     Legacy entry point that applies ParameterUIHints<Params>::annotate().
  */
 #ifndef NEURALYZER_V2_EXTRACT_PARAMETER_SCHEMA_HPP
 #define NEURALYZER_V2_EXTRACT_PARAMETER_SCHEMA_HPP
@@ -111,14 +109,14 @@ Params getDefaultInstance() {
 }
 
 // Forward declaration for recursive use in makeVariantAlternative.
-template<typename Params, bool ApplyUIHints>
+template<typename Params>
 ParameterSchema extractSchemaImpl();
 
 /// @brief Process a single alternative type in a TaggedUnion.
 ///
 /// Extracts the tag name by serializing a default-constructed TaggedUnion holding
 /// the alternative, and recursively extracts the sub-schema for that alternative.
-template<typename TaggedUnionType, typename AltType, bool ApplyUIHints>
+template<typename TaggedUnionType, typename AltType>
 VariantAlternative makeVariantAlternative(std::string_view disc_str) {
     VariantAlternative alt;
     // Extract tag name: serialize a TaggedUnion holding a default-constructed AltType
@@ -137,12 +135,12 @@ VariantAlternative makeVariantAlternative(std::string_view disc_str) {
         }
     }
     // Recursively extract sub-schema for the alternative struct
-    *alt.schema = extractSchemaImpl<AltType, ApplyUIHints>();
+    *alt.schema = extractSchemaImpl<AltType>();
     return alt;
 }
 
 /// @brief Process all alternatives in a TaggedUnion and populate the field descriptor.
-template<bool ApplyUIHints, rfl::internal::StringLiteral _disc, typename... Ts>
+template<rfl::internal::StringLiteral _disc, typename... Ts>
 void processTaggedUnion(
         rfl::TaggedUnion<_disc, Ts...> const * /*type_tag*/,
         ParameterFieldDescriptor & desc) {
@@ -156,7 +154,7 @@ void processTaggedUnion(
 
     // Fold expression: process each alternative type
     (([&] {
-         auto alt = makeVariantAlternative<TU, Ts, ApplyUIHints>(disc_sv);
+         auto alt = makeVariantAlternative<TU, Ts>(disc_sv);
          desc.allowed_values.push_back(alt.tag);
          desc.variant_alternatives.push_back(std::move(alt));
      }()),
@@ -167,7 +165,7 @@ void processTaggedUnion(
 // Core Extraction Implementation
 // ============================================================================
 
-template<typename Params, bool ApplyUIHints>
+template<typename Params>
 ParameterSchema extractSchemaImpl() {
     ParameterSchema schema;
     schema.params_type_name = typeid(Params).name();
@@ -228,7 +226,7 @@ ParameterSchema extractSchemaImpl() {
 
         if constexpr (is_tagged_union_v<InnerType>) {
             if (field_idx < schema.fields.size()) {
-                processTaggedUnion<ApplyUIHints>(
+                processTaggedUnion(
                         static_cast<InnerType const *>(nullptr),
                         schema.fields[field_idx]);
             }
@@ -272,15 +270,11 @@ ParameterSchema extractSchemaImpl() {
         ++field_idx;
     });
 
-    if constexpr (ApplyUIHints) {
-        ParameterUIHints<Params>::annotate(schema);
-    }
-
     return schema;
 }
 
 // ============================================================================
-// Explicit-Annotator Extraction Entry Points (ODR-safe, no ParameterUIHints)
+// Explicit-Annotator Extraction Entry Points
 // ============================================================================
 
 /// Tag type used to explicitly opt into raw schema extraction without UI hints.
@@ -290,23 +284,21 @@ struct NoUIHintsTag {};
 inline constexpr NoUIHintsTag NoUIHints{};
 
 /**
- * @brief Extract a raw ParameterSchema from a reflect-cpp struct without
- *        consulting ParameterUIHints<Params> (including for nested TaggedUnion alternatives).
+ * @brief Extract a raw ParameterSchema from a reflect-cpp struct without UI annotations.
  *
  * @tparam Params The parameter struct type (must be reflectable by reflect-cpp)
  * @return ParameterSchema populated from reflect-cpp fields, validators, enums, and defaults
  */
 template<typename Params>
 [[nodiscard]] ParameterSchema extractRawParameterSchema() {
-    return extractSchemaImpl<Params, false>();
+    return extractSchemaImpl<Params>();
 }
 
 /**
  * @brief Extract a ParameterSchema and apply an explicit annotator callable.
  *
- * Preferred for registries and format loaders (e.g. IFormatLoader::getLoaderInfo)
- * where UI hints live alongside the schema producer rather than in global
- * ParameterUIHints<T> template specializations.
+ * Schema producers own their annotations explicitly without relying on global
+ * template specializations or header-inclusion order.
  *
  * @tparam Params The parameter struct type (must be reflectable by reflect-cpp)
  * @tparam Annotator Callable invocable as `void(ParameterSchema &)`
@@ -333,31 +325,5 @@ template<typename Params>
 }
 
 }// namespace parameter_schema::detail
-
-// ============================================================================
-// Legacy Global Entry Point (consults ParameterUIHints<Params>)
-// ============================================================================
-
-/**
- * @brief Extract a ParameterSchema from a reflect-cpp parameter struct
- *
- * @deprecated Legacy entry point that relies on ambient `ParameterUIHints<Params>`
- * specializations. Prefer `parameter_schema::detail::extractParameterSchema<Params>(annotator)`
- * (or `NoUIHints`) so schema producers own their annotations explicitly without
- * ODR/visibility hazards. See `docs/developer/ParameterSchema/index.qmd` for the
- * full list of remaining legacy callers to migrate.
- *
- * Uses rfl::fields<T>() to enumerate fields and parse type information
- * from the type strings. Applies ParameterUIHints<T> if a specialization exists.
- *
- * This is typically called once per parameter type at registration time.
- *
- * @tparam Params The parameter struct type (must be reflectable by reflect-cpp)
- * @return ParameterSchema describing all fields in the struct
- */
-template<typename Params>
-ParameterSchema extractParameterSchema() {
-    return parameter_schema::detail::extractSchemaImpl<Params, true>();
-}
 
 #endif// NEURALYZER_V2_EXTRACT_PARAMETER_SCHEMA_HPP

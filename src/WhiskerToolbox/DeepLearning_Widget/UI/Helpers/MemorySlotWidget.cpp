@@ -10,7 +10,6 @@
 #include "DataManager/DataManager.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QComboBox>
 #include <QGroupBox>
@@ -167,11 +166,11 @@ void MemorySlotWidget::_addEntryRow(int memory_index) {
     row_layout->addWidget(row.stack);
 
     row.static_param = new AutoParamWidget(row.stack);
-    row.static_param->setSchema(extractParameterSchema<StaticFrameSourceForm>());
+    row.static_param->setSchema(dl::getStaticFrameSourceFormSchema());
     row.stack->addWidget(row.static_param);
 
     row.recurrent_param = new AutoParamWidget(row.stack);
-    row.recurrent_param->setSchema(extractParameterSchema<RecurrentFrameSourceForm>());
+    row.recurrent_param->setSchema(dl::getRecurrentFrameSourceFormSchema());
     row.stack->addWidget(row.recurrent_param);
 
     if (auto * entries_layout =

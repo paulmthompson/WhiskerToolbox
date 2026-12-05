@@ -1,9 +1,9 @@
 /**
  * @file ParameterSchema.hpp
- * @brief Runtime parameter schema types and UI hint traits.
+ * @brief Runtime parameter schema types and type-string parsing helpers.
  *
  * Provides ParameterFieldDescriptor, VariantAlternative, ParameterSchema,
- * ParameterUIHints<T>, and type-string parsing helper declarations.
+ * requireField, and type-string parsing helper declarations.
  * Lightweight header with no Qt or reflect-cpp dependency.
  *
  * For compile-time schema extraction from reflect-cpp structs, include
@@ -129,41 +129,6 @@ struct ParameterSchema {
             if (f.name == name) return &f;
         }
         return nullptr;
-    }
-};
-
-// ============================================================================
-// ParameterUIHints — Optional override trait for richer UI
-// ============================================================================
-
-/**
- * @brief Trait struct for providing custom UI hints for a parameter type
- *
- * @deprecated Prefer explicit annotator callables via
- * `parameter_schema::detail::extractParameterSchema<Params>(annotator)` in
- * `ExtractParameterSchema.hpp` rather than global template specializations,
- * which are prone to ODR / missing-include bugs across translation units.
- * See `docs/developer/ParameterSchema/index.qmd` for the migration checklist
- * of remaining legacy `ParameterUIHints<T>` specializations and callers.
- *
- * Specialize this template to annotate fields with tooltips, allowed values,
- * groups, default values, etc. The default (unspecialized) version does nothing.
- *
- * Example:
- * @code
- * template<>
- * struct ParameterUIHints<LineAngleParams> {
- *     static void annotate(ParameterSchema& schema) {
- *         schema.field("position")->tooltip = "Fractional position (0.0 = start, 1.0 = end)";
- *         schema.field("method")->allowed_values = {"DirectPoints", "PolynomialFit"};
- *     }
- * };
- * @endcode
- */
-template<typename Params>
-struct ParameterUIHints {
-    static void annotate(ParameterSchema & /*schema*/) {
-        // Default: no annotations
     }
 };
 

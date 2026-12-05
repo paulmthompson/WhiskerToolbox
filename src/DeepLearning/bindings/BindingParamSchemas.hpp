@@ -1,5 +1,5 @@
 /// @file BindingParamSchemas.hpp
-/// @brief AutoParamWidget form structs and ParameterUIHints for slot bindings.
+/// @brief AutoParamWidget form structs and ParameterSchema factories for slot bindings.
 
 #ifndef DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP
 #define DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP
@@ -205,41 +205,18 @@ void applyDynamicInputSlotSchemaConstraints(
         ParameterSchema & schema,
         TensorSlotDescriptor const & slot);
 
+/// @brief Build annotated ParameterSchema for DynamicInputBindingForm (including encoder variants).
+[[nodiscard]] ParameterSchema getDynamicInputBindingFormSchema();
+
+/// @brief Build annotated ParameterSchema for OutputBindingForm (including decoder variants).
+[[nodiscard]] ParameterSchema getOutputBindingFormSchema();
+
+/// @brief Build annotated ParameterSchema for StaticFrameSourceForm (including source variants).
+[[nodiscard]] ParameterSchema getStaticFrameSourceFormSchema();
+
+/// @brief Build annotated ParameterSchema for RecurrentFrameSourceForm (including init variants).
+[[nodiscard]] ParameterSchema getRecurrentFrameSourceFormSchema();
+
 }// namespace dl
-
-template<>
-struct ParameterUIHints<dl::DynamicInputBindingForm> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::OutputBindingForm> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::DataManagerStaticSource> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::DataBankStaticSource> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::StaticFrameSourceForm> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::StaticCaptureInit> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::RecurrentFrameSourceForm> {
-    static void annotate(ParameterSchema & schema);
-};
 
 #endif// DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP

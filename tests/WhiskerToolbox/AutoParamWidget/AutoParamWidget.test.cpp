@@ -94,30 +94,42 @@ struct NestedDynamicParams {
 }// namespace test_dynamic
 
 // ============================================================================
-// ParameterUIHints specializations
+// Schema factory helpers for test structs
 // ============================================================================
 
-template<>
-struct ParameterUIHints<test_dynamic::DynamicSourceParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("source")) {
-            f->display_name = "Data Source";
-            f->dynamic_combo = true;
-            f->include_none_sentinel = true;
-            f->tooltip = "Select a data source";
-        }
-    }
-};
+namespace test_dynamic {
 
-template<>
-struct ParameterUIHints<test_dynamic::InnerDynamic> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("data_key")) {
-            f->dynamic_combo = true;
-            f->include_none_sentinel = true;
-        }
-    }
-};
+ParameterSchema getDynamicSourceSchema() {
+    return parameter_schema::detail::extractParameterSchema<DynamicSourceParams>(
+            [](ParameterSchema & schema) {
+                auto & f = parameter_schema::detail::requireField(schema, "source");
+                f.display_name = "Data Source";
+                f.dynamic_combo = true;
+                f.include_none_sentinel = true;
+                f.tooltip = "Select a data source";
+            });
+}
+
+ParameterSchema getVariantTestSchema() {
+    return parameter_schema::detail::extractParameterSchema<VariantTestParams>(
+            parameter_schema::detail::NoUIHints);
+}
+
+ParameterSchema getNestedDynamicSchema() {
+    return parameter_schema::detail::extractParameterSchema<NestedDynamicParams>(
+            [](ParameterSchema & schema) {
+                auto & inner = parameter_schema::detail::requireField(schema, "inner");
+                for (auto & alt: inner.variant_alternatives) {
+                    if (alt.tag == "InnerDynamic" && alt.schema) {
+                        auto & f = parameter_schema::detail::requireField(*alt.schema, "data_key");
+                        f.dynamic_combo = true;
+                        f.include_none_sentinel = true;
+                    }
+                }
+            });
+}
+
+}// namespace test_dynamic
 
 // ============================================================================
 // Tests: dynamic_combo creates QComboBox instead of QLineEdit
@@ -125,7 +137,7 @@ struct ParameterUIHints<test_dynamic::InnerDynamic> {
 
 TEST_CASE("dynamic_combo creates QComboBox for string field",
           "[auto_param_widget][dynamic_combo]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     auto * source_field = schema.field("source");
     REQUIRE(source_field != nullptr);
@@ -168,7 +180,7 @@ TEST_CASE("dynamic_combo without sentinel creates empty combo",
 
 TEST_CASE("include_none_sentinel maps (None) to empty string in toJson",
           "[auto_param_widget][sentinel]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -180,7 +192,7 @@ TEST_CASE("include_none_sentinel maps (None) to empty string in toJson",
 
 TEST_CASE("fromJson with empty string selects (None) sentinel",
           "[auto_param_widget][sentinel]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -202,7 +214,7 @@ TEST_CASE("fromJson with empty string selects (None) sentinel",
 
 TEST_CASE("updateAllowedValues populates combo items",
           "[auto_param_widget][update_allowed]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -216,7 +228,7 @@ TEST_CASE("updateAllowedValues populates combo items",
 
 TEST_CASE("updateAllowedValues preserves existing selection",
           "[auto_param_widget][update_allowed]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -234,7 +246,7 @@ TEST_CASE("updateAllowedValues preserves existing selection",
 
 TEST_CASE("updateAllowedValues switches to first when previous removed",
           "[auto_param_widget][update_allowed]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -253,7 +265,7 @@ TEST_CASE("updateAllowedValues switches to first when previous removed",
 
 TEST_CASE("updateAllowedValues is no-op for non-combo field",
           "[auto_param_widget][update_allowed]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -271,7 +283,7 @@ TEST_CASE("updateAllowedValues is no-op for non-combo field",
 
 TEST_CASE("updateVariantAlternatives filters visible alternatives",
           "[auto_param_widget][update_variant]") {
-    auto schema = extractParameterSchema<test_dynamic::VariantTestParams>();
+    auto schema = test_dynamic::getVariantTestSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -290,7 +302,7 @@ TEST_CASE("updateVariantAlternatives filters visible alternatives",
 
 TEST_CASE("updateVariantAlternatives switches selection when current is filtered out",
           "[auto_param_widget][update_variant]") {
-    auto schema = extractParameterSchema<test_dynamic::VariantTestParams>();
+    auto schema = test_dynamic::getVariantTestSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -307,7 +319,7 @@ TEST_CASE("updateVariantAlternatives switches selection when current is filtered
 
 TEST_CASE("updateVariantAlternatives restores full set",
           "[auto_param_widget][update_variant]") {
-    auto schema = extractParameterSchema<test_dynamic::VariantTestParams>();
+    auto schema = test_dynamic::getVariantTestSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -331,7 +343,7 @@ TEST_CASE("updateVariantAlternatives restores full set",
 
 TEST_CASE("updateAllowedValues works for variant sub-row fields",
           "[auto_param_widget][update_allowed][variant]") {
-    auto schema = extractParameterSchema<test_dynamic::NestedDynamicParams>();
+    auto schema = test_dynamic::getNestedDynamicSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -351,7 +363,7 @@ TEST_CASE("updateAllowedValues works for variant sub-row fields",
 
 TEST_CASE("JSON round-trip preserves dynamic combo selection",
           "[auto_param_widget][roundtrip]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -385,9 +397,9 @@ TEST_CASE("ParameterFieldDescriptor dynamic_combo defaults to false",
     CHECK_FALSE(desc.include_none_sentinel);
 }
 
-TEST_CASE("extractParameterSchema with ParameterUIHints sets dynamic_combo",
+TEST_CASE("extractParameterSchema with explicit annotator sets dynamic_combo",
           "[parameter_schema][dynamic_combo]") {
-    auto schema = extractParameterSchema<test_dynamic::DynamicSourceParams>();
+    auto schema = test_dynamic::getDynamicSourceSchema();
 
     auto * source = schema.field("source");
     REQUIRE(source != nullptr);
@@ -432,16 +444,19 @@ struct TagListParams {
 
 }// namespace test_vector
 
-template<>
-struct ParameterUIHints<test_vector::MultiChannelParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("channel_keys")) {
-            f->display_name = "Channels";
-            f->dynamic_combo = true;
-            f->tooltip = "Select channels to include";
-        }
-    }
-};
+namespace test_vector {
+
+ParameterSchema getMultiChannelSchema() {
+    return parameter_schema::detail::extractParameterSchema<MultiChannelParams>(
+            [](ParameterSchema & schema) {
+                auto & f = parameter_schema::detail::requireField(schema, "channel_keys");
+                f.display_name = "Channels";
+                f.dynamic_combo = true;
+                f.tooltip = "Select channels to include";
+            });
+}
+
+}// namespace test_vector
 
 // ============================================================================
 // Tests: ParameterSchema vector detection
@@ -449,7 +464,7 @@ struct ParameterUIHints<test_vector::MultiChannelParams> {
 
 TEST_CASE("extractParameterSchema detects vector<string> field",
           "[parameter_schema][vector]") {
-    auto schema = extractParameterSchema<test_vector::MultiChannelParams>();
+    auto schema = test_vector::getMultiChannelSchema();
 
     auto * channels = schema.field("channel_keys");
     REQUIRE(channels != nullptr);
@@ -465,7 +480,8 @@ TEST_CASE("extractParameterSchema detects vector<string> field",
 
 TEST_CASE("extractParameterSchema detects vector<int> field",
           "[parameter_schema][vector]") {
-    auto schema = extractParameterSchema<test_vector::ColumnSelectionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_vector::ColumnSelectionParams>(parameter_schema::detail::NoUIHints);
 
     auto * cols = schema.field("column_indices");
     REQUIRE(cols != nullptr);
@@ -481,7 +497,8 @@ TEST_CASE("extractParameterSchema detects vector<int> field",
 
 TEST_CASE("extractParameterSchema detects vector<float> field",
           "[parameter_schema][vector]") {
-    auto schema = extractParameterSchema<test_vector::ThresholdsParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_vector::ThresholdsParams>(parameter_schema::detail::NoUIHints);
 
     auto * th = schema.field("thresholds");
     REQUIRE(th != nullptr);
@@ -496,7 +513,7 @@ TEST_CASE("extractParameterSchema detects vector<float> field",
 
 TEST_CASE("vector<string> + dynamic_combo creates multi-select list",
           "[auto_param_widget][vector]") {
-    auto schema = extractParameterSchema<test_vector::MultiChannelParams>();
+    auto schema = test_vector::getMultiChannelSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -514,7 +531,7 @@ TEST_CASE("vector<string> + dynamic_combo creates multi-select list",
 
 TEST_CASE("vector<string> multi-select preserves checked state on update",
           "[auto_param_widget][vector]") {
-    auto schema = extractParameterSchema<test_vector::MultiChannelParams>();
+    auto schema = test_vector::getMultiChannelSchema();
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -542,7 +559,8 @@ TEST_CASE("vector<string> multi-select preserves checked state on update",
 
 TEST_CASE("vector<int> creates CSV line edit with default values",
           "[auto_param_widget][vector]") {
-    auto schema = extractParameterSchema<test_vector::ColumnSelectionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_vector::ColumnSelectionParams>(parameter_schema::detail::NoUIHints);
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -557,7 +575,8 @@ TEST_CASE("vector<int> creates CSV line edit with default values",
 
 TEST_CASE("vector<int> fromJson populates CSV input",
           "[auto_param_widget][vector]") {
-    auto schema = extractParameterSchema<test_vector::ColumnSelectionParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_vector::ColumnSelectionParams>(parameter_schema::detail::NoUIHints);
 
     AutoParamWidget widget;
     widget.setSchema(schema);
@@ -575,7 +594,8 @@ TEST_CASE("vector<int> fromJson populates CSV input",
 
 TEST_CASE("vector<string> without dynamic_combo creates CSV line edit",
           "[auto_param_widget][vector]") {
-    auto schema = extractParameterSchema<test_vector::TagListParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_vector::TagListParams>(parameter_schema::detail::NoUIHints);
 
     AutoParamWidget widget;
     widget.setSchema(schema);

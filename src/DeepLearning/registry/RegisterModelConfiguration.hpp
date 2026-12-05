@@ -45,7 +45,8 @@ public:
             std::function<std::string(std::string const &)> form_json_from_stored =
                     nullptr,
             std::function<std::string(std::string const &, bool)>
-                    stored_json_from_form = nullptr) {
+                    stored_json_from_form = nullptr,
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
 
         auto apply = [apply_typed = std::move(apply_typed),
                       model_id = model_id](
@@ -78,7 +79,11 @@ public:
         };
 
         ModelConfigurationEntry entry;
-        entry.schema = extractParameterSchema<Params>();
+        entry.schema = annotate_schema
+                               ? parameter_schema::detail::extractParameterSchema<Params>(
+                                         annotate_schema)
+                               : parameter_schema::detail::extractParameterSchema<Params>(
+                                         parameter_schema::detail::NoUIHints);
         entry.default_json = [] {
             return rfl::json::write(Params{});
         };
@@ -104,20 +109,20 @@ public:
  * Place at namespace scope in the model's @c .cpp file.
  */
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-#define DL_REGISTER_MODEL_WITH_CONFIG(                                         \
-        ModelClass, Params, apply_fn, is_complete_fn, form_from_stored_fn,       \
-        stored_from_form_fn)                                                   \
-    namespace {                                                                \
-    [[maybe_unused]] bool const registered_##ModelClass = [] {               \
-        auto instance = std::make_unique<ModelClass>();                        \
-        auto id = instance->modelId();                                         \
-        dl::ModelRegistry::instance().registerModel(                             \
-                id, [] { return std::make_unique<ModelClass>(); });           \
-        dl::RegisterModelConfiguration<ModelClass, Params>(                    \
-                id, apply_fn, is_complete_fn, form_from_stored_fn,             \
-                stored_from_form_fn);                                        \
-        return true;                                                           \
-    }();                                                                       \
+#define DL_REGISTER_MODEL_WITH_CONFIG(                                     \
+        ModelClass, Params, apply_fn, is_complete_fn, form_from_stored_fn, \
+        stored_from_form_fn, annotate_schema_fn)                           \
+    namespace {                                                            \
+    [[maybe_unused]] bool const registered_##ModelClass = [] {             \
+        auto instance = std::make_unique<ModelClass>();                    \
+        auto id = instance->modelId();                                     \
+        dl::ModelRegistry::instance().registerModel(                       \
+                id, [] { return std::make_unique<ModelClass>(); });        \
+        dl::RegisterModelConfiguration<ModelClass, Params>(                \
+                id, apply_fn, is_complete_fn, form_from_stored_fn,         \
+                stored_from_form_fn, annotate_schema_fn);                  \
+        return true;                                                       \
+    }();                                                                   \
     }
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 

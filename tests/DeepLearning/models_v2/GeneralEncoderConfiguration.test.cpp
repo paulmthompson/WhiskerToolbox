@@ -16,7 +16,8 @@
 
 TEST_CASE("GeneralEncoderModelParams schema extraction",
           "[dl][general_encoder][configuration]") {
-    auto schema = extractParameterSchema<dl::GeneralEncoderModelParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<dl::GeneralEncoderModelParams>(
+            dl::annotateGeneralEncoderModelSchema);
     CHECK(schema.fields.size() == 4);
 
     auto * height = schema.field("input_height");

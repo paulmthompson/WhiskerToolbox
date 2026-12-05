@@ -61,7 +61,8 @@ public:
     RegisterGenerator(
             std::string const & name,
             std::function<DataTypeVariant(Params const &)> typed_func,
-            GeneratorMetadata metadata) {
+            GeneratorMetadata metadata,
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
 
         // Wrap the typed function to accept a JSON string (context ignored)
         auto wrapper = [typed_func = std::move(typed_func), name](
@@ -76,7 +77,13 @@ public:
         };
 
         // Extract parameter schema from the Params type
-        metadata.parameter_schema = extractParameterSchema<Params>();
+        if (annotate_schema) {
+            metadata.parameter_schema =
+                    parameter_schema::detail::extractParameterSchema<Params>(annotate_schema);
+        } else {
+            metadata.parameter_schema = parameter_schema::detail::extractParameterSchema<Params>(
+                    parameter_schema::detail::NoUIHints);
+        }
 
         GeneratorRegistry::instance().registerGenerator(
                 name,
@@ -88,7 +95,8 @@ public:
     RegisterGenerator(
             std::string const & name,
             std::function<DataTypeVariant(Params const &, GeneratorContext const &)> typed_func,
-            GeneratorMetadata metadata) {
+            GeneratorMetadata metadata,
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
 
         // Wrap the typed function to accept a JSON string and pass context through
         auto wrapper = [typed_func = std::move(typed_func), name](
@@ -103,7 +111,13 @@ public:
         };
 
         // Extract parameter schema from the Params type
-        metadata.parameter_schema = extractParameterSchema<Params>();
+        if (annotate_schema) {
+            metadata.parameter_schema =
+                    parameter_schema::detail::extractParameterSchema<Params>(annotate_schema);
+        } else {
+            metadata.parameter_schema = parameter_schema::detail::extractParameterSchema<Params>(
+                    parameter_schema::detail::NoUIHints);
+        }
 
         GeneratorRegistry::instance().registerGenerator(
                 name,

@@ -10,9 +10,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
 #include "DeepLearning/channel_decoding/DecoderDispatch.hpp"
-#include "DeepLearning/channel_decoding/DecoderParamSchemas.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QGroupBox>
 #include <QLabel>
@@ -58,7 +56,7 @@ OutputSlotWidget::OutputSlotWidget(
     _auto_param = new AutoParamWidget(group);
     group_layout->addWidget(_auto_param);
 
-    auto schema = extractParameterSchema<OutputBindingForm>();
+    auto schema = dl::getOutputBindingFormSchema();
     _auto_param->setSchema(schema);
 
     if (!_recommended_decoder.empty()) {

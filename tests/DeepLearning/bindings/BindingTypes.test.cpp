@@ -18,7 +18,8 @@
 
 TEST_CASE("PostEncoderStepDescriptor schema extraction",
           "[dl_bindings][param_schema][post_encoder]") {
-    auto schema = extractParameterSchema<dl::PostEncoderStepDescriptor>();
+    auto schema = parameter_schema::detail::extractParameterSchema<dl::PostEncoderStepDescriptor>(
+            parameter_schema::detail::NoUIHints);
     CHECK(schema.field("module_key") != nullptr);
     CHECK(schema.field("parameters_json") != nullptr);
 }
@@ -46,7 +47,8 @@ TEST_CASE("DecoderVariant schema extraction",
         dl::DecoderVariant decoder = dl::MaskDecoderParams{};
     };
 
-    auto schema = extractParameterSchema<Wrapper>();
+    auto schema = parameter_schema::detail::extractParameterSchema<Wrapper>(
+            parameter_schema::detail::NoUIHints);
     auto * f = schema.field("decoder");
     REQUIRE(f != nullptr);
     CHECK(f->is_variant);
@@ -101,7 +103,8 @@ TEST_CASE("EncoderVariant schema extraction",
         dl::EncoderVariant encoder = dl::ImageEncoderParams{};
     };
 
-    auto schema = extractParameterSchema<Wrapper>();
+    auto schema = parameter_schema::detail::extractParameterSchema<Wrapper>(
+            parameter_schema::detail::NoUIHints);
     auto * f = schema.field("encoder");
     REQUIRE(f != nullptr);
     CHECK(f->is_variant);
@@ -116,7 +119,7 @@ TEST_CASE("EncoderVariant schema extraction",
 
 TEST_CASE("applyDynamicInputSlotSchemaConstraints hides normalize for uint8 images",
           "[dl_bindings][param_schema][dynamic_input]") {
-    auto schema = extractParameterSchema<dl::DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
     REQUIRE(schema.field("encoder") != nullptr);
 
     dl::TensorSlotDescriptor slot;
@@ -138,7 +141,7 @@ TEST_CASE("applyDynamicInputSlotSchemaConstraints hides normalize for uint8 imag
 
 TEST_CASE("applyDynamicInputSlotSchemaConstraints keeps normalize for float32 images",
           "[dl_bindings][param_schema][dynamic_input]") {
-    auto schema = extractParameterSchema<dl::DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
 
     dl::TensorSlotDescriptor slot;
     slot.name = "encoder_image";
@@ -227,7 +230,7 @@ TEST_CASE("OutputBindingData JSON round-trip",
 
 TEST_CASE("DynamicInputBindingForm schema extraction",
           "[dl_bindings][param_schema][dynamic_input_form]") {
-    auto schema = extractParameterSchema<dl::DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
     REQUIRE(schema.fields.size() == 3);
 
     auto * data_key = schema.field("data_key");
@@ -239,6 +242,8 @@ TEST_CASE("DynamicInputBindingForm schema extraction",
     auto * encoder = schema.field("encoder");
     REQUIRE(encoder != nullptr);
     CHECK(encoder->is_variant);
+    REQUIRE(encoder->variant_alternatives.size() == 4);
+    CHECK_FALSE(encoder->variant_alternatives[0].schema->field("normalize")->tooltip.empty());
 
     auto * time_offset = schema.field("time_offset");
     REQUIRE(time_offset != nullptr);
@@ -247,7 +252,7 @@ TEST_CASE("DynamicInputBindingForm schema extraction",
 
 TEST_CASE("OutputBindingForm schema extraction",
           "[dl_bindings][param_schema][output_form]") {
-    auto schema = extractParameterSchema<dl::OutputBindingForm>();
+    auto schema = dl::getOutputBindingFormSchema();
     REQUIRE(schema.fields.size() == 2);
 
     auto * data_key = schema.field("data_key");
@@ -258,6 +263,8 @@ TEST_CASE("OutputBindingForm schema extraction",
     auto * decoder = schema.field("decoder");
     REQUIRE(decoder != nullptr);
     CHECK(decoder->is_variant);
+    REQUIRE(decoder->variant_alternatives.size() == 4);
+    CHECK_FALSE(decoder->variant_alternatives[0].schema->field("threshold")->tooltip.empty());
 }
 
 TEST_CASE("normalizeBindingDataKey strips None sentinel",
