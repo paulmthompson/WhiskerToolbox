@@ -29,6 +29,11 @@ public:
     bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
 
     /**
+     * @brief Return metadata for all load operations this loader supports
+     */
+    std::vector<LoaderInfo> getLoaderInfo() const override;
+
+    /**
      * @brief Get loader name for logging
      */
     std::string getLoaderName() const override;

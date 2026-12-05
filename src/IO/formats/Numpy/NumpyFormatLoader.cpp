@@ -1,6 +1,7 @@
 #include "NumpyFormatLoader.hpp"
 
 #include "NumpyLoader.hpp"
+#include "tensordata/Tensor_Data_numpy_Schema.hpp"
 
 #include <iostream>
 
@@ -24,6 +25,13 @@ bool NumpyFormatLoader::supportsFormat(std::string const & format, DM_DataType d
     }
 
     return false;
+}
+
+std::vector<LoaderInfo> NumpyFormatLoader::getLoaderInfo() const {
+    return {
+            {"numpy", DM_DataType::Tensor, "Numpy (.npy) tensor data", false,
+             getNpyTensorLoaderSchema()},
+    };
 }
 
 std::string NumpyFormatLoader::getLoaderName() const {

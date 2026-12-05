@@ -18,7 +18,6 @@
 #include "datamanagerio_numpy_export.h"
 
 #include "IO/core/LoaderOptionsConcepts.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <memory>
 #include <string>
@@ -77,32 +76,5 @@ DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(NpyTensorLoaderOptio
  * @return true on success
  */
 DATAMANAGERIO_NUMPY_EXPORT bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts);
-
-template<>
-struct ParameterUIHints<NpyTensorLoaderOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (import UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to .npy file containing a numeric array";
-        }
-        if (auto * f = schema.field("row_type")) {
-            f->tooltip = "How to interpret rows: ordinal (plain indices), time (TimeFrameIndex), or interval";
-            f->allowed_values = {"ordinal", "time", "interval"};
-        }
-    }
-};
-
-template<>
-struct ParameterUIHints<NpyTensorSaverOptions> {
-    /// @brief Annotate schema fields for AutoParamWidget (export UI).
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filename")) {
-            f->tooltip = "Output .npy filename (combined with parent_dir)";
-        }
-        if (auto * f = schema.field("parent_dir")) {
-            f->tooltip = "Directory in which to create the output file";
-        }
-    }
-};
 
 #endif// NEURALYZER_TENSOR_DATA_NUMPY_HPP

@@ -10,6 +10,8 @@
 #include "IO/formats/Binary/BinaryFormatLoader.hpp"
 #include "IO/formats/CSV/CSVLoader.hpp"
 #include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
+#include "IO/formats/Numpy/NumpyFormatLoader.hpp"
+#include "IO/formats/Numpy/tensordata/Tensor_Data_numpy_Schema.hpp"
 
 #ifdef ENABLE_CAPNPROTO
 #include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
@@ -708,3 +710,37 @@ TEST_CASE("HDF5FormatLoader Mask loader schema is annotated",
     }
 }
 #endif
+
+TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
+          "[LoaderRegistry][NumpyFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<NumpyFormatLoader>());
+
+    SECTION("NpyTensorLoaderOptions via getLoaderInfo") {
+        auto tensor_loaders = registry.getSupportedLoadFormats(DM_DataType::Tensor);
+        REQUIRE(tensor_loaders.size() == 1);
+
+        auto const & info = tensor_loaders[0];
+        CHECK(info.format == "numpy");
+        CHECK(info.data_type == DM_DataType::Tensor);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 2);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * row_type = info.schema.field("row_type");
+        REQUIRE(row_type != nullptr);
+        CHECK(row_type->allowed_values == std::vector<std::string>{"ordinal", "time", "interval"});
+    }
+
+    SECTION("NpyTensorSaverOptions schema factory") {
+        auto const schema = getNpyTensorSaverSchema();
+        REQUIRE(schema.fields.size() == 2);
+        for (auto const & field: schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
