@@ -23,7 +23,7 @@ ImageDataView::ImageDataView(
 }
 
 ImageDataView::~ImageDataView() {
-    removeCallbacks();
+    ImageDataView::removeCallbacks();
 }
 
 void ImageDataView::setActiveKey(std::string const & key) {

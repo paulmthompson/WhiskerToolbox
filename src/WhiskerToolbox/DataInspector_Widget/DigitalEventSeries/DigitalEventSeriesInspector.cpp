@@ -48,7 +48,7 @@ DigitalEventSeriesInspector::DigitalEventSeriesInspector(
 }
 
 DigitalEventSeriesInspector::~DigitalEventSeriesInspector() {
-    removeCallbacks();
+    DigitalEventSeriesInspector::removeCallbacks();
     delete ui;
 }
 

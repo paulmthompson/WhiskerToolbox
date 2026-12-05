@@ -27,7 +27,7 @@ PointTableView::PointTableView(
 }
 
 PointTableView::~PointTableView() {
-    removeCallbacks();
+    PointTableView::removeCallbacks();
 }
 
 void PointTableView::setActiveKey(std::string const & key) {

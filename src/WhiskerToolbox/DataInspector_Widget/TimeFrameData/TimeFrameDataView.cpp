@@ -21,7 +21,7 @@ TimeFrameDataView::TimeFrameDataView(
 }
 
 TimeFrameDataView::~TimeFrameDataView() {
-    removeCallbacks();
+    TimeFrameDataView::removeCallbacks();
 }
 
 void TimeFrameDataView::setActiveKey(std::string const & key) {

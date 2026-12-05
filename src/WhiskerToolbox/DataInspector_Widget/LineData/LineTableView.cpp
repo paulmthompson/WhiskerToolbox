@@ -28,7 +28,7 @@ LineTableView::LineTableView(
 }
 
 LineTableView::~LineTableView() {
-    removeCallbacks();
+    LineTableView::removeCallbacks();
     // Disconnect from group manager signals
     if (_group_manager) {
         disconnect(_group_manager, nullptr, this, nullptr);

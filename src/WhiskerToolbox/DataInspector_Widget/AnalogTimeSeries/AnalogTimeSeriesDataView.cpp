@@ -14,7 +14,7 @@ AnalogTimeSeriesDataView::AnalogTimeSeriesDataView(
 }
 
 AnalogTimeSeriesDataView::~AnalogTimeSeriesDataView() {
-    removeCallbacks();
+    AnalogTimeSeriesDataView::removeCallbacks();
 }
 
 void AnalogTimeSeriesDataView::setActiveKey(std::string const & key) {

@@ -56,7 +56,7 @@ MaskInspector::MaskInspector(
 }
 
 MaskInspector::~MaskInspector() {
-    removeCallbacks();
+    MaskInspector::removeCallbacks();
     // Remove DataManager-level observer
     if (dataManager() && _dm_observer_id != -1) {
         dataManager()->removeObserver(_dm_observer_id);

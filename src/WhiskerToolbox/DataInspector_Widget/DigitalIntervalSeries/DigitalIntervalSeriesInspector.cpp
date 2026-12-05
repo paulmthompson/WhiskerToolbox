@@ -70,7 +70,7 @@ DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
 }
 
 DigitalIntervalSeriesInspector::~DigitalIntervalSeriesInspector() {
-    removeCallbacks();
+    DigitalIntervalSeriesInspector::removeCallbacks();
     delete ui;
 }
 
