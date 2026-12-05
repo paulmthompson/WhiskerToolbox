@@ -176,13 +176,14 @@ public:
             double chi_squared = pair.second * pair.second;  // Square the Mahalanobis distance
             if (chi_squared > chi_squared_threshold) {
                 EntityId outlier_entity_id = group_measurements.at(pair.first).first;
-                group_manager.addEntityToGroup(outlier_group_id, outlier_entity_id);
-                outlier_count++;
-                if (verbose_) {
-                    std::cout << "    Outlier at frame " << pair.first.getValue() 
-                              << ": Mahalanobis distance = " << pair.second
-                              << ", chi-squared = " << chi_squared
-                              << " (entity " << outlier_entity_id.id << ")" << std::endl;
+                if (group_manager.addEntityToGroup(outlier_group_id, outlier_entity_id)) {
+                    outlier_count++;
+                    if (verbose_) {
+                        std::cout << "    Outlier at frame " << pair.first.getValue()
+                                  << ": Mahalanobis distance = " << pair.second
+                                  << ", chi-squared = " << chi_squared
+                                  << " (entity " << outlier_entity_id.id << ")" << std::endl;
+                    }
                 }
             }
         }

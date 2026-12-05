@@ -813,7 +813,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
         auto [start, end] = _storage.getTimeRange(time);
         int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
@@ -840,7 +840,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -858,7 +858,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
         auto [start, end] = _storage.getTimeRange(time);
         int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
@@ -885,7 +885,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());

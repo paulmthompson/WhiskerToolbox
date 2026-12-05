@@ -129,7 +129,7 @@ public:
      *
      * No preconditions on group_id or entity_id. Non-existent group returns false.
      */
-    [[nodiscard]] bool addEntityToGroup(GroupId group_id, EntityId entity_id);
+    bool addEntityToGroup(GroupId group_id, EntityId entity_id);
 
     /**
      * @brief Add multiple entities to a group.
@@ -141,7 +141,7 @@ public:
      *
      * No preconditions on group_id or entity_ids. Non-existent group returns 0.
      */
-    [[nodiscard]] std::size_t addEntitiesToGroup(GroupId group_id, std::ranges::range auto const & entity_ids) {
+    std::size_t addEntitiesToGroup(GroupId group_id, std::ranges::range auto const & entity_ids) {
         auto group_it = m_group_entities.find(group_id);
         if (group_it == m_group_entities.end()) {
             return 0;

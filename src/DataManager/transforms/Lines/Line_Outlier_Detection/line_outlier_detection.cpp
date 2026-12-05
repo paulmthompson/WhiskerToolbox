@@ -220,8 +220,8 @@ std::shared_ptr<LineData> lineOutlierDetection(std::shared_ptr<LineData> line_da
             auto desc = group_manager->getGroupDescriptor(gid);
             if (desc && desc->name == "outlier") {
                 // Rename it to the desired name
-                group_manager->updateGroup(gid, params->outlier_group_name, desc->description);
-                if (params->verbose_output) {
+                if (group_manager->updateGroup(gid, params->outlier_group_name, desc->description) &&
+                    params->verbose_output) {
                     std::cout << "Renamed outlier group to: " << params->outlier_group_name << std::endl;
                 }
                 break;
