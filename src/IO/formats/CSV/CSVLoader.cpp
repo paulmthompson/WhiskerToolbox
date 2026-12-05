@@ -19,6 +19,7 @@
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "lines/Line_Data_CSV.hpp"
+#include "lines/Line_Data_CSV_Schema.hpp"
 #include "mask/Mask_Data_CSV.hpp"
 #include "tensors/Tensor_Data_CSV.hpp"
 
@@ -216,6 +217,10 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
                 opts.width = config["width"].get<int>();
             }
 
+            if (auto err = ::validate(opts)) {
+                return LoadResult("CSVMultiFileLineLoader validation failed: " + *err);
+            }
+
             line_map = ::load(opts);
         } else {
             // Single-file CSV loading
@@ -239,6 +244,10 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
             }
             if (config.contains("width")) {
                 opts.width = config["width"].get<int>();
+            }
+
+            if (auto err = ::validate(opts)) {
+                return LoadResult("CSVSingleFileLineLoader validation failed: " + *err);
             }
 
             line_map = ::load(opts);
@@ -997,7 +1006,7 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
             {"csv", DM_DataType::Mask, "CSV mask RLE data",
              extractParameterSchema<CSVMaskRLESaverOptions>()},
             {"csv", DM_DataType::Line, "CSV line data (single file)",
-             extractParameterSchema<CSVSingleFileLineSaverOptions>()},
+             getCSVSingleFileLineSaverSchema()},
             {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
              extractParameterSchema<CSVTensorSaverOptions>()},
     };
@@ -1011,6 +1020,8 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              getCSVEventLoaderSchema()},
             {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)", true,
              getCSVIntervalLoaderSchema()},
+            {"csv", DM_DataType::Line, "CSV line data (single file)", false,
+             getCSVSingleFileLineLoaderSchema()},
     };
 }
 

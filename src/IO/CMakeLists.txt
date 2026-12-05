@@ -74,6 +74,8 @@ set(IO_CORE_SOURCES
     formats/CSV/points/Point_Data_CSV.cpp
     formats/CSV/lines/Line_Data_CSV.hpp
     formats/CSV/lines/Line_Data_CSV.cpp
+    formats/CSV/lines/Line_Data_CSV_Schema.hpp
+    formats/CSV/lines/Line_Data_CSV_Schema.cpp
     formats/CSV/tensors/Tensor_Data_CSV.hpp
     formats/CSV/tensors/Tensor_Data_CSV.cpp
 )

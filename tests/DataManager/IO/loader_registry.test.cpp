@@ -9,6 +9,7 @@
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/Binary/BinaryFormatLoader.hpp"
 #include "IO/formats/CSV/CSVLoader.hpp"
+#include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
 
 #include <string>
 #include <vector>
@@ -429,6 +430,68 @@ TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
         REQUIRE(info.schema.fields.size() == 6);
 
         for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+
+TEST_CASE("CSVLoader Line loader and saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVSingleFileLineLoaderOptions via getLoaderInfo") {
+        auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
+        REQUIRE(line_loaders.size() == 1);
+
+        auto const & info = line_loaders[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Line);
+        CHECK_FALSE(info.supports_batch);
+
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const * height = info.schema.field("height");
+        REQUIRE(height != nullptr);
+        CHECK(height->is_optional);
+        CHECK(height->min_value == std::optional<double>{1.0});
+
+        auto const * delimiter = info.schema.field("delimiter");
+        REQUIRE(delimiter != nullptr);
+        CHECK_FALSE(delimiter->is_optional);
+    }
+
+    SECTION("CSVSingleFileLineSaverOptions via getSaverInfo") {
+        auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
+        REQUIRE(line_savers.size() == 1);
+
+        auto const & info = line_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Line);
+        REQUIRE(info.schema.fields.size() == 7);
+
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+
+    SECTION("CSVMultiFileLineLoaderOptions and CSVMultiFileLineSaverOptions schemas") {
+        auto const multi_load = getCSVMultiFileLineLoaderSchema();
+        REQUIRE(multi_load.fields.size() == 8);
+        for (auto const & field: multi_load.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto const multi_save = getCSVMultiFileLineSaverSchema();
+        REQUIRE(multi_save.fields.size() == 8);
+        for (auto const & field: multi_save.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
