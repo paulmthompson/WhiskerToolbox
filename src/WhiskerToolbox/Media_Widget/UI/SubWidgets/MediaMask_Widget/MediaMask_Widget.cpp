@@ -533,6 +533,8 @@ void MediaMask_Widget::_addToMask(CanvasCoordinates const & canvas_coords) {
         }
     }
 
+    auto const primary_mask_size = primary_mask.size();
+
     // Only update the mask data if we added new pixels
     if (added_count > 0) {
         // Clear all masks at this time
@@ -547,7 +549,7 @@ void MediaMask_Widget::_addToMask(CanvasCoordinates const & canvas_coords) {
     if (_debug_performance) {
         spdlog::debug(
                 "MediaMask_Widget: brush add - {} new pixels ({} generated brush pixels), primary mask size {}",
-                added_count, brush_pixels.size(), primary_mask.size());
+                added_count, brush_pixels.size(), primary_mask_size);
     }
 }
 
@@ -632,6 +634,8 @@ void MediaMask_Widget::_removeFromMask(CanvasCoordinates const & canvas_coords) 
         }
     }
 
+    auto const remaining_mask_size = filtered_mask.size();
+
     // Only update if we actually removed pixels
     if (removed_count > 0) {
 
@@ -649,7 +653,7 @@ void MediaMask_Widget::_removeFromMask(CanvasCoordinates const & canvas_coords) 
 
     if (_debug_performance) {
         spdlog::debug("MediaMask_Widget: brush remove - removed {} pixels, remaining {}", removed_count,
-                      filtered_mask.size());
+                      remaining_mask_size);
     }
 }
 
