@@ -1,6 +1,7 @@
 #include "OpenCVFormatLoader.hpp"
 
 #include "Masks/Mask_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "maskdata/Mask_Data_Image.hpp"
 
 #include <iostream>

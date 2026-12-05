@@ -12,7 +12,7 @@
 #include "DeepLearning/channel_decoding/DecoderDispatch.hpp"
 #include "DeepLearning/channel_decoding/DecoderParamSchemas.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QGroupBox>
 #include <QLabel>

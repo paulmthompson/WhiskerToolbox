@@ -20,7 +20,7 @@
 #include "tensors/Tensor_Data_CSV.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <filesystem>
 #include <iostream>

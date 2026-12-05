@@ -10,7 +10,7 @@
 #include "DataManager/DataManager.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QComboBox>
 #include <QGroupBox>

@@ -25,6 +25,7 @@
 #include "Entity/EntityId.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "fixtures/builders/LineDataBuilder.hpp"

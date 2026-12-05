@@ -8,7 +8,7 @@
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QApplication>
 #include <QComboBox>

@@ -7,6 +7,7 @@
 #include "IO/core/LoaderInfo.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "IO/formats/Binary/BinaryFormatLoader.hpp"
 
 #include <string>
 #include <vector>
@@ -182,4 +183,45 @@ TEST_CASE("LoaderInfo supports_batch flag is preserved through registry", "[Load
     auto all = registry.getSupportedLoadFormats();
     REQUIRE(all.size() == 1);
     REQUIRE(all[0].supports_batch);
+}
+
+// ============================================================================
+// BinaryFormatLoader::getLoaderInfo() schema verification
+// ============================================================================
+
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoaderOptions schema",
+          "[LoaderRegistry][BinaryFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    auto interval_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
+    REQUIRE(interval_loaders.size() == 1);
+
+    auto const & info = interval_loaders[0];
+    CHECK(info.format == "binary");
+    CHECK(info.data_type == DM_DataType::DigitalInterval);
+    CHECK_FALSE(info.supports_batch);
+
+    REQUIRE(info.schema.fields.size() == 5);
+
+    auto const * filepath = info.schema.field("filepath");
+    REQUIRE(filepath != nullptr);
+    CHECK_FALSE(filepath->tooltip.empty());
+
+    auto const * header_size = info.schema.field("header_size_bytes");
+    REQUIRE(header_size != nullptr);
+    CHECK_FALSE(header_size->tooltip.empty());
+
+    auto const * data_type_bytes = info.schema.field("data_type_bytes");
+    REQUIRE(data_type_bytes != nullptr);
+    CHECK_FALSE(data_type_bytes->tooltip.empty());
+
+    auto const * channel = info.schema.field("channel");
+    REQUIRE(channel != nullptr);
+    CHECK_FALSE(channel->tooltip.empty());
+
+    auto const * transition_type = info.schema.field("transition_type");
+    REQUIRE(transition_type != nullptr);
+    CHECK_FALSE(transition_type->tooltip.empty());
+    CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
 }

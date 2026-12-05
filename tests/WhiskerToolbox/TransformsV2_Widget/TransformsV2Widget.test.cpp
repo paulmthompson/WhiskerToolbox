@@ -44,7 +44,7 @@
 
 #include "DataManager/utils/ContainerElementMapping.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"

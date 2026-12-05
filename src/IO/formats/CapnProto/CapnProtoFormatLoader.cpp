@@ -1,6 +1,7 @@
 #include "CapnProtoFormatLoader.hpp"
 
 #include "Lines/Line_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "linedata/Line_Data_Binary.hpp"
 
 #include <iostream>

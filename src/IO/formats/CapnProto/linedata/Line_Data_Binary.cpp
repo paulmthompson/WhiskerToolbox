@@ -9,6 +9,8 @@
 #include <spdlog/spdlog.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <vector>
 
 
@@ -20,7 +22,7 @@ bool save(LineData const & data, BinaryLineSaverOptions const & opts) {
         std::cout << "Created directory: " << opts.parent_dir << std::endl;
     }
 
-    std::string file_path = opts.parent_dir + "/" + opts.filename;
+    std::string const file_path = opts.parent_dir + "/" + opts.filename;
 
     try {
 

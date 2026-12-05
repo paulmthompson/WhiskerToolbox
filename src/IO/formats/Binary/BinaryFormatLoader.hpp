@@ -79,25 +79,30 @@ public:
      */
     std::string getLoaderName() const override;
 
+    /**
+     * @brief Return metadata and parameter schemas for supported binary loaders
+     */
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
 private:
     /**
      * @brief Load all channels from binary file as AnalogTimeSeries
      * @return BatchLoadResult with one LoadResult per channel
      */
     static BatchLoadResult loadAnalogBatch(std::string const & filepath,
-                                    nlohmann::json const & config) ;
+                                           nlohmann::json const & config);
 
     /**
      * @brief Load DigitalEventSeries from uint16 binary file with TTL extraction
      */
     static LoadResult loadDigitalEvent(std::string const & filepath,
-                                nlohmann::json const & config) ;
+                                       nlohmann::json const & config);
 
     /**
      * @brief Load DigitalIntervalSeries from uint16 binary file with TTL extraction
      */
     static LoadResult loadDigitalInterval(std::string const & filepath,
-                                   nlohmann::json const & config) ;
+                                          nlohmann::json const & config);
 };
 
 #endif// BINARY_FORMAT_LOADER_HPP

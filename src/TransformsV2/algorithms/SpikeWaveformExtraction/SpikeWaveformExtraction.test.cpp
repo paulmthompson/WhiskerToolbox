@@ -6,7 +6,7 @@
 #include "SpikeWaveformExtraction.hpp"
 
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 #include "core/ComputeContext.hpp"

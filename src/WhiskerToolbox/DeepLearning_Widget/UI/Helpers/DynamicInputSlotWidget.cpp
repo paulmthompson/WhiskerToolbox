@@ -14,7 +14,7 @@
 #include "Media/Media_Data.hpp"
 #include "DeepLearning/channel_encoding/EncoderParamSchemas.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QGroupBox>
 #include <QLabel>

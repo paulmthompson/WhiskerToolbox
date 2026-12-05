@@ -3,7 +3,8 @@
 
 #include "ComputeContext.hpp"
 #include "DataManager/utils/ContainerElementMapping.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema, extractParameterSchema
+#include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
+#include "ParameterSchema/ParameterSchema.hpp"       // ParameterSchema
 #include "TransformTypes/TransformTypes.hpp"  // ElementVariant, TransformLineageType, BatchVariant
 #include "detail/ContainerExecutor.hpp"       // for IContainerExecutor
 #include "detail/ParamExecutor.hpp"           // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor

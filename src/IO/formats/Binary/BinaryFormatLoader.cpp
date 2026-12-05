@@ -6,11 +6,36 @@
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_Binary.hpp"
 
 #include <iostream>
 
 using namespace Neuralyzer::Reflection;
+
+namespace {
+
+void annotateBinaryIntervalLoaderSchema(ParameterSchema & schema) {
+    if (auto * f = schema.field("filepath")) {
+        f->tooltip = "Path to the binary file; each packed word holds one digital sample across bit channels";
+    }
+    if (auto * f = schema.field("header_size_bytes")) {
+        f->tooltip = "Number of bytes to skip at the start of the file before packed sample data";
+    }
+    if (auto * f = schema.field("data_type_bytes")) {
+        f->tooltip = "Width of each packed word in bytes: 1 (8 channels), 2 (16), 4 (32), or 8 (64)";
+    }
+    if (auto * f = schema.field("channel")) {
+        f->tooltip = "Bit index (0-based) within each word to treat as the digital signal for interval detection";
+    }
+    if (auto * f = schema.field("transition_type")) {
+        f->tooltip = "Rising: low->high opens an interval, high->low closes it. Falling: the opposite.";
+        f->allowed_values = {"rising", "falling"};
+    }
+}
+
+}// namespace
 
 LoadResult BinaryFormatLoader::load(std::string const & filepath,
                                     DM_DataType dataType,
@@ -99,6 +124,17 @@ std::string BinaryFormatLoader::getLoaderName() const {
     return "BinaryFormatLoader (Analog/DigitalEvent/DigitalInterval)";
 }
 
+std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
+    return {
+            {"binary",
+             DM_DataType::DigitalInterval,
+             "Binary packed digital intervals",
+             false,
+             parameter_schema::detail::extractParameterSchema<BinaryIntervalLoaderOptions>(
+                     annotateBinaryIntervalLoaderSchema)},
+    };
+}
+
 BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath,
                                                     nlohmann::json const & config) {
     try {
@@ -115,7 +151,7 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
         }
 
         // Successfully parsed with reflect-cpp, use validated options
-        auto opts = opts_result.value();
+        auto const & opts = opts_result.value();
 
         // Use tensor-backed loading (falls back to legacy when not applicable)
         auto load_result = ::loadTensorBacked(opts);

@@ -14,7 +14,7 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 
 #include "models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 

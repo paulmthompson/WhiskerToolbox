@@ -10,7 +10,7 @@
 #include "models_v2/general_encoder/GeneralEncoderModelParams.hpp"
 #include "models_v2/general_encoder/GeneralEncoderParamSchemas.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 

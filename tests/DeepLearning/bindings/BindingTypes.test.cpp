@@ -8,7 +8,7 @@
 #include "DeepLearning/bindings/SlotBindingTypes.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 

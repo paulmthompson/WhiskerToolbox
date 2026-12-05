@@ -30,7 +30,7 @@
 #include "GeneratorRegistry.hpp"
 #include "GeneratorTypes.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>

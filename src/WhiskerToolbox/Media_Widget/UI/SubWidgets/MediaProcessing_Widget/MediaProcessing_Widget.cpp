@@ -19,6 +19,7 @@
 #include "MediaProcessingPipeline/MediaProcessingChainApply.hpp"
 #include "MediaProcessingPipeline/ProcessingStepRegistry.hpp"
 #include "Media_Widget/DisplayOptions/MediaDisplayProcessingOptions.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 

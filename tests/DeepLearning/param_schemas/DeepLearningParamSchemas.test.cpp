@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "DeepLearning/bindings/BindingParamSchemas.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 

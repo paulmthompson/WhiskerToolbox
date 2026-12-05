@@ -8,6 +8,8 @@
 
 #include "ProcessingStep.hpp"
 
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+
 #include <rfl/json.hpp>
 #include <string>
 #include <vector>

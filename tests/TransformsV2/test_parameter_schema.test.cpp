@@ -1,3 +1,4 @@
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 
 #include "TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.hpp"
@@ -269,7 +270,7 @@ TEST_CASE("extractParameterSchema - field display_order is sequential", "[transf
     auto schema = extractParameterSchema<LineAngleParams>();
 
     for (size_t i = 0; i < schema.fields.size(); ++i) {
-        CHECK(schema.fields[i].display_order == static_cast<int>(i));
+        CHECK(std::cmp_equal(schema.fields[i].display_order, i));
     }
 }
 
@@ -598,4 +599,70 @@ TEST_CASE("TaggedUnion JSON round-trip via reflect-cpp", "[transforms][v2][schem
         auto result = rfl::json::read<MovingPointParams>(json);
         REQUIRE(result);
     }
+}
+
+// ============================================================================
+// Tests: parameter_schema::detail explicit-annotator extraction
+// ============================================================================
+
+TEST_CASE("parameter_schema::detail::extractRawParameterSchema ignores ParameterUIHints",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractRawParameterSchema<TestHintParams>();
+
+    REQUIRE(schema.fields.size() == 3);
+
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip.empty());
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->tooltip.empty());
+    CHECK(mode->allowed_values.empty());
+
+    auto * detail_level = schema.field("detail_level");
+    REQUIRE(detail_level != nullptr);
+    CHECK_FALSE(detail_level->is_advanced);
+    CHECK(detail_level->group.empty());
+}
+
+TEST_CASE("parameter_schema::detail::extractParameterSchema with explicit annotator",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            [](ParameterSchema & s) {
+                if (auto * f = s.field("alpha")) {
+                    f->tooltip = "Custom explicit tooltip";
+                }
+                if (auto * f = s.field("mode")) {
+                    f->allowed_values = {"a", "b"};
+                }
+            });
+
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip == "Custom explicit tooltip");
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->allowed_values == std::vector<std::string>{"a", "b"});
+    CHECK(mode->tooltip.empty());
+
+    auto * detail_level = schema.field("detail_level");
+    REQUIRE(detail_level != nullptr);
+    CHECK_FALSE(detail_level->is_advanced);
+}
+
+TEST_CASE("parameter_schema::detail::extractParameterSchema with NoUIHints tag",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            parameter_schema::detail::NoUIHints);
+
+    REQUIRE(schema.fields.size() == 3);
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip.empty());
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->allowed_values.empty());
 }
