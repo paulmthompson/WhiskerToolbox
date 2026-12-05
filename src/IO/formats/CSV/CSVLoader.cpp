@@ -14,6 +14,7 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
+#include "IO/formats/CSV/points/Point_Data_CSV_Schema.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -350,13 +351,17 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
         auto opts = opts_result.value();
         opts.filepath = filepath;
 
+        if (auto err = ::validate(opts)) {
+            return LoadResult("CSVPointLoader validation failed: " + *err);
+        }
+
         auto point_map = ::load(opts);
 
         auto point_data = std::make_shared<PointData>(point_map);
 
         // Apply image size if specified in loader options
         if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
         } else if (config.contains("image_width") && config.contains("image_height")) {
             int const width = config["image_width"];
             int const height = config["image_height"];
@@ -388,6 +393,9 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         }
 
         auto opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return LoadResult("DLCPointLoader validation failed: " + *err);
+        }
 
         // Check for specific bodypart
         std::string const bodypart = config.value("bodypart", "");
@@ -406,7 +414,7 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
             }
             auto point_data = std::make_shared<PointData>(it->second);
             if (opts.height.has_value() && opts.width.has_value()) {
-                point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+                point_data->setImageSize(ImageSize{*opts.width, *opts.height});
             } else if (config.contains("image_width") && config.contains("image_height")) {
                 point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
             }
@@ -419,7 +427,7 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         auto const & first = all_bodyparts.begin();
         auto point_data = std::make_shared<PointData>(first->second);
         if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
+            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
         } else if (config.contains("image_width") && config.contains("image_height")) {
             point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
         }
@@ -447,6 +455,9 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
         }
 
         auto opts = opts_result.value();
+        if (auto err = ::validate(opts)) {
+            return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
+        }
 
         auto all_bodyparts = load_dlc_csv(opts);
 
@@ -1001,7 +1012,7 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
 std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
     return {
             {"csv", DM_DataType::Points, "CSV point data (frame, x, y)",
-             extractParameterSchema<CSVPointSaverOptions>()},
+             getCSVPointSaverSchema()},
             {"csv", DM_DataType::Analog, "CSV analog time series",
              getCSVAnalogSaverSchema()},
             {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps",
@@ -1029,6 +1040,10 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              getCSVSingleFileLineLoaderSchema()},
             {"csv", DM_DataType::Mask, "CSV mask RLE data", false,
              getCSVMaskRLELoaderSchema()},
+            {"csv", DM_DataType::Points, "CSV point data (frame, x, y)", false,
+             getCSVPointLoaderSchema()},
+            {"dlc_csv", DM_DataType::Points, "DeepLabCut multi-bodypart CSV point data", true,
+             getDLCPointLoaderSchema()},
     };
 }
 

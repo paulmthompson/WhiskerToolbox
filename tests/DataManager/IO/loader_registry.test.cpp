@@ -544,3 +544,55 @@ TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
         }
     }
 }
+
+TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    SECTION("CSVPointLoaderOptions and DLCPointLoaderOptions via getLoaderInfo") {
+        auto point_loaders = registry.getSupportedLoadFormats(DM_DataType::Points);
+        REQUIRE(point_loaders.size() == 2);
+
+        auto const & csv_info = point_loaders[0];
+        CHECK(csv_info.format == "csv");
+        CHECK(csv_info.data_type == DM_DataType::Points);
+        CHECK_FALSE(csv_info.supports_batch);
+        REQUIRE(csv_info.schema.fields.size() == 8);
+        for (auto const & field: csv_info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+        auto const * nan_field = csv_info.schema.field("nan_handling");
+        REQUIRE(nan_field != nullptr);
+        CHECK(nan_field->type_name == "enum");
+        CHECK_FALSE(nan_field->is_optional);
+
+        auto const & dlc_info = point_loaders[1];
+        CHECK(dlc_info.format == "dlc_csv");
+        CHECK(dlc_info.data_type == DM_DataType::Points);
+        CHECK(dlc_info.supports_batch);
+        REQUIRE(dlc_info.schema.fields.size() == 5);
+        for (auto const & field: dlc_info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+        auto const * likelihood = dlc_info.schema.field("likelihood_threshold");
+        REQUIRE(likelihood != nullptr);
+        CHECK(likelihood->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("CSVPointSaverOptions via getSaverInfo") {
+        auto point_savers = registry.getSupportedSaveFormats(DM_DataType::Points);
+        REQUIRE(point_savers.size() == 1);
+
+        auto const & info = point_savers[0];
+        CHECK(info.format == "csv");
+        CHECK(info.data_type == DM_DataType::Points);
+        REQUIRE(info.schema.fields.size() == 7);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
