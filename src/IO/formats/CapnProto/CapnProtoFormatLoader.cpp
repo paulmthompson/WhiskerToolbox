@@ -1,8 +1,8 @@
 #include "CapnProtoFormatLoader.hpp"
 
 #include "Lines/Line_Data.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "linedata/Line_Data_Binary.hpp"
+#include "linedata/Line_Data_Binary_Schema.hpp"
 
 #include <iostream>
 
@@ -67,10 +67,17 @@ std::string CapnProtoFormatLoader::getLoaderName() const {
     return "CapnProtoLoader";
 }
 
+std::vector<LoaderInfo> CapnProtoFormatLoader::getLoaderInfo() const {
+    return {
+            {"capnp", DM_DataType::Line, "CapnProto binary line data", false,
+             getBinaryLineLoaderSchema()},
+    };
+}
+
 std::vector<SaverInfo> CapnProtoFormatLoader::getSaverInfo() const {
     return {
             {"capnp", DM_DataType::Line, "CapnProto binary line data",
-             extractParameterSchema<BinaryLineSaverOptions>()},
+             getBinaryLineSaverSchema()},
     };
 }
 

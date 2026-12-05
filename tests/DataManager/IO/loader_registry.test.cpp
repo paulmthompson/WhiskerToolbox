@@ -11,6 +11,10 @@
 #include "IO/formats/CSV/CSVLoader.hpp"
 #include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
 
+#ifdef ENABLE_CAPNPROTO
+#include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
+#endif
+
 #include <string>
 #include <vector>
 
@@ -640,3 +644,40 @@ TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
         CHECK(precision->max_value == std::optional<double>{15.0});
     }
 }
+
+#ifdef ENABLE_CAPNPROTO
+TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
+          "[LoaderRegistry][CapnProtoFormatLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CapnProtoFormatLoader>());
+
+    SECTION("BinaryLineLoaderOptions via getLoaderInfo") {
+        auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
+        REQUIRE(line_loaders.size() == 1);
+
+        auto const & info = line_loaders[0];
+        CHECK(info.format == "capnp");
+        CHECK(info.data_type == DM_DataType::Line);
+        CHECK_FALSE(info.supports_batch);
+        REQUIRE(info.schema.fields.size() == 1);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+
+    SECTION("BinaryLineSaverOptions via getSaverInfo") {
+        auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
+        REQUIRE(line_savers.size() == 1);
+
+        auto const & info = line_savers[0];
+        CHECK(info.format == "capnp");
+        CHECK(info.data_type == DM_DataType::Line);
+        REQUIRE(info.schema.fields.size() == 2);
+        for (auto const & field: info.schema.fields) {
+            INFO("Checking tooltip for field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+    }
+}
+#endif
