@@ -185,12 +185,13 @@ TEST_CASE("RunTransformsV2Pipeline is registered after register_transformsv2_com
     auto const info = reg.commandInfo("RunTransformsV2Pipeline");
     REQUIRE(info.has_value());
     CHECK(info.value().category == "transforms");// NOLINT(bugprone-unchecked-optional-access)
-    CHECK_FALSE(info.value().supports_undo);// NOLINT(bugprone-unchecked-optional-access)
+    CHECK_FALSE(info.value().supports_undo);     // NOLINT(bugprone-unchecked-optional-access)
 }
 
 TEST_CASE("RunTransformsV2Pipeline parameter schema has expected hints",
           "[transforms][commands][RunTransformsV2Pipeline][schema]") {
-    auto const schema = extractParameterSchema<RunTransformsV2PipelineParams>();
+    auto const schema = parameter_schema::detail::extractParameterSchema<RunTransformsV2PipelineParams>(
+            annotateRunTransformsV2PipelineSchema);
 
     auto const * pipeline_path = schema.field("pipeline_path");
     REQUIRE(pipeline_path != nullptr);

@@ -141,18 +141,30 @@ private:
  * The creator function deserializes the JSON string into @p Params via
  * `rfl::json::read<Params, rfl::DefaultIfMissing>`, applying C++ default member
  * initializers for omitted JSON fields (same pattern as TransformsV2 and DataSynthesizer).
- * The parameter_schema field of @p info is automatically populated via
- * extractParameterSchema<Params>().
+ * The parameter_schema field of @p info is populated via
+ * `parameter_schema::detail::extractParameterSchema<Params>()`, applying @p annotate_schema
+ * when provided or `NoUIHints` otherwise.
  *
  * @tparam CommandT Concrete ICommand subclass (must accept Params in its constructor).
  * @tparam Params reflect-cpp–annotated parameter struct.
  * @param reg The registry to register into.
  * @param name Command name string (must match CommandT::commandName()).
  * @param info Metadata — parameter_schema will be overwritten.
+ * @param annotate_schema Optional UI-hint annotator applied to the extracted schema.
  */
 template<typename CommandT, typename Params>
-void registerTypedCommand(CommandRegistry & reg, std::string name, CommandInfo info) {
-    info.parameter_schema = extractParameterSchema<Params>();
+void registerTypedCommand(
+        CommandRegistry & reg,
+        std::string name,
+        CommandInfo info,
+        std::function<void(ParameterSchema &)> annotate_schema = {}) {
+    if (annotate_schema) {
+        info.parameter_schema =
+                parameter_schema::detail::extractParameterSchema<Params>(annotate_schema);
+    } else {
+        info.parameter_schema = parameter_schema::detail::extractParameterSchema<Params>(
+                parameter_schema::detail::NoUIHints);
+    }
     reg.registerCommand(
             std::move(name),
             [](std::string const & params_json) -> std::unique_ptr<ICommand> {
