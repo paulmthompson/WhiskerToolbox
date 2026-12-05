@@ -24,9 +24,9 @@
 #include "mask/Mask_Data_CSV.hpp"
 #include "mask/Mask_Data_CSV_Schema.hpp"
 #include "tensors/Tensor_Data_CSV.hpp"
+#include "tensors/Tensor_Data_CSV_Schema.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <filesystem>
 #include <iostream>
@@ -1024,7 +1024,7 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
             {"csv", DM_DataType::Line, "CSV line data (single file)",
              getCSVSingleFileLineSaverSchema()},
             {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
-             extractParameterSchema<CSVTensorSaverOptions>()},
+             getCSVTensorSaverSchema()},
     };
 }
 
@@ -1044,6 +1044,8 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              getCSVPointLoaderSchema()},
             {"dlc_csv", DM_DataType::Points, "DeepLabCut multi-bodypart CSV point data", true,
              getDLCPointLoaderSchema()},
+            {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)", false,
+             getCSVTensorLoaderSchema()},
     };
 }
 
