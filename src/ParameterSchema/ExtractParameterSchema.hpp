@@ -61,6 +61,16 @@ struct unwrap_optional<std::optional<T>> {
 template<typename T>
 using unwrap_optional_t = typename unwrap_optional<T>::type;
 
+/// Detect rfl::Flatten<T> at compile time.
+template<typename T>
+struct is_rfl_flatten : std::false_type {};
+
+template<typename T>
+struct is_rfl_flatten<rfl::Flatten<T>> : std::true_type {};
+
+template<typename T>
+inline constexpr bool is_rfl_flatten_v = is_rfl_flatten<T>::value;
+
 /// Concept for strong field types that describe their own ParameterFieldDescriptor metadata.
 template<typename T>
 concept SelfDescribingFieldType = requires(ParameterFieldDescriptor & desc) {
@@ -113,6 +123,22 @@ struct is_tagged_union<T, std::void_t<
 template<typename T>
 inline constexpr bool is_tagged_union_v = is_tagged_union<T>::value;
 
+/// Concept for plain nested reflectable structs (aggregates without custom ReflectionType/Reflector).
+template<typename T>
+concept PlainNestedStruct =
+        std::is_class_v<T> &&
+        std::is_aggregate_v<T> &&
+        std::is_default_constructible_v<T> &&
+        !std::is_empty_v<T> &&
+        !std::is_array_v<T> &&
+        !rfl::internal::has_reflection_type_v<T> &&
+        !rfl::internal::has_read_reflector<T> &&
+        !SelfDescribingFieldType<T> &&
+        !is_tagged_union_v<T> &&
+        !is_std_vector_v<T> &&
+        !is_rfl_flatten_v<T> &&
+        !is_std_optional_v<T>;
+
 /// Extract the first alternative type from a TaggedUnion (for default construction).
 /// TaggedUnion has no default constructor; we use the first alternative.
 /// Disc is a non-type template parameter (StringLiteral), so use auto.
@@ -136,7 +162,7 @@ Params getDefaultInstance() {
     }
 }
 
-// Forward declaration for recursive use in makeVariantAlternative.
+// Forward declaration for recursive use in makeVariantAlternative and inspectFields.
 template<typename Params>
 ParameterSchema extractSchemaImpl();
 
@@ -189,6 +215,85 @@ void processTaggedUnion(
      ...);
 }
 
+/// Recursively inspect compile-time field types via rfl::to_view, flattening rfl::Flatten<Sub>
+/// in lockstep with rfl::fields<Params>().
+template<typename T>
+void inspectFields(T const & instance, ParameterSchema & schema, size_t & field_idx) {
+    if constexpr (std::is_empty_v<T>) {
+        return;
+    } else {
+        auto view = rfl::to_view(instance);
+        view.apply([&](auto const & field) {
+            using PtrType = std::remove_cvref_t<decltype(field.value())>;
+            using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
+
+            if constexpr (is_rfl_flatten_v<RawFieldType>) {
+                inspectFields(field.value()->get(), schema, field_idx);
+                return;
+            } else {
+                using InnerType = unwrap_optional_t<RawFieldType>;
+
+                if (field_idx < schema.fields.size()) {
+                    auto & fd = schema.fields[field_idx];
+
+                    if constexpr (SelfDescribingFieldType<InnerType>) {
+                        InnerType::describeField(fd);
+                    } else if constexpr (is_tagged_union_v<InnerType>) {
+                        processTaggedUnion(
+                                static_cast<InnerType const *>(nullptr),
+                                fd);
+                    } else if constexpr (is_std_vector_v<InnerType>) {
+                        fd.is_vector = true;
+                        using ElemType = vector_element_t<InnerType>;
+                        if constexpr (std::is_same_v<ElemType, float>) {
+                            fd.vector_element_type = "float";
+                        } else if constexpr (std::is_same_v<ElemType, double>) {
+                            fd.vector_element_type = "double";
+                        } else if constexpr (std::is_same_v<ElemType, int>) {
+                            fd.vector_element_type = "int";
+                        } else if constexpr (std::is_same_v<ElemType, bool>) {
+                            fd.vector_element_type = "bool";
+                        } else if constexpr (std::is_same_v<ElemType, std::string>) {
+                            fd.vector_element_type = "std::string";
+                        } else if constexpr (std::is_integral_v<ElemType>) {
+                            fd.vector_element_type = "int";
+                        } else if constexpr (std::is_floating_point_v<ElemType>) {
+                            fd.vector_element_type = "float";
+                        } else {
+                            fd.vector_element_type = "unknown";
+                        }
+                    } else if constexpr (std::is_enum_v<InnerType>) {
+                        fd.type_name = "enum";
+                        fd.allowed_values.clear();
+                        constexpr auto enumerators = rfl::get_enumerator_array<InnerType>();
+                        for (auto const & [name, val]: enumerators) {
+                            fd.allowed_values.emplace_back(std::string(name));
+                        }
+                    } else if constexpr (PlainNestedStruct<InnerType>) {
+                        fd.type_name = "struct";
+                        fd.nested_schema = NestedSchemaPtr{
+                                std::make_unique<ParameterSchema>(extractSchemaImpl<InnerType>())};
+                    } else if constexpr (std::is_same_v<InnerType, bool>) {
+                        fd.type_name = "bool";
+                    } else if constexpr (std::is_integral_v<InnerType>) {
+                        fd.type_name = "int";
+                        if constexpr (std::is_unsigned_v<InnerType>) {
+                            if (!fd.min_value.has_value()) {
+                                fd.min_value = 0.0;
+                            }
+                        }
+                    } else if constexpr (std::is_same_v<InnerType, float>) {
+                        fd.type_name = "float";
+                    } else if constexpr (std::is_same_v<InnerType, double>) {
+                        fd.type_name = "double";
+                    }
+                }
+                ++field_idx;
+            }
+        });
+    }
+}
+
 // ============================================================================
 // Core Extraction Implementation
 // ============================================================================
@@ -198,111 +303,58 @@ ParameterSchema extractSchemaImpl() {
     ParameterSchema schema;
     schema.params_type_name = typeid(Params).name();
 
-    auto meta_fields = rfl::fields<Params>();
+    if constexpr (std::is_empty_v<Params>) {
+        return schema;
+    } else {
+        auto meta_fields = rfl::fields<Params>();
 
-    // Default-construct a Params instance and serialize to JSON to extract defaults.
-    // TaggedUnion has no default constructor; use first alternative.
-    auto const defaults_instance = getDefaultInstance<Params>();
-    auto const defaults_json = rfl::json::write(defaults_instance);
-    auto const defaults_parsed = rfl::json::read<rfl::Generic>(defaults_json);
-    rfl::Generic::Object const * defaults_obj = nullptr;
-    if (defaults_parsed) {
-        defaults_obj = std::get_if<rfl::Generic::Object>(&defaults_parsed.value().get());
-    }
-
-    int order = 0;
-    for (auto const & mf: meta_fields) {
-        ParameterFieldDescriptor desc;
-        desc.name = mf.name();
-        desc.raw_type_name = mf.type();
-        desc.type_name = parseUnderlyingType(mf.type());
-        desc.display_name = snakeCaseToDisplay(mf.name());
-        desc.is_optional = isOptionalType(mf.type());
-        desc.display_order = order++;
-
-        // Extract validator constraints if present
-        if (hasValidator(mf.type())) {
-            auto constraints = extractConstraints(mf.type());
-            desc.min_value = constraints.min_value;
-            desc.max_value = constraints.max_value;
-            desc.is_exclusive_min = constraints.is_exclusive_min;
-            desc.is_exclusive_max = constraints.is_exclusive_max;
+        // Default-construct a Params instance and serialize to JSON to extract defaults.
+        // TaggedUnion has no default constructor; use first alternative.
+        auto const defaults_instance = getDefaultInstance<Params>();
+        auto const defaults_json = rfl::json::write(defaults_instance);
+        auto const defaults_parsed = rfl::json::read<rfl::Generic>(defaults_json);
+        rfl::Generic::Object const * defaults_obj = nullptr;
+        if (defaults_parsed) {
+            defaults_obj = std::get_if<rfl::Generic::Object>(&defaults_parsed.value().get());
         }
 
-        // Extract default value from the default-constructed instance
-        if (defaults_obj) {
-            auto field_val = defaults_obj->get(desc.name);
-            if (field_val) {
-                desc.default_value_json = rfl::json::write(field_val.value());
-            }
-        }
+        int order = 0;
+        for (auto const & mf: meta_fields) {
+            ParameterFieldDescriptor desc;
+            desc.name = mf.name();
+            desc.raw_type_name = mf.type();
+            desc.type_name = parseUnderlyingType(mf.type());
+            desc.display_name = snakeCaseToDisplay(mf.name());
+            desc.is_optional = isOptionalType(mf.type());
+            desc.display_order = order++;
 
-        schema.fields.push_back(std::move(desc));
-    }
-
-    // Enum detection pass: rfl::fields() only provides type strings, but we
-    // need actual C++ types to use std::is_enum_v and rfl::get_enumerator_array.
-    // rfl::to_view() gives typed references to each field.
-    auto view = rfl::to_view(defaults_instance);
-    size_t field_idx = 0;
-    view.apply([&](auto const & field) {
-        // rfl::to_view returns pointer fields, so field.value() is T*
-        // defaults_instance is const, so pointers are const T* — strip cv.
-        using PtrType = std::remove_cvref_t<decltype(field.value())>;
-        using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
-        using InnerType = unwrap_optional_t<RawFieldType>;
-
-        if constexpr (SelfDescribingFieldType<InnerType>) {
-            if (field_idx < schema.fields.size()) {
-                InnerType::describeField(schema.fields[field_idx]);
+            // Extract validator constraints if present
+            if (hasValidator(mf.type())) {
+                auto constraints = extractConstraints(mf.type());
+                desc.min_value = constraints.min_value;
+                desc.max_value = constraints.max_value;
+                desc.is_exclusive_min = constraints.is_exclusive_min;
+                desc.is_exclusive_max = constraints.is_exclusive_max;
             }
-        } else if constexpr (is_tagged_union_v<InnerType>) {
-            if (field_idx < schema.fields.size()) {
-                processTaggedUnion(
-                        static_cast<InnerType const *>(nullptr),
-                        schema.fields[field_idx]);
-            }
-        } else if constexpr (is_std_vector_v<InnerType>) {
-            if (field_idx < schema.fields.size()) {
-                auto & fd = schema.fields[field_idx];
-                fd.is_vector = true;
-                // vector_element_type is the element's base type name.
-                // parseUnderlyingType already returned "vector<...>" for type_name.
-                // Extract just the element part.
-                using ElemType = vector_element_t<InnerType>;
-                if constexpr (std::is_same_v<ElemType, float>) {
-                    fd.vector_element_type = "float";
-                } else if constexpr (std::is_same_v<ElemType, double>) {
-                    fd.vector_element_type = "double";
-                } else if constexpr (std::is_same_v<ElemType, int>) {
-                    fd.vector_element_type = "int";
-                } else if constexpr (std::is_same_v<ElemType, bool>) {
-                    fd.vector_element_type = "bool";
-                } else if constexpr (std::is_same_v<ElemType, std::string>) {
-                    fd.vector_element_type = "std::string";
-                } else if constexpr (std::is_integral_v<ElemType>) {
-                    fd.vector_element_type = "int";
-                } else if constexpr (std::is_floating_point_v<ElemType>) {
-                    fd.vector_element_type = "float";
-                } else {
-                    fd.vector_element_type = "unknown";
+
+            // Extract default value from the default-constructed instance
+            if (defaults_obj) {
+                auto field_val = defaults_obj->get(desc.name);
+                if (field_val) {
+                    desc.default_value_json = rfl::json::write(field_val.value());
                 }
             }
-        } else if constexpr (std::is_enum_v<InnerType>) {
-            if (field_idx < schema.fields.size()) {
-                auto & fd = schema.fields[field_idx];
-                fd.type_name = "enum";
-                fd.allowed_values.clear();
-                constexpr auto enumerators = rfl::get_enumerator_array<InnerType>();
-                for (auto const & [name, val]: enumerators) {
-                    fd.allowed_values.emplace_back(std::string(name));
-                }
-            }
-        }
-        ++field_idx;
-    });
 
-    return schema;
+            schema.fields.push_back(std::move(desc));
+        }
+
+        // Typed reflection pass via rfl::to_view() (handles SelfDescribingFieldType,
+        // TaggedUnion, std::vector, enum, PlainNestedStruct, rfl::Flatten, unsigned ints).
+        size_t field_idx = 0;
+        inspectFields(defaults_instance, schema, field_idx);
+
+        return schema;
+    }
 }
 
 // ============================================================================
@@ -356,12 +408,62 @@ template<typename Params>
     return extractRawParameterSchema<Params>();
 }
 
+template<typename Params>
+void validateFieldsImpl(Params const & obj,
+                        std::string const & prefix,
+                        std::optional<std::string> & first_error) {
+    if constexpr (std::is_empty_v<Params>) {
+        return;
+    } else {
+        auto view = rfl::to_view(obj);
+        view.apply([&](auto const & field) {
+            if (first_error.has_value()) {
+                return;
+            }
+            using PtrType = std::remove_cvref_t<decltype(field.value())>;
+            using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
+
+            if constexpr (is_rfl_flatten_v<RawFieldType>) {
+                validateFieldsImpl(field.value()->get(), prefix, first_error);
+                return;
+            } else {
+                std::string const qualified_name =
+                        prefix.empty() ? std::string(field.name())
+                                       : (prefix + "." + std::string(field.name()));
+
+                auto checkValue = [&](auto const & val) {
+                    using ValType = std::remove_cvref_t<decltype(val)>;
+                    if constexpr (ValidatableFieldType<ValType>) {
+                        if (!val.isValid()) {
+                            if constexpr (HasValidationError<ValType>) {
+                                first_error = val.validationError(qualified_name);
+                            } else {
+                                first_error = qualified_name + " has an invalid value";
+                            }
+                        }
+                    } else if constexpr (PlainNestedStruct<ValType>) {
+                        validateFieldsImpl(val, qualified_name, first_error);
+                    }
+                };
+
+                if constexpr (is_std_optional_v<RawFieldType>) {
+                    if (field.value()->has_value()) {
+                        checkValue(field.value()->value());
+                    }
+                } else {
+                    checkValue(*field.value());
+                }
+            }
+        });
+    }
+}
+
 /**
  * @brief Validate all fields in a reflectable parameter struct that satisfy ValidatableFieldType.
  *
- * Walks `rfl::to_view(obj)` and checks `isValid()` on every validatable field (including
- * engaged `std::optional<T>` fields). Returns the first validation error message, or
- * `std::nullopt` if every field is valid.
+ * Walks `rfl::to_view(obj)` recursively (including `rfl::Flatten<Sub>`, plain nested structs,
+ * and engaged `std::optional<T>` fields) and checks `isValid()` on every validatable field.
+ * Returns the first validation error message, or `std::nullopt` if every field is valid.
  *
  * @tparam Params Reflectable struct type
  * @param obj Instance to validate
@@ -370,35 +472,7 @@ template<typename Params>
 template<typename Params>
 [[nodiscard]] std::optional<std::string> validateFields(Params const & obj) {
     std::optional<std::string> first_error;
-    auto view = rfl::to_view(obj);
-    view.apply([&](auto const & field) {
-        if (first_error.has_value()) {
-            return;
-        }
-        using PtrType = std::remove_cvref_t<decltype(field.value())>;
-        using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
-
-        auto checkValue = [&](auto const & val) {
-            using ValType = std::remove_cvref_t<decltype(val)>;
-            if constexpr (ValidatableFieldType<ValType>) {
-                if (!val.isValid()) {
-                    if constexpr (HasValidationError<ValType>) {
-                        first_error = val.validationError(field.name());
-                    } else {
-                        first_error = std::string(field.name()) + " has an invalid value";
-                    }
-                }
-            }
-        };
-
-        if constexpr (is_std_optional_v<RawFieldType>) {
-            if (field.value()->has_value()) {
-                checkValue(field.value()->value());
-            }
-        } else {
-            checkValue(*field.value());
-        }
-    });
+    validateFieldsImpl(obj, {}, first_error);
     return first_error;
 }
 

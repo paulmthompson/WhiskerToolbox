@@ -53,6 +53,30 @@ struct VariantAlternative {
     VariantAlternative & operator=(VariantAlternative && other) noexcept;
 };
 
+/**
+ * @brief Deep-copying owning pointer to a nested ParameterSchema.
+ *
+ * Breaks the circular type dependency between ParameterFieldDescriptor and
+ * ParameterSchema while keeping ParameterFieldDescriptor's defaulted copy/move
+ * semantics intact.
+ */
+struct NestedSchemaPtr {
+    std::unique_ptr<ParameterSchema> ptr;
+
+    NestedSchemaPtr() = default;
+    ~NestedSchemaPtr();
+    explicit NestedSchemaPtr(std::unique_ptr<ParameterSchema> p) noexcept;
+    NestedSchemaPtr(NestedSchemaPtr const & other);
+    NestedSchemaPtr & operator=(NestedSchemaPtr const & other);
+    NestedSchemaPtr(NestedSchemaPtr && other) noexcept;
+    NestedSchemaPtr & operator=(NestedSchemaPtr && other) noexcept;
+
+    [[nodiscard]] explicit operator bool() const noexcept { return static_cast<bool>(ptr); }
+    [[nodiscard]] ParameterSchema * get() const noexcept { return ptr.get(); }
+    [[nodiscard]] ParameterSchema * operator->() const noexcept { return ptr.get(); }
+    [[nodiscard]] ParameterSchema & operator*() const noexcept { return *ptr; }
+};
+
 struct ParameterFieldDescriptor {
     std::string name;         ///< Field name from reflect-cpp (e.g., "scale_factor")
     std::string type_name;    ///< Underlying type: "float", "int", "std::string", "bool", "enum", "variant"
@@ -98,6 +122,10 @@ struct ParameterFieldDescriptor {
     // Path field support (for file/directory browse in AutoParamWidget)
     PathFieldKind path_field_kind = PathFieldKind::None;
     std::string file_dialog_id;///< AppFileDialog session id when path_field_kind != None
+    std::string file_filter;   ///< Optional Qt file dialog filter (e.g., "CSV Files (*.csv);;All Files (*)")
+
+    // Nested plain struct support (populated when type_name == "struct")
+    NestedSchemaPtr nested_schema;///< Sub-schema for a plain nested reflectable struct field
 
     // Variant support (populated only when type_name == "variant")
     bool is_variant = false;                             ///< True for rfl::TaggedUnion fields

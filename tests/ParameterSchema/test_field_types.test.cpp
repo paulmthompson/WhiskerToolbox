@@ -9,11 +9,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string>
 
-namespace {
+namespace test_field_types {
 
 struct AllFieldTypesParams {
     parameter_schema::ColumnDelimiter delimiter{","};
@@ -26,7 +27,9 @@ struct AllFieldTypesParams {
     std::optional<parameter_schema::PositiveInt> opt_height;
 };
 
-}// namespace
+}// namespace test_field_types
+
+using test_field_types::AllFieldTypesParams;
 
 TEST_CASE("FieldTypes serialize as flat JSON primitives via ReflectionType",
           "[parameter_schema][field_types]") {
@@ -240,4 +243,172 @@ TEST_CASE("Explicit annotator can layer tooltips or overrides on top of SelfDesc
     CHECK(precision->tooltip == "Decimal places");
     CHECK(precision->min_value == std::optional<double>{0.0});
     CHECK(precision->max_value == std::optional<double>{6.0});
+}
+
+// ============================================================================
+// Tests: Empty structs, unsigned ints, plain nested structs, rfl::Flatten
+// ============================================================================
+
+namespace test_field_types {
+
+struct EmptyFormat {};
+
+struct IntegerKindsParams {
+    bool flag = true;
+    int signed_val = -1;
+    std::size_t byte_offset = 0;
+    std::uint32_t channel_count = 4;
+};
+
+struct InnerProcessing {
+    bool invert = false;
+    bool subtract_mean = false;
+    parameter_schema::BoundedInt<0, 15> precision{2};
+};
+
+struct OuterNestedParams {
+    std::string name = "default";
+    InnerProcessing processing;
+    std::optional<InnerProcessing> optional_processing;
+};
+
+struct FlattenedShared {
+    parameter_schema::ColumnDelimiter delimiter{","};
+    parameter_schema::NonNegativeInt skip_rows{0};
+};
+
+struct FlattenedOuterParams {
+    rfl::Flatten<FlattenedShared> shared;
+    bool enabled = true;
+};
+
+}// namespace test_field_types
+
+using test_field_types::EmptyFormat;
+using test_field_types::FlattenedOuterParams;
+using test_field_types::InnerProcessing;
+using test_field_types::IntegerKindsParams;
+using test_field_types::OuterNestedParams;
+
+TEST_CASE("Empty parameter structs extract empty schema and validate cleanly",
+          "[parameter_schema][type_lowering]") {
+    auto const schema = parameter_schema::detail::extractRawParameterSchema<EmptyFormat>();
+    CHECK(schema.fields.empty());
+    CHECK_FALSE(parameter_schema::detail::validateFields(EmptyFormat{}).has_value());
+}
+
+TEST_CASE("Unsigned integral types get min_value = 0 while bool and signed int do not",
+          "[parameter_schema][type_lowering]") {
+    auto const schema = parameter_schema::detail::extractRawParameterSchema<IntegerKindsParams>();
+
+    auto const * flag = schema.field("flag");
+    REQUIRE(flag != nullptr);
+    CHECK(flag->type_name == "bool");
+    CHECK_FALSE(flag->min_value.has_value());
+
+    auto const * signed_val = schema.field("signed_val");
+    REQUIRE(signed_val != nullptr);
+    CHECK(signed_val->type_name == "int");
+    CHECK_FALSE(signed_val->min_value.has_value());
+
+    auto const * byte_offset = schema.field("byte_offset");
+    REQUIRE(byte_offset != nullptr);
+    CHECK(byte_offset->type_name == "int");
+    CHECK(byte_offset->min_value == std::optional<double>{0.0});
+
+    auto const * channel_count = schema.field("channel_count");
+    REQUIRE(channel_count != nullptr);
+    CHECK(channel_count->type_name == "int");
+    CHECK(channel_count->min_value == std::optional<double>{0.0});
+}
+
+TEST_CASE("Plain nested reflectable structs extract recursive nested_schema and deep-copy cleanly",
+          "[parameter_schema][nested_schema]") {
+    auto const schema = parameter_schema::detail::extractRawParameterSchema<OuterNestedParams>();
+
+    auto const * proc = schema.field("processing");
+    REQUIRE(proc != nullptr);
+    CHECK(proc->type_name == "struct");
+    CHECK_FALSE(proc->is_optional);
+    REQUIRE(static_cast<bool>(proc->nested_schema));
+    REQUIRE(proc->nested_schema->fields.size() == 3);
+
+    auto const * invert = proc->nested_schema->field("invert");
+    REQUIRE(invert != nullptr);
+    CHECK(invert->type_name == "bool");
+
+    auto const * precision = proc->nested_schema->field("precision");
+    REQUIRE(precision != nullptr);
+    CHECK(precision->type_name == "int");
+    CHECK(precision->min_value == std::optional<double>{0.0});
+    CHECK(precision->max_value == std::optional<double>{15.0});
+
+    // Optional nested struct also extracts nested_schema
+    auto const * opt_proc = schema.field("optional_processing");
+    REQUIRE(opt_proc != nullptr);
+    CHECK(opt_proc->is_optional);
+    CHECK(opt_proc->type_name == "struct");
+    REQUIRE(static_cast<bool>(opt_proc->nested_schema));
+    CHECK(opt_proc->nested_schema->fields.size() == 3);
+
+    // Deep copy independence
+    ParameterSchema copy = schema;
+    auto * copy_proc = copy.field("processing");
+    REQUIRE(copy_proc != nullptr);
+    REQUIRE(static_cast<bool>(copy_proc->nested_schema));
+    CHECK(copy_proc->nested_schema.get() != proc->nested_schema.get());
+    copy_proc->nested_schema->field("invert")->tooltip = "Modified in copy";
+    CHECK(proc->nested_schema->field("invert")->tooltip.empty());
+
+    // validateFields recurses into nested and engaged optional nested structs
+    OuterNestedParams params;
+    CHECK_FALSE(parameter_schema::detail::validateFields(params).has_value());
+
+    params.processing.precision = 99;
+    auto const nested_err = parameter_schema::detail::validateFields(params);
+    REQUIRE(nested_err.has_value());
+    CHECK(nested_err.value_or("").find("processing.precision") != std::string::npos);
+
+    params.processing.precision = 2;
+    params.optional_processing = InnerProcessing{.precision = -1};
+    auto const opt_err = parameter_schema::detail::validateFields(params);
+    REQUIRE(opt_err.has_value());
+    CHECK(opt_err.value_or("").find("optional_processing.precision") != std::string::npos);
+}
+
+TEST_CASE("rfl::Flatten sub-structs inherit SelfDescribingFieldType metadata and validateFields",
+          "[parameter_schema][flatten]") {
+    auto const schema = parameter_schema::detail::extractRawParameterSchema<FlattenedOuterParams>();
+    REQUIRE(schema.fields.size() == 3);
+
+    auto const * delim = schema.field("delimiter");
+    REQUIRE(delim != nullptr);
+    CHECK(delim->type_name == "std::string");
+    CHECK(delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    CHECK(delim->allowed_value_labels.size() == 5);
+
+    auto const * skip = schema.field("skip_rows");
+    REQUIRE(skip != nullptr);
+    CHECK(skip->type_name == "int");
+    CHECK(skip->min_value == std::optional<double>{0.0});
+
+    FlattenedOuterParams params;
+    CHECK_FALSE(parameter_schema::detail::validateFields(params).has_value());
+
+    params.shared.get().skip_rows = -2;
+    auto const err = parameter_schema::detail::validateFields(params);
+    REQUIRE(err.has_value());
+    CHECK(err.value_or("").find("skip_rows") != std::string::npos);
+}
+
+TEST_CASE("PathFieldKind::SaveFilePath and file_filter round-trip on ParameterFieldDescriptor",
+          "[parameter_schema][path_field]") {
+    ParameterFieldDescriptor desc;
+    desc.name = "output_file";
+    desc.path_field_kind = PathFieldKind::SaveFilePath;
+    desc.file_filter = "CSV Files (*.csv);;All Files (*)";
+
+    ParameterFieldDescriptor const copy = desc;
+    CHECK(copy.path_field_kind == PathFieldKind::SaveFilePath);
+    CHECK(copy.file_filter == "CSV Files (*.csv);;All Files (*)");
 }

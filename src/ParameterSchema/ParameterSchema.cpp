@@ -287,6 +287,28 @@ VariantAlternative & VariantAlternative::operator=(VariantAlternative const & ot
 VariantAlternative::VariantAlternative(VariantAlternative && other) noexcept = default;
 VariantAlternative & VariantAlternative::operator=(VariantAlternative && other) noexcept = default;
 
+// ============================================================================
+// NestedSchemaPtr special member functions
+// ============================================================================
+
+NestedSchemaPtr::~NestedSchemaPtr() = default;
+
+NestedSchemaPtr::NestedSchemaPtr(std::unique_ptr<ParameterSchema> p) noexcept
+    : ptr(std::move(p)) {}
+
+NestedSchemaPtr::NestedSchemaPtr(NestedSchemaPtr const & other)
+    : ptr(other.ptr ? std::make_unique<ParameterSchema>(*other.ptr) : nullptr) {}
+
+NestedSchemaPtr & NestedSchemaPtr::operator=(NestedSchemaPtr const & other) {
+    if (this != &other) {
+        ptr = other.ptr ? std::make_unique<ParameterSchema>(*other.ptr) : nullptr;
+    }
+    return *this;
+}
+
+NestedSchemaPtr::NestedSchemaPtr(NestedSchemaPtr && other) noexcept = default;
+NestedSchemaPtr & NestedSchemaPtr::operator=(NestedSchemaPtr && other) noexcept = default;
+
 namespace parameter_schema::detail {
 
 ParameterFieldDescriptor & requireField(
