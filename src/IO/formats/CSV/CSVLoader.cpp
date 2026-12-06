@@ -118,11 +118,20 @@ bool CSVLoader::supportsFormat(std::string const & format, DM_DataType dataType)
         return true;
     }
 
+    // Support csv_multi directory format for DigitalEvent
+    if (format == "csv_multi" && dataType == DM_DataType::DigitalEvent) {
+        return true;
+    }
+
     return false;
 }
 
 bool CSVLoader::supportsBatchLoading(std::string const & format,
                                      DM_DataType dataType) const {
+    if (format == "csv_multi") {
+        return dataType == DM_DataType::DigitalEvent;
+    }
+
     if (format != "csv" && format != "dlc_csv") {
         return false;
     }
@@ -625,30 +634,27 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalEventCSV(std::string const & filepath,
                                           nlohmann::json const & config) {
     try {
-        CSVEventLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV digital event parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
-        if (config.contains("event_column")) opts.event_column = config["event_column"];
-        if (config.contains("base_name")) opts.base_name = config["base_name"];
-
+        auto fmt = fmt_result.value();
         // For single load, don't use identifier column
-        opts.identifier_column = -1;
+        fmt.identifier_column = -1;
 
-        // Pass scale options to the loader - scaling is applied during parsing
-        // before float-to-int conversion, which is critical for sub-1.0 timestamps
-        if (config.contains("scale")) opts.scale = config["scale"];
-        if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital event validation failed: " + *err);
+        }
 
-        auto loaded_series = ::load(opts);
+        auto loaded_series = ::load(filepath, fmt);
 
         if (loaded_series.empty()) {
             return LoadResult("No data loaded from CSV file: " + filepath);
         }
-
-        // Scaling is now applied during parsing in the underlying load() function
-        // No post-processing needed here
 
         std::cout << "CSVLoader: Loaded digital event series from " << filepath << std::endl;
 
@@ -662,25 +668,31 @@ LoadResult CSVLoader::loadDigitalEventCSV(std::string const & filepath,
 BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath,
                                                     nlohmann::json const & config) {
     try {
-        if (config.value("multi_file", false)) {
-            CSVEventMultiFileLoaderOptions opts;
-            opts.parent_dir = filepath;
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        bool const is_multi_file = obj.value("multi_file", false) ||
+                                   obj.value("format", "") == "csv_multi" ||
+                                   std::filesystem::is_directory(filepath);
+        if (is_multi_file) {
+            auto fmt_result = parseJson<CSVEventMultiFileLoadFormat>(obj);
+            if (!fmt_result) {
+                auto const err = fmt_result.error();
+                return BatchLoadResult::error(
+                        "CSV digital event multi-file parsing failed: " +
+                        std::string(err ? err->what() : "unknown error"));
+            }
 
-            if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-            if (config.contains("has_header")) opts.has_header = config["has_header"];
-            if (config.contains("event_column")) opts.event_column = config["event_column"];
-            if (config.contains("base_name")) opts.base_name = config["base_name"];
-            if (config.contains("file_pattern")) opts.file_pattern = config["file_pattern"];
-            if (config.contains("scale")) opts.scale = config["scale"];
-            if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return BatchLoadResult::error("CSV digital event multi-file validation failed: " + *err);
+            }
 
-            auto loaded_entries = ::load(opts);
+            auto loaded_entries = ::load(filepath, fmt);
 
             if (loaded_entries.empty()) {
                 return BatchLoadResult::error("No data loaded from directory: " + filepath);
             }
 
-            bool const append_filename = config.value("append_filename", false);
+            bool const append_filename = obj.value("append_filename", false);
 
             std::vector<LoadResult> results;
             results.reserve(loaded_entries.size());
@@ -699,22 +711,23 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
             return BatchLoadResult::fromVector(std::move(results));
         }
 
-        CSVEventLoaderOptions opts;
-        opts.filepath = filepath;
+        if (obj.contains("label_column") && !obj.contains("identifier_column")) {
+            obj["identifier_column"] = obj["label_column"];// alias
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
-        if (config.contains("event_column")) opts.event_column = config["event_column"];
-        if (config.contains("base_name")) opts.base_name = config["base_name"];
-        if (config.contains("identifier_column")) opts.identifier_column = config["identifier_column"];
-        if (config.contains("label_column")) opts.identifier_column = config["label_column"];// alias
+        auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return BatchLoadResult::error("CSV digital event batch parsing failed: " +
+                                          std::string(err ? err->what() : "unknown error"));
+        }
 
-        // Pass scale options to the loader - scaling is applied during parsing
-        // before float-to-int conversion, which is critical for sub-1.0 timestamps
-        if (config.contains("scale")) opts.scale = config["scale"];
-        if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return BatchLoadResult::error("CSV digital event batch validation failed: " + *err);
+        }
 
-        auto loaded_series = ::load(opts);
+        auto loaded_series = ::load(filepath, fmt);
 
         if (loaded_series.empty()) {
             return BatchLoadResult::error("No data loaded from CSV file: " + filepath);
@@ -724,8 +737,6 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
         results.reserve(loaded_series.size());
 
         for (auto & series: loaded_series) {
-            // Scaling is now applied during parsing in the underlying load() function
-            // No post-processing needed here
             results.emplace_back(std::move(series));
         }
 
@@ -745,21 +756,20 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
     try {
         auto const * event_data = static_cast<DigitalEventSeries const *>(data);
 
-        CSVEventSaverOptions save_opts;
+        auto fmt_result = parseJson<CSVEventSaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV digital event save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital event save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(event_data, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, event_data, fmt);
         if (!ok) {
             return LoadResult("CSV digital event save failed: write error");
         }
@@ -1103,6 +1113,13 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              .schema = getCSVEventLoaderSchema(),
              .file_filter = kCsvLoadFilter,
              .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "CSV digital event directory (one file per series)",
+             .supports_batch = true,
+             .schema = getCSVEventMultiFileLoaderSchema(),
+             .file_filter = "",
+             .is_directory = true},
             {.format = "csv",
              .data_type = DM_DataType::DigitalInterval,
              .description = "CSV digital intervals (start/end)",

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -38,20 +39,28 @@ void assignIdentityTimeFrameForStoredEvents(DigitalEventSeries & series) {
 
 }// namespace
 
-std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions const & options) {
+std::vector<std::shared_ptr<DigitalEventSeries>> load(std::string const & filepath,
+                                                      CSVEventLoadFormat const & format) {
     std::vector<std::shared_ptr<DigitalEventSeries>> result;
 
-    if (options.event_column < 0) {
+    if (format.event_column.value < 0) {
         std::cerr << "Error loading digital event series: event_column must be non-negative, got "
-                  << options.event_column << std::endl;
+                  << format.event_column.value << std::endl;
         return result;
     }
 
-    std::ifstream file(options.filepath);
-    if (!file.is_open()) {
-        std::cerr << "Error loading digital event series: File " << options.filepath << " not found." << std::endl;
+    if (format.scale_divide && format.scale == 0.0f) {
+        std::cerr << "Error loading digital event series: cannot divide by scale 0" << std::endl;
         return result;
     }
+
+    std::ifstream file(filepath);
+    if (!file.is_open()) {
+        std::cerr << "Error loading digital event series: File " << filepath << " not found." << std::endl;
+        return result;
+    }
+
+    char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
 
     std::string line;
     bool first_line = true;
@@ -62,11 +71,16 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions cons
     // Vector to store events (for single column case)
     std::vector<TimeFrameIndex> single_events;
 
-    bool const has_identifier_column = (options.identifier_column >= 0);
+    bool const has_identifier_column = (format.identifier_column >= 0);
 
     while (std::getline(file, line)) {
+        // Strip trailing CR for CRLF files
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
         // Skip header if present
-        if (first_line && options.has_header) {
+        if (first_line && format.has_header) {
             first_line = false;
             continue;
         }
@@ -83,13 +97,13 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions cons
         std::string token;
 
         // Split by delimiter
-        while (std::getline(ss, token, options.delimiter[0])) {
+        while (std::getline(ss, token, delim)) {
             tokens.push_back(token);
         }
 
         // Validate we have enough columns
-        int const required_columns = std::max(options.event_column,
-                                              has_identifier_column ? options.identifier_column : -1) +
+        int const required_columns = std::max(format.event_column.value,
+                                              has_identifier_column ? format.identifier_column : -1) +
                                      1;
         if (static_cast<int>(tokens.size()) < required_columns) {
             std::cerr << "Warning: Line has insufficient columns (expected at least "
@@ -99,24 +113,29 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions cons
 
         try {
             // Parse event timestamp
-            float event_time_float = std::stof(tokens[static_cast<size_t>(options.event_column)]);
+            float event_time_float = std::stof(tokens[static_cast<size_t>(format.event_column.value)]);
 
             // Apply scaling BEFORE conversion to integer
             // This is critical for timestamps like 0.01493 seconds that need to be
             // converted to sample indices (e.g., 0.01493 * 30000 = 447.9 → 448)
-            if (options.scale != 1.0f) {
-                if (options.scale_divide) {
-                    event_time_float /= options.scale;
+            if (format.scale != 1.0f) {
+                if (format.scale_divide) {
+                    event_time_float /= format.scale;
                 } else {
-                    event_time_float *= options.scale;
+                    event_time_float *= format.scale;
                 }
+            }
+
+            if (!std::isfinite(event_time_float)) {
+                std::cerr << "Warning: Scaled event timestamp is non-finite on line: " << line << std::endl;
+                continue;
             }
 
             TimeFrameIndex const event_time(static_cast<int64_t>(event_time_float));
 
             if (has_identifier_column) {
                 // Multi-column case: group by identifier
-                std::string const identifier = tokens[static_cast<size_t>(options.identifier_column)];
+                std::string const identifier = tokens[static_cast<size_t>(format.identifier_column)];
                 events_by_identifier[identifier].push_back(event_time);
             } else {
                 // Single column case: add to main vector
@@ -139,59 +158,60 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions cons
                 auto series = std::make_shared<DigitalEventSeries>(events);
                 assignIdentityTimeFrameForStoredEvents(*series);
                 result.push_back(series);
-                std::cout << "Created event series '" << options.base_name << "_" << identifier
+                std::cout << "Created event series '" << format.base_name << "_" << identifier
                           << "' with " << events.size() << " events" << std::endl;
             }
         }
 
         std::cout << "Successfully loaded " << result.size() << " event series from "
-                  << options.filepath << std::endl;
+                  << filepath << std::endl;
     } else {
         // Single column case: create one series
         if (!single_events.empty()) {
             auto series = std::make_shared<DigitalEventSeries>(single_events);
             assignIdentityTimeFrameForStoredEvents(*series);
             result.push_back(series);
-            std::cout << "Created event series '" << options.base_name
+            std::cout << "Created event series '" << format.base_name
                       << "' with " << single_events.size() << " events" << std::endl;
         }
 
         std::cout << "Successfully loaded " << single_events.size() << " events from "
-                  << options.filepath << std::endl;
+                  << filepath << std::endl;
     }
 
     return result;
 }
 
-std::vector<CSVEventMultiFileLoadEntry> load(CSVEventMultiFileLoaderOptions const & options) {
+std::vector<CSVEventMultiFileLoadEntry> load(std::string const & parent_dir,
+                                             CSVEventMultiFileLoadFormat const & format) {
     std::vector<CSVEventMultiFileLoadEntry> result;
 
-    if (options.event_column < 0) {
+    if (format.event_column.value < 0) {
         std::cerr << "Error loading digital event series: event_column must be non-negative, got "
-                  << options.event_column << std::endl;
+                  << format.event_column.value << std::endl;
         return result;
     }
 
-    if (!std::filesystem::exists(options.parent_dir)) {
+    if (!std::filesystem::exists(parent_dir)) {
         std::cerr << "Error loading digital event series: Directory does not exist: "
-                  << options.parent_dir << std::endl;
+                  << parent_dir << std::endl;
         return result;
     }
 
     std::vector<std::filesystem::path> matched_files;
     auto const matches_pattern = [&](std::string const & filename) {
-        if (options.file_pattern.empty()) {
+        if (format.file_pattern.empty()) {
             return filename.size() >= 4 &&
                    (filename.ends_with(".csv") || filename.ends_with(".txt"));
         }
 
         std::string const regex_pattern =
-                std::regex_replace(options.file_pattern, std::regex("\\*"), ".*");
+                std::regex_replace(format.file_pattern, std::regex("\\*"), ".*");
         std::regex const file_regex(regex_pattern);
         return std::regex_match(filename, file_regex);
     };
 
-    for (auto const & entry: std::filesystem::directory_iterator(options.parent_dir)) {
+    for (auto const & entry: std::filesystem::directory_iterator(parent_dir)) {
         if (!entry.is_regular_file()) {
             continue;
         }
@@ -204,24 +224,23 @@ std::vector<CSVEventMultiFileLoadEntry> load(CSVEventMultiFileLoaderOptions cons
 
     if (matched_files.empty()) {
         std::cerr << "Error loading digital event series: No matching files in directory: "
-                  << options.parent_dir << std::endl;
+                  << parent_dir << std::endl;
         return result;
     }
 
     std::sort(matched_files.begin(), matched_files.end());
 
-    for (auto const & file_path: matched_files) {
-        CSVEventLoaderOptions single_opts;
-        single_opts.filepath = file_path.string();
-        single_opts.delimiter = options.delimiter;
-        single_opts.has_header = options.has_header;
-        single_opts.event_column = options.event_column;
-        single_opts.identifier_column = -1;
-        single_opts.base_name = options.base_name;
-        single_opts.scale = options.scale;
-        single_opts.scale_divide = options.scale_divide;
+    CSVEventLoadFormat single_fmt;
+    single_fmt.delimiter = format.delimiter;
+    single_fmt.has_header = format.has_header;
+    single_fmt.event_column = format.event_column;
+    single_fmt.identifier_column = -1;
+    single_fmt.base_name = format.base_name;
+    single_fmt.scale = format.scale;
+    single_fmt.scale_divide = format.scale_divide;
 
-        auto const loaded = load(single_opts);
+    for (auto const & file_path: matched_files) {
+        auto const loaded = load(file_path.string(), single_fmt);
         if (loaded.empty()) {
             std::cerr << "Warning: No events loaded from file: " << file_path.string() << std::endl;
             continue;
@@ -237,29 +256,31 @@ std::vector<CSVEventMultiFileLoadEntry> load(CSVEventMultiFileLoaderOptions cons
 
     if (result.empty()) {
         std::cerr << "Error loading digital event series: No events loaded from directory: "
-                  << options.parent_dir << std::endl;
+                  << parent_dir << std::endl;
     } else {
         std::cout << "Successfully loaded " << result.size() << " event series from directory "
-                  << options.parent_dir << std::endl;
+                  << parent_dir << std::endl;
     }
 
     return result;
 }
 
-bool save(DigitalEventSeries const * event_data, CSVEventSaverOptions const & opts) {
+bool save(std::string const & filepath,
+          DigitalEventSeries const * event_data,
+          CSVEventSaveFormat const & format) {
     assert(event_data && "save: event_data must not be null");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
-        if (opts.save_header && !opts.header.empty()) {
-            out << opts.header << opts.line_delim;
+        if (format.has_header && !format.header.empty()) {
+            out << format.header << format.line_delim.value;
         }
 
-        out << std::fixed << std::setprecision(opts.precision);
+        out << std::fixed << std::setprecision(format.precision.value);
 
         for (std::size_t i = 0; i < event_data->size(); ++i) {
-            out << event_data->getStoredEvent(i).getValue() << opts.line_delim;
+            out << event_data->getStoredEvent(i).getValue() << format.line_delim.value;
         }
         return out.good();
     });
@@ -269,4 +290,39 @@ bool save(DigitalEventSeries const * event_data, CSVEventSaverOptions const & op
                   << " (" << event_data->size() << " events)" << std::endl;
     }
     return ok;
+}
+
+std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions const & options) {
+    CSVEventLoadFormat fmt;
+    fmt.delimiter = options.delimiter;
+    fmt.has_header = options.has_header;
+    fmt.event_column = options.event_column;
+    fmt.identifier_column = options.identifier_column;
+    fmt.base_name = options.base_name;
+    fmt.scale = options.scale;
+    fmt.scale_divide = options.scale_divide;
+    return load(options.filepath, fmt);
+}
+
+std::vector<CSVEventMultiFileLoadEntry> load(CSVEventMultiFileLoaderOptions const & options) {
+    CSVEventMultiFileLoadFormat fmt;
+    fmt.delimiter = options.delimiter;
+    fmt.has_header = options.has_header;
+    fmt.event_column = options.event_column;
+    fmt.base_name = options.base_name;
+    fmt.scale = options.scale;
+    fmt.scale_divide = options.scale_divide;
+    fmt.file_pattern = options.file_pattern;
+    return load(options.parent_dir, fmt);
+}
+
+bool save(DigitalEventSeries const * event_data, CSVEventSaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    CSVEventSaveFormat fmt;
+    fmt.delimiter = opts.delimiter;
+    fmt.line_delim = opts.line_delim;
+    fmt.has_header = opts.save_header;
+    fmt.header = opts.header;
+    fmt.precision = opts.precision;
+    return save(target_path.string(), event_data, fmt);
 }

@@ -327,9 +327,9 @@ bool tryBatchLoadFromRegistry(
         }
     }
 
-    // For DigitalEvent, only use batch loading when multi_file or identifier column is specified
+    // For DigitalEvent, only use batch loading when multi_file, csv_multi, or identifier column is specified
     if (data_type == DM_DataType::DigitalEvent) {
-        bool const multi_file = item.value("multi_file", false);
+        bool const multi_file = item.value("multi_file", false) || format == "csv_multi";
         bool const has_identifier = item.contains("identifier_column") && item["identifier_column"].get<int>() >= 0;
         bool const has_label = item.contains("label_column") && item["label_column"].get<int>() >= 0;
         if (!multi_file && !has_identifier && !has_label) {
@@ -357,7 +357,7 @@ bool tryBatchLoadFromRegistry(
 
         std::string channel_name;
 
-        if (item.value("multi_file", false)) {
+        if (item.value("multi_file", false) || format == "csv_multi") {
             if (item.value("append_filename", false) && !result.name.empty()) {
                 channel_name = name + "_" + result.name;
             } else {

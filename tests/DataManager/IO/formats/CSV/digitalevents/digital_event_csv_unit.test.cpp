@@ -187,4 +187,49 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
 
         file.close();
     }
+
+    SECTION("Path-free Format structs single-file and multi-file round-trip") {
+        std::vector<TimeFrameIndex> const times_a = {
+                TimeFrameIndex(3), TimeFrameIndex(17), TimeFrameIndex(204)};
+        std::vector<TimeFrameIndex> const times_b = {
+                TimeFrameIndex(12), TimeFrameIndex(88)};
+        auto const series_a = std::make_shared<DigitalEventSeries>(times_a);
+        auto const series_b = std::make_shared<DigitalEventSeries>(times_b);
+
+        CSVEventSaveFormat save_fmt;
+        save_fmt.delimiter = "\t";
+        save_fmt.line_delim = "\r\n";
+        save_fmt.has_header = true;
+        save_fmt.header = "Event";
+        save_fmt.precision = 3;
+
+        auto const multi_dir = test_dir / "format_multi";
+        std::filesystem::create_directories(multi_dir);
+        auto const path_a = (multi_dir / "a_events.csv").string();
+        auto const path_b = (multi_dir / "b_events.csv").string();
+
+        REQUIRE(save(path_a, series_a.get(), save_fmt));
+        REQUIRE(save(path_b, series_b.get(), save_fmt));
+
+        CSVEventLoadFormat load_fmt;
+        load_fmt.delimiter = "\t";
+        load_fmt.has_header = true;
+        load_fmt.event_column = 0;
+
+        auto const single_loaded = load(path_a, load_fmt);
+        REQUIRE(single_loaded.size() == 1);
+        verifyEventEquality(*series_a, *single_loaded[0]);
+
+        CSVEventMultiFileLoadFormat multi_fmt;
+        multi_fmt.delimiter = "\t";
+        multi_fmt.has_header = true;
+        multi_fmt.event_column = 0;
+
+        auto const multi_loaded = load(multi_dir.string(), multi_fmt);
+        REQUIRE(multi_loaded.size() == 2);
+        CHECK(multi_loaded[0].file_stem == "a_events");
+        CHECK(multi_loaded[1].file_stem == "b_events");
+        verifyEventEquality(*series_a, *multi_loaded[0].series);
+        verifyEventEquality(*series_b, *multi_loaded[1].series);
+    }
 }

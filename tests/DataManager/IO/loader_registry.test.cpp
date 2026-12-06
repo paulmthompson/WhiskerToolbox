@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "IO/core/LoaderInfo.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
@@ -367,34 +368,59 @@ TEST_CASE("CSVLoader DigitalEvent loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVEventLoaderOptions via getLoaderInfo") {
+    SECTION("CSVEventLoadFormat and CSVEventMultiFileLoadFormat via getLoaderInfo") {
         auto event_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
-        REQUIRE(event_loaders.size() == 1);
+        REQUIRE(event_loaders.size() == 2);
 
-        auto const & info = event_loaders[0];
-        CHECK(info.format == "csv");
-        CHECK(info.data_type == DM_DataType::DigitalEvent);
-        CHECK(info.supports_batch);
+        auto const & single_info = event_loaders[0];
+        CHECK(single_info.format == "csv");
+        CHECK(single_info.data_type == DM_DataType::DigitalEvent);
+        CHECK(single_info.supports_batch);
+        CHECK_FALSE(single_info.is_directory);
 
-        REQUIRE(info.schema.fields.size() == 8);
-        for (auto const & field: info.schema.fields) {
+        REQUIRE(single_info.schema.fields.size() == 7);
+        CHECK(single_info.schema.field("filepath") == nullptr);
+        for (auto const & field: single_info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
 
-        auto const * delimiter = info.schema.field("delimiter");
+        auto const * delimiter = single_info.schema.field("delimiter");
         REQUIRE(delimiter != nullptr);
         CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+
+        auto const * event_col = single_info.schema.field("event_column");
+        REQUIRE(event_col != nullptr);
+        CHECK(event_col->min_value == std::optional<double>{0.0});
+
+        auto const & multi_info = event_loaders[1];
+        CHECK(multi_info.format == "csv_multi");
+        CHECK(multi_info.data_type == DM_DataType::DigitalEvent);
+        CHECK(multi_info.supports_batch);
+        CHECK(multi_info.is_directory);
+
+        REQUIRE(multi_info.schema.fields.size() == 7);
+        CHECK(multi_info.schema.field("parent_dir") == nullptr);
+        for (auto const & field: multi_info.schema.fields) {
+            INFO("Checking tooltip for multi-file field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+        auto const * multi_event_col = multi_info.schema.field("event_column");
+        REQUIRE(multi_event_col != nullptr);
+        CHECK(multi_event_col->min_value == std::optional<double>{0.0});
     }
 
-    SECTION("CSVEventSaverOptions via getSaverInfo") {
+    SECTION("CSVEventSaveFormat via getSaverInfo") {
         auto event_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalEvent);
         REQUIRE(event_savers.size() == 1);
 
         auto const & info = event_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::DigitalEvent);
-        REQUIRE(info.schema.fields.size() == 7);
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
 
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
@@ -1060,6 +1086,77 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
                 "csv", DM_DataType::Analog, csv_path,
                 nlohmann::json{{"single_column_format", false}, {"time_column", -1}});
         CHECK_FALSE(bad_col.success);
+    }
+
+    SECTION("CSVEvent single-file and csv_multi directory round-trip, legacy save_header, and validation") {
+        auto const csv_path = (tmp_dir / "pilot_events.csv").string();
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{5}, TimeFrameIndex{100}, TimeFrameIndex{420}};
+        DigitalEventSeries const events(times);
+
+        nlohmann::json const save_cfg = {
+                {"delimiter", ","},
+                {"line_delim", "\r\n"},
+                {"has_header", true},
+                {"header", "EventTime"},
+                {"precision", 3},
+        };
+        auto const save_res =
+                registry.trySave("csv", DM_DataType::DigitalEvent, csv_path, save_cfg, &events);
+        REQUIRE(save_res.success);
+
+        nlohmann::json const load_cfg = {
+                {"delimiter", ","},
+                {"has_header", true},
+                {"event_column", 0},
+        };
+        auto const load_res =
+                registry.tryLoad("csv", DM_DataType::DigitalEvent, csv_path, load_cfg);
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<DigitalEventSeries>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        REQUIRE(loaded->size() == 3);
+        for (std::size_t i = 0; i < times.size(); ++i) {
+            CHECK(loaded->getStoredEvent(i) == times[i]);
+        }
+
+        // Legacy "save_header": false still works
+        auto const multi_dir = tmp_dir / "multi_events";
+        std::filesystem::create_directories(multi_dir);
+        auto const f1 = (multi_dir / "ch_a.csv").string();
+        auto const f2 = (multi_dir / "ch_b.csv").string();
+        DigitalEventSeries const events_b({TimeFrameIndex{10}, TimeFrameIndex{20}});
+
+        REQUIRE(registry.trySave("csv", DM_DataType::DigitalEvent, f1,
+                                 nlohmann::json{{"save_header", false}}, &events)
+                        .success);
+        REQUIRE(registry.trySave("csv", DM_DataType::DigitalEvent, f2,
+                                 nlohmann::json{{"has_header", false}}, &events_b)
+                        .success);
+
+        // Multi-file batch load via format "csv_multi" with pure path-free JSON (no multi_file key)
+        auto const batch_res = registry.tryLoadBatch(
+                "csv_multi", DM_DataType::DigitalEvent, multi_dir.string(),
+                nlohmann::json{{"delimiter", ","}, {"has_header", false}, {"event_column", 0}});
+        REQUIRE(batch_res.success);
+        REQUIRE(batch_res.results.size() == 2);
+        auto loaded_a = std::get<std::shared_ptr<DigitalEventSeries>>(batch_res.results[0].data);
+        auto loaded_b = std::get<std::shared_ptr<DigitalEventSeries>>(batch_res.results[1].data);
+        REQUIRE(loaded_a != nullptr);
+        REQUIRE(loaded_b != nullptr);
+        CHECK(loaded_a->size() == 3);
+        CHECK(loaded_b->size() == 2);
+
+        // Validation catches negative event_column, invalid precision, and empty delimiter
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalEvent, csv_path,
+                                     nlohmann::json{{"event_column", -1}})
+                            .success);
+        CHECK_FALSE(registry.trySave("csv", DM_DataType::DigitalEvent, csv_path,
+                                     nlohmann::json{{"precision", 99}}, &events)
+                            .success);
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalEvent, csv_path,
+                                     nlohmann::json{{"delimiter", ""}})
+                            .success);
     }
 
     std::filesystem::remove_all(tmp_dir);
