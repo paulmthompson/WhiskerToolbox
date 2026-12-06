@@ -40,12 +40,24 @@ AutoParamWidget::FileDialogOpener defaultFileDialogOpener() {
               QString const & caption,
               QString const & filter,
               QString const & fallback_dir,
-              bool pick_directory) -> QString {
-        if (pick_directory) {
-            return QFileDialog::getExistingDirectory(parent, caption, fallback_dir);
+              PathFieldKind kind) -> QString {
+        switch (kind) {
+            case PathFieldKind::DirectoryPath:
+                return QFileDialog::getExistingDirectory(parent, caption, fallback_dir);
+            case PathFieldKind::SaveFilePath:
+                return QFileDialog::getSaveFileName(parent, caption, fallback_dir, filter);
+            case PathFieldKind::FilePath:
+            case PathFieldKind::None:
+                return QFileDialog::getOpenFileName(parent, caption, fallback_dir, filter);
         }
-        return QFileDialog::getOpenFileName(parent, caption, fallback_dir, filter);
+        return {};
     };
+}
+
+[[nodiscard]] int clampDoubleToInt(double v) {
+    constexpr auto kMin = static_cast<double>(std::numeric_limits<int>::lowest());
+    constexpr auto kMax = static_cast<double>(std::numeric_limits<int>::max());
+    return static_cast<int>(std::clamp(v, kMin, kMax));
 }
 
 AutoParamWidget::FileDialogOpener s_file_dialog_opener = defaultFileDialogOpener();
@@ -263,9 +275,9 @@ void AutoParamWidget::setSchema(ParameterSchema const & schema) {
             if (!desc.is_hidden) {
                 has_advanced = true;
             }
-            buildFieldRow(desc, _advanced_layout);
+            buildFieldRow(desc, _advanced_layout, _field_rows);
         } else {
-            buildFieldRow(desc, _form_layout);
+            buildFieldRow(desc, _form_layout, _field_rows);
         }
     }
 
@@ -277,16 +289,23 @@ void AutoParamWidget::setSchema(ParameterSchema const & schema) {
 // ============================================================================
 
 void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
-                                    QFormLayout * layout) {
+                                    QFormLayout * layout,
+                                    std::vector<FieldRow> & target_rows) {
+    // Plain nested struct fields get a grouped sub-form
+    if (desc.type_name == "struct" && desc.nested_schema) {
+        buildNestedStructRow(desc, layout, target_rows);
+        return;
+    }
+
     // Variant (TaggedUnion) fields get a specialized layout
     if (desc.is_variant) {
-        buildVariantRow(desc, layout);
+        buildVariantRow(desc, layout, target_rows);
         return;
     }
 
     // Vector fields get a specialized layout (multi-select list or CSV input)
     if (desc.is_vector) {
-        buildVectorFieldRow(desc, layout);
+        buildVectorFieldRow(desc, layout, target_rows);
         return;
     }
 
@@ -340,14 +359,20 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
     } else if (desc.type_name == "int") {
         auto * spin = new QSpinBox(this);
 
-        int min_val = desc.min_value.has_value() ? static_cast<int>(desc.min_value.value()) : -1000000;
-        int max_val = desc.max_value.has_value() ? static_cast<int>(desc.max_value.value()) : 1000000;
+        int min_val = desc.min_value.has_value()
+                              ? clampDoubleToInt(desc.min_value.value())
+                              : std::numeric_limits<int>::lowest();
+        int max_val = desc.max_value.has_value()
+                              ? clampDoubleToInt(desc.max_value.value())
+                              : std::numeric_limits<int>::max();
 
-        if (desc.is_exclusive_min && desc.min_value.has_value()) {
-            min_val = static_cast<int>(desc.min_value.value()) + 1;
+        if (desc.is_exclusive_min && desc.min_value.has_value() &&
+            min_val < std::numeric_limits<int>::max()) {
+            ++min_val;
         }
-        if (desc.is_exclusive_max && desc.max_value.has_value()) {
-            max_val = static_cast<int>(desc.max_value.value()) - 1;
+        if (desc.is_exclusive_max && desc.max_value.has_value() &&
+            max_val > std::numeric_limits<int>::lowest()) {
+            --max_val;
         }
 
         spin->setRange(min_val, max_val);
@@ -437,9 +462,7 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
     }
 
     if (!desc.is_hidden && desc.path_field_kind != PathFieldKind::None && row.line_edit != nullptr) {
-        buildPathFieldRow(desc, layout, row, value_widget);
-        _field_rows.push_back(std::move(row));
-        return;
+        value_widget = buildPathFieldWidget(desc, row, value_widget);
     }
 
     // For optional fields, wrap with a checkbox gate
@@ -473,17 +496,16 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
         value_widget->setToolTip(QString::fromStdString(desc.tooltip));
     }
 
-    _field_rows.push_back(std::move(row));
+    target_rows.push_back(std::move(row));
 }
 
 // ============================================================================
-// buildPathFieldRow — QLineEdit + Browse for file/directory path fields
+// buildPathFieldWidget — QLineEdit + Browse for file/directory path fields
 // ============================================================================
 
-void AutoParamWidget::buildPathFieldRow(ParameterFieldDescriptor const & desc,
-                                        QFormLayout * layout,
-                                        FieldRow & row,
-                                        QWidget * value_widget) {
+QWidget * AutoParamWidget::buildPathFieldWidget(ParameterFieldDescriptor const & desc,
+                                                FieldRow & row,
+                                                QWidget * value_widget) {
     auto * container = new QWidget(this);
     auto * h_layout = new QHBoxLayout(container);
     h_layout->setContentsMargins(0, 0, 0, 0);
@@ -494,22 +516,36 @@ void AutoParamWidget::buildPathFieldRow(ParameterFieldDescriptor const & desc,
     auto * browse = new QPushButton(tr("Browse…"), this);
     h_layout->addWidget(browse);
 
-    bool const pick_directory = desc.path_field_kind == PathFieldKind::DirectoryPath;
+    PathFieldKind const kind = desc.path_field_kind;
     QString const dialog_id = QString::fromStdString(desc.file_dialog_id);
-    QString const caption = pick_directory
-                                    ? tr("Select Directory")
-                                    : tr("Select File");
+    QString const custom_filter = QString::fromStdString(desc.file_filter);
+    QString caption;
+    switch (kind) {
+        case PathFieldKind::DirectoryPath:
+            caption = tr("Select Directory");
+            break;
+        case PathFieldKind::SaveFilePath:
+            caption = tr("Save File");
+            break;
+        case PathFieldKind::FilePath:
+        case PathFieldKind::None:
+            caption = tr("Select File");
+            break;
+    }
 
     connect(browse, &QPushButton::clicked, this,
-            [this, line_edit = row.line_edit, pick_directory, dialog_id, caption]() {
+            [this, line_edit = row.line_edit, kind, dialog_id, caption, custom_filter]() {
                 if (line_edit == nullptr || !s_file_dialog_opener) {
                     return;
                 }
 
                 QString const fallback = resolveDialogFallback(dialog_id);
-                QString const filter = pick_directory
-                                               ? QString{}
-                                               : QStringLiteral("JSON Files (*.json);;All Files (*)");
+                QString filter;
+                if (kind != PathFieldKind::DirectoryPath) {
+                    filter = custom_filter.isEmpty()
+                                     ? QStringLiteral("JSON Files (*.json);;All Files (*)")
+                                     : custom_filter;
+                }
 
                 QString const selected = s_file_dialog_opener(
                         this,
@@ -517,20 +553,19 @@ void AutoParamWidget::buildPathFieldRow(ParameterFieldDescriptor const & desc,
                         caption,
                         filter,
                         fallback,
-                        pick_directory);
+                        kind);
 
                 if (!selected.isEmpty()) {
                     line_edit->setText(selected);
                 }
             });
 
-    QString const label = QString::fromStdString(desc.display_name);
-    layout->addRow(label, container);
-
     if (!desc.tooltip.empty()) {
         value_widget->setToolTip(QString::fromStdString(desc.tooltip));
         browse->setToolTip(QString::fromStdString(desc.tooltip));
     }
+
+    return container;
 }
 
 // ============================================================================
@@ -545,7 +580,8 @@ constexpr int kMaxListWidgetHeight = 200;
 }// anonymous namespace
 
 void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
-                                          QFormLayout * layout) {
+                                          QFormLayout * layout,
+                                          std::vector<FieldRow> & target_rows) {
     FieldRow row;
     row.field_name = desc.name;
     row.type_name = desc.type_name;
@@ -643,7 +679,7 @@ void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
         }
     }
 
-    _field_rows.push_back(std::move(row));
+    target_rows.push_back(std::move(row));
 }
 
 // ============================================================================
@@ -651,7 +687,8 @@ void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
 // ============================================================================
 
 void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
-                                      QFormLayout * layout) {
+                                      QFormLayout * layout,
+                                      std::vector<FieldRow> & target_rows) {
     FieldRow row;
     row.field_name = desc.name;
     row.type_name = "variant";
@@ -725,8 +762,12 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
                 value_widget = spin;
             } else if (sub_desc.type_name == "int") {
                 auto * spin = new QSpinBox(page);
-                int const min_val = sub_desc.min_value.has_value() ? static_cast<int>(sub_desc.min_value.value()) : -1000000;
-                int const max_val = sub_desc.max_value.has_value() ? static_cast<int>(sub_desc.max_value.value()) : 1000000;
+                int const min_val = sub_desc.min_value.has_value()
+                                            ? clampDoubleToInt(sub_desc.min_value.value())
+                                            : std::numeric_limits<int>::lowest();
+                int const max_val = sub_desc.max_value.has_value()
+                                            ? clampDoubleToInt(sub_desc.max_value.value())
+                                            : std::numeric_limits<int>::max();
                 spin->setRange(min_val, max_val);
                 if (sub_desc.default_value_json.has_value()) {
                     auto def_result = rfl::json::read<rfl::Generic>(sub_desc.default_value_json.value());
@@ -858,7 +899,61 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
 
     attachRowWidget(desc, layout, container);
 
-    _field_rows.push_back(std::move(row));
+    target_rows.push_back(std::move(row));
+}
+
+// ============================================================================
+// buildNestedStructRow — Create a grouped sub-form for a plain nested struct
+// ============================================================================
+
+void AutoParamWidget::buildNestedStructRow(ParameterFieldDescriptor const & desc,
+                                           QFormLayout * layout,
+                                           std::vector<FieldRow> & target_rows) {
+    FieldRow row;
+    row.field_name = desc.name;
+    row.type_name = "struct";
+    row.is_optional = desc.is_optional;
+    row.is_nested_struct = true;
+
+    auto * group = new QGroupBox(QString::fromStdString(desc.display_name), this);
+    auto * sub_layout = new QFormLayout(group);
+    sub_layout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+
+    if (desc.is_optional) {
+        group->setCheckable(true);
+        group->setChecked(false);
+        connect(group, &QGroupBox::toggled, this, &AutoParamWidget::onFieldChanged);
+    }
+
+    if (!desc.tooltip.empty()) {
+        group->setToolTip(QString::fromStdString(desc.tooltip));
+    }
+
+    if (desc.nested_schema) {
+        for (auto const & sub_desc: desc.nested_schema->fields) {
+            buildFieldRow(sub_desc, sub_layout, row.nested_sub_rows);
+        }
+    }
+
+    // Apply outer struct's default values if present (overrides inner struct defaults)
+    if (desc.default_value_json.has_value()) {
+        if (desc.is_optional) {
+            group->setChecked(true);
+        }
+        rowsFromJsonObject(row.nested_sub_rows, desc.default_value_json.value());
+    }
+
+    row.nested_group = group;
+
+    if (desc.is_hidden) {
+        group->hide();
+        _hidden_widgets.push_back(group);
+    } else {
+        // Span both columns since the QGroupBox title already shows display_name
+        layout->addRow(group);
+    }
+
+    target_rows.push_back(std::move(row));
 }
 
 void AutoParamWidget::attachRowWidget(ParameterFieldDescriptor const & desc,
@@ -956,82 +1051,91 @@ std::string AutoParamWidget::toJson() const {
         return std::nullopt;
     };
 
-    rfl::Generic::Object root;
+    auto rowsToGenericObject =
+            [&scalarRowToGeneric](auto & self,
+                                  std::vector<FieldRow> const & rows) -> rfl::Generic::Object {
+        rfl::Generic::Object obj;
 
-    for (auto const & row: _field_rows) {
-        // For optional fields, skip if the gate checkbox is unchecked
-        if (row.is_optional && row.optional_gate && !row.optional_gate->isChecked()) {
-            continue;
-        }
+        for (auto const & row: rows) {
+            // For optional fields, skip if the gate checkbox / checkable group is unchecked
+            if (row.is_optional) {
+                if (row.optional_gate && !row.optional_gate->isChecked()) {
+                    continue;
+                }
+                if (row.is_nested_struct && row.nested_group && !row.nested_group->isChecked()) {
+                    continue;
+                }
+            }
 
-        if (row.is_variant && row.variant_combo) {
-            rfl::Generic::Object variant_obj;
-            variant_obj[row.variant_discriminator] =
-                    row.variant_combo->currentText().toStdString();
+            if (row.is_nested_struct) {
+                obj[row.field_name] = self(self, row.nested_sub_rows);
+            } else if (row.is_variant && row.variant_combo) {
+                rfl::Generic::Object variant_obj;
+                variant_obj[row.variant_discriminator] =
+                        row.variant_combo->currentText().toStdString();
 
-            int const stack_idx = row.variant_combo->currentData().toInt();
-            if (stack_idx >= 0 &&
-                std::cmp_less(stack_idx, row.variant_sub_rows.size())) {
-                for (auto const & sub:
-                     row.variant_sub_rows[static_cast<size_t>(stack_idx)]) {
-                    if (auto val = scalarRowToGeneric(sub)) {
-                        variant_obj[sub.field_name] = std::move(*val);
+                int const stack_idx = row.variant_combo->currentData().toInt();
+                if (stack_idx >= 0 &&
+                    std::cmp_less(stack_idx, row.variant_sub_rows.size())) {
+                    for (auto const & sub:
+                         row.variant_sub_rows[static_cast<size_t>(stack_idx)]) {
+                        if (auto val = scalarRowToGeneric(sub)) {
+                            variant_obj[sub.field_name] = std::move(*val);
+                        }
                     }
                 }
-            }
-            root[row.field_name] = variant_obj;
-        } else if (row.is_vector_field && row.multi_select_list) {
-            // Multi-select list → JSON array of checked item strings
-            rfl::Generic::Array arr;
-            for (int i = 0; i < row.multi_select_list->count(); ++i) {
-                auto const * item = row.multi_select_list->item(i);
-                if (item->checkState() == Qt::Checked) {
-                    arr.emplace_back(item->text().toStdString());
+                obj[row.field_name] = variant_obj;
+            } else if (row.is_vector_field && row.multi_select_list) {
+                // Multi-select list → JSON array of checked item strings
+                rfl::Generic::Array arr;
+                for (int i = 0; i < row.multi_select_list->count(); ++i) {
+                    auto const * item = row.multi_select_list->item(i);
+                    if (item->checkState() == Qt::Checked) {
+                        arr.emplace_back(item->text().toStdString());
+                    }
                 }
+                obj[row.field_name] = arr;
+            } else if (row.is_vector_field && row.csv_input) {
+                // CSV line edit → typed JSON array (malformed numeric tokens skipped)
+                auto const text = row.csv_input->text().toStdString();
+                obj[row.field_name] = parseCsvToGenericArray(
+                        text, parseCsvElementKind(row.vector_element_type));
+            } else if (auto val = scalarRowToGeneric(row)) {
+                obj[row.field_name] = std::move(*val);
             }
-            root[row.field_name] = arr;
-        } else if (row.is_vector_field && row.csv_input) {
-            // CSV line edit → typed JSON array (malformed numeric tokens skipped)
-            auto const text = row.csv_input->text().toStdString();
-            root[row.field_name] = parseCsvToGenericArray(
-                    text, parseCsvElementKind(row.vector_element_type));
-        } else if (auto val = scalarRowToGeneric(row)) {
-            root[row.field_name] = std::move(*val);
         }
-    }
 
-    return rfl::json::write(root);
+        return obj;
+    };
+
+    return rfl::json::write(rowsToGenericObject(rowsToGenericObject, _field_rows));
 }
 
 // ============================================================================
-// fromJson — Populate widget values from JSON
+// rowsFromJsonObject — Populate a list of FieldRows from a JSON object string
 // ============================================================================
 
-bool AutoParamWidget::fromJson(std::string const & json) {
-    // Parse the JSON into a generic object
-    auto result = rfl::json::read<rfl::Generic>(json);
+void AutoParamWidget::rowsFromJsonObject(std::vector<FieldRow> & rows,
+                                         std::string const & json_obj_str) {
+    auto result = rfl::json::read<rfl::Generic>(json_obj_str);
     if (!result) {
-        return false;
+        return;
     }
 
-    auto const & generic = result.value();
-
-    // Check if generic is an object
-    auto const * obj = std::get_if<rfl::Generic::Object>(&generic.get());
+    auto const * obj = std::get_if<rfl::Generic::Object>(&result.value().get());
     if (!obj) {
-        return false;
+        return;
     }
 
-    _updating = true;
-
-    for (auto & row: _field_rows) {
-        // Look for this field in the JSON object using the public get() API
+    for (auto & row: rows) {
         auto field_result = obj->get(row.field_name);
         bool const has_value = static_cast<bool>(field_result);
 
-        // Handle the optional gate
         if (row.optional_gate) {
             row.optional_gate->setChecked(has_value);
+        }
+        if (row.is_optional && row.is_nested_struct && row.nested_group) {
+            row.nested_group->setChecked(has_value);
         }
 
         if (!has_value) {
@@ -1040,12 +1144,15 @@ bool AutoParamWidget::fromJson(std::string const & json) {
 
         auto const & value = field_result.value().get();
 
-        if (row.is_variant && row.variant_combo) {
-            // Variant fields: the value is a nested JSON object
+        if (row.is_nested_struct) {
+            if (std::holds_alternative<rfl::Generic::Object>(value)) {
+                auto const nested_json = rfl::json::write(field_result.value());
+                rowsFromJsonObject(row.nested_sub_rows, nested_json);
+            }
+        } else if (row.is_variant && row.variant_combo) {
             auto variant_json = rfl::json::write(field_result.value());
             variantSubRowsFromJson(row, variant_json);
         } else if (row.is_vector_field && row.multi_select_list) {
-            // Vector multi-select list: value should be a JSON array of strings
             auto const * arr = std::get_if<rfl::Generic::Array>(&value);
             if (arr) {
                 std::vector<std::string> checked_values;
@@ -1054,7 +1161,6 @@ bool AutoParamWidget::fromJson(std::string const & json) {
                         checked_values.push_back(*s);
                     }
                 }
-                // Update check states — items in the array are checked, others unchecked
                 for (int i = 0; i < row.multi_select_list->count(); ++i) {
                     auto * item = row.multi_select_list->item(i);
                     auto text = item->text().toStdString();
@@ -1063,7 +1169,6 @@ bool AutoParamWidget::fromJson(std::string const & json) {
                 }
             }
         } else if (row.is_vector_field && row.csv_input) {
-            // Vector CSV input: value should be a JSON array
             auto const * arr = std::get_if<rfl::Generic::Array>(&value);
             if (arr) {
                 QStringList parts;
@@ -1088,7 +1193,7 @@ bool AutoParamWidget::fromJson(std::string const & json) {
             if (auto const * num = std::get_if<int>(&value)) {
                 row.int_spin->setValue(*num);
             } else if (auto const * dnum = std::get_if<double>(&value)) {
-                row.int_spin->setValue(static_cast<int>(*dnum));
+                row.int_spin->setValue(clampDoubleToInt(*dnum));
             }
         } else if (row.bool_check) {
             if (auto const * b = std::get_if<bool>(&value)) {
@@ -1104,12 +1209,28 @@ bool AutoParamWidget::fromJson(std::string const & json) {
             }
         }
     }
+}
 
-    bool const was_external = !_updating;
-    _updating = false;
-    if (was_external) {
-        emit parametersChanged();
+// ============================================================================
+// fromJson — Populate widget values from JSON
+// ============================================================================
+
+bool AutoParamWidget::fromJson(std::string const & json) {
+    auto result = rfl::json::read<rfl::Generic>(json);
+    if (!result) {
+        return false;
     }
+
+    if (!std::holds_alternative<rfl::Generic::Object>(result.value().get())) {
+        return false;
+    }
+
+    bool const prev_updating = _updating;
+    _updating = true;
+
+    rowsFromJsonObject(_field_rows, json);
+
+    _updating = prev_updating;
     return true;
 }
 
@@ -1252,24 +1373,32 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
         selection_changed = true;// always re-emit since list contents changed
     };
 
-    for (auto & row: _field_rows) {
-        if (row.field_name == field_name && row.multi_select_list) {
-            updateMultiSelectList(row.multi_select_list);
-        } else if (row.field_name == field_name && row.combo_box) {
-            updateCombo(row.combo_box, row.include_none_sentinel);
-        }
+    auto updateRows = [&](auto & self, std::vector<FieldRow> & rows) -> void {
+        for (auto & row: rows) {
+            if (row.field_name == field_name && row.multi_select_list) {
+                updateMultiSelectList(row.multi_select_list);
+            } else if (row.field_name == field_name && row.combo_box) {
+                updateCombo(row.combo_box, row.include_none_sentinel);
+            }
 
-        // Also search variant sub-rows (same field name may appear in multiple alternatives)
-        if (row.is_variant) {
-            for (auto & alt_rows: row.variant_sub_rows) {
-                for (auto & sub_row: alt_rows) {
-                    if (sub_row.field_name == field_name && sub_row.combo_box) {
-                        updateCombo(sub_row.combo_box, sub_row.include_none_sentinel);
+            if (row.is_nested_struct) {
+                self(self, row.nested_sub_rows);
+            }
+
+            // Also search variant sub-rows (same field name may appear in multiple alternatives)
+            if (row.is_variant) {
+                for (auto & alt_rows: row.variant_sub_rows) {
+                    for (auto & sub_row: alt_rows) {
+                        if (sub_row.field_name == field_name && sub_row.combo_box) {
+                            updateCombo(sub_row.combo_box, sub_row.include_none_sentinel);
+                        }
                     }
                 }
             }
         }
-    }
+    };
+
+    updateRows(updateRows, _field_rows);
 
     if (selection_changed) {
         emit parametersChanged();

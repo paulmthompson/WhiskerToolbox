@@ -16,6 +16,7 @@
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -74,6 +75,12 @@ struct VariantComboMode {
 
 using FuzzVariant = rfl::TaggedUnion<"mode", VariantTextMode, VariantComboMode>;
 
+struct NestedFuzzOptions {
+    bool invert = false;
+    std::string note;
+    parameter_schema::BoundedInt<0, 15> precision{2};
+};
+
 struct KitchenSinkParams {
     std::string filepath;
     std::string delimiter = ",";
@@ -85,6 +92,7 @@ struct KitchenSinkParams {
     int count = 10;
     double scale = 1.0;
     bool enabled = true;
+    NestedFuzzOptions nested;
     FuzzVariant variant = VariantTextMode{};
 };
 
@@ -150,14 +158,15 @@ void FuzzWidgetValuesToJsonValid(WidgetFuzzInput const & in) {
     // Inject fuzzed strings directly into all QLineEdit controls
     auto edits = widget.findChildren<QLineEdit *>();
     // Known field order in KitchenSinkParams:
-    // filepath, tags (csv), indices (csv), weights (csv), opt_note, variant.pattern
-    if (edits.size() >= 6) {
+    // filepath, tags (csv), indices (csv), weights (csv), opt_note, nested.note, variant.pattern
+    if (edits.size() >= 7) {
         edits[0]->setText(QString::fromStdString(in.filepath_text));
         edits[1]->setText(QString::fromStdString(in.tags_csv));
         edits[2]->setText(QString::fromStdString(in.indices_csv));
         edits[3]->setText(QString::fromStdString(in.weights_csv));
         edits[4]->setText(QString::fromStdString(in.filepath_text));
         edits[5]->setText(QString::fromStdString(in.variant_text));
+        edits[6]->setText(QString::fromStdString(in.variant_text));
     }
 
     // Toggle optional checkbox gates if present

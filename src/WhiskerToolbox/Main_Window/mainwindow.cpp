@@ -144,13 +144,20 @@ MainWindow::MainWindow(QWidget * parent)
                QString const & caption,
                QString const & filter,
                QString const & fallback,
-               bool pick_dir) -> QString {
-                if (pick_dir) {
-                    return AppFileDialog::getExistingDirectory(
-                            parent, id, caption, fallback);
+               PathFieldKind kind) -> QString {
+                switch (kind) {
+                    case PathFieldKind::DirectoryPath:
+                        return AppFileDialog::getExistingDirectory(
+                                parent, id, caption, fallback);
+                    case PathFieldKind::SaveFilePath:
+                        return AppFileDialog::getSaveFileName(
+                                parent, id, caption, filter, fallback);
+                    case PathFieldKind::FilePath:
+                    case PathFieldKind::None:
+                        return AppFileDialog::getOpenFileName(
+                                parent, id, caption, filter, fallback);
                 }
-                return AppFileDialog::getOpenFileName(
-                        parent, id, caption, filter, fallback);
+                return {};
             });
     AutoParamWidget::registerDialogFallback(
             QStringLiteral("transformv2_pipeline_open"),

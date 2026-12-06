@@ -9,6 +9,7 @@
 #include "AutoParamWidget/AutoParamWidget.hpp"
 
 #include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -20,6 +21,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStackedWidget>
 
 #include <rfl.hpp>
@@ -1113,4 +1115,173 @@ TEST_CASE("AutoParamWidget displays allowed_value_labels while serializing raw a
     CHECK(partial_combo->currentText() == QStringLiteral("Alpha"));
     CHECK(nullable_combo->currentText() == QStringLiteral("(None)"));
     CHECK(variant_sep_combo->currentText() == QStringLiteral("Comma (,)"));
+}
+
+// ============================================================================
+// Tests: Nested plain structs, large/unsigned spinbox bounds, path options
+// ============================================================================
+
+namespace test_nested_and_paths {
+
+struct ProcessingSubOptions {
+    bool invert = false;
+    bool subtract_mean = false;
+    parameter_schema::ColumnDelimiter delimiter{","};
+    parameter_schema::BoundedInt<0, 15> precision{2};
+};
+
+struct NestedAndBoundsParams {
+    std::size_t sample_offset = 0;
+    int large_count = 5000000;
+    ProcessingSubOptions processing;
+    std::optional<ProcessingSubOptions> optional_processing;
+};
+
+struct PathOptionsParams {
+    std::string output_csv;
+    std::optional<std::string> optional_config;
+};
+
+}// namespace test_nested_and_paths
+
+TEST_CASE("AutoParamWidget renders and round-trips plain nested structs and large spinbox bounds",
+          "[auto_param_widget][nested_schema][spinbox]") {
+    auto const schema =
+            parameter_schema::detail::extractRawParameterSchema<
+                    test_nested_and_paths::NestedAndBoundsParams>();
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    // Large integer default (> 1,000,000) and unsigned min = 0 must not be clamped
+    auto const spins = widget.findChildren<QSpinBox *>();
+    QSpinBox const * offset_spin = nullptr;
+    QSpinBox const * large_spin = nullptr;
+    for (auto const * s: spins) {
+        if (s->value() == 5000000) {
+            large_spin = s;
+        } else if (s->minimum() == 0 && s->maximum() > 1000000) {
+            offset_spin = s;
+        }
+    }
+    REQUIRE(offset_spin != nullptr);
+    REQUIRE(large_spin != nullptr);
+    CHECK(large_spin->value() == 5000000);
+
+    // Default JSON round-trip: required nested struct present, optional nested struct omitted
+    auto const default_json = widget.toJson();
+    CAPTURE(default_json);
+    auto const parsed_default =
+            rfl::json::read<test_nested_and_paths::NestedAndBoundsParams>(default_json);
+    REQUIRE(static_cast<bool>(parsed_default));
+    CHECK(parsed_default.value().sample_offset == 0);
+    CHECK(parsed_default.value().large_count == 5000000);
+    CHECK_FALSE(parsed_default.value().processing.invert);
+    CHECK(parsed_default.value().processing.delimiter == ",");
+    CHECK(parsed_default.value().processing.precision == 2);
+    CHECK_FALSE(parsed_default.value().optional_processing.has_value());
+
+    // Populate both required and optional nested structs via fromJson()
+    test_nested_and_paths::NestedAndBoundsParams edited;
+    edited.sample_offset = 25000000;
+    edited.large_count = 123456789;
+    edited.processing.invert = true;
+    edited.processing.subtract_mean = true;
+    edited.processing.delimiter = "\t";
+    edited.processing.precision = 8;
+    edited.optional_processing = test_nested_and_paths::ProcessingSubOptions{
+            .invert = false,
+            .subtract_mean = true,
+            .delimiter = ";",
+            .precision = 4};
+
+    REQUIRE(widget.fromJson(rfl::json::write(edited)));
+
+    auto const out_json = widget.toJson();
+    CAPTURE(out_json);
+    auto const parsed =
+            rfl::json::read<test_nested_and_paths::NestedAndBoundsParams>(out_json);
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().sample_offset == 25000000);
+    CHECK(parsed.value().large_count == 123456789);
+    CHECK(parsed.value().processing.invert);
+    CHECK(parsed.value().processing.subtract_mean);
+    CHECK(parsed.value().processing.delimiter == "\t");
+    CHECK(parsed.value().processing.precision == 8);
+    REQUIRE(parsed.value().optional_processing.has_value());
+    if (parsed.value().optional_processing.has_value()) {
+        auto const & opt_proc = parsed.value().optional_processing.value();
+        CHECK_FALSE(opt_proc.invert);
+        CHECK(opt_proc.subtract_mean);
+        CHECK(opt_proc.delimiter == ";");
+        CHECK(opt_proc.precision == 4);
+    }
+}
+
+TEST_CASE("AutoParamWidget supports SaveFilePath, custom file_filter, and optional path fields",
+          "[auto_param_widget][path_field]") {
+    auto const schema = parameter_schema::detail::extractParameterSchema<
+            test_nested_and_paths::PathOptionsParams>([](ParameterSchema & s) {
+        auto & out = parameter_schema::detail::requireField(s, "output_csv");
+        out.path_field_kind = PathFieldKind::SaveFilePath;
+        out.file_filter = "CSV Files (*.csv);;All Files (*)";
+        out.file_dialog_id = "test_save_csv";
+
+        auto & opt = parameter_schema::detail::requireField(s, "optional_config");
+        opt.path_field_kind = PathFieldKind::FilePath;
+        opt.file_filter = "TOML Files (*.toml);;All Files (*)";
+    });
+
+    PathFieldKind captured_kind = PathFieldKind::None;
+    QString captured_filter;
+    QString captured_caption;
+
+    AutoParamWidget::setFileDialogOpener(
+            [&](QWidget * /*parent*/,
+                QString const & /*id*/,
+                QString const & caption,
+                QString const & filter,
+                QString const & /*fallback*/,
+                PathFieldKind kind) -> QString {
+                captured_kind = kind;
+                captured_filter = filter;
+                captured_caption = caption;
+                return QStringLiteral("/tmp/picked_output.csv");
+            });
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    auto const buttons = widget.findChildren<QPushButton *>();
+    REQUIRE(buttons.size() == 2);
+
+    // Optional path field starts unchecked and disabled
+    auto const checks = widget.findChildren<QCheckBox *>();
+    REQUIRE(checks.size() == 1);
+    CHECK_FALSE(checks[0]->isChecked());
+    CHECK_FALSE(buttons[1]->isEnabled());
+
+    // Clicking the required SaveFilePath Browse button passes SaveFilePath + custom filter
+    buttons[0]->click();
+    CHECK(captured_kind == PathFieldKind::SaveFilePath);
+    CHECK(captured_filter == QStringLiteral("CSV Files (*.csv);;All Files (*)"));
+    CHECK(captured_caption == QStringLiteral("Save File"));
+
+    // Enabling the optional path checkbox enables its Browse button and includes it in JSON
+    checks[0]->setChecked(true);
+    CHECK(buttons[1]->isEnabled());
+    buttons[1]->click();
+    CHECK(captured_kind == PathFieldKind::FilePath);
+    CHECK(captured_filter == QStringLiteral("TOML Files (*.toml);;All Files (*)"));
+
+    auto const json = widget.toJson();
+    CAPTURE(json);
+    auto const parsed = rfl::json::read<test_nested_and_paths::PathOptionsParams>(json);
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().output_csv == "/tmp/picked_output.csv");
+    REQUIRE(parsed.value().optional_config.has_value());
+    CHECK(parsed.value().optional_config.value_or("") == "/tmp/picked_output.csv");
+
+    // Restore default opener so subsequent tests aren't affected
+    AutoParamWidget::setFileDialogOpener({});
 }

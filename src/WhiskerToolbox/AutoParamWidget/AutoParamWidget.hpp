@@ -23,6 +23,8 @@
  *   - parametersChanged() — signal emitted on any edit
  */
 
+#include "ParameterSchema/PathFieldKind.hpp"
+
 #include <QWidget>
 
 #include <functional>
@@ -78,6 +80,10 @@ public:
      * @brief Populate widget values from a JSON string
      * @param json JSON string to load values from
      * @return true if parsing succeeded (partial updates still applied)
+     *
+     * @note Programmatic update: suppresses intermediate widget signals and does
+     *       not emit parametersChanged(), so callers syncing from state will not
+     *       trigger feedback loops.
      */
     bool fromJson(std::string const & json);
 
@@ -139,7 +145,7 @@ public:
      * @param caption Dialog window title
      * @param filter File filter when picking files; ignored for directories
      * @param fallback_dir Initial directory when no session memory exists
-     * @param pick_directory True for directory picker, false for file open
+     * @param kind Path dialog mode (FilePath, SaveFilePath, or DirectoryPath)
      * @return Selected path, or empty if cancelled
      */
     using FileDialogOpener = std::function<QString(
@@ -148,7 +154,7 @@ public:
             QString caption,
             QString filter,
             QString fallback_dir,
-            bool pick_directory)>;
+            PathFieldKind kind)>;
 
     /**
      * @brief Install the global file/directory dialog opener (defaults to QFileDialog)
@@ -196,6 +202,11 @@ private:
         QListWidget * multi_select_list = nullptr;///< Multi-select checkable list (for vector<string> + dynamic_combo)
         QLineEdit * csv_input = nullptr;          ///< Comma-separated input (for vector<int>, vector<float>, or free-form vector<string>)
 
+        // For plain nested struct fields (desc.type_name == "struct" && desc.nested_schema)
+        bool is_nested_struct = false;
+        QGroupBox * nested_group = nullptr;///< Checkable when is_optional, plain group otherwise
+        std::vector<FieldRow> nested_sub_rows;
+
         // For variant (TaggedUnion) fields
         bool is_variant = false;
         std::string variant_discriminator;
@@ -206,19 +217,25 @@ private:
     };
 
     void buildFieldRow(ParameterFieldDescriptor const & desc,
-                       QFormLayout * layout);
-    void buildPathFieldRow(ParameterFieldDescriptor const & desc,
-                           QFormLayout * layout,
-                           FieldRow & row,
-                           QWidget * value_widget);
+                       QFormLayout * layout,
+                       std::vector<FieldRow> & target_rows);
+    [[nodiscard]] QWidget * buildPathFieldWidget(ParameterFieldDescriptor const & desc,
+                                                 FieldRow & row,
+                                                 QWidget * value_widget);
     void buildVectorFieldRow(ParameterFieldDescriptor const & desc,
-                             QFormLayout * layout);
+                             QFormLayout * layout,
+                             std::vector<FieldRow> & target_rows);
     void buildVariantRow(ParameterFieldDescriptor const & desc,
-                         QFormLayout * layout);
+                         QFormLayout * layout,
+                         std::vector<FieldRow> & target_rows);
+    void buildNestedStructRow(ParameterFieldDescriptor const & desc,
+                              QFormLayout * layout,
+                              std::vector<FieldRow> & target_rows);
     void attachRowWidget(ParameterFieldDescriptor const & desc,
                          QFormLayout * layout,
                          QWidget * row_widget);
     static void variantSubRowsFromJson(FieldRow & row, std::string const & json_obj_str);
+    static void rowsFromJsonObject(std::vector<FieldRow> & rows, std::string const & json_obj_str);
     void clearLayout();
     void onFieldChanged();
 
