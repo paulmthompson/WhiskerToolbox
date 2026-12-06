@@ -27,11 +27,42 @@
 #include "tensors/Tensor_Data_CSV_Schema.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <filesystem>
 #include <iostream>
 
 using namespace Neuralyzer::Reflection;
+
+namespace {
+
+/// Normalize save config JSON for Format structs (maps legacy "save_header" -> "has_header").
+nlohmann::json normalizeSaveConfig(nlohmann::json const & config) {
+    nlohmann::json normalized = config.is_object() ? config : nlohmann::json::object();
+    if (normalized.contains("save_header") && !normalized.contains("has_header")) {
+        normalized["has_header"] = normalized["save_header"];
+    }
+    return normalized;
+}
+
+/// Resolve save destination path, honoring legacy parent_dir/filename overrides when provided in config.
+std::string resolveLegacySavePath(std::string const & filepath, nlohmann::json const & config) {
+    if (!config.is_object() || (!config.contains("parent_dir") && !config.contains("filename"))) {
+        return filepath;
+    }
+    std::filesystem::path const base(filepath);
+    std::string parent_dir = base.parent_path().string();
+    std::string filename = base.filename().string();
+    if (config.contains("parent_dir")) {
+        parent_dir = config["parent_dir"].get<std::string>();
+    }
+    if (config.contains("filename")) {
+        filename = config["filename"].get<std::string>();
+    }
+    return (std::filesystem::path(parent_dir) / filename).string();
+}
+
+}// namespace
 
 LoadResult CSVLoader::load(std::string const & filepath,
                            DM_DataType dataType,
@@ -525,22 +556,21 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
                                     nlohmann::json const & config) {
     try {
-        auto opts_result = parseJson<CSVAnalogLoaderOptions>(config);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVAnalogLoadFormat>(obj);
 
-        if (!opts_result) {
-            auto const err = opts_result.error();
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
             return LoadResult("CSVAnalogLoader parsing failed: " +
                               std::string(err ? err->what() : "unknown error"));
         }
 
-        auto opts = opts_result.value();
-        opts.filepath = filepath;
-
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return LoadResult("CSVAnalogLoader validation failed: " + *err);
         }
 
-        auto analog_series = ::load(opts);
+        auto analog_series = ::load(filepath, fmt);
 
         if (!analog_series) {
             return LoadResult("No data loaded from CSV file: " + filepath);
@@ -561,21 +591,20 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
     try {
         auto const * analog_data = static_cast<AnalogTimeSeries const *>(data);
 
-        CSVAnalogSaverOptions save_opts;
+        auto fmt_result = parseJson<CSVAnalogSaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV analog save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV analog save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(analog_data, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, analog_data, fmt);
         if (!ok) {
             return LoadResult("CSV analog save failed: I/O error writing file");
         }
@@ -1126,13 +1155,20 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
 LoadResult CSVLoader::loadTensorDataCSV(std::string const & filepath,
                                         nlohmann::json const & config) {
     try {
-        CSVTensorLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVTensorLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV tensor loading parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV tensor loading validation failed: " + *err);
+        }
 
-        auto tensor = ::load(opts);
+        auto tensor = ::load(filepath, fmt);
         if (!tensor) {
             return LoadResult("No data loaded from CSV file: " + filepath);
         }
@@ -1152,19 +1188,20 @@ LoadResult CSVLoader::saveTensorDataCSV(std::string const & filepath,
     try {
         auto const * tensor = static_cast<TensorData const *>(data);
 
-        CSVTensorSaverOptions save_opts;
+        auto fmt_result = parseJson<CSVTensorSaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV tensor save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV tensor save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(tensor, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, tensor, fmt);
         if (!ok) {
             return LoadResult("CSV tensor save failed: I/O error writing file");
         }

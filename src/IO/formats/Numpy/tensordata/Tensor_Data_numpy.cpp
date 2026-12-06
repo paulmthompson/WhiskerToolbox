@@ -35,12 +35,13 @@ std::filesystem::path rowsSidecarPath(std::filesystem::path const & data_path) {
 
 }// anonymous namespace
 
-std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
-    if (!std::filesystem::exists(options.filepath)) {
-        throw std::runtime_error("Could not open .npy file: " + options.filepath);
+std::shared_ptr<TensorData> load(std::string const & filepath,
+                                 NpyTensorLoadFormat const & format) {
+    if (!std::filesystem::exists(filepath)) {
+        throw std::runtime_error("Could not open .npy file: " + filepath);
     }
 
-    auto npy_data = npy::read_npy<float>(options.filepath);
+    auto npy_data = npy::read_npy<float>(filepath);
 
     // Convert shape to size_t vector
     std::vector<std::size_t> full_shape;
@@ -50,7 +51,7 @@ std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
     }
 
     if (full_shape.empty()) {
-        throw std::runtime_error("Empty tensor shape in .npy file: " + options.filepath);
+        throw std::runtime_error("Empty tensor shape in .npy file: " + filepath);
     }
 
     // First dimension is rows; remaining dimensions are flattened into columns
@@ -61,7 +62,7 @@ std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
     }
 
     // Check for a rows sidecar file
-    auto const sidecar = rowsSidecarPath(options.filepath);
+    auto const sidecar = rowsSidecarPath(filepath);
     if (std::filesystem::exists(sidecar)) {
         auto rows_npy = npy::read_npy<int64_t>(sidecar.string());
 
@@ -107,23 +108,37 @@ std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
         }
     }
 
-    // Default: ordinal rows
-    auto tensor = TensorData::createOrdinal2D(
-            npy_data.data,
-            num_rows,
-            num_cols,
-            {});
+    // Fallback when no sidecar (or ordinal sidecar): honor format.row_type
+    switch (format.row_type) {
+        case NpyRowType::time: {
+            auto time_storage = TimeIndexStorageFactory::createDenseFromZero(num_rows);
+            auto tensor = TensorData::createTimeSeries2D(
+                    npy_data.data, num_rows, num_cols,
+                    std::move(time_storage), nullptr, {});
+            return std::make_shared<TensorData>(std::move(tensor));
+        }
+        case NpyRowType::ordinal: {
+            auto tensor = TensorData::createOrdinal2D(
+                    npy_data.data,
+                    num_rows,
+                    num_cols,
+                    {});
+            return std::make_shared<TensorData>(std::move(tensor));
+        }
+    }
 
-    return std::make_shared<TensorData>(std::move(tensor));
+    throw std::runtime_error("Unsupported NpyRowType in .npy loader: " + filepath);
 }
 
-bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts) {
+bool save(std::string const & filepath,
+          TensorData const * tensor,
+          NpyTensorSaveFormat const & /*format*/) {
     assert(tensor && "save: tensor must not be null");
 
     auto const shape = tensor->shape();
     assert(shape.size() >= 2 && "save: tensor must be at least 2D");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     auto const num_rows = shape[0];
     auto const num_cols = shape[1];
@@ -209,4 +224,17 @@ bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts) {
 
     std::cout << "Successfully saved tensor data to " << target_path << std::endl;
     return true;
+}
+
+std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
+    NpyTensorLoadFormat fmt;
+    if (options.row_type == "time") {
+        fmt.row_type = NpyRowType::time;
+    }
+    return load(options.filepath, fmt);
+}
+
+bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts) {
+    auto const target_path = (std::filesystem::path(opts.parent_dir) / opts.filename).string();
+    return save(target_path, tensor, NpyTensorSaveFormat{});
 }

@@ -60,18 +60,19 @@ TimeFrameInterval parseInterval(std::string const & cell) {
 
 }// anonymous namespace
 
-std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options) {
-    std::ifstream file(options.filepath);
+std::shared_ptr<TensorData> load(std::string const & filepath,
+                                 CSVTensorLoadFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        throw std::runtime_error("Could not open CSV file: " + options.filepath);
+        throw std::runtime_error("Could not open CSV file: " + filepath);
     }
 
-    char const delim = options.delimiter.empty() ? ',' : options.delimiter[0];
+    char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
 
     // Read header
     std::vector<std::string> column_names;
     std::string line;
-    if (options.has_header && std::getline(file, line)) {
+    if (format.has_header && std::getline(file, line)) {
         std::stringstream ss(line);
         std::string cell;
         bool first = true;
@@ -125,7 +126,7 @@ std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options) {
     }
 
     if (row_labels.empty() || num_cols == 0) {
-        throw std::runtime_error("No valid data found in CSV file: " + options.filepath);
+        throw std::runtime_error("No valid data found in CSV file: " + filepath);
     }
 
     auto const num_rows = row_labels.size();
@@ -171,27 +172,36 @@ std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options) {
     }
 
     // Unreachable, but satisfy compiler
-    throw std::runtime_error("Unknown row type detected in CSV file: " + options.filepath);
+    throw std::runtime_error("Unknown row type detected in CSV file: " + filepath);
 }
 
-bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts) {
+std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options) {
+    CSVTensorLoadFormat format;
+    format.delimiter = options.delimiter;
+    format.has_header = options.has_header;
+    return load(options.filepath, format);
+}
+
+bool save(std::string const & filepath,
+          TensorData const * tensor,
+          CSVTensorSaveFormat const & format) {
     assert(tensor && "save: tensor must not be null");
 
     auto const shape = tensor->shape();
     assert(shape.size() >= 2 && "save: tensor must be at least 2D");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     auto const num_rows = shape[0];
     auto const num_cols = shape[1];
     auto const & dims = tensor->dimensions();
     auto const & rows = tensor->rows();
 
-    char const delim = opts.delimiter.empty() ? ',' : opts.delimiter[0];
+    char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
         // Write header
-        if (opts.save_header) {
+        if (format.has_header) {
             out << "row";
             if (dims.hasColumnNames()) {
                 for (auto const & cn: dims.columnNames()) {
@@ -207,7 +217,7 @@ bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts) {
 
         // Write data
         out << std::fixed;
-        out.precision(opts.precision);
+        out.precision(format.precision.value);
 
         for (std::size_t r = 0; r < num_rows; ++r) {
             // Row label
@@ -240,4 +250,13 @@ bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts) {
         std::cout << "Successfully saved tensor data to " << target_path << std::endl;
     }
     return ok;
+}
+
+bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    CSVTensorSaveFormat format;
+    format.delimiter = opts.delimiter;
+    format.has_header = opts.save_header;
+    format.precision = opts.precision;
+    return save(target_path.string(), tensor, format);
 }

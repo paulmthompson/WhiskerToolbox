@@ -1,6 +1,9 @@
 #include "NumpyLoader.hpp"
 #include "tensordata/Tensor_Data_numpy.hpp"
 
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
+
 #include <iostream>
 #include <memory>
 
@@ -35,11 +38,17 @@ LoadResult NumpyLoader::loadData(
 
 LoadResult NumpyLoader::loadTensorData(
         std::string const & file_path,
-        [[maybe_unused]] nlohmann::json const & config) {
+        nlohmann::json const & config) {
     try {
-        NpyTensorLoaderOptions opts;
-        opts.filepath = file_path;
-        auto tensor_data = load(opts);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = rfl::json::read<NpyTensorLoadFormat, rfl::DefaultIfMissing>(obj.dump());
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("Numpy TensorData config parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
+
+        auto tensor_data = load(file_path, fmt_result.value());
 
         return LoadResult(LoadedDataVariant{std::move(tensor_data)});
 

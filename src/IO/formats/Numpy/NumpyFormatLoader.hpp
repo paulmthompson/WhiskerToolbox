@@ -24,6 +24,14 @@ public:
                     nlohmann::json const & config) const override;
 
     /**
+     * @brief Save data to .npy file
+     */
+    LoadResult save(std::string const & filepath,
+                    DM_DataType dataType,
+                    nlohmann::json const & config,
+                    void const * data) const override;
+
+    /**
      * @brief Check if this loader supports the format/dataType combination
      */
     bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
@@ -32,6 +40,11 @@ public:
      * @brief Return metadata for all load operations this loader supports
      */
     std::vector<LoaderInfo> getLoaderInfo() const override;
+
+    /**
+     * @brief Return metadata for all save operations this loader supports
+     */
+    std::vector<SaverInfo> getSaverInfo() const override;
 
     /**
      * @brief Get loader name for logging

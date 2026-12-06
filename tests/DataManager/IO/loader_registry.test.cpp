@@ -4,6 +4,7 @@
  */
 #include <catch2/catch_test_macros.hpp>
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "IO/core/LoaderInfo.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
@@ -12,6 +13,7 @@
 #include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
 #include "IO/formats/Numpy/NumpyFormatLoader.hpp"
 #include "IO/formats/Numpy/tensordata/Tensor_Data_numpy_Schema.hpp"
+#include "Tensors/TensorData.hpp"
 
 #ifdef ENABLE_CAPNPROTO
 #include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
@@ -25,6 +27,7 @@
 #include "IO/formats/OpenCV/OpenCVFormatLoader.hpp"
 #endif
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -305,7 +308,7 @@ TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVAnalogLoaderOptions via getLoaderInfo") {
+    SECTION("CSVAnalogLoadFormat via getLoaderInfo") {
         auto analog_loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
         REQUIRE(analog_loaders.size() == 1);
 
@@ -314,7 +317,8 @@ TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
         CHECK(info.data_type == DM_DataType::Analog);
         CHECK_FALSE(info.supports_batch);
 
-        REQUIRE(info.schema.fields.size() == 6);
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -334,14 +338,17 @@ TEST_CASE("CSVLoader Analog loader and saver schemas are annotated",
         CHECK(data_col->min_value == std::optional<double>{0.0});
     }
 
-    SECTION("CSVAnalogSaverOptions via getSaverInfo") {
+    SECTION("CSVAnalogSaveFormat via getSaverInfo") {
         auto analog_savers = registry.getSupportedSaveFormats(DM_DataType::Analog);
         REQUIRE(analog_savers.size() == 1);
 
         auto const & info = analog_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Analog);
-        REQUIRE(info.schema.fields.size() == 7);
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
 
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
@@ -616,7 +623,7 @@ TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVTensorLoaderOptions via getLoaderInfo") {
+    SECTION("CSVTensorLoadFormat via getLoaderInfo") {
         auto tensor_loaders = registry.getSupportedLoadFormats(DM_DataType::Tensor);
         REQUIRE(tensor_loaders.size() == 1);
 
@@ -624,7 +631,8 @@ TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Tensor);
         CHECK_FALSE(info.supports_batch);
-        REQUIRE(info.schema.fields.size() == 3);
+        REQUIRE(info.schema.fields.size() == 2);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -635,14 +643,17 @@ TEST_CASE("CSVLoader Tensor loader and saver schemas are annotated",
         CHECK(delimiter->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
     }
 
-    SECTION("CSVTensorSaverOptions via getSaverInfo") {
+    SECTION("CSVTensorSaveFormat via getSaverInfo") {
         auto tensor_savers = registry.getSupportedSaveFormats(DM_DataType::Tensor);
         REQUIRE(tensor_savers.size() == 1);
 
         auto const & info = tensor_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Tensor);
-        REQUIRE(info.schema.fields.size() == 5);
+        REQUIRE(info.schema.fields.size() == 3);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -720,7 +731,7 @@ TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<NumpyFormatLoader>());
 
-    SECTION("NpyTensorLoaderOptions via getLoaderInfo") {
+    SECTION("NpyTensorLoadFormat via getLoaderInfo") {
         auto tensor_loaders = registry.getSupportedLoadFormats(DM_DataType::Tensor);
         REQUIRE(tensor_loaders.size() == 1);
 
@@ -728,7 +739,8 @@ TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
         CHECK(info.format == "numpy");
         CHECK(info.data_type == DM_DataType::Tensor);
         CHECK_FALSE(info.supports_batch);
-        REQUIRE(info.schema.fields.size() == 2);
+        REQUIRE(info.schema.fields.size() == 1);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -736,16 +748,22 @@ TEST_CASE("NumpyFormatLoader Tensor loader and saver schemas are annotated",
 
         auto const * row_type = info.schema.field("row_type");
         REQUIRE(row_type != nullptr);
-        CHECK(row_type->allowed_values == std::vector<std::string>{"ordinal", "time", "interval"});
+        CHECK(row_type->type_name == "enum");
+        CHECK(row_type->allowed_values == std::vector<std::string>{"ordinal", "time"});
     }
 
-    SECTION("NpyTensorSaverOptions schema factory") {
+    SECTION("NpyTensorSaveFormat via getSaverInfo") {
+        auto tensor_savers = registry.getSupportedSaveFormats(DM_DataType::Tensor);
+        REQUIRE(tensor_savers.size() == 1);
+
+        auto const & info = tensor_savers[0];
+        CHECK(info.format == "numpy");
+        CHECK(info.data_type == DM_DataType::Tensor);
+        CHECK_FALSE(info.file_filter.empty());
+        CHECK(info.schema.fields.empty());
+
         auto const schema = getNpyTensorSaverSchema();
-        REQUIRE(schema.fields.size() == 2);
-        for (auto const & field: schema.fields) {
-            INFO("Checking tooltip for field: " << field.name);
-            CHECK_FALSE(field.tooltip.empty());
-        }
+        CHECK(schema.fields.empty());
     }
 }
 
@@ -912,4 +930,137 @@ TEST_CASE("CSV loader and saver delimiter fields provide allowed_value_labels ma
     for (auto const & info: registry.getSupportedSaveFormats()) {
         checkDelimiterFields(info.schema);
     }
+}
+
+TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/tryLoad",
+          "[LoaderRegistry][Pilot]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+    registry.registerLoader(std::make_unique<NumpyFormatLoader>());
+
+    auto const tmp_dir =
+            std::filesystem::temp_directory_path() / "whisker_pilot_format_roundtrip_test";
+    std::filesystem::remove_all(tmp_dir);
+    std::filesystem::create_directories(tmp_dir);
+
+    SECTION("NpyTensor save and load with path-free JSON") {
+        auto const npy_path = (tmp_dir / "pilot_tensor.npy").string();
+        auto const tensor = TensorData::createOrdinal2D(
+                {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, 3, 2, {"x", "y"});
+
+        auto const save_res = registry.trySave(
+                "numpy", DM_DataType::Tensor, npy_path, nlohmann::json::object(), &tensor);
+        REQUIRE(save_res.success);
+
+        // Reload default (ordinal)
+        auto const load_res = registry.tryLoad(
+                "numpy", DM_DataType::Tensor, npy_path, nlohmann::json::object());
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<TensorData>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->shape() == std::vector<std::size_t>{3, 2});
+        CHECK(loaded->rowType() == RowType::Ordinal);
+
+        // Reload with row_type = "time" (no sidecar exists for ordinal tensor)
+        auto const time_res = registry.tryLoad(
+                "numpy", DM_DataType::Tensor, npy_path, nlohmann::json{{"row_type", "time"}});
+        REQUIRE(time_res.success);
+        auto loaded_time = std::get<std::shared_ptr<TensorData>>(time_res.data);
+        REQUIRE(loaded_time != nullptr);
+        CHECK(loaded_time->rowType() == RowType::TimeFrameIndex);
+
+        // Invalid enum string is rejected at JSON parse time
+        auto const bad_row_type = registry.tryLoad(
+                "numpy", DM_DataType::Tensor, npy_path, nlohmann::json{{"row_type", "invalid"}});
+        CHECK_FALSE(bad_row_type.success);
+    }
+
+    SECTION("CSVTensor save, load, legacy save_header, and validation") {
+        auto const csv_path = (tmp_dir / "pilot_tensor.csv").string();
+        auto const tensor = TensorData::createOrdinal2D(
+                {1.5f, 2.5f, 3.5f, 4.5f}, 2, 2, {"a", "b"});
+
+        nlohmann::json const save_cfg = {
+                {"delimiter", "\t"},
+                {"has_header", true},
+                {"precision", 3},
+        };
+        auto const save_res =
+                registry.trySave("csv", DM_DataType::Tensor, csv_path, save_cfg, &tensor);
+        REQUIRE(save_res.success);
+
+        nlohmann::json const load_cfg = {{"delimiter", "\t"}, {"has_header", true}};
+        auto const load_res = registry.tryLoad("csv", DM_DataType::Tensor, csv_path, load_cfg);
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<TensorData>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->shape() == std::vector<std::size_t>{2, 2});
+
+        // Legacy "save_header": false still works
+        auto const no_hdr_path = (tmp_dir / "pilot_tensor_nohdr.csv").string();
+        auto const legacy_res = registry.trySave(
+                "csv", DM_DataType::Tensor, no_hdr_path,
+                nlohmann::json{{"delimiter", ","}, {"save_header", false}}, &tensor);
+        REQUIRE(legacy_res.success);
+        auto const reload_no_hdr = registry.tryLoad(
+                "csv", DM_DataType::Tensor, no_hdr_path,
+                nlohmann::json{{"delimiter", ","}, {"has_header", false}});
+        REQUIRE(reload_no_hdr.success);
+
+        // Validation catches out-of-range precision and invalid delimiter
+        auto const bad_prec = registry.trySave(
+                "csv", DM_DataType::Tensor, csv_path, nlohmann::json{{"precision", 99}}, &tensor);
+        CHECK_FALSE(bad_prec.success);
+
+        auto const bad_delim = registry.tryLoad(
+                "csv", DM_DataType::Tensor, csv_path, nlohmann::json{{"delimiter", ""}});
+        CHECK_FALSE(bad_delim.success);
+    }
+
+    SECTION("CSVAnalog save, load, legacy save_header, and validation") {
+        auto const csv_path = (tmp_dir / "pilot_analog.csv").string();
+        std::vector<float> const vals = {10.25f, 20.5f, 30.75f};
+        std::vector<TimeFrameIndex> const times = {
+                TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{5}};
+        AnalogTimeSeries const analog(vals, times);
+
+        nlohmann::json const save_cfg = {
+                {"delimiter", ";"},
+                {"line_delim", "\n"},
+                {"has_header", true},
+                {"header", "T;V"},
+                {"precision", 2},
+        };
+        auto const save_res =
+                registry.trySave("csv", DM_DataType::Analog, csv_path, save_cfg, &analog);
+        REQUIRE(save_res.success);
+
+        nlohmann::json const load_cfg = {
+                {"delimiter", ";"},
+                {"has_header", true},
+                {"single_column_format", false},
+                {"time_column", 0},
+                {"data_column", 1},
+        };
+        auto const load_res = registry.tryLoad("csv", DM_DataType::Analog, csv_path, load_cfg);
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<AnalogTimeSeries>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->getNumSamples() == 3);
+
+        // Legacy "save_header": false still works
+        auto const no_hdr_path = (tmp_dir / "pilot_analog_nohdr.csv").string();
+        auto const legacy_res = registry.trySave(
+                "csv", DM_DataType::Analog, no_hdr_path,
+                nlohmann::json{{"delimiter", ","}, {"save_header", false}}, &analog);
+        REQUIRE(legacy_res.success);
+
+        // Validation catches negative column index
+        auto const bad_col = registry.tryLoad(
+                "csv", DM_DataType::Analog, csv_path,
+                nlohmann::json{{"single_column_format", false}, {"time_column", -1}});
+        CHECK_FALSE(bad_col.success);
+    }
+
+    std::filesystem::remove_all(tmp_dir);
 }

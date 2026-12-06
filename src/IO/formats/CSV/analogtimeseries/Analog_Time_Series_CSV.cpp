@@ -52,20 +52,21 @@ std::optional<std::string> validate(CSVAnalogLoaderOptions const & options) {
     return std::nullopt;
 }
 
-std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
-    std::ifstream file(options.filepath);
+std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
+                                       CSVAnalogLoadFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        throw std::runtime_error("Error: Could not open file: " + options.filepath);
+        throw std::runtime_error("Error: Could not open file: " + filepath);
     }
 
-    char const delim_char = options.delimiter.empty() ? ',' : options.delimiter[0];
+    char const delim_char = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
 
     std::vector<float> data_values;
     std::vector<TimeFrameIndex> time_values;
     std::string line;
 
     // Skip header if present
-    if (options.has_header && std::getline(file, line)) {
+    if (format.has_header && std::getline(file, line)) {
         // Header line consumed, continue with data
     }
 
@@ -84,7 +85,7 @@ std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
         if (row.empty()) continue;
 
         try {
-            if (options.single_column_format) {
+            if (format.single_column_format) {
                 // Single column format: only data, time is inferred as index
                 if (!row.empty()) {
                     data_values.push_back(std::stof(row[0]));
@@ -92,9 +93,9 @@ std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
                 }
             } else {
                 // Two column format: time and data columns
-                if (row.size() > static_cast<size_t>(std::max(options.time_column, options.data_column))) {
-                    time_values.emplace_back(static_cast<int64_t>(std::stof(row[static_cast<size_t>(options.time_column)])));
-                    data_values.push_back(std::stof(row[static_cast<size_t>(options.data_column)]));
+                if (row.size() > static_cast<size_t>(std::max(format.time_column.value, format.data_column.value))) {
+                    time_values.emplace_back(static_cast<int64_t>(std::stof(row[static_cast<size_t>(format.time_column.value)])));
+                    data_values.push_back(std::stof(row[static_cast<size_t>(format.data_column.value)]));
                 }
             }
         } catch (std::exception const & e) {
@@ -106,30 +107,41 @@ std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
     file.close();
 
     if (data_values.empty()) {
-        throw std::runtime_error("Error: No valid data found in file: " + options.filepath);
+        throw std::runtime_error("Error: No valid data found in file: " + filepath);
     }
 
     return std::make_shared<AnalogTimeSeries>(data_values, time_values);
 }
 
-bool save(AnalogTimeSeries const * analog_data,
-          CSVAnalogSaverOptions const & opts) {
+std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
+    CSVAnalogLoadFormat format;
+    format.delimiter = options.delimiter;
+    format.has_header = options.has_header;
+    format.single_column_format = options.single_column_format;
+    format.time_column = options.time_column;
+    format.data_column = options.data_column;
+    return load(options.filepath, format);
+}
+
+bool save(std::string const & filepath,
+          AnalogTimeSeries const * analog_data,
+          CSVAnalogSaveFormat const & format) {
     assert(analog_data && "save: analog_data must not be null");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
-        if (opts.save_header) {
-            out << opts.header << opts.line_delim;
+        if (format.has_header) {
+            out << format.header << format.line_delim.value;
         }
 
-        out << std::fixed << std::setprecision(opts.precision);
+        out << std::fixed << std::setprecision(format.precision.value);
 
         for (auto const & sample: analog_data->getAllSamples()) {
             out << sample.time_frame_index.getValue()
-                << opts.delimiter
+                << format.delimiter.value
                 << sample.value()
-                << opts.line_delim;
+                << format.line_delim.value;
         }
         return out.good();
     });
@@ -138,4 +150,16 @@ bool save(AnalogTimeSeries const * analog_data,
         std::cout << "Successfully saved analog data to " << target_path << std::endl;
     }
     return ok;
+}
+
+bool save(AnalogTimeSeries const * analog_data,
+          CSVAnalogSaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    CSVAnalogSaveFormat format;
+    format.delimiter = opts.delimiter;
+    format.line_delim = opts.line_delim;
+    format.has_header = opts.save_header;
+    format.header = opts.header;
+    format.precision = opts.precision;
+    return save(target_path.string(), analog_data, format);
 }

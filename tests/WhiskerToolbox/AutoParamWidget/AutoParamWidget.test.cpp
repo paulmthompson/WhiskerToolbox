@@ -1285,3 +1285,70 @@ TEST_CASE("AutoParamWidget supports SaveFilePath, custom file_filter, and option
     // Restore default opener so subsequent tests aren't affected
     AutoParamWidget::setFileDialogOpener({});
 }
+
+namespace test_pilot_formats {
+
+struct EmptySaveFormat {};
+
+struct PilotCsvAnalogSaveFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};
+    parameter_schema::LineDelimiter line_delim{"\n"};
+    bool has_header = true;
+    std::string header = "Time,Data";
+    parameter_schema::BoundedInt<0, 15> precision{2};
+};
+
+}// namespace test_pilot_formats
+
+TEST_CASE("AutoParamWidget handles empty format schemas and FieldTypes format structs",
+          "[auto_param_widget][pilot]") {
+    SECTION("Empty format schema (like NpyTensorSaveFormat) produces empty JSON object") {
+        auto const schema =
+                parameter_schema::detail::extractRawParameterSchema<test_pilot_formats::EmptySaveFormat>();
+        REQUIRE(schema.fields.empty());
+
+        AutoParamWidget widget;
+        widget.setSchema(schema);
+        CHECK(widget.toJson() == "{}");
+        CHECK(widget.fromJson("{}"));
+    }
+
+    SECTION("FieldTypes CSV format schema renders labels, enforces bounds, and round-trips flat JSON") {
+        auto const schema = parameter_schema::detail::extractRawParameterSchema<
+                test_pilot_formats::PilotCsvAnalogSaveFormat>();
+        REQUIRE(schema.fields.size() == 5);
+
+        AutoParamWidget widget;
+        widget.setSchema(schema);
+
+        // Verify delimiter and line_delim combos carry human-readable labels and raw UserRole values
+        auto const combos = widget.findChildren<QComboBox *>();
+        REQUIRE(combos.size() == 2);
+        CHECK(combos[0]->itemText(1) == QStringLiteral("Tab (\\t)"));
+        CHECK(combos[0]->itemData(1, Qt::UserRole).toString() == QStringLiteral("\t"));
+        CHECK(combos[1]->itemText(1) == QStringLiteral("CRLF (\\r\\n)"));
+        CHECK(combos[1]->itemData(1, Qt::UserRole).toString() == QStringLiteral("\r\n"));
+
+        // Verify precision spinbox enforces BoundedInt<0, 15>
+        auto const spins = widget.findChildren<QSpinBox *>();
+        REQUIRE(spins.size() == 1);
+        CHECK(spins[0]->minimum() == 0);
+        CHECK(spins[0]->maximum() == 15);
+        CHECK(spins[0]->value() == 2);
+
+        // Mutate controls and verify flat path-free JSON round-trips cleanly
+        combos[0]->setCurrentIndex(1);// "\t"
+        combos[1]->setCurrentIndex(1);// "\r\n"
+        spins[0]->setValue(6);
+
+        auto const json = widget.toJson();
+        CAPTURE(json);
+        auto const parsed = rfl::json::read<test_pilot_formats::PilotCsvAnalogSaveFormat>(json);
+        REQUIRE(static_cast<bool>(parsed));
+        CHECK(parsed.value().delimiter == parameter_schema::ColumnDelimiter{"\t"});
+        CHECK(parsed.value().line_delim == parameter_schema::LineDelimiter{"\r\n"});
+        CHECK(parsed.value().has_header);
+        CHECK(parsed.value().header == "Time,Data");
+        CHECK(parsed.value().precision == parameter_schema::BoundedInt<0, 15>{6});
+    }
+}
