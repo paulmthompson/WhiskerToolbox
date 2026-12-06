@@ -13,8 +13,13 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
 #include <QStackedWidget>
 
 #include <rfl.hpp>
@@ -815,4 +820,145 @@ TEST_CASE("AutoParamWidget produces valid JSON when numeric CSV vector contains 
     REQUIRE(static_cast<bool>(parsed));
     CHECK(parsed.value().indices == std::vector<int>{1, 3});
     CHECK(parsed.value().weights == std::vector<double>{1.25, 2.5});
+}
+
+// ============================================================================
+// Tests: Top-level is_hidden field support
+// ============================================================================
+
+namespace test_hidden {
+
+struct ModeAlpha {
+    int a = 1;
+};
+
+struct ModeBeta {
+    double b = 2.5;
+};
+
+using HiddenVariant = rfl::TaggedUnion<"kind", ModeAlpha, ModeBeta>;
+
+struct HiddenFieldsParams {
+    std::string visible_name = "default_visible";
+    std::string hidden_path = "/default/path.csv";
+    int hidden_count = 42;
+    std::optional<std::string> hidden_opt;
+    std::vector<int> hidden_vec = {7, 8};
+    HiddenVariant hidden_variant = ModeAlpha{};
+    bool hidden_advanced = true;
+};
+
+ParameterSchema getHiddenFieldsSchema() {
+    return parameter_schema::detail::extractParameterSchema<HiddenFieldsParams>(
+            [](ParameterSchema & s) {
+                if (auto * f = s.field("hidden_path")) {
+                    f->path_field_kind = PathFieldKind::FilePath;
+                    f->is_hidden = true;
+                }
+                if (auto * f = s.field("hidden_count")) {
+                    f->is_hidden = true;
+                }
+                if (auto * f = s.field("hidden_opt")) {
+                    f->is_hidden = true;
+                }
+                if (auto * f = s.field("hidden_vec")) {
+                    f->is_hidden = true;
+                }
+                if (auto * f = s.field("hidden_variant")) {
+                    f->is_hidden = true;
+                }
+                if (auto * f = s.field("hidden_advanced")) {
+                    f->is_advanced = true;
+                    f->is_hidden = true;
+                }
+            });
+}
+
+}// namespace test_hidden
+
+TEST_CASE("AutoParamWidget omits top-level is_hidden fields from layout but preserves JSON round-trip",
+          "[auto_param_widget][is_hidden]") {
+    auto const schema = test_hidden::getHiddenFieldsSchema();
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    // Only the single visible field ("visible_name") should be in the top-level QFormLayout
+    auto const form_layouts = widget.findChildren<QFormLayout *>();
+    REQUIRE(!form_layouts.isEmpty());
+    CHECK(form_layouts[0]->rowCount() == 1);
+
+    // None of the hidden fields should have labels created in the widget
+    auto const labels = widget.findChildren<QLabel *>();
+    QStringList label_texts;
+    for (auto const * lbl: labels) {
+        if (!lbl->isHidden()) {
+            label_texts.append(lbl->text());
+        }
+    }
+    CHECK(label_texts.contains(QStringLiteral("Visible Name")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Path")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Count")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Opt")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Vec")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Variant")));
+    CHECK_FALSE(label_texts.contains(QStringLiteral("Hidden Advanced")));
+
+    // Hidden path field must not create a Browse button
+    CHECK(widget.findChildren<QPushButton *>().isEmpty());
+
+    // Since the only advanced field is hidden, the Advanced group box must stay hidden
+    auto const groups = widget.findChildren<QGroupBox *>();
+    REQUIRE(groups.size() == 1);
+    CHECK(groups[0]->isHidden());
+
+    // Default serialization must still contain all non-optional hidden fields
+    auto const default_json = widget.toJson();
+    CAPTURE(default_json);
+    auto parsed_default = rfl::json::read<test_hidden::HiddenFieldsParams>(default_json);
+    REQUIRE(static_cast<bool>(parsed_default));
+    CHECK(parsed_default.value().visible_name == "default_visible");
+    CHECK(parsed_default.value().hidden_path == "/default/path.csv");
+    CHECK(parsed_default.value().hidden_count == 42);
+    CHECK_FALSE(parsed_default.value().hidden_opt.has_value());
+    CHECK(parsed_default.value().hidden_vec == std::vector<int>{7, 8});
+    CHECK(parsed_default.value().hidden_advanced == true);
+    auto const * default_alpha =
+            rfl::get_if<test_hidden::ModeAlpha>(&parsed_default.value().hidden_variant.variant());
+    REQUIRE(default_alpha != nullptr);
+    CHECK(default_alpha->a == 1);
+
+    // fromJson() must update hidden fields and round-trip them through toJson()
+    test_hidden::HiddenFieldsParams updated;
+    updated.visible_name = "edited";
+    updated.hidden_path = R"(C:\data\custom.csv)";
+    updated.hidden_count = 99;
+    updated.hidden_opt = "secret_note";
+    updated.hidden_vec = {10, 20, 30};
+    updated.hidden_variant = test_hidden::ModeBeta{.b = 3.25};
+    updated.hidden_advanced = false;
+
+    REQUIRE(widget.fromJson(rfl::json::write(updated)));
+
+    auto const roundtrip_json = widget.toJson();
+    CAPTURE(roundtrip_json);
+    auto parsed_rt = rfl::json::read<test_hidden::HiddenFieldsParams>(roundtrip_json);
+    REQUIRE(static_cast<bool>(parsed_rt));
+    CHECK(parsed_rt.value().visible_name == "edited");
+    CHECK(parsed_rt.value().hidden_path == R"(C:\data\custom.csv)");
+    CHECK(parsed_rt.value().hidden_count == 99);
+    REQUIRE(parsed_rt.value().hidden_opt.has_value());
+    CHECK(parsed_rt.value().hidden_opt.value_or("") == "secret_note");
+    CHECK(parsed_rt.value().hidden_vec == std::vector<int>{10, 20, 30});
+    CHECK(parsed_rt.value().hidden_advanced == false);
+    auto const * rt_beta =
+            rfl::get_if<test_hidden::ModeBeta>(&parsed_rt.value().hidden_variant.variant());
+    REQUIRE(rt_beta != nullptr);
+    CHECK(rt_beta->b == 3.25);
+
+    // Clearing / replacing schema must destroy hidden widgets (no leaks or stale children)
+    widget.clear();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    CHECK(widget.findChildren<QLineEdit *>().isEmpty());
+    CHECK(widget.findChildren<QCheckBox *>().isEmpty());
 }

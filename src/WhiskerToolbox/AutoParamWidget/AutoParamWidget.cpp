@@ -213,7 +213,9 @@ void AutoParamWidget::setSchema(ParameterSchema const & schema) {
 
     for (auto const & desc: schema.fields) {
         if (desc.is_advanced) {
-            has_advanced = true;
+            if (!desc.is_hidden) {
+                has_advanced = true;
+            }
             buildFieldRow(desc, _advanced_layout);
         } else {
             buildFieldRow(desc, _form_layout);
@@ -399,7 +401,7 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
         value_widget = edit;
     }
 
-    if (desc.path_field_kind != PathFieldKind::None && row.line_edit != nullptr) {
+    if (!desc.is_hidden && desc.path_field_kind != PathFieldKind::None && row.line_edit != nullptr) {
         buildPathFieldRow(desc, layout, row, value_widget);
         _field_rows.push_back(std::move(row));
         return;
@@ -426,11 +428,9 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
 
         row.optional_gate = gate;
 
-        QString const label = QString::fromStdString(desc.display_name);
-        layout->addRow(label, container);
+        attachRowWidget(desc, layout, container);
     } else if (value_widget) {
-        QString const label = QString::fromStdString(desc.display_name);
-        layout->addRow(label, value_widget);
+        attachRowWidget(desc, layout, value_widget);
     }
 
     // Set tooltip if available
@@ -602,8 +602,7 @@ void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
     }
 
     if (value_widget) {
-        QString const label = QString::fromStdString(desc.display_name);
-        layout->addRow(label, value_widget);
+        attachRowWidget(desc, layout, value_widget);
         if (!desc.tooltip.empty()) {
             value_widget->setToolTip(QString::fromStdString(desc.tooltip));
         }
@@ -832,10 +831,21 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
         }
     }
 
-    QString const label = QString::fromStdString(desc.display_name);
-    layout->addRow(label, container);
+    attachRowWidget(desc, layout, container);
 
     _field_rows.push_back(std::move(row));
+}
+
+void AutoParamWidget::attachRowWidget(ParameterFieldDescriptor const & desc,
+                                      QFormLayout * layout,
+                                      QWidget * row_widget) {
+    if (desc.is_hidden) {
+        row_widget->hide();
+        _hidden_widgets.push_back(row_widget);
+    } else {
+        QString const label = QString::fromStdString(desc.display_name);
+        layout->addRow(label, row_widget);
+    }
 }
 
 // ============================================================================
@@ -1112,6 +1122,11 @@ void AutoParamWidget::setPostEditHook(PostEditHook hook) {
 
 void AutoParamWidget::clearLayout() {
     _field_rows.clear();
+
+    for (auto * widget: _hidden_widgets) {
+        widget->deleteLater();
+    }
+    _hidden_widgets.clear();
 
     // Remove all rows from form layout
     while (_form_layout->count() > 0) {

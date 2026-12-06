@@ -215,6 +215,9 @@ private:
                              QFormLayout * layout);
     void buildVariantRow(ParameterFieldDescriptor const & desc,
                          QFormLayout * layout);
+    void attachRowWidget(ParameterFieldDescriptor const & desc,
+                         QFormLayout * layout,
+                         QWidget * row_widget);
     static void variantSubRowsFromJson(FieldRow & row, std::string const & json_obj_str);
     void clearLayout();
     void onFieldChanged();
@@ -225,8 +228,9 @@ private:
     QFormLayout * _advanced_layout = nullptr;
 
     std::vector<FieldRow> _field_rows{};
-    bool _updating = false;      // Guard against recursive signal emission
-    PostEditHook _post_edit_hook;// Optional post-edit transformation hook
+    std::vector<QWidget *> _hidden_widgets{};///< Top-level widgets for is_hidden fields (deleted in clearLayout)
+    bool _updating = false;                  // Guard against recursive signal emission
+    PostEditHook _post_edit_hook;            // Optional post-edit transformation hook
 };
 
 #endif// NEURALYZER_V2_AUTO_PARAM_WIDGET_HPP
