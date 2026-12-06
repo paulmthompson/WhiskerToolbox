@@ -31,10 +31,8 @@ AnalogImport_Widget::AnalogImport_Widget(std::shared_ptr<DataManager> data_manag
     connect(ui->csv_analog_import_widget, &CSVAnalogImport_Widget::loadAnalogCSVRequested,
             this, &AnalogImport_Widget::_handleCSVLoadRequested);
 
-#ifdef ENABLE_CAPNPROTO
     connect(ui->binary_analog_import_widget, &BinaryAnalogImport_Widget::loadBinaryAnalogRequested,
             this, &AnalogImport_Widget::_handleBinaryLoadRequested);
-#endif
 
     _onLoaderTypeChanged(0);
 }
@@ -49,13 +47,7 @@ void AnalogImport_Widget::_onLoaderTypeChanged(int index) {
     if (ui->loader_type_combo->currentText() == "CSV") {
         ui->stacked_loader_options->setCurrentWidget(ui->csv_analog_import_widget);
     } else if (ui->loader_type_combo->currentText() == "Binary") {
-#ifdef ENABLE_CAPNPROTO
         ui->stacked_loader_options->setCurrentWidget(ui->binary_analog_import_widget);
-#else
-        QMessageBox::warning(this, tr("Feature Not Available"),
-                             tr("Binary analog loading requires CapnProto support. Please rebuild with ENABLE_CAPNPROTO=ON."));
-        ui->loader_type_combo->setCurrentIndex(0);
-#endif
     }
 }
 

@@ -24,6 +24,9 @@ set(DATAEXPORT_WIDGET_SOURCES
         Lines/CSV/CSVLineSaver_Widget.cpp
         Lines/CSV/CSVLineSaver_Widget.hpp
         Lines/CSV/CSVLineSaver_Widget.ui
+        Lines/Binary/BinaryLineSaver_Widget.cpp
+        Lines/Binary/BinaryLineSaver_Widget.hpp
+        Lines/Binary/BinaryLineSaver_Widget.ui
 
         DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.cpp
         DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.hpp
@@ -36,17 +39,6 @@ set(DATAEXPORT_WIDGET_SOURCES
         Tensors/CSV/CSVTensorSaver_Widget.hpp
         Tensors/CSV/CSVTensorSaver_Widget.ui
 )
-
-# Conditionally add CapnProto-dependent Binary widget sources
-if(ENABLE_CAPNPROTO)
-    list(APPEND DATAEXPORT_WIDGET_SOURCES
-
-        Lines/Binary/BinaryLineSaver_Widget.cpp
-        Lines/Binary/BinaryLineSaver_Widget.hpp
-        Lines/Binary/BinaryLineSaver_Widget.ui
-        
-    )
-endif()
 
 
 add_library(DataExport_Widget STATIC ${DATAEXPORT_WIDGET_SOURCES})

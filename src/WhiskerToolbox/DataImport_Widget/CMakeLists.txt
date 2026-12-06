@@ -97,16 +97,10 @@ set(DATA_IMPORT_WIDGET_SOURCES
     Lines/LMDB/LMDBLineImport_Widget.cpp
     Lines/LMDB/LMDBLineImport_Widget.hpp
     Lines/LMDB/LMDBLineImport_Widget.ui
-)
-
-if(ENABLE_CAPNPROTO)
-    list(APPEND DATA_IMPORT_WIDGET_SOURCES
-        # CapnProto-dependent Binary import widgets
     Lines/Binary/BinaryLineImport_Widget.cpp
     Lines/Binary/BinaryLineImport_Widget.hpp
     Lines/Binary/BinaryLineImport_Widget.ui
-    )
-endif()
+)
 
 add_library(DataImport_Widget STATIC ${DATA_IMPORT_WIDGET_SOURCES})
 

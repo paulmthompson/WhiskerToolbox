@@ -8,13 +8,13 @@
 #include "DataImportTypeRegistry.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "IO/formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp"
 #include "IO/formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp"
+#include "IO/formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp"
 
-#include <QFileDialog>
 #include <QComboBox>
-#include <QStackedWidget>
+#include <QFileDialog>
 #include <QMessageBox>
+#include <QStackedWidget>
 
 #include <iostream>
 
@@ -29,11 +29,9 @@ DigitalIntervalImport_Widget::DigitalIntervalImport_Widget(std::shared_ptr<DataM
 
     connect(ui->csv_digital_interval_import_widget, &CSVDigitalIntervalImport_Widget::loadCSVIntervalRequested,
             this, &DigitalIntervalImport_Widget::_handleCSVLoadRequested);
-    
-#ifdef ENABLE_CAPNPROTO
+
     connect(ui->binary_digital_interval_import_widget, &BinaryDigitalIntervalImport_Widget::loadBinaryIntervalRequested,
             this, &DigitalIntervalImport_Widget::_handleBinaryLoadRequested);
-#endif
 
     _onLoaderTypeChanged(0);
 }
@@ -48,13 +46,7 @@ void DigitalIntervalImport_Widget::_onLoaderTypeChanged(int index) {
     if (ui->loader_type_combo->currentText() == "CSV") {
         ui->stacked_loader_options->setCurrentWidget(ui->csv_digital_interval_import_widget);
     } else if (ui->loader_type_combo->currentText() == "Binary") {
-#ifdef ENABLE_CAPNPROTO
         ui->stacked_loader_options->setCurrentWidget(ui->binary_digital_interval_import_widget);
-#else
-        QMessageBox::warning(this, tr("Feature Not Available"),
-            tr("Binary interval loading requires CapnProto support. Please rebuild with ENABLE_CAPNPROTO=ON."));
-        ui->loader_type_combo->setCurrentIndex(0);
-#endif
     }
 }
 
@@ -73,16 +65,16 @@ void DigitalIntervalImport_Widget::_handleCSVLoadRequested(CSVIntervalLoaderOpti
         _data_manager->setData<DigitalIntervalSeries>(interval_key, digital_interval_series, TimeKey("time"));
 
         QMessageBox::information(this, tr("Import Successful"),
-            tr("Loaded %1 intervals into '%2'")
-                .arg(intervals.size())
-                .arg(QString::fromStdString(interval_key)));
+                                 tr("Loaded %1 intervals into '%2'")
+                                         .arg(intervals.size())
+                                         .arg(QString::fromStdString(interval_key)));
 
         emit importCompleted(QString::fromStdString(interval_key), "DigitalIntervalSeries");
 
     } catch (std::exception const & e) {
         std::cerr << "Error loading CSV file " << options.filepath << ": " << e.what() << std::endl;
         QMessageBox::critical(this, tr("Import Error"),
-            tr("Error loading CSV file: %1").arg(QString::fromStdString(e.what())));
+                              tr("Error loading CSV file: %1").arg(QString::fromStdString(e.what())));
     }
 }
 
@@ -101,16 +93,16 @@ void DigitalIntervalImport_Widget::_handleBinaryLoadRequested(BinaryIntervalLoad
         _data_manager->setData<DigitalIntervalSeries>(interval_key, digital_interval_series, TimeKey("time"));
 
         QMessageBox::information(this, tr("Import Successful"),
-            tr("Loaded %1 intervals into '%2'")
-                .arg(intervals.size())
-                .arg(QString::fromStdString(interval_key)));
+                                 tr("Loaded %1 intervals into '%2'")
+                                         .arg(intervals.size())
+                                         .arg(QString::fromStdString(interval_key)));
 
         emit importCompleted(QString::fromStdString(interval_key), "DigitalIntervalSeries");
 
     } catch (std::exception const & e) {
         std::cerr << "Error loading binary file " << options.filepath << ": " << e.what() << std::endl;
         QMessageBox::critical(this, tr("Import Error"),
-            tr("Error loading binary file: %1").arg(QString::fromStdString(e.what())));
+                              tr("Error loading binary file: %1").arg(QString::fromStdString(e.what())));
     }
 }
 
@@ -119,13 +111,12 @@ namespace {
 struct DigitalIntervalImportRegistrar {
     DigitalIntervalImportRegistrar() {
         DataImportTypeRegistry::instance().registerType(
-            "DigitalIntervalSeries",
-            ImportWidgetFactory{
-                .display_name = "Digital Interval Series",
-                .create_widget = [](std::shared_ptr<DataManager> dm, QWidget * parent) {
-                    return new DigitalIntervalImport_Widget(std::move(dm), parent);
-                }
-            });
+                "DigitalIntervalSeries",
+                ImportWidgetFactory{
+                        .display_name = "Digital Interval Series",
+                        .create_widget = [](std::shared_ptr<DataManager> dm, QWidget * parent) {
+                            return new DigitalIntervalImport_Widget(std::move(dm), parent);
+                        }});
     }
 } digital_interval_import_registrar;
-}
+}// namespace
