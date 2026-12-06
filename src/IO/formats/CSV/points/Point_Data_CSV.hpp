@@ -9,6 +9,7 @@
 
 #include "CoreGeometry/points.hpp"
 #include "IO/core/LoaderOptionsConcepts.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <nlohmann/json_fwd.hpp>
@@ -32,11 +33,64 @@ enum class NaNHandling {
 };
 
 /**
+ * @brief Path-free format options for loading PointData from a CSV file.
+ */
+struct CSVPointLoadFormat {
+    parameter_schema::NonNegativeInt frame_column{0};   ///< 0-based column index for frame number
+    parameter_schema::NonNegativeInt x_column{1};       ///< 0-based column index for x coordinate
+    parameter_schema::NonNegativeInt y_column{2};       ///< 0-based column index for y coordinate
+    parameter_schema::ColumnDelimiter delimiter{" "};   ///< Column separator
+    NaNHandling nan_handling = NaNHandling::Skip;       ///< How to handle NaN coordinate rows
+    std::optional<parameter_schema::PositiveInt> height;///< Optional image height in pixels (>= 1)
+    std::optional<parameter_schema::PositiveInt> width; ///< Optional image width in pixels (>= 1)
+};
+
+/**
+ * @brief Path-free format options for saving PointData to a CSV file.
+ */
+struct CSVPointSaveFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};///< Delimiter between frame, x, and y columns
+    parameter_schema::LineDelimiter line_delim{"\n"};///< Line ending delimiter
+    bool has_header = true;                          ///< Whether to write a header row as the first line
+    std::string header = "frame,x,y";                ///< Header text to write when has_header is true
+    NaNHandling nan_handling = NaNHandling::Skip;    ///< How to handle NaN coordinate rows
+};
+
+/**
+ * @brief Path-free format options for loading DLC (DeepLabCut) format CSV files.
+ */
+struct DLCPointLoadFormat {
+    parameter_schema::NonNegativeInt frame_column{0};             ///< 0-based column index for frame number
+    parameter_schema::NonNegativeFloat likelihood_threshold{0.0f};///< Minimum likelihood to keep a sample
+    std::optional<parameter_schema::PositiveInt> height;          ///< Optional image height in pixels (>= 1)
+    std::optional<parameter_schema::PositiveInt> width;           ///< Optional image width in pixels (>= 1)
+};
+
+/**
+ * @brief Load PointData from a CSV file using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, Point2D<float>> load(
+        std::string const & filepath,
+        CSVPointLoadFormat const & format = {});
+
+/**
+ * @brief Save PointData to a CSV file using path-free format options.
+ * @pre point_data must not be null.
+ */
+DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
+                               PointData const * point_data,
+                               CSVPointSaveFormat const & format = {});
+
+/**
+ * @brief Load DeepLabCut CSV multi-bodypart point data using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
+load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format = {});
+
+/**
  * @struct CSVPointLoaderOptions
  *
- * @brief Plain options struct for loading point data from CSV files.
- *
- * @note This struct conforms to ValidLoaderOptions concept.
+ * @brief Legacy options struct for loading point data from CSV files (bundles filepath).
  */
 struct CSVPointLoaderOptions {
     std::string filepath;                        ///< Path to the CSV file (required)

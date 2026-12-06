@@ -216,4 +216,27 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
 
         file.close();
     }
+
+    SECTION("Path-free Format structs round-trip with custom delimiters") {
+        auto mask_data = std::make_shared<MaskData>();
+        Mask2D const expected({{10, 5}, {11, 5}, {12, 5}, {20, 8}, {21, 8}});
+        mask_data->addAtTime(TimeFrameIndex(14), Mask2D(expected), NotifyObservers::No);
+
+        auto const fmt_path = (test_dir / "fmt_mask_rle.csv").string();
+        CSVMaskRLESaveFormat save_fmt;
+        save_fmt.delimiter = "\t";
+        save_fmt.rle_delimiter = ";";
+        save_fmt.has_header = true;
+        save_fmt.header = "Frame\tRLE";
+        REQUIRE(save(fmt_path, mask_data.get(), save_fmt));
+
+        CSVMaskRLELoadFormat load_fmt;
+        load_fmt.delimiter = "\t";
+        load_fmt.rle_delimiter = ";";
+        load_fmt.has_header = true;
+        auto loaded_map = load(fmt_path, load_fmt);
+        REQUIRE(loaded_map.size() == 1);
+        REQUIRE(loaded_map[TimeFrameIndex(14)].size() == 1);
+        verifyMaskEquality(expected, loaded_map[TimeFrameIndex(14)][0]);
+    }
 }

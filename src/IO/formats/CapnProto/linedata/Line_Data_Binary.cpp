@@ -14,31 +14,31 @@
 #include <vector>
 
 
-bool save(LineData const & data, BinaryLineSaverOptions const & opts) {
-
-    //Check if directory exists
-    if (!std::filesystem::exists(opts.parent_dir)) {
-        std::filesystem::create_directories(opts.parent_dir);
-        std::cout << "Created directory: " << opts.parent_dir << std::endl;
+bool save(std::string const & filepath,
+          LineData const & data,
+          CapnProtoLineFormat const & /*format*/) {
+    std::filesystem::path const target_path(filepath);
+    auto const parent = target_path.parent_path();
+    if (!parent.empty() && !std::filesystem::exists(parent)) {
+        std::filesystem::create_directories(parent);
+        std::cout << "Created directory: " << parent << std::endl;
     }
-
-    std::string const file_path = opts.parent_dir + "/" + opts.filename;
 
     try {
 
         kj::Array<capnp::word> message_words = IO::CapnProto::serializeLineData(&data);
         kj::ArrayPtr<char const> message_chars = message_words.asChars();
 
-        std::ofstream outfile(file_path, std::ios::binary | std::ios::trunc);
+        std::ofstream outfile(target_path, std::ios::binary | std::ios::trunc);
         if (!outfile.is_open()) {
-            std::cerr << "Error: Could not open file for writing: " << file_path << std::endl;
+            std::cerr << "Error: Could not open file for writing: " << target_path << std::endl;
             return false;
         }
 
         outfile.write(message_chars.begin(), message_chars.size());
 
         if (outfile.fail()) {
-            std::cerr << "Error: Failed to write all data to file: " << file_path << std::endl;
+            std::cerr << "Error: Failed to write all data to file: " << target_path << std::endl;
             outfile.close();
             return false;
         }
@@ -54,11 +54,17 @@ bool save(LineData const & data, BinaryLineSaverOptions const & opts) {
     }
 }
 
-std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
+bool save(LineData const & data, BinaryLineSaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    return save(target_path.string(), data, CapnProtoLineFormat{});
+}
+
+std::shared_ptr<LineData> load(std::string const & filepath,
+                               CapnProtoLineFormat const & /*format*/) {
     try {
-        std::ifstream infile(opts.file_path, std::ios::binary | std::ios::ate);
+        std::ifstream infile(filepath, std::ios::binary | std::ios::ate);
         if (!infile.is_open()) {
-            std::cerr << "Error: Could not open file for reading: " << opts.file_path << std::endl;
+            std::cerr << "Error: Could not open file for reading: " << filepath << std::endl;
             return nullptr;
         }
 
@@ -66,7 +72,7 @@ std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
         infile.seekg(0, std::ios::beg);
 
         if (size == 0) {
-            std::cerr << "Error: File is empty: " << opts.file_path << std::endl;
+            std::cerr << "Error: File is empty: " << filepath << std::endl;
             return nullptr;
         }
         if (size % sizeof(capnp::word) != 0) {
@@ -75,13 +81,13 @@ std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
                       << " is not a multiple of Cap'n Proto word size ("
                       << sizeof(capnp::word)
                       << ") for file: "
-                      << opts.file_path << std::endl;
+                      << filepath << std::endl;
             return nullptr;
         }
 
         kj::Array<capnp::word> words = kj::heapArray<capnp::word>(size / sizeof(capnp::word));
         if (!infile.read(reinterpret_cast<char *>(words.begin()), size)) {
-            std::cerr << "Error: Failed to read all data from file: " << opts.file_path << std::endl;
+            std::cerr << "Error: Failed to read all data from file: " << filepath << std::endl;
             infile.close();
             return nullptr;
         }
@@ -98,6 +104,10 @@ std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
         std::cerr << "Standard Exception during load: " << e.what() << std::endl;
         return nullptr;
     }
+}
+
+std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
+    return load(opts.file_path, CapnProtoLineFormat{});
 }
 
 /*

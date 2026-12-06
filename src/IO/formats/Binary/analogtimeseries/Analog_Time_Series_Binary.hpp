@@ -8,6 +8,7 @@
 #include "datamanagerio_export.h"
 
 #include "IO/core/LoaderOptionsConcepts.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -19,14 +20,60 @@ class AnalogTimeSeries;
 class TensorData;
 
 /**
- * @brief Plain options struct for loading AnalogTimeSeries data from binary files.
+ * @brief Supported on-disk sample encodings for binary AnalogTimeSeries files.
+ */
+enum class BinaryAnalogDataType {
+    int8,
+    int16,
+    uint16,
+    float32,
+    float64,
+};
+
+/**
+ * @brief Path-free format options for loading AnalogTimeSeries data from binary files.
+ */
+struct BinaryAnalogLoadFormat {
+    parameter_schema::NonNegativeInt header_size{0};                    ///< Header bytes to skip
+    parameter_schema::PositiveInt num_channels{1};                      ///< Number of interleaved channels
+    bool use_memory_mapped = false;                                     ///< Use memory-mapped I/O for large files
+    std::size_t offset = 0;                                             ///< Starting sample index in interleaved stream
+    parameter_schema::PositiveInt stride{1};                            ///< Sample stride per channel (>= 1)
+    BinaryAnalogDataType binary_data_type = BinaryAnalogDataType::int16;///< Sample encoding on disk
+    float scale_factor = 1.0f;                                          ///< Multiplicative scale factor (mmap path)
+    float offset_value = 0.0f;                                          ///< Additive offset after scaling (mmap path)
+    std::size_t num_samples = 0;                                        ///< Max samples per channel; 0 = all (mmap path)
+    bool use_tensor_backed = false;                                     ///< Shared TensorData matrix when num_channels > 1
+};
+
+/**
+ * @brief Result of tensor-backed binary loading
  *
- * Omitted JSON fields receive their C++ default member initializers via
- * `rfl::DefaultIfMissing`. Use `validate()` to check range/enum constraints.
- *
- * @note This struct conforms to ValidLoaderOptions concept:
- *       - Uses `filepath` (not `filename`) for consistency with DataManager JSON
- *       - Uses `binary_data_type` (not `data_type`) to avoid conflict with DataManager's data_type field
+ * When use_tensor_backed is true and num_channels > 1, the loader produces
+ * a TensorData that owns the multi-channel data and per-channel
+ * AnalogTimeSeries views backed by TensorColumnAnalogStorage (zero-copy).
+ */
+struct BinaryAnalogLoadResult {
+    std::shared_ptr<TensorData> tensor;                     ///< Memory owner (null when not tensor-backed)
+    std::vector<std::shared_ptr<AnalogTimeSeries>> channels;///< Per-channel series (views when tensor != null)
+};
+
+/**
+ * @brief Load AnalogTimeSeries channels from a binary file using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<AnalogTimeSeries>> load(
+        std::string const & filepath,
+        BinaryAnalogLoadFormat const & format = {});
+
+/**
+ * @brief Load binary analog data with optional tensor-backed storage using path-free format options.
+ */
+DATAMANAGERIO_EXPORT BinaryAnalogLoadResult loadTensorBacked(
+        std::string const & filepath,
+        BinaryAnalogLoadFormat const & format = {});
+
+/**
+ * @brief Legacy options struct for loading AnalogTimeSeries data from binary files (bundles filepath/parent_dir).
  */
 struct BinaryAnalogLoaderOptions {
     std::string filepath;                  ///< Path to the binary file
@@ -49,33 +96,11 @@ static_assert(Neuralyzer::ValidLoaderOptions<BinaryAnalogLoaderOptions>,
 
 /**
  * @brief Validate range and enum constraints on BinaryAnalogLoaderOptions.
- *
- * @param opts Options to validate
- * @return Error message if invalid, or std::nullopt if valid
  */
 DATAMANAGERIO_EXPORT std::optional<std::string> validate(BinaryAnalogLoaderOptions const & opts);
 
 DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions const & opts);
 
-/**
- * @brief Result of tensor-backed binary loading
- *
- * When use_tensor_backed is true and num_channels > 1, the loader produces
- * a TensorData that owns the multi-channel data and per-channel
- * AnalogTimeSeries views backed by TensorColumnAnalogStorage (zero-copy).
- */
-struct BinaryAnalogLoadResult {
-    std::shared_ptr<TensorData> tensor;                     ///< Memory owner (null when not tensor-backed)
-    std::vector<std::shared_ptr<AnalogTimeSeries>> channels;///< Per-channel series (views when tensor != null)
-};
-
-/**
- * @brief Load binary analog data with optional tensor-backed storage
- *
- * When opts.use_tensor_backed is true and num_channels > 1, returns a
- * BinaryAnalogLoadResult where tensor owns the data and channels are
- * zero-copy TensorColumnAnalogStorage views.
- */
 DATAMANAGERIO_EXPORT BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts);
 
 #endif// ANALOG_TIME_SERIES_LOADER_HPP

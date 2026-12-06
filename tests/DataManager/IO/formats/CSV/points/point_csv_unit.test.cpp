@@ -91,7 +91,7 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
         REQUIRE(result.size() == expected_bodyparts.size());
 
         for (auto const & bodypart: expected_bodyparts) {
-            REQUIRE(std::find_if(result.begin(), result.end(), [&bodypart](auto const& p) { return p.first == bodypart; }) != result.end());
+            REQUIRE(std::find_if(result.begin(), result.end(), [&bodypart](auto const & p) { return p.first == bodypart; }) != result.end());
         }
 
         // Check that each bodypart has 5 frames of data (frames 0-4)
@@ -100,7 +100,7 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
 
             // Verify frame indices
             for (int i = 0; i < 5; ++i) {
-                REQUIRE(std::find_if(points.begin(), points.end(), [i](auto const& p) { return p.first == TimeFrameIndex(i); }) != points.end());
+                REQUIRE(std::find_if(points.begin(), points.end(), [i](auto const & p) { return p.first == TimeFrameIndex(i); }) != points.end());
             }
         }
     }
@@ -122,15 +122,15 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
         REQUIRE(result.size() == expected_bodyparts.size() - 3);
 
         // Verify filtered bodyparts are not present
-        auto it_post = std::find_if(result.begin(), result.end(), [](auto const& p) { return p.first == "wp_post_left"; });
+        auto it_post = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "wp_post_left"; });
         REQUIRE(it_post == result.end());
-        auto it_cue = std::find_if(result.begin(), result.end(), [](auto const& p) { return p.first == "cuetip"; });
+        auto it_cue = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "cuetip"; });
         REQUIRE(it_cue == result.end());
-        auto it_p_right = std::find_if(result.begin(), result.end(), [](auto const& p) { return p.first == "wp_p_right"; });
+        auto it_p_right = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "wp_p_right"; });
         REQUIRE(it_p_right == result.end());
 
         // wp_cent_left should be present but with only 1 point (frame 1 has likelihood 0.911 > 0.9)
-        auto it_cent = std::find_if(result.begin(), result.end(), [](auto const& p) { return p.first == "wp_cent_left"; });
+        auto it_cent = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "wp_cent_left"; });
         REQUIRE(it_cent != result.end());
         REQUIRE(it_cent->second.size() == 1);
     }
@@ -143,11 +143,11 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
         auto result = load_dlc_csv(opts);
 
         // Verify nose_tip at frame 0 has expected coordinates
-        auto it_nose = std::find_if(result.begin(), result.end(), [](auto const& p) { return p.first == "nose_tip"; });
+        auto it_nose = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "nose_tip"; });
         REQUIRE(it_nose != result.end());
         auto & nose_tip_points = it_nose->second;
-        
-        auto it = std::find_if(nose_tip_points.begin(), nose_tip_points.end(), [](auto const& p) { return p.first == TimeFrameIndex(0); });
+
+        auto it = std::find_if(nose_tip_points.begin(), nose_tip_points.end(), [](auto const & p) { return p.first == TimeFrameIndex(0); });
         REQUIRE(it != nose_tip_points.end());
 
         auto & point = it->second;
@@ -637,6 +637,27 @@ TEST_CASE("CSV Point saver - NaN coordinate handling", "[CSV][Points][unit][nan]
 
         auto const loaded = load(load_opts);
         REQUIRE(loaded.size() == 2);
+        REQUIRE(loaded.at(TimeFrameIndex(1)).x == Catch::Approx(10.0F));
+        REQUIRE(loaded.at(TimeFrameIndex(3)).y == Catch::Approx(40.0F));
+    }
+
+    SECTION("Path-free Format structs CRLF round-trip with NaN Include") {
+        auto const fmt_path = (temp_dir / "nan_include_fmt.csv").string();
+
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = "\t";
+        save_fmt.line_delim = "\r\n";
+        save_fmt.has_header = true;
+        save_fmt.header = "frame\tx\ty";
+        save_fmt.nan_handling = NaNHandling::Include;
+        REQUIRE(save(fmt_path, &point_data, save_fmt));
+
+        CSVPointLoadFormat load_fmt;
+        load_fmt.delimiter = "\t";
+        load_fmt.nan_handling = NaNHandling::Include;
+        auto const loaded = load(fmt_path, load_fmt);
+        REQUIRE(loaded.size() == 4);
+        REQUIRE(std::isnan(loaded.at(TimeFrameIndex(0)).x));
         REQUIRE(loaded.at(TimeFrameIndex(1)).x == Catch::Approx(10.0F));
         REQUIRE(loaded.at(TimeFrameIndex(3)).y == Catch::Approx(40.0F));
     }

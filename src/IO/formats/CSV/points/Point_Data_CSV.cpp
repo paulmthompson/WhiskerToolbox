@@ -4,6 +4,7 @@
 #include "CoreUtilities/loading_utils.hpp"
 #include "CoreUtilities/string_manip.hpp"
 #include "IO/core/AtomicWrite.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Points/Point_Data.hpp"
 
 #include <cassert>
@@ -63,13 +64,14 @@ std::optional<std::string> validate(DLCPointLoaderOptions const & opts) {
     return std::nullopt;
 }
 
-std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts) {
+std::map<TimeFrameIndex, Point2D<float>> load(std::string const & filepath,
+                                              CSVPointLoadFormat const & format) {
     std::string csv_line;
 
     auto line_output = std::map<TimeFrameIndex, Point2D<float>>{};
 
     std::fstream myfile;
-    myfile.open(opts.filepath, std::fstream::in);
+    myfile.open(filepath, std::fstream::in);
 
     std::string x_str;
     std::string y_str;
@@ -78,12 +80,13 @@ std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts
 
     std::vector<std::pair<TimeFrameIndex, Point2D<float>>> csv_vector = {};
 
-    int const frame_column = opts.frame_column;
-    int const x_column = opts.x_column;
-    int const y_column = opts.y_column;
-    char const column_delim = opts.column_delim.empty() ? ' ' : opts.column_delim[0];
+    int const frame_column = format.frame_column.value;
+    int const x_column = format.x_column.value;
+    int const y_column = format.y_column.value;
+    char const column_delim = format.delimiter.value.empty() ? ' ' : format.delimiter.value[0];
 
     while (getline(myfile, csv_line)) {
+        strip_cr(csv_line);
 
         std::stringstream ss(csv_line);
 
@@ -102,7 +105,7 @@ std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts
         if (is_number(frame_str)) {
             float const x_val = std::stof(x_str);
             float const y_val = std::stof(y_str);
-            if (opts.nan_handling == NaNHandling::Skip && (std::isnan(x_val) || std::isnan(y_val))) {
+            if (format.nan_handling == NaNHandling::Skip && (std::isnan(x_val) || std::isnan(y_val))) {
                 continue;
             }
             csv_vector.emplace_back(TimeFrameIndex(std::stoi(frame_str)), Point2D<float>{x_val, y_val});
@@ -110,11 +113,27 @@ std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts
     }
     std::cout.flush();
 
-    std::cout << "Read " << csv_vector.size() << " lines from " << opts.filepath << std::endl;
+    std::cout << "Read " << csv_vector.size() << " lines from " << filepath << std::endl;
 
     line_output.insert(csv_vector.begin(), csv_vector.end());
 
     return line_output;
+}
+
+std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts) {
+    CSVPointLoadFormat fmt;
+    fmt.frame_column = opts.frame_column;
+    fmt.x_column = opts.x_column;
+    fmt.y_column = opts.y_column;
+    fmt.delimiter = opts.column_delim;
+    fmt.nan_handling = opts.nan_handling;
+    if (opts.height.has_value()) {
+        fmt.height = *opts.height;
+    }
+    if (opts.width.has_value()) {
+        fmt.width = *opts.width;
+    }
+    return load(opts.filepath, fmt);
 }
 
 std::map<std::string, std::map<TimeFrameIndex, Point2D<float>>> load_multiple_points_from_csv(std::string const & filename, int const frame_column) {
@@ -167,23 +186,25 @@ std::map<std::string, std::map<TimeFrameIndex, Point2D<float>>> load_multiple_po
     return data;
 }
 
-bool save(PointData const * point_data, CSVPointSaverOptions const & opts) {
+bool save(std::string const & filepath,
+          PointData const * point_data,
+          CSVPointSaveFormat const & format) {
     assert(point_data && "save: point_data must not be null");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
-        if (opts.save_header) {
-            out << opts.header << opts.line_delim;
+        if (format.has_header) {
+            out << format.header << format.line_delim.value;
         }
 
         for (auto const & [time, entity_id, point]: point_data->flattened_data()) {
-            if (opts.nan_handling == NaNHandling::Skip && (std::isnan(point.x) || std::isnan(point.y))) {
+            if (format.nan_handling == NaNHandling::Skip && (std::isnan(point.x) || std::isnan(point.y))) {
                 continue;
             }
             out << time.getValue();
-            out << opts.delimiter << point.x << opts.delimiter << point.y;
-            out << opts.line_delim;
+            out << format.delimiter.value << point.x << format.delimiter.value << point.y;
+            out << format.line_delim.value;
         }
         return out.good();
     });
@@ -194,9 +215,19 @@ bool save(PointData const * point_data, CSVPointSaverOptions const & opts) {
     return ok;
 }
 
-std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> load_dlc_csv(DLCPointLoaderOptions const & opts) {
-    std::string const & filepath = opts.filepath;
+bool save(PointData const * point_data, CSVPointSaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    CSVPointSaveFormat fmt;
+    fmt.delimiter = opts.delimiter;
+    fmt.line_delim = opts.line_delim;
+    fmt.has_header = opts.save_header;
+    fmt.header = opts.header;
+    fmt.nan_handling = opts.nan_handling;
+    return save(target_path.string(), point_data, fmt);
+}
 
+std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
+load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
         std::cerr << "Error: Could not open file " << filepath << std::endl;
@@ -205,9 +236,8 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
 
     std::string ln, ele;
 
-    // Get options with defaults via helper methods
-    int const frame_column = opts.frame_column;
-    float const likelihood_threshold = opts.likelihood_threshold;
+    int const frame_column = format.frame_column.value;
+    float const likelihood_threshold = format.likelihood_threshold.value;
 
     // Skip the "scorer" row (first row)
     getline(file, ln);
@@ -352,26 +382,38 @@ std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>> lo
     return data;
 }
 
+std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
+load_dlc_csv(DLCPointLoaderOptions const & opts) {
+    DLCPointLoadFormat fmt;
+    fmt.frame_column = opts.frame_column;
+    fmt.likelihood_threshold = opts.likelihood_threshold;
+    if (opts.height.has_value()) {
+        fmt.height = *opts.height;
+    }
+    if (opts.width.has_value()) {
+        fmt.width = *opts.width;
+    }
+    return load_dlc_csv(opts.filepath, fmt);
+}
+
 std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_dlc(std::string const & file_path, nlohmann::basic_json<> const & item) {
+    nlohmann::json const obj = item.is_object() ? item : nlohmann::json::object();
 
-    // Inject filepath into JSON for reflection-based parsing
-    auto json_with_path = item;
-    json_with_path["filepath"] = file_path;
-
-    // Use reflection-based parsing
-    auto result = Neuralyzer::Reflection::parseJson<DLCPointLoaderOptions>(json_with_path);
+    auto result = Neuralyzer::Reflection::parseJson<DLCPointLoadFormat>(obj);
     if (!result) {
-        std::cerr << "Error parsing DLCPointLoaderOptions: " << result.error()->what() << std::endl;
+        auto const err = result.error();
+        std::cerr << "Error parsing DLCPointLoadFormat: "
+                  << (err ? err->what() : "unknown error") << std::endl;
         return {};
     }
 
-    auto const opts = result.value();
-    if (auto err = validate(opts)) {
-        std::cerr << "Error validating DLCPointLoaderOptions: " << *err << std::endl;
+    auto const & fmt = result.value();
+    if (auto err = parameter_schema::detail::validateFields(fmt)) {
+        std::cerr << "Error validating DLCPointLoadFormat: " << *err << std::endl;
         return {};
     }
 
-    auto dlc_data = load_dlc_csv(opts);
+    auto dlc_data = load_dlc_csv(file_path, fmt);
 
     std::map<std::string, std::shared_ptr<PointData>> output;
 

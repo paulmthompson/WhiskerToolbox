@@ -188,4 +188,32 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         CHECK(std::filesystem::exists(test_dir / "mask_0001.bmp"));
         CHECK(std::filesystem::file_size(test_dir / "mask_0001.bmp") > 0);
     }
+
+    SECTION("Path-free ImageMaskSaveFormat and ImageMaskLoadFormat round-trip") {
+        auto mask_data = std::make_shared<MaskData>();
+        mask_data->setImageSize(ImageSize{32, 32});
+        mask_data->addAtTime(TimeFrameIndex(3), Mask2D({{4, 4}, {5, 4}, {6, 4}}), NotifyObservers::No);
+
+        auto const fmt_dir = test_dir / "fmt_roundtrip";
+        ImageMaskSaveFormat save_fmt;
+        save_fmt.image_format = MaskImageFormat::PNG;
+        save_fmt.filename_prefix = "f_";
+        save_fmt.frame_number_padding = 4;
+        save_fmt.image_width = 32;
+        save_fmt.image_height = 32;
+        save_fmt.overwrite_existing = true;
+
+        REQUIRE(save(fmt_dir.string(), mask_data.get(), save_fmt));
+        REQUIRE(std::filesystem::exists(fmt_dir / "f_0003.png"));
+
+        ImageMaskLoadFormat load_fmt;
+        load_fmt.file_pattern = "*.png";
+        load_fmt.filename_prefix = "f_";
+        load_fmt.threshold_value = 128;
+
+        auto loaded = load(fmt_dir.string(), load_fmt);
+        REQUIRE(loaded != nullptr);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex(3)).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex(3))[0].size() == 3);
+    }
 }

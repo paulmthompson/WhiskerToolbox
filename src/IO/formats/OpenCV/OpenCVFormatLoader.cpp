@@ -1,9 +1,13 @@
 #include "OpenCVFormatLoader.hpp"
 
+#include "CoreUtilities/json_reflection.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "maskdata/Mask_Data_Image.hpp"
 #include "maskdata/Mask_Data_Image_Schema.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 
 LoadResult OpenCVFormatLoader::load(std::string const & filepath,
@@ -43,20 +47,34 @@ LoadResult OpenCVFormatLoader::save(std::string const & filepath,
         // Cast void pointer back to MaskData
         auto const * mask_data = static_cast<MaskData const *>(data);
 
-        // Convert JSON config to ImageMaskSaverOptions
-        ImageMaskSaverOptions save_opts;
-        save_opts.parent_dir = config.value("parent_dir", ".");
-        save_opts.image_format = config.value("image_format", "PNG");
-        save_opts.filename_prefix = config.value("filename_prefix", "");
-        save_opts.frame_number_padding = config.value("frame_number_padding", 4);
-        save_opts.image_width = config.value("image_width", 640);
-        save_opts.image_height = config.value("image_height", 480);
-        save_opts.background_value = config.value("background_value", 0);
-        save_opts.mask_value = config.value("mask_value", 255);
-        save_opts.overwrite_existing = config.value("overwrite_existing", false);
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        // Accept case-insensitive image_format strings (e.g. "png" -> "PNG")
+        if (obj.contains("image_format") && obj["image_format"].is_string()) {
+            std::string fmt_str = obj["image_format"].get<std::string>();
+            std::transform(fmt_str.begin(), fmt_str.end(), fmt_str.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            obj["image_format"] = fmt_str;
+        }
 
-        // Call the existing save function
-        if (::save(mask_data, save_opts)) {
+        auto fmt_result = Neuralyzer::Reflection::parseJson<ImageMaskSaveFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("OpenCV image mask save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
+
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("OpenCV image mask save validation failed: " + *err);
+        }
+
+        // Honor filepath (directory) directly; preserve legacy parent_dir override if provided
+        std::string const target_dir =
+                (obj.contains("parent_dir") && obj["parent_dir"].is_string())
+                        ? obj["parent_dir"].get<std::string>()
+                        : filepath;
+
+        if (::save(target_dir, mask_data, fmt)) {
             LoadResult result;
             result.success = true;
             return result;
@@ -99,37 +117,28 @@ std::vector<SaverInfo> OpenCVFormatLoader::getSaverInfo() const {
 LoadResult OpenCVFormatLoader::loadMaskDataImage(std::string const & filepath,
                                                  nlohmann::json const & config) {
     try {
-        // Configure image loading parameters
-        ImageMaskLoaderOptions load_opts;
-        load_opts.directory_path = filepath;// filepath is actually directory path for images
-
-        // Extract configuration with defaults
-        if (config.contains("file_pattern")) {
-            load_opts.file_pattern = config["file_pattern"];
-        }
-        if (config.contains("filename_prefix")) {
-            load_opts.filename_prefix = config["filename_prefix"];
-        }
-        if (config.contains("frame_number_padding")) {
-            load_opts.frame_number_padding = config["frame_number_padding"];
-        }
-        if (config.contains("threshold_value")) {
-            load_opts.threshold_value = config["threshold_value"];
-        }
-        if (config.contains("invert_mask")) {
-            load_opts.invert_mask = config["invert_mask"];
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = Neuralyzer::Reflection::parseJson<ImageMaskLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("OpenCV image mask load parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
         }
 
-        // Load using existing image loading functionality
-        auto loaded_mask_data = ::load(load_opts);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("OpenCV image mask load validation failed: " + *err);
+        }
+
+        auto loaded_mask_data = ::load(filepath, fmt);
         if (!loaded_mask_data) {
             return LoadResult("Failed to load image MaskData from: " + filepath);
         }
 
         // Apply image size override from config if specified
-        if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             loaded_mask_data->setImageSize(ImageSize(width, height));
         }
 

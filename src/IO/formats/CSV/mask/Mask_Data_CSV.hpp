@@ -19,6 +19,7 @@
 
 #include "CoreGeometry/masks.hpp"
 #include "IO/core/LoaderOptionsConcepts.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <map>
@@ -29,14 +30,46 @@
 class MaskData;
 
 /**
+ * @brief Path-free format options for loading MaskData from a CSV file using Run-Length Encoding.
+ */
+struct CSVMaskRLELoadFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};    ///< Column delimiter
+    parameter_schema::ColumnDelimiter rle_delimiter{","};///< Delimiter within RLE data
+    bool has_header = true;                              ///< Whether file has a header row
+    std::string header_identifier = "Frame";             ///< String to identify header row
+    std::optional<parameter_schema::PositiveInt> height; ///< Optional image height in pixels (>= 1)
+    std::optional<parameter_schema::PositiveInt> width;  ///< Optional image width in pixels (>= 1)
+};
+
+/**
+ * @brief Path-free format options for saving MaskData to a CSV file using Run-Length Encoding.
+ */
+struct CSVMaskRLESaveFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};    ///< Column delimiter
+    parameter_schema::ColumnDelimiter rle_delimiter{","};///< Delimiter within RLE data
+    bool has_header = true;                              ///< Whether to write a header row
+    std::string header = "Frame,RLE";                    ///< Header text
+};
+
+/**
+ * @brief Load MaskData from a CSV file with RLE encoding using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, std::vector<Mask2D>> load(
+        std::string const & filepath,
+        CSVMaskRLELoadFormat const & format = {});
+
+/**
+ * @brief Save MaskData to a CSV file with RLE encoding using path-free format options.
+ * @pre mask_data must not be null.
+ */
+DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
+                               MaskData const * mask_data,
+                               CSVMaskRLESaveFormat const & format = {});
+
+/**
  * @struct CSVMaskRLELoaderOptions
  *
- * @brief Plain options struct for loading MaskData from a single CSV file using Run-Length Encoding.
- *
- * The CSV file should have a frame column followed by a quoted RLE-encoded string
- * of (y, x_start, length) triplets representing horizontal pixel runs.
- *
- * @note This struct conforms to ValidLoaderOptions concept.
+ * @brief Legacy options struct for loading MaskData from a CSV file using RLE (bundles filepath).
  */
 struct CSVMaskRLELoaderOptions {
     std::string filepath;                   ///< Path to the CSV file (required)

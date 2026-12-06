@@ -16,6 +16,8 @@
 #include "IO/formats/Numpy/NumpyFormatLoader.hpp"
 #include "IO/formats/Numpy/tensordata/Tensor_Data_numpy_Schema.hpp"
 #include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -31,8 +33,10 @@
 #include "IO/formats/OpenCV/OpenCVFormatLoader.hpp"
 #endif
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -250,7 +254,7 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoad
     CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
 }
 
-TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoaderOptions schema",
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoadFormat schema",
           "[LoaderRegistry][BinaryFormatLoader]") {
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<BinaryFormatLoader>());
@@ -263,7 +267,9 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoader
     CHECK(info.data_type == DM_DataType::Analog);
     CHECK(info.supports_batch);
 
-    REQUIRE(info.schema.fields.size() == 12);
+    REQUIRE(info.schema.fields.size() == 10);
+    CHECK(info.schema.field("filepath") == nullptr);
+    CHECK(info.schema.field("parent_dir") == nullptr);
 
     for (auto const & field: info.schema.fields) {
         INFO("Checking tooltip for field: " << field.name);
@@ -272,12 +278,64 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoader
 
     auto const * binary_data_type = info.schema.field("binary_data_type");
     REQUIRE(binary_data_type != nullptr);
+    CHECK(binary_data_type->type_name == "enum");
     CHECK(binary_data_type->allowed_values ==
           std::vector<std::string>{"int8", "int16", "uint16", "float32", "float64"});
 
     auto const * num_channels = info.schema.field("num_channels");
     REQUIRE(num_channels != nullptr);
     CHECK(num_channels->min_value == std::optional<double>{1.0});
+
+    auto const * stride = info.schema.field("stride");
+    REQUIRE(stride != nullptr);
+    CHECK(stride->min_value == std::optional<double>{1.0});
+
+    auto const * offset = info.schema.field("offset");
+    REQUIRE(offset != nullptr);
+    CHECK(offset->min_value == std::optional<double>{0.0});
+
+    SECTION("BinaryAnalogLoadFormat loads and validates via LoaderRegistry") {
+        auto const tmp_dir =
+                std::filesystem::temp_directory_path() / "whisker_binary_analog_fmt_test";
+        std::filesystem::remove_all(tmp_dir);
+        std::filesystem::create_directories(tmp_dir);
+
+        auto const bin_path = (tmp_dir / "samples.bin").string();
+        {
+            std::ofstream f(bin_path, std::ios::binary);
+            std::vector<int16_t> const raw = {10, 100, 20, 200, 30, 300};
+            f.write(reinterpret_cast<char const *>(raw.data()),
+                    static_cast<std::streamsize>(raw.size() * sizeof(int16_t)));
+        }
+
+        auto const batch = registry.tryLoadBatch(
+                "binary", DM_DataType::Analog, bin_path,
+                nlohmann::json{{"num_channels", 2}, {"binary_data_type", "int16"}});
+        REQUIRE(batch.success);
+        REQUIRE(batch.results.size() == 2);
+        auto ch0 = std::get<std::shared_ptr<AnalogTimeSeries>>(batch.results[0].data);
+        auto ch1 = std::get<std::shared_ptr<AnalogTimeSeries>>(batch.results[1].data);
+        REQUIRE(ch0 != nullptr);
+        REQUIRE(ch1 != nullptr);
+        CHECK(ch0->getNumSamples() == 3);
+        CHECK(ch1->getNumSamples() == 3);
+
+        // Validation catches invalid enum string, num_channels < 1, header_size < 0, stride < 1
+        CHECK_FALSE(registry.tryLoadBatch("binary", DM_DataType::Analog, bin_path,
+                                          nlohmann::json{{"binary_data_type", "int128"}})
+                            .success);
+        CHECK_FALSE(registry.tryLoadBatch("binary", DM_DataType::Analog, bin_path,
+                                          nlohmann::json{{"num_channels", 0}})
+                            .success);
+        CHECK_FALSE(registry.tryLoadBatch("binary", DM_DataType::Analog, bin_path,
+                                          nlohmann::json{{"header_size", -4}})
+                            .success);
+        CHECK_FALSE(registry.tryLoadBatch("binary", DM_DataType::Analog, bin_path,
+                                          nlohmann::json{{"stride", 0}})
+                            .success);
+
+        std::filesystem::remove_all(tmp_dir);
+    }
 }
 
 TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderOptions schema",
@@ -595,7 +653,7 @@ TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVMaskRLELoaderOptions via getLoaderInfo") {
+    SECTION("CSVMaskRLELoadFormat via getLoaderInfo") {
         auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
         REQUIRE(mask_loaders.size() == 1);
 
@@ -604,7 +662,8 @@ TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
         CHECK(info.data_type == DM_DataType::Mask);
         CHECK_FALSE(info.supports_batch);
 
-        REQUIRE(info.schema.fields.size() == 7);
+        REQUIRE(info.schema.fields.size() == 6);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -621,14 +680,17 @@ TEST_CASE("CSVLoader Mask RLE loader and saver schemas are annotated",
         CHECK(rle_delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
     }
 
-    SECTION("CSVMaskRLESaverOptions via getSaverInfo") {
+    SECTION("CSVMaskRLESaveFormat via getSaverInfo") {
         auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
         REQUIRE(mask_savers.size() == 1);
 
         auto const & info = mask_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Mask);
-        REQUIRE(info.schema.fields.size() == 6);
+        REQUIRE(info.schema.fields.size() == 4);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
 
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
@@ -642,7 +704,7 @@ TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVPointLoaderOptions and DLCPointLoaderOptions via getLoaderInfo") {
+    SECTION("CSVPointLoadFormat and DLCPointLoadFormat via getLoaderInfo") {
         auto point_loaders = registry.getSupportedLoadFormats(DM_DataType::Points);
         REQUIRE(point_loaders.size() == 2);
 
@@ -650,7 +712,10 @@ TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
         CHECK(csv_info.format == "csv");
         CHECK(csv_info.data_type == DM_DataType::Points);
         CHECK_FALSE(csv_info.supports_batch);
-        REQUIRE(csv_info.schema.fields.size() == 8);
+        REQUIRE(csv_info.schema.fields.size() == 7);
+        CHECK(csv_info.schema.field("filepath") == nullptr);
+        CHECK(csv_info.schema.field("delimiter") != nullptr);
+        CHECK(csv_info.schema.field("column_delim") == nullptr);
         for (auto const & field: csv_info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -664,7 +729,8 @@ TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
         CHECK(dlc_info.format == "dlc_csv");
         CHECK(dlc_info.data_type == DM_DataType::Points);
         CHECK(dlc_info.supports_batch);
-        REQUIRE(dlc_info.schema.fields.size() == 5);
+        REQUIRE(dlc_info.schema.fields.size() == 4);
+        CHECK(dlc_info.schema.field("filepath") == nullptr);
         for (auto const & field: dlc_info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -674,14 +740,17 @@ TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
         CHECK(likelihood->min_value == std::optional<double>{0.0});
     }
 
-    SECTION("CSVPointSaverOptions via getSaverInfo") {
+    SECTION("CSVPointSaveFormat via getSaverInfo") {
         auto point_savers = registry.getSupportedSaveFormats(DM_DataType::Points);
         REQUIRE(point_savers.size() == 1);
 
         auto const & info = point_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Points);
-        REQUIRE(info.schema.fields.size() == 7);
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -743,7 +812,7 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CapnProtoFormatLoader>());
 
-    SECTION("BinaryLineLoaderOptions via getLoaderInfo") {
+    SECTION("CapnProtoLineFormat via getLoaderInfo") {
         auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
         REQUIRE(line_loaders.size() == 1);
 
@@ -751,25 +820,51 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
         CHECK(info.format == "capnp");
         CHECK(info.data_type == DM_DataType::Line);
         CHECK_FALSE(info.supports_batch);
-        REQUIRE(info.schema.fields.size() == 1);
-        for (auto const & field: info.schema.fields) {
-            INFO("Checking tooltip for field: " << field.name);
-            CHECK_FALSE(field.tooltip.empty());
-        }
+        CHECK_FALSE(info.is_directory);
+        CHECK_FALSE(info.file_filter.empty());
+        CHECK(info.schema.fields.empty());
     }
 
-    SECTION("BinaryLineSaverOptions via getSaverInfo") {
+    SECTION("CapnProtoLineFormat via getSaverInfo") {
         auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
         REQUIRE(line_savers.size() == 1);
 
         auto const & info = line_savers[0];
         CHECK(info.format == "capnp");
         CHECK(info.data_type == DM_DataType::Line);
-        REQUIRE(info.schema.fields.size() == 2);
-        for (auto const & field: info.schema.fields) {
-            INFO("Checking tooltip for field: " << field.name);
-            CHECK_FALSE(field.tooltip.empty());
-        }
+        CHECK_FALSE(info.is_directory);
+        CHECK_FALSE(info.file_filter.empty());
+        CHECK(info.schema.fields.empty());
+    }
+
+    SECTION("CapnProtoFormatLoader save and load round-trip honors filepath with empty config") {
+        auto const tmp_dir =
+                std::filesystem::temp_directory_path() / "whisker_capnp_format_roundtrip_test";
+        std::filesystem::remove_all(tmp_dir);
+
+        std::map<TimeFrameIndex, std::vector<Line2D>> input;
+        input[TimeFrameIndex{0}].push_back(Line2D{{1.5f, 2.5f}, {3.5f, 4.5f}});
+        input[TimeFrameIndex{7}].push_back(Line2D{{10.0f, 20.0f}, {30.0f, 40.0f}});
+        LineData line_data(input);
+        line_data.setImageSize(ImageSize{640, 480});
+
+        auto const capnp_path = (tmp_dir / "nested" / "lines.capnp").string();
+        auto const save_res = registry.trySave(
+                "capnp", DM_DataType::Line, capnp_path, nlohmann::json::object(), &line_data);
+        REQUIRE(save_res.success);
+        REQUIRE(std::filesystem::exists(capnp_path));
+
+        auto const load_res = registry.tryLoad(
+                "capnp", DM_DataType::Line, capnp_path, nlohmann::json::object());
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<LineData>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->getImageSize().width == 640);
+        CHECK(loaded->getImageSize().height == 480);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{7}).size() == 1);
+
+        std::filesystem::remove_all(tmp_dir);
     }
 }
 #endif
@@ -844,7 +939,7 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
 
-    SECTION("ImageMaskLoaderOptions via getLoaderInfo") {
+    SECTION("ImageMaskLoadFormat via getLoaderInfo") {
         auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
         REQUIRE(mask_loaders.size() == 1);
 
@@ -852,7 +947,10 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         CHECK(info.format == "image");
         CHECK(info.data_type == DM_DataType::Mask);
         CHECK_FALSE(info.supports_batch);
-        REQUIRE(info.schema.fields.size() == 6);
+        CHECK(info.is_directory);
+        CHECK(info.file_filter.empty());
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("directory_path") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -864,7 +962,7 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         CHECK(threshold->max_value == std::optional<double>{255.0});
     }
 
-    SECTION("ImageMaskSaverOptions via getSaverInfo") {
+    SECTION("ImageMaskSaveFormat via getSaverInfo") {
         auto mask_savers = registry.getSupportedSaveFormats(DM_DataType::Mask);
         REQUIRE(mask_savers.size() == 1);
 
@@ -873,11 +971,71 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         CHECK(info.data_type == DM_DataType::Mask);
         CHECK(info.is_directory);
         CHECK(info.file_filter.empty());
-        REQUIRE(info.schema.fields.size() == 9);
+        REQUIRE(info.schema.fields.size() == 8);
+        CHECK(info.schema.field("parent_dir") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
+
+        auto const * img_fmt = info.schema.field("image_format");
+        REQUIRE(img_fmt != nullptr);
+        CHECK(img_fmt->type_name == "enum");
+        CHECK(img_fmt->allowed_values == std::vector<std::string>{"PNG", "BMP", "TIFF", "JPG"});
+
+        auto const * img_w = info.schema.field("image_width");
+        REQUIRE(img_w != nullptr);
+        CHECK(img_w->min_value == std::optional<double>{1.0});
+    }
+
+    SECTION("OpenCVFormatLoader save and load round-trip honors filepath directory and validates") {
+        auto const tmp_dir =
+                std::filesystem::temp_directory_path() / "whisker_opencv_format_roundtrip_test";
+        std::filesystem::remove_all(tmp_dir);
+
+        MaskData mask_data;
+        mask_data.setImageSize(ImageSize{32, 32});
+        mask_data.addAtTime(TimeFrameIndex{2}, Mask2D({{5, 5}, {6, 5}, {7, 5}}), NotifyObservers::No);
+        mask_data.addAtTime(TimeFrameIndex{5}, Mask2D({{10, 12}, {11, 12}}), NotifyObservers::No);
+
+        auto const save_res = registry.trySave(
+                "image", DM_DataType::Mask, tmp_dir.string(),
+                nlohmann::json{{"image_format", "PNG"},
+                               {"filename_prefix", "m_"},
+                               {"frame_number_padding", 4},
+                               {"image_width", 32},
+                               {"image_height", 32},
+                               {"overwrite_existing", true}},
+                &mask_data);
+        REQUIRE(save_res.success);
+        CHECK(std::filesystem::exists(tmp_dir / "m_0002.png"));
+        CHECK(std::filesystem::exists(tmp_dir / "m_0005.png"));
+
+        auto const load_res = registry.tryLoad(
+                "image", DM_DataType::Mask, tmp_dir.string(),
+                nlohmann::json{{"file_pattern", "*.png"},
+                               {"filename_prefix", "m_"},
+                               {"threshold_value", 128}});
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<MaskData>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{2}).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex{2})[0].size() == 3);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{5}).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex{5})[0].size() == 2);
+
+        // Validation rejects invalid enum format, threshold > 255, and image_width < 1
+        CHECK_FALSE(registry.trySave("image", DM_DataType::Mask, tmp_dir.string(),
+                                     nlohmann::json{{"image_format", "GIF"}}, &mask_data)
+                            .success);
+        CHECK_FALSE(registry.trySave("image", DM_DataType::Mask, tmp_dir.string(),
+                                     nlohmann::json{{"image_width", 0}}, &mask_data)
+                            .success);
+        CHECK_FALSE(registry.tryLoad("image", DM_DataType::Mask, tmp_dir.string(),
+                                     nlohmann::json{{"threshold_value", 300}})
+                            .success);
+
+        std::filesystem::remove_all(tmp_dir);
     }
 }
 #endif
@@ -1386,6 +1544,128 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         CHECK_FALSE(registry.trySave("csv", DM_DataType::Line, single_path,
                                      nlohmann::json{{"precision", 99}}, &line_data)
                             .success);
+    }
+
+    SECTION("CSVMaskRLE round-trip, legacy save_header, and validation") {
+        MaskData mask_data;
+        mask_data.addAtTime(TimeFrameIndex{2}, Mask2D({{10, 5}, {11, 5}, {12, 5}}), NotifyObservers::No);
+        mask_data.addAtTime(TimeFrameIndex{9}, Mask2D({{1, 2}, {2, 2}, {4, 7}}), NotifyObservers::No);
+
+        auto const mask_path = (tmp_dir / "pilot_masks.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::Mask, mask_path,
+                                 nlohmann::json{{"delimiter", "\t"},
+                                                {"rle_delimiter", ";"},
+                                                {"has_header", true},
+                                                {"header", "Frame\tRLE"}},
+                                 &mask_data)
+                        .success);
+
+        auto const load_res = registry.tryLoad(
+                "csv", DM_DataType::Mask, mask_path,
+                nlohmann::json{{"delimiter", "\t"},
+                               {"rle_delimiter", ";"},
+                               {"has_header", true},
+                               {"width", 640},
+                               {"height", 480}});
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<MaskData>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->getImageSize().width == 640);
+        CHECK(loaded->getImageSize().height == 480);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{2}).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex{2})[0].size() == 3);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex{9}).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex{9})[0].size() == 3);
+
+        // Legacy "save_header": false
+        auto const no_hdr_path = (tmp_dir / "pilot_masks_nohdr.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::Mask, no_hdr_path,
+                                 nlohmann::json{{"save_header", false}}, &mask_data)
+                        .success);
+        auto const no_hdr_res = registry.tryLoad(
+                "csv", DM_DataType::Mask, no_hdr_path, nlohmann::json{{"has_header", false}});
+        REQUIRE(no_hdr_res.success);
+
+        // Validation catches height < 1 and empty rle_delimiter
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Mask, mask_path,
+                                     nlohmann::json{{"height", 0}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Mask, mask_path,
+                                     nlohmann::json{{"rle_delimiter", ""}})
+                            .success);
+    }
+
+    SECTION("CSVPoint round-trip, nan_handling fix, legacy column_delim, and validation") {
+        float const nan_val = std::numeric_limits<float>::quiet_NaN();
+        std::map<TimeFrameIndex, Point2D<float>> pts;
+        pts[TimeFrameIndex{0}] = Point2D<float>{nan_val, 5.0f};
+        pts[TimeFrameIndex{1}] = Point2D<float>{10.5f, 20.25f};
+        pts[TimeFrameIndex{2}] = Point2D<float>{30.0f, 40.0f};
+        PointData const point_data(pts);
+
+        // Save with nan_handling = Include (previously ignored in CSVLoader::savePointDataCSV)
+        auto const pt_path = (tmp_dir / "pilot_points.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::Points, pt_path,
+                                 nlohmann::json{{"delimiter", "\t"},
+                                                {"line_delim", "\r\n"},
+                                                {"has_header", true},
+                                                {"header", "frame\tx\ty"},
+                                                {"nan_handling", "Include"}},
+                                 &point_data)
+                        .success);
+
+        auto const include_res = registry.tryLoad(
+                "csv", DM_DataType::Points, pt_path,
+                nlohmann::json{{"delimiter", "\t"},
+                               {"nan_handling", "Include"},
+                               {"width", 640},
+                               {"height", 480}});
+        REQUIRE(include_res.success);
+        auto loaded_include = std::get<std::shared_ptr<PointData>>(include_res.data);
+        REQUIRE(loaded_include != nullptr);
+        CHECK(loaded_include->getImageSize().width == 640);
+        CHECK(loaded_include->getImageSize().height == 480);
+        CHECK(loaded_include->getAtTime(TimeFrameIndex{0}).size() == 1);
+        CHECK(std::isnan(loaded_include->getAtTime(TimeFrameIndex{0})[0].x));
+        CHECK(loaded_include->getAtTime(TimeFrameIndex{1}).size() == 1);
+
+        // Legacy "column_delim" still works, default nan_handling skips NaN row
+        auto const legacy_res = registry.tryLoad(
+                "csv", DM_DataType::Points, pt_path,
+                nlohmann::json{{"column_delim", "\t"}});
+        REQUIRE(legacy_res.success);
+        auto loaded_skip = std::get<std::shared_ptr<PointData>>(legacy_res.data);
+        REQUIRE(loaded_skip != nullptr);
+        CHECK(loaded_skip->getAtTime(TimeFrameIndex{0}).empty());
+        CHECK(loaded_skip->getAtTime(TimeFrameIndex{1}).size() == 1);
+        CHECK(loaded_skip->getAtTime(TimeFrameIndex{2}).size() == 1);
+
+        // Validation catches negative columns and negative likelihood_threshold
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Points, pt_path,
+                                     nlohmann::json{{"frame_column", -1}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("dlc_csv", DM_DataType::Points, pt_path,
+                                     nlohmann::json{{"likelihood_threshold", -0.5f}})
+                            .success);
+    }
+
+    SECTION("All CSV loader and saver schemas are 100% path-free") {
+        auto checkPathFree = [](ParameterSchema const & schema) {
+            CHECK(schema.field("filepath") == nullptr);
+            CHECK(schema.field("file_path") == nullptr);
+            CHECK(schema.field("filename") == nullptr);
+            CHECK(schema.field("parent_dir") == nullptr);
+            CHECK(schema.field("directory_path") == nullptr);
+            CHECK(schema.field("save_header") == nullptr);
+        };
+        for (auto const & info: registry.getSupportedLoadFormats()) {
+            INFO("Checking path-free CSV loader: " << info.format << " (" << info.description << ")");
+            checkPathFree(info.schema);
+        }
+        for (auto const & info: registry.getSupportedSaveFormats()) {
+            INFO("Checking path-free CSV saver: " << info.format << " (" << info.description << ")");
+            checkPathFree(info.schema);
+        }
     }
 
     std::filesystem::remove_all(tmp_dir);

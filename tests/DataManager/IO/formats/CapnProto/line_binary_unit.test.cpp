@@ -202,6 +202,27 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         REQUIRE(std::filesystem::file_size(test_dir / "success_check.capnp") > 0);
     }
 
+    SECTION("Path-free CapnProtoLineFormat round-trip") {
+        std::map<TimeFrameIndex, std::vector<Line2D>> input;
+        input[TimeFrameIndex(3)].push_back(Line2D{{1.25f, 2.5f}, {3.75f, 4.0f}});
+        input[TimeFrameIndex(9)].push_back(Line2D{{-5.5f, 6.5f}});
+
+        LineData line_data(input);
+        line_data.setImageSize(ImageSize{800, 600});
+
+        auto const fmt_path = (test_dir / "sub" / "format_roundtrip.capnp").string();
+        REQUIRE(save(fmt_path, line_data, CapnProtoLineFormat{}));
+
+        auto loaded = ::load(fmt_path, CapnProtoLineFormat{});
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->getImageSize().width == 800);
+        CHECK(loaded->getImageSize().height == 600);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex(3)).size() == 1);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex(9)).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex(3))[0][0].x == 1.25f);
+        CHECK(loaded->getAtTime(TimeFrameIndex(9))[0][0].y == 6.5f);
+    }
+
     // Cleanup
     std::filesystem::remove_all(test_dir);
 }

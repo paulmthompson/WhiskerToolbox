@@ -1,6 +1,6 @@
 /**
  * @file Line_Data_Binary_Schema.cpp
- * @brief ParameterSchema extraction and UI annotations for CapnProto binary LineData options.
+ * @brief ParameterSchema extraction for CapnProto binary LineData format.
  */
 #include "Line_Data_Binary_Schema.hpp"
 
@@ -8,21 +8,9 @@
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
 ParameterSchema getBinaryLineLoaderSchema() {
-    using parameter_schema::detail::extractParameterSchema;
-    using parameter_schema::detail::requireField;
-
-    return extractParameterSchema<BinaryLineLoaderOptions>([](ParameterSchema & schema) {
-        requireField(schema, "file_path").tooltip =
-                "Path to the CapnProto-encoded binary line data file";
-    });
+    return parameter_schema::detail::extractRawParameterSchema<CapnProtoLineFormat>();
 }
 
 ParameterSchema getBinaryLineSaverSchema() {
-    using parameter_schema::detail::extractParameterSchema;
-    using parameter_schema::detail::requireField;
-
-    return extractParameterSchema<BinaryLineSaverOptions>([](ParameterSchema & schema) {
-        requireField(schema, "filename").tooltip = "Output filename for the binary CapnProto file";
-        requireField(schema, "parent_dir").tooltip = "Directory in which to create the output file";
-    });
+    return parameter_schema::detail::extractRawParameterSchema<CapnProtoLineFormat>();
 }

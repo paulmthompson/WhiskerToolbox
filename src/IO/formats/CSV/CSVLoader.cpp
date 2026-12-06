@@ -76,7 +76,10 @@ LoadResult CSVLoader::load(std::string const & filepath,
             // Check if DLC format
             std::string const csv_layout = config.value("csv_layout", "");
             std::string const format = config.value("format", "csv");
-            if (csv_layout == "dlc" || format == "dlc_csv") {
+            bool const has_dlc_keys = config.is_object() &&
+                                      (config.contains("likelihood_threshold") ||
+                                       config.contains("bodypart"));
+            if (csv_layout == "dlc" || format == "dlc_csv" || has_dlc_keys) {
                 return loadPointDataDLC(filepath, config);
             }
             return loadPointDataCSV(filepath, config);
@@ -390,30 +393,34 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
                                        nlohmann::json const & config) {
     try {
-        auto opts_result = parseJson<CSVPointLoaderOptions>(config);
-
-        if (!opts_result) {
-            return LoadResult("CSVPointLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        // Legacy compatibility: accept "column_delim" when "delimiter" is not specified
+        if (obj.contains("column_delim") && !obj.contains("delimiter")) {
+            obj["delimiter"] = obj["column_delim"];
         }
 
-        auto opts = opts_result.value();
-        opts.filepath = filepath;
+        auto fmt_result = parseJson<CSVPointLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSVPointLoader parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return LoadResult("CSVPointLoader validation failed: " + *err);
         }
 
-        auto point_map = ::load(opts);
+        auto point_map = ::load(filepath, fmt);
 
         auto point_data = std::make_shared<PointData>(point_map);
 
         // Apply image size if specified in loader options
-        if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             point_data->setImageSize(ImageSize{width, height});
         }
 
@@ -430,26 +437,23 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
                                        nlohmann::json const & config) {
     try {
-        // Add filepath to config for reflection parsing
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
-
-        auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
-
-        if (!opts_result) {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
             return LoadResult("DLCPointLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+                              std::string(err ? err->what() : "unknown error"));
         }
 
-        auto opts = opts_result.value();
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return LoadResult("DLCPointLoader validation failed: " + *err);
         }
 
         // Check for specific bodypart
-        std::string const bodypart = config.value("bodypart", "");
+        std::string const bodypart = obj.value("bodypart", "");
 
-        auto all_bodyparts = load_dlc_csv(opts);
+        auto all_bodyparts = load_dlc_csv(filepath, fmt);
 
         if (all_bodyparts.empty()) {
             return LoadResult("No bodyparts found in DLC file: " + filepath);
@@ -462,10 +466,10 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
                 return LoadResult("Bodypart '" + bodypart + "' not found in DLC file");
             }
             auto point_data = std::make_shared<PointData>(it->second);
-            if (opts.height.has_value() && opts.width.has_value()) {
-                point_data->setImageSize(ImageSize{*opts.width, *opts.height});
-            } else if (config.contains("image_width") && config.contains("image_height")) {
-                point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
+            if (fmt.height.has_value() && fmt.width.has_value()) {
+                point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            } else if (obj.contains("image_width") && obj.contains("image_height")) {
+                point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
             }
             std::cout << "CSVLoader: Loaded DLC bodypart '" << bodypart
                       << "' with " << it->second.size() << " frames" << std::endl;
@@ -475,10 +479,10 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         // Return first bodypart
         auto const & first = all_bodyparts.begin();
         auto point_data = std::make_shared<PointData>(first->second);
-        if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{*opts.width, *opts.height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
         }
         std::cout << "CSVLoader: Loaded first DLC bodypart '" << first->first
                   << "' with " << first->second.size() << " frames" << std::endl;
@@ -492,23 +496,20 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
 BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
                                                  nlohmann::json const & config) {
     try {
-        // Add filepath to config for reflection parsing
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
-
-        auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
-
-        if (!opts_result) {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
             return BatchLoadResult::error("DLCPointLoader parsing failed: " +
-                                          std::string(opts_result.error()->what()));
+                                          std::string(err ? err->what() : "unknown error"));
         }
 
-        auto opts = opts_result.value();
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
         }
 
-        auto all_bodyparts = load_dlc_csv(opts);
+        auto all_bodyparts = load_dlc_csv(filepath, fmt);
 
         if (all_bodyparts.empty()) {
             return BatchLoadResult::error("No bodyparts found in DLC file: " + filepath);
@@ -540,20 +541,20 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
     try {
         auto const * point_data = static_cast<PointData const *>(data);
 
-        CSVPointSaverOptions save_opts;
+        auto fmt_result = parseJson<CSVPointSaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV point save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV point save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(point_data, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, point_data, fmt);
         if (!ok) {
             return LoadResult("CSV point save failed: I/O error writing file");
         }
@@ -1001,33 +1002,20 @@ BatchLoadResult CSVLoader::loadDigitalIntervalBinaryStateBatch(std::string const
 LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
                                       nlohmann::json const & config) {
     try {
-        CSVMaskRLELoaderOptions opts;
-        opts.filepath = filepath;
-
-        if (config.contains("delimiter")) {
-            opts.delimiter = config["delimiter"].get<std::string>();
-        }
-        if (config.contains("rle_delimiter")) {
-            opts.rle_delimiter = config["rle_delimiter"].get<std::string>();
-        }
-        if (config.contains("has_header")) {
-            opts.has_header = config["has_header"].get<bool>();
-        }
-        if (config.contains("header_identifier")) {
-            opts.header_identifier = config["header_identifier"].get<std::string>();
-        }
-        if (config.contains("height")) {
-            opts.height = config["height"].get<int>();
-        }
-        if (config.contains("width")) {
-            opts.width = config["width"].get<int>();
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVMaskRLELoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSVMaskRLELoader parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
         }
 
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return LoadResult("CSVMaskRLELoader validation failed: " + *err);
         }
 
-        auto mask_map = ::load(opts);
+        auto mask_map = ::load(filepath, fmt);
 
         auto mask_data = std::make_shared<MaskData>();
         for (auto & [time, masks]: mask_map) {
@@ -1036,15 +1024,12 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
             }
         }
 
-        // Apply image size if specified in config
-        // Check new-style height/width fields first, fall back to legacy image_width/image_height
-        if (config.contains("height") && config.contains("width")) {
-            int const width = config["width"];
-            int const height = config["height"];
-            mask_data->setImageSize(ImageSize{width, height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            mask_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             mask_data->setImageSize(ImageSize{width, height});
         }
 
@@ -1063,20 +1048,20 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
     try {
         auto const * mask_data = static_cast<MaskData const *>(data);
 
-        CSVMaskRLESaverOptions save_opts;
+        auto fmt_result = parseJson<CSVMaskRLESaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV mask RLE save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV mask RLE save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("rle_delimiter")) save_opts.rle_delimiter = config["rle_delimiter"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(mask_data, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, mask_data, fmt);
         if (!ok) {
             return LoadResult("CSV mask RLE save failed: write error");
         }

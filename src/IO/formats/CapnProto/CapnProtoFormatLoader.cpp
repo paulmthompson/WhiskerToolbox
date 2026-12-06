@@ -4,6 +4,7 @@
 #include "linedata/Line_Data_Binary.hpp"
 #include "linedata/Line_Data_Binary_Schema.hpp"
 
+#include <filesystem>
 #include <iostream>
 
 LoadResult CapnProtoFormatLoader::load(std::string const & filepath,
@@ -44,13 +45,16 @@ LoadResult CapnProtoFormatLoader::save(std::string const & filepath,
         // Cast void pointer back to LineData
         auto const * line_data = static_cast<LineData const *>(data);
 
-        // Convert JSON config to BinaryLineSaverOptions
-        BinaryLineSaverOptions save_opts;
-        save_opts.parent_dir = config.value("parent_dir", ".");
-        save_opts.filename = config.value("filename", "line_data.capnp");
+        // Honor filepath directly; preserve legacy parent_dir/filename overrides when provided in config
+        std::string target_path = filepath;
+        if (config.is_object() && (config.contains("parent_dir") || config.contains("filename"))) {
+            std::filesystem::path const p(filepath);
+            auto const parent_dir = config.value("parent_dir", p.parent_path().string());
+            auto const filename = config.value("filename", p.filename().string());
+            target_path = (std::filesystem::path(parent_dir) / filename).string();
+        }
 
-        // Call the existing save function
-        if (::save(*line_data, save_opts)) {
+        if (::save(target_path, *line_data, CapnProtoLineFormat{})) {
             LoadResult result;
             result.success = true;
             return result;
@@ -93,11 +97,7 @@ std::vector<SaverInfo> CapnProtoFormatLoader::getSaverInfo() const {
 LoadResult CapnProtoFormatLoader::loadLineDataCapnProto(std::string const & filepath,
                                                         nlohmann::json const & config) {
     try {
-        // Use existing CapnProto loading functionality
-        BinaryLineLoaderOptions opts;
-        opts.file_path = filepath;
-
-        auto loaded_line_data = ::load(opts);
+        auto loaded_line_data = ::load(filepath, CapnProtoLineFormat{});
         if (!loaded_line_data) {
             return LoadResult("Failed to load CapnProto LineData from: " + filepath);
         }

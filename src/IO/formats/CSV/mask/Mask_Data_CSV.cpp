@@ -115,12 +115,13 @@ std::optional<std::string> validate(CSVMaskRLELoaderOptions const & opts) {
     return std::nullopt;
 }
 
-std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const & opts) {
+std::map<TimeFrameIndex, std::vector<Mask2D>> load(std::string const & filepath,
+                                                   CSVMaskRLELoadFormat const & format) {
     std::map<TimeFrameIndex, std::vector<Mask2D>> data_map;
 
-    std::ifstream file(opts.filepath);
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        throw std::runtime_error("Could not open file: " + opts.filepath);
+        throw std::runtime_error("Could not open file: " + filepath);
     }
 
     std::string line;
@@ -128,12 +129,16 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const
     int loaded_masks = 0;
     bool is_first_line = true;
 
-    std::string const & delimiter = opts.delimiter;
-    std::string const & rle_delimiter = opts.rle_delimiter;
-    bool const has_header = opts.has_header;
-    std::string const & header_identifier = opts.header_identifier;
+    char const delim_char = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
+    std::string const & rle_delimiter = format.rle_delimiter.value;
+    bool const has_header = format.has_header;
+    std::string const & header_identifier = format.header_identifier;
 
     while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
         // Skip header if present
         if (is_first_line && has_header) {
             is_first_line = false;
@@ -144,7 +149,7 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const
         is_first_line = false;
 
         // Parse: Frame,"y,x_start,len,y,x_start,len,..."
-        size_t const comma_pos = line.find(delimiter[0]);
+        size_t const comma_pos = line.find(delim_char);
         if (comma_pos == std::string::npos) {
             continue;
         }
@@ -169,23 +174,40 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const
     }
 
     file.close();
-    std::cout << "Loaded " << loaded_masks << " masks from " << opts.filepath << std::endl;
+    std::cout << "Loaded " << loaded_masks << " masks from " << filepath << std::endl;
     return data_map;
 }
 
-bool save(MaskData const * mask_data, CSVMaskRLESaverOptions const & opts) {
+std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const & opts) {
+    CSVMaskRLELoadFormat fmt;
+    fmt.delimiter = opts.delimiter;
+    fmt.rle_delimiter = opts.rle_delimiter;
+    fmt.has_header = opts.has_header;
+    fmt.header_identifier = opts.header_identifier;
+    if (opts.height.has_value()) {
+        fmt.height = *opts.height;
+    }
+    if (opts.width.has_value()) {
+        fmt.width = *opts.width;
+    }
+    return load(opts.filepath, fmt);
+}
+
+bool save(std::string const & filepath,
+          MaskData const * mask_data,
+          CSVMaskRLESaveFormat const & format) {
     assert(mask_data && "save: mask_data must not be null");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
-        if (opts.save_header && !opts.header.empty()) {
-            out << opts.header << "\n";
+        if (format.has_header && !format.header.empty()) {
+            out << format.header << "\n";
         }
 
         for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
-            std::string const rle_str = encode_mask_rle(mask, opts.rle_delimiter);
-            out << time.getValue() << opts.delimiter << "\"" << rle_str << "\"\n";
+            std::string const rle_str = encode_mask_rle(mask, format.rle_delimiter.value);
+            out << time.getValue() << format.delimiter.value << "\"" << rle_str << "\"\n";
         }
         return out.good();
     });
@@ -194,4 +216,14 @@ bool save(MaskData const * mask_data, CSVMaskRLESaverOptions const & opts) {
         std::cout << "Successfully saved mask data (RLE) to " << target_path << std::endl;
     }
     return ok;
+}
+
+bool save(MaskData const * mask_data, CSVMaskRLESaverOptions const & opts) {
+    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    CSVMaskRLESaveFormat fmt;
+    fmt.delimiter = opts.delimiter;
+    fmt.rle_delimiter = opts.rle_delimiter;
+    fmt.has_header = opts.save_header;
+    fmt.header = opts.header;
+    return save(target_path.string(), mask_data, fmt);
 }

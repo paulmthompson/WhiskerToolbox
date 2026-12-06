@@ -211,4 +211,84 @@ FUZZ_TEST(CsvPointRoundTripFuzz, FuzzCsvPointRoundTripDelimiter)
                         fuzztest::Just(std::string("\t")),
                         fuzztest::Just(std::string(";"))));
 
+/**
+ * @brief Fuzz test exercising the path-free CSVPointSaveFormat / CSVPointLoadFormat API
+ *        across fuzzed delimiters, line endings, and header flags.
+ */
+void FuzzCsvPointFormatRoundTrip(
+        std::vector<int> const & frame_indices,
+        std::vector<float> const & x_coords,
+        std::vector<float> const & y_coords,
+        std::string const & delimiter,
+        std::string const & line_delim,
+        bool has_header) {
+    auto const n = std::min({frame_indices.size(), x_coords.size(), y_coords.size()});
+    if (n == 0) {
+        return;
+    }
+
+    for (size_t i = 0; i < n; ++i) {
+        if (!std::isfinite(x_coords[i]) || !std::isfinite(y_coords[i])) {
+            return;
+        }
+    }
+
+    std::map<TimeFrameIndex, Point2D<float>> input_map;
+    for (size_t i = 0; i < n; ++i) {
+        int const frame = std::abs(frame_indices[i]);
+        input_map[TimeFrameIndex(frame)] = Point2D<float>{x_coords[i], y_coords[i]};
+    }
+    if (input_map.empty()) {
+        return;
+    }
+
+    PointData const point_data(input_map);
+    auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_point_fmt";
+    std::filesystem::create_directories(temp_dir);
+    auto const filepath = (temp_dir / "fuzz_points_fmt.csv").string();
+
+    CSVPointSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.line_delim = line_delim;
+    save_fmt.has_header = has_header;
+    save_fmt.header = "frame" + delimiter + "x" + delimiter + "y";
+
+    ASSERT_TRUE(save(filepath, &point_data, save_fmt));
+
+    CSVPointLoadFormat load_fmt;
+    load_fmt.frame_column = 0;
+    load_fmt.x_column = 1;
+    load_fmt.y_column = 2;
+    load_fmt.delimiter = delimiter;
+
+    auto const loaded_map = load(filepath, load_fmt);
+    ASSERT_EQ(loaded_map.size(), input_map.size());
+
+    float constexpr tolerance = 1e-3F;
+    for (auto const & [frame, orig_point]: input_map) {
+        auto const it = loaded_map.find(frame);
+        ASSERT_NE(it, loaded_map.end());
+        EXPECT_NEAR(it->second.x, orig_point.x, std::max(tolerance, std::abs(orig_point.x) * 1e-5F));
+        EXPECT_NEAR(it->second.y, orig_point.y, std::max(tolerance, std::abs(orig_point.y) * 1e-5F));
+    }
+
+    std::filesystem::remove_all(temp_dir);
+}
+
+FUZZ_TEST(CsvPointRoundTripFuzz, FuzzCsvPointFormatRoundTrip)
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 10000)).WithMinSize(1).WithMaxSize(50),
+                fuzztest::VectorOf(fuzztest::InRange(-1e3F, 1e3F)).WithMinSize(1).WithMaxSize(50),
+                fuzztest::VectorOf(fuzztest::InRange(-1e3F, 1e3F)).WithMinSize(1).WithMaxSize(50),
+                fuzztest::OneOf(
+                        fuzztest::Just(std::string(",")),
+                        fuzztest::Just(std::string("\t")),
+                        fuzztest::Just(std::string(";")),
+                        fuzztest::Just(std::string("|")),
+                        fuzztest::Just(std::string(" "))),
+                fuzztest::OneOf(
+                        fuzztest::Just(std::string("\n")),
+                        fuzztest::Just(std::string("\r\n"))),
+                fuzztest::Arbitrary<bool>());
+
 }// namespace

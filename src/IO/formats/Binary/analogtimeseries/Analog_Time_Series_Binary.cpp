@@ -22,33 +22,38 @@
 
 namespace {
 
-MmapDataType stringToMmapDataType(std::string const & type_str) {
-    if (type_str == "float32" || type_str == "float") return MmapDataType::Float32;
-    if (type_str == "float64" || type_str == "double") return MmapDataType::Float64;
-    if (type_str == "int8") return MmapDataType::Int8;
-    if (type_str == "uint8") return MmapDataType::UInt8;
-    if (type_str == "int16") return MmapDataType::Int16;
-    if (type_str == "uint16") return MmapDataType::UInt16;
-    if (type_str == "int32") return MmapDataType::Int32;
-    if (type_str == "uint32") return MmapDataType::UInt32;
-
-    std::cerr << "Warning: Unknown data type '" << type_str << "', defaulting to int16" << std::endl;
+MmapDataType toMmapDataType(BinaryAnalogDataType dtype) {
+    switch (dtype) {
+        case BinaryAnalogDataType::int8:
+            return MmapDataType::Int8;
+        case BinaryAnalogDataType::int16:
+            return MmapDataType::Int16;
+        case BinaryAnalogDataType::uint16:
+            return MmapDataType::UInt16;
+        case BinaryAnalogDataType::float32:
+            return MmapDataType::Float32;
+        case BinaryAnalogDataType::float64:
+            return MmapDataType::Float64;
+    }
     return MmapDataType::Int16;
 }
 
-}// anonymous namespace
-
-namespace {
+BinaryAnalogDataType parseLegacyDataType(std::string const & type_str) {
+    if (type_str == "float32" || type_str == "float") return BinaryAnalogDataType::float32;
+    if (type_str == "float64" || type_str == "double") return BinaryAnalogDataType::float64;
+    if (type_str == "int8") return BinaryAnalogDataType::int8;
+    if (type_str == "uint16") return BinaryAnalogDataType::uint16;
+    if (type_str == "int16") return BinaryAnalogDataType::int16;
+    std::cerr << "Warning: Unknown data type '" << type_str << "', defaulting to int16" << std::endl;
+    return BinaryAnalogDataType::int16;
+}
 
 /**
  * @brief Read a multi-channel interleaved binary file and convert to float.
- *
- * Dispatches on the binary_data_type string to call the templated
- * readBinaryFileMultiChannel with the correct element type.
  */
 std::vector<std::vector<float>> readMultiChannelAsFloat(
         Loader::BinaryAnalogOptions const & loader_opts,
-        std::string const & data_type_str) {
+        BinaryAnalogDataType data_type) {
 
     auto convert = [](auto const & raw_channels) {
         std::vector<std::vector<float>> result;
@@ -63,20 +68,18 @@ std::vector<std::vector<float>> readMultiChannelAsFloat(
         return result;
     };
 
-    if (data_type_str == "float32") {
-        // float32 → float is identity but still goes through the deinterleave path
-        return convert(Loader::readBinaryFileMultiChannel<float>(loader_opts));
+    switch (data_type) {
+        case BinaryAnalogDataType::float32:
+            return convert(Loader::readBinaryFileMultiChannel<float>(loader_opts));
+        case BinaryAnalogDataType::float64:
+            return convert(Loader::readBinaryFileMultiChannel<double>(loader_opts));
+        case BinaryAnalogDataType::int8:
+            return convert(Loader::readBinaryFileMultiChannel<int8_t>(loader_opts));
+        case BinaryAnalogDataType::uint16:
+            return convert(Loader::readBinaryFileMultiChannel<uint16_t>(loader_opts));
+        case BinaryAnalogDataType::int16:
+            return convert(Loader::readBinaryFileMultiChannel<int16_t>(loader_opts));
     }
-    if (data_type_str == "float64") {
-        return convert(Loader::readBinaryFileMultiChannel<double>(loader_opts));
-    }
-    if (data_type_str == "int8") {
-        return convert(Loader::readBinaryFileMultiChannel<int8_t>(loader_opts));
-    }
-    if (data_type_str == "uint16") {
-        return convert(Loader::readBinaryFileMultiChannel<uint16_t>(loader_opts));
-    }
-    // Default: int16
     return convert(Loader::readBinaryFileMultiChannel<int16_t>(loader_opts));
 }
 
@@ -85,7 +88,7 @@ std::vector<std::vector<float>> readMultiChannelAsFloat(
  */
 std::vector<float> readSingleChannelAsFloat(
         Loader::BinaryAnalogOptions const & loader_opts,
-        std::string const & data_type_str) {
+        BinaryAnalogDataType data_type) {
 
     auto convert = [](auto const & raw) {
         std::vector<float> result(raw.size());
@@ -95,20 +98,45 @@ std::vector<float> readSingleChannelAsFloat(
         return result;
     };
 
-    if (data_type_str == "float32") {
-        return convert(Loader::readBinaryFile<float>(loader_opts));
+    switch (data_type) {
+        case BinaryAnalogDataType::float32:
+            return convert(Loader::readBinaryFile<float>(loader_opts));
+        case BinaryAnalogDataType::float64:
+            return convert(Loader::readBinaryFile<double>(loader_opts));
+        case BinaryAnalogDataType::int8:
+            return convert(Loader::readBinaryFile<int8_t>(loader_opts));
+        case BinaryAnalogDataType::uint16:
+            return convert(Loader::readBinaryFile<uint16_t>(loader_opts));
+        case BinaryAnalogDataType::int16:
+            return convert(Loader::readBinaryFile<int16_t>(loader_opts));
     }
-    if (data_type_str == "float64") {
-        return convert(Loader::readBinaryFile<double>(loader_opts));
-    }
-    if (data_type_str == "int8") {
-        return convert(Loader::readBinaryFile<int8_t>(loader_opts));
-    }
-    if (data_type_str == "uint16") {
-        return convert(Loader::readBinaryFile<uint16_t>(loader_opts));
-    }
-    // Default: int16
     return convert(Loader::readBinaryFile<int16_t>(loader_opts));
+}
+
+BinaryAnalogLoadFormat toLoadFormat(BinaryAnalogLoaderOptions const & opts) {
+    BinaryAnalogLoadFormat fmt;
+    fmt.header_size = opts.header_size;
+    fmt.num_channels = opts.num_channels;
+    fmt.use_memory_mapped = opts.use_memory_mapped;
+    fmt.offset = opts.offset;
+    fmt.stride = static_cast<int>(opts.stride);
+    fmt.binary_data_type = parseLegacyDataType(opts.binary_data_type);
+    fmt.scale_factor = opts.scale_factor;
+    fmt.offset_value = opts.offset_value;
+    fmt.num_samples = opts.num_samples;
+    fmt.use_tensor_backed = opts.use_tensor_backed;
+    return fmt;
+}
+
+std::string resolveLegacyPath(BinaryAnalogLoaderOptions const & opts) {
+    if (opts.use_memory_mapped) {
+        std::filesystem::path file_path = opts.filepath;
+        if (!file_path.is_absolute()) {
+            file_path = std::filesystem::path(opts.parent_dir) / file_path;
+        }
+        return file_path.string();
+    }
+    return opts.filepath;
 }
 
 }// anonymous namespace
@@ -135,40 +163,38 @@ std::optional<std::string> validate(BinaryAnalogLoaderOptions const & opts) {
     return std::nullopt;
 }
 
-std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions const & opts) {
+std::vector<std::shared_ptr<AnalogTimeSeries>> load(std::string const & filepath,
+                                                    BinaryAnalogLoadFormat const & format) {
 
     std::vector<std::shared_ptr<AnalogTimeSeries>> analog_time_series;
 
     // Memory-mapped loading path
-    if (opts.use_memory_mapped) {
-        std::filesystem::path file_path = opts.filepath;
-        if (!file_path.is_absolute()) {
-            file_path = std::filesystem::path(opts.parent_dir) / file_path;
-        }
+    if (format.use_memory_mapped) {
+        std::filesystem::path const file_path(filepath);
 
         // Create one memory-mapped series per channel
-        for (size_t channel = 0; channel < static_cast<size_t>(opts.num_channels); ++channel) {
+        auto const num_channels = static_cast<size_t>(format.num_channels.value);
+        for (size_t channel = 0; channel < num_channels; ++channel) {
             MmapStorageConfig config;
             config.file_path = file_path;
-            config.header_size = static_cast<size_t>(opts.header_size);
-            config.offset = opts.offset + channel;                               // Start at channel offset
-            config.stride = opts.stride * static_cast<size_t>(opts.num_channels);// Stride accounts for all channels
-            config.data_type = stringToMmapDataType(opts.binary_data_type);
-            config.scale_factor = opts.scale_factor;
-            config.offset_value = opts.offset_value;
-            config.num_samples = opts.num_samples;
+            config.header_size = static_cast<size_t>(format.header_size.value);
+            config.offset = format.offset + channel;
+            config.stride = static_cast<size_t>(format.stride.value) * static_cast<size_t>(format.num_channels.value);
+            config.data_type = toMmapDataType(format.binary_data_type);
+            config.scale_factor = format.scale_factor;
+            config.offset_value = format.offset_value;
+            config.num_samples = format.num_samples;
 
             // Create time vector for this channel
-            // First, create a temporary mmap storage to get the actual sample count
             auto temp_storage = MemoryMappedAnalogDataStorage(config);
             size_t const num_samples = temp_storage.size();
 
             std::vector<TimeFrameIndex> time_vector;
+            time_vector.reserve(num_samples);
             for (size_t i = 0; i < num_samples; ++i) {
                 time_vector.emplace_back(static_cast<int64_t>(i));
             }
 
-            // Now create the actual series with the config
             auto series = AnalogTimeSeries::createMemoryMapped(std::move(config), std::move(time_vector));
             analog_time_series.push_back(series);
         }
@@ -178,19 +204,16 @@ std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions co
     }
 
     // Traditional in-memory loading path
-    auto binary_loader_opts = Loader::BinaryAnalogOptions{.file_path = opts.filepath,
-                                                          .header_size_bytes = static_cast<size_t>(opts.header_size),
-                                                          .num_channels = static_cast<size_t>(opts.num_channels)};
+    auto binary_loader_opts = Loader::BinaryAnalogOptions{.file_path = filepath,
+                                                          .header_size_bytes = static_cast<size_t>(format.header_size.value),
+                                                          .num_channels = static_cast<size_t>(format.num_channels.value)};
 
-    std::string const & data_type_str = opts.binary_data_type;
+    if (format.num_channels.value > 1) {
 
-    if (opts.num_channels > 1) {
-
-        auto data = readMultiChannelAsFloat(binary_loader_opts, data_type_str);
+        auto data = readMultiChannelAsFloat(binary_loader_opts, format.binary_data_type);
 
         std::cout << "Read " << data.size() << " channels" << std::endl;
 
-        // Reserve space for all channel pointers upfront
         analog_time_series.reserve(data.size());
 
         for (auto & channel: data) {
@@ -201,7 +224,7 @@ std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions co
 
     } else {
 
-        auto data_float = readSingleChannelAsFloat(binary_loader_opts, data_type_str);
+        auto data_float = readSingleChannelAsFloat(binary_loader_opts, format.binary_data_type);
 
         size_t const num_samples = data_float.size();
         analog_time_series.push_back(std::make_shared<AnalogTimeSeries>(std::move(data_float), num_samples));
@@ -210,59 +233,54 @@ std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions co
     return analog_time_series;
 }
 
-BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) {
+std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions const & opts) {
+    return load(resolveLegacyPath(opts), toLoadFormat(opts));
+}
+
+BinaryAnalogLoadResult loadTensorBacked(std::string const & filepath,
+                                        BinaryAnalogLoadFormat const & format) {
 
     // Tensor-backed applies to multi-channel loading (both in-memory and mmap)
     bool const should_use_tensor =
-            opts.use_tensor_backed &&
-            opts.num_channels > 1;
+            format.use_tensor_backed &&
+            format.num_channels.value > 1;
 
     if (!should_use_tensor) {
-        // Fall back to legacy per-channel loading
-        auto channels = load(opts);
+        auto channels = load(filepath, format);
         return BinaryAnalogLoadResult{.tensor = nullptr, .channels = std::move(channels)};
     }
 
-    if (opts.use_memory_mapped) {
-        // Block-cached mmap path: single shared mmap + decoded float block cache
-        std::filesystem::path file_path = opts.filepath;
-        if (!file_path.is_absolute()) {
-            file_path = std::filesystem::path(opts.parent_dir) / file_path;
-        }
-
-        auto const num_channels = static_cast<std::size_t>(opts.num_channels);
+    if (format.use_memory_mapped) {
+        std::filesystem::path const file_path(filepath);
+        auto const num_channels = static_cast<std::size_t>(format.num_channels.value);
 
         SharedMmapBlockCacheConfig cache_config;
         cache_config.file_path = file_path;
-        cache_config.header_size = static_cast<std::size_t>(opts.header_size);
+        cache_config.header_size = static_cast<std::size_t>(format.header_size.value);
         cache_config.num_channels = num_channels;
-        cache_config.data_type = stringToMmapDataType(opts.binary_data_type);
-        cache_config.scale_factor = opts.scale_factor;
-        cache_config.offset_value = opts.offset_value;
+        cache_config.data_type = toMmapDataType(format.binary_data_type);
+        cache_config.scale_factor = format.scale_factor;
+        cache_config.offset_value = format.offset_value;
 
         auto cache = std::make_shared<SharedMmapBlockCache>(std::move(cache_config));
         auto const num_samples = cache->numSamplesPerChannel();
 
-        // Create time storage (dense 0..N-1)
         auto time_storage = TimeIndexStorageFactory::createDenseFromZero(num_samples);
 
-        // Build column names: "0", "1", ...
         std::vector<std::string> col_names;
         col_names.reserve(num_channels);
         for (std::size_t ch = 0; ch < num_channels; ++ch) {
             col_names.push_back(std::to_string(ch));
         }
 
-        // Create TensorData with MmapTensorStorage
         auto mmap_storage = MmapTensorStorage(cache);
         auto tensor = std::make_shared<TensorData>(
                 TensorData::createTimeSeries2DFromStorage(
-                        TensorStorageWrapper{std::move(mmap_storage)},
+                        TensorStorageWrapper{mmap_storage},
                         time_storage,
                         nullptr,
                         std::move(col_names)));
 
-        // Create per-channel analog views via BlockCachedMmapAnalogStorage
         std::vector<std::shared_ptr<AnalogTimeSeries>> channels;
         channels.reserve(num_channels);
 
@@ -284,14 +302,11 @@ BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) 
 
     // In-memory tensor path
     auto binary_loader_opts = Loader::BinaryAnalogOptions{
-            .file_path = opts.filepath,
-            .header_size_bytes = static_cast<size_t>(opts.header_size),
-            .num_channels = static_cast<size_t>(opts.num_channels)};
+            .file_path = filepath,
+            .header_size_bytes = static_cast<size_t>(format.header_size.value),
+            .num_channels = static_cast<size_t>(format.num_channels.value)};
 
-    std::string const & data_type_str = opts.binary_data_type;
-
-    // Read interleaved binary → per-channel float vectors
-    auto channel_data = readMultiChannelAsFloat(binary_loader_opts, data_type_str);
+    auto channel_data = readMultiChannelAsFloat(binary_loader_opts, format.binary_data_type);
 
     if (channel_data.empty()) {
         return BinaryAnalogLoadResult{};
@@ -300,37 +315,31 @@ BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) 
     auto const num_channels = channel_data.size();
     auto const num_samples = channel_data[0].size();
 
-    // Build an Armadillo matrix (column-major): rows = time, cols = channels
     arma::fmat matrix(num_samples, num_channels);
     for (std::size_t ch = 0; ch < num_channels; ++ch) {
         float * col = matrix.colptr(ch);
         auto const & src = channel_data[ch];
-        std::copy(src.begin(), src.end(), col);
+        std::ranges::copy(src, col);
     }
 
-    // Free the intermediate per-channel vectors
     channel_data.clear();
     channel_data.shrink_to_fit();
 
-    // Build column names: "0", "1", ...
     std::vector<std::string> col_names;
     col_names.reserve(num_channels);
     for (std::size_t ch = 0; ch < num_channels; ++ch) {
         col_names.push_back(std::to_string(ch));
     }
 
-    // Create time storage (dense 0..N-1)
     auto time_storage = TimeIndexStorageFactory::createDenseFromZero(num_samples);
 
-    // Create TensorData from the Armadillo matrix (zero-copy move)
     auto tensor = std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(
                     std::move(matrix),
                     time_storage,
-                    nullptr,// TimeFrame will be set by DataManager on registration
+                    nullptr,
                     std::move(col_names)));
 
-    // Create zero-copy AnalogTimeSeries views via TensorColumnAnalogStorage
     std::vector<std::shared_ptr<AnalogTimeSeries>> channels;
     channels.reserve(num_channels);
 
@@ -350,4 +359,8 @@ BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) 
               << " channels, " << num_samples << " samples" << std::endl;
 
     return BinaryAnalogLoadResult{.tensor = std::move(tensor), .channels = std::move(channels)};
+}
+
+BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) {
+    return loadTensorBacked(resolveLegacyPath(opts), toLoadFormat(opts));
 }

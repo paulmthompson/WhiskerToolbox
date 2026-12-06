@@ -294,4 +294,118 @@ FUZZ_TEST(CsvMaskRleRoundTripFuzz, FuzzCsvMaskRleRoundTripDelimiter)
                                 fuzztest::Just(std::string("\t")),
                                 fuzztest::Just(std::string(";"))));
 
+/**
+ * @brief Fuzz test exercising the path-free CSVMaskRLESaveFormat / CSVMaskRLELoadFormat API
+ *        across fuzzed column delimiters, RLE delimiters, and header flags.
+ */
+void FuzzCsvMaskRleFormatRoundTrip(
+        std::vector<int> const & frame_indices,
+        std::vector<std::pair<int, int>> const & pixel_coords,
+        std::string const & delimiter,
+        std::string const & rle_delimiter,
+        bool has_header) {
+    if (frame_indices.empty() || pixel_coords.empty()) {
+        return;
+    }
+
+    auto mask_data = std::make_shared<MaskData>();
+    std::set<int> const unique_frames(frame_indices.begin(), frame_indices.end());
+    size_t coord_idx = 0;
+
+    for (auto const frame: unique_frames) {
+        if (frame < 0) {
+            continue;
+        }
+        int const n_pixels = std::min(static_cast<int>(pixel_coords.size() - coord_idx), 15);
+        if (n_pixels <= 0) {
+            break;
+        }
+        std::vector<Point2D<uint32_t>> points;
+        std::set<std::pair<uint32_t, uint32_t>> seen;
+        for (int p = 0; p < n_pixels; ++p, ++coord_idx) {
+            auto const x = static_cast<uint32_t>(std::abs(pixel_coords[coord_idx].first) % 500);
+            auto const y = static_cast<uint32_t>(std::abs(pixel_coords[coord_idx].second) % 500);
+            if (seen.insert({x, y}).second) {
+                points.emplace_back(x, y);
+            }
+        }
+        if (!points.empty()) {
+            mask_data->addAtTime(TimeFrameIndex(frame), Mask2D(std::move(points)), NotifyObservers::No);
+        }
+    }
+
+    if (std::ranges::empty(mask_data->flattened_data())) {
+        return;
+    }
+
+    auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_mask_rle_fmt";
+    std::filesystem::create_directories(temp_dir);
+    auto const filepath = (temp_dir / "fuzz_mask_rle_fmt.csv").string();
+
+    CSVMaskRLESaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.rle_delimiter = rle_delimiter;
+    save_fmt.has_header = has_header;
+    save_fmt.header = "Frame" + delimiter + "RLE";
+
+    ASSERT_TRUE(save(filepath, mask_data.get(), save_fmt));
+
+    CSVMaskRLELoadFormat load_fmt;
+    load_fmt.delimiter = delimiter;
+    load_fmt.rle_delimiter = rle_delimiter;
+    load_fmt.has_header = has_header;
+    load_fmt.header_identifier = "Frame";
+
+    auto loaded_map = load(filepath, load_fmt);
+
+    auto cmp = [](auto const & a, auto const & b) {
+        return (a.y < b.y) || (a.y == b.y && a.x < b.x);
+    };
+    std::map<int64_t, std::vector<Point2D<uint32_t>>> orig_masks;
+    for (auto const & [time, entity_id, mask]: mask_data->flattened_data()) {
+        auto pts = mask.points();
+        std::sort(pts.begin(), pts.end(), cmp);
+        orig_masks[time.getValue()] = std::move(pts);
+    }
+
+    ASSERT_EQ(loaded_map.size(), orig_masks.size());
+    for (auto const & [frame_val, orig_pts]: orig_masks) {
+        auto const it = loaded_map.find(TimeFrameIndex(frame_val));
+        ASSERT_NE(it, loaded_map.end());
+        std::vector<Point2D<uint32_t>> loaded_pts;
+        for (auto const & m: it->second) {
+            for (size_t i = 0; i < m.size(); ++i) {
+                loaded_pts.push_back(m[i]);
+            }
+        }
+        std::sort(loaded_pts.begin(), loaded_pts.end(), cmp);
+        ASSERT_EQ(loaded_pts.size(), orig_pts.size());
+        for (size_t i = 0; i < orig_pts.size(); ++i) {
+            EXPECT_EQ(loaded_pts[i].x, orig_pts[i].x);
+            EXPECT_EQ(loaded_pts[i].y, orig_pts[i].y);
+        }
+    }
+
+    std::filesystem::remove_all(temp_dir);
+}
+
+FUZZ_TEST(CsvMaskRleRoundTripFuzz, FuzzCsvMaskRleFormatRoundTrip)
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 5000)).WithMinSize(1).WithMaxSize(20),
+                fuzztest::VectorOf(fuzztest::PairOf(fuzztest::InRange(0, 499),
+                                                    fuzztest::InRange(0, 499)))
+                        .WithMinSize(1)
+                        .WithMaxSize(200),
+                fuzztest::OneOf(fuzztest::Just(std::string(",")),
+                                fuzztest::Just(std::string("\t")),
+                                fuzztest::Just(std::string(";")),
+                                fuzztest::Just(std::string("|")),
+                                fuzztest::Just(std::string(" "))),
+                fuzztest::OneOf(fuzztest::Just(std::string(",")),
+                                fuzztest::Just(std::string("\t")),
+                                fuzztest::Just(std::string(";")),
+                                fuzztest::Just(std::string("|")),
+                                fuzztest::Just(std::string(" "))),
+                fuzztest::Arbitrary<bool>());
+
 }// namespace

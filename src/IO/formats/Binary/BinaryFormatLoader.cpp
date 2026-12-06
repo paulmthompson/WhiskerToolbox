@@ -4,6 +4,7 @@
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary.hpp"
 #include "analogtimeseries/Analog_Time_Series_Binary_Schema.hpp"
 #include "digitaltimeseries/Digital_Event_Series_Binary.hpp"
@@ -181,26 +182,28 @@ std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
 BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath,
                                                     nlohmann::json const & config) {
     try {
-        // Add filepath to config for reflection parsing
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<BinaryAnalogLoadFormat>(obj);
 
-        // Try reflected version with validation first
-        auto opts_result = parseJson<BinaryAnalogLoaderOptions>(config_with_filepath);
-
-        if (!opts_result) {
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
             return BatchLoadResult::error("BinaryAnalogLoader parsing failed: " +
-                                          std::string(opts_result.error()->what()));
+                                          std::string(err ? err->what() : "unknown error"));
         }
 
-        // Successfully parsed with reflect-cpp, validate range/enum constraints
-        auto const & opts = opts_result.value();
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return BatchLoadResult::error("BinaryAnalogLoader validation failed: " + *err);
         }
 
+        // Preserve legacy relative-path resolution against parent_dir if present
+        std::filesystem::path resolved_path(filepath);
+        if (!resolved_path.is_absolute() && obj.contains("parent_dir") && obj["parent_dir"].is_string()) {
+            resolved_path = std::filesystem::path(obj["parent_dir"].get<std::string>()) / resolved_path;
+        }
+
         // Use tensor-backed loading (falls back to legacy when not applicable)
-        auto load_result = ::loadTensorBacked(opts);
+        auto load_result = ::loadTensorBacked(resolved_path.string(), fmt);
 
         if (load_result.channels.empty()) {
             return BatchLoadResult::error("No data loaded from binary file: " + filepath);
