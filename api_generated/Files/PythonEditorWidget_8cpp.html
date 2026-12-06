@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1100,42 +1100,44 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-689"><a href="#cb1-689" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-690"><a href="#cb1-690" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> PythonEditorWidget<span class="op">::</span>dragEnterEvent<span class="op">(</span><span class="ex">QDragEnterEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-691"><a href="#cb1-691" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>hasUrls<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-692"><a href="#cb1-692" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> url <span class="op">:</span> event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>urls<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-693"><a href="#cb1-693" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(</span>url<span class="op">.</span>isLocalFile<span class="op">()</span> <span class="op">&amp;&amp;</span> url<span class="op">.</span>toLocalFile<span class="op">().</span>endsWith<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">".py"</span><span class="op">)))</span> <span class="op">{</span></span>
-<span id="cb1-694"><a href="#cb1-694" aria-hidden="true" tabindex="-1"></a>                event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
-<span id="cb1-695"><a href="#cb1-695" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-696"><a href="#cb1-696" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb1-697"><a href="#cb1-697" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-698"><a href="#cb1-698" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-699"><a href="#cb1-699" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::dragEnterEvent</span><span class="op">(</span>event<span class="op">);</span></span>
-<span id="cb1-700"><a href="#cb1-700" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-701"><a href="#cb1-701" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-702"><a href="#cb1-702" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> PythonEditorWidget<span class="op">::</span>dragMoveEvent<span class="op">(</span><span class="ex">QDragMoveEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-703"><a href="#cb1-703" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>hasUrls<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-704"><a href="#cb1-704" aria-hidden="true" tabindex="-1"></a>        event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
-<span id="cb1-705"><a href="#cb1-705" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb1-706"><a href="#cb1-706" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QWidget::dragMoveEvent</span><span class="op">(</span>event<span class="op">);</span></span>
-<span id="cb1-707"><a href="#cb1-707" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-708"><a href="#cb1-708" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-709"><a href="#cb1-709" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-710"><a href="#cb1-710" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> PythonEditorWidget<span class="op">::</span>dropEvent<span class="op">(</span><span class="ex">QDropEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-711"><a href="#cb1-711" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>hasUrls<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-712"><a href="#cb1-712" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QWidget::dropEvent</span><span class="op">(</span>event<span class="op">);</span></span>
-<span id="cb1-713"><a href="#cb1-713" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-714"><a href="#cb1-714" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-715"><a href="#cb1-715" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-716"><a href="#cb1-716" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> url <span class="op">:</span> event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>urls<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-717"><a href="#cb1-717" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>url<span class="op">.</span>isLocalFile<span class="op">()</span> <span class="op">&amp;&amp;</span> url<span class="op">.</span>toLocalFile<span class="op">().</span>endsWith<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">".py"</span><span class="op">)))</span> <span class="op">{</span></span>
-<span id="cb1-718"><a href="#cb1-718" aria-hidden="true" tabindex="-1"></a>            openFilePath<span class="op">(</span>url<span class="op">.</span>toLocalFile<span class="op">());</span></span>
-<span id="cb1-719"><a href="#cb1-719" aria-hidden="true" tabindex="-1"></a>            event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
-<span id="cb1-720"><a href="#cb1-720" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span><span class="op">;</span>  <span class="co">// Only open the first .py file</span></span>
-<span id="cb1-721"><a href="#cb1-721" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-722"><a href="#cb1-722" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-723"><a href="#cb1-723" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-724"><a href="#cb1-724" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::dropEvent</span><span class="op">(</span>event<span class="op">);</span></span>
-<span id="cb1-725"><a href="#cb1-725" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-692"><a href="#cb1-692" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> urls <span class="op">=</span> event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>urls<span class="op">();</span></span>
+<span id="cb1-693"><a href="#cb1-693" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> url <span class="op">:</span> urls<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-694"><a href="#cb1-694" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(</span>url<span class="op">.</span>isLocalFile<span class="op">()</span> <span class="op">&amp;&amp;</span> url<span class="op">.</span>toLocalFile<span class="op">().</span>endsWith<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">".py"</span><span class="op">)))</span> <span class="op">{</span></span>
+<span id="cb1-695"><a href="#cb1-695" aria-hidden="true" tabindex="-1"></a>                event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
+<span id="cb1-696"><a href="#cb1-696" aria-hidden="true" tabindex="-1"></a>                <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-697"><a href="#cb1-697" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb1-698"><a href="#cb1-698" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-699"><a href="#cb1-699" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-700"><a href="#cb1-700" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::dragEnterEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb1-701"><a href="#cb1-701" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-702"><a href="#cb1-702" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-703"><a href="#cb1-703" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> PythonEditorWidget<span class="op">::</span>dragMoveEvent<span class="op">(</span><span class="ex">QDragMoveEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-704"><a href="#cb1-704" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>hasUrls<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-705"><a href="#cb1-705" aria-hidden="true" tabindex="-1"></a>        event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
+<span id="cb1-706"><a href="#cb1-706" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb1-707"><a href="#cb1-707" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QWidget::dragMoveEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb1-708"><a href="#cb1-708" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-709"><a href="#cb1-709" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-710"><a href="#cb1-710" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-711"><a href="#cb1-711" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> PythonEditorWidget<span class="op">::</span>dropEvent<span class="op">(</span><span class="ex">QDropEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-712"><a href="#cb1-712" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>hasUrls<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-713"><a href="#cb1-713" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QWidget::dropEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb1-714"><a href="#cb1-714" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-715"><a href="#cb1-715" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-716"><a href="#cb1-716" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-717"><a href="#cb1-717" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> urls <span class="op">=</span> event<span class="op">-&gt;</span>mimeData<span class="op">()-&gt;</span>urls<span class="op">();</span></span>
+<span id="cb1-718"><a href="#cb1-718" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> url <span class="op">:</span> urls<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-719"><a href="#cb1-719" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>url<span class="op">.</span>isLocalFile<span class="op">()</span> <span class="op">&amp;&amp;</span> url<span class="op">.</span>toLocalFile<span class="op">().</span>endsWith<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">".py"</span><span class="op">)))</span> <span class="op">{</span></span>
+<span id="cb1-720"><a href="#cb1-720" aria-hidden="true" tabindex="-1"></a>            openFilePath<span class="op">(</span>url<span class="op">.</span>toLocalFile<span class="op">());</span></span>
+<span id="cb1-721"><a href="#cb1-721" aria-hidden="true" tabindex="-1"></a>            event<span class="op">-&gt;</span>acceptProposedAction<span class="op">();</span></span>
+<span id="cb1-722"><a href="#cb1-722" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span><span class="op">;</span>  <span class="co">// Only open the first .py file</span></span>
+<span id="cb1-723"><a href="#cb1-723" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-724"><a href="#cb1-724" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-725"><a href="#cb1-725" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-726"><a href="#cb1-726" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::dropEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb1-727"><a href="#cb1-727" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:54 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:36 +0000</p>
 
 
 </section>

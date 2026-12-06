@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -504,23 +504,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-typeregistered">typeRegistered</a></strong>(<a href="../../api_generated/Classes/structEditorTypeId.html">EditorTypeId</a> type_id)<br>Emitted when a new type is registered.</td>
+<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-typeregistered">typeRegistered</a></strong>(<a href="../../api_generated/Classes/structEditorLib_1_1EditorTypeId.html">EditorLib::EditorTypeId</a> type_id)<br>Emitted when a new type is registered.</td>
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-typeunregistered">typeUnregistered</a></strong>(<a href="../../api_generated/Classes/structEditorTypeId.html">EditorTypeId</a> type_id)<br>Emitted when a type is unregistered.</td>
+<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-typeunregistered">typeUnregistered</a></strong>(<a href="../../api_generated/Classes/structEditorLib_1_1EditorTypeId.html">EditorLib::EditorTypeId</a> type_id)<br>Emitted when a type is unregistered.</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-stateregistered">stateRegistered</a></strong>(<a href="../../api_generated/Classes/structEditorInstanceId.html">EditorInstanceId</a> instance_id, <a href="../../api_generated/Classes/structEditorTypeId.html">EditorTypeId</a> type_id)<br>Emitted when a state is registered.</td>
+<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-stateregistered">stateRegistered</a></strong>(<a href="../../api_generated/Classes/structEditorLib_1_1EditorInstanceId.html">EditorLib::EditorInstanceId</a> instance_id, <a href="../../api_generated/Classes/structEditorLib_1_1EditorTypeId.html">EditorLib::EditorTypeId</a> type_id)<br>Emitted when a state is registered.</td>
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-stateunregistered">stateUnregistered</a></strong>(<a href="../../api_generated/Classes/structEditorInstanceId.html">EditorInstanceId</a> instance_id)<br>Emitted when a state is unregistered.</td>
+<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-stateunregistered">stateUnregistered</a></strong>(<a href="../../api_generated/Classes/structEditorLib_1_1EditorInstanceId.html">EditorLib::EditorInstanceId</a> instance_id)<br>Emitted when a state is unregistered.</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-editorcreated">editorCreated</a></strong>(<a href="../../api_generated/Classes/structEditorInstanceId.html">EditorInstanceId</a> instance_id, <a href="../../api_generated/Classes/structEditorTypeId.html">EditorTypeId</a> type_id)<br>Emitted when <a href="../../api_generated/Classes/classEditorRegistry.html#function-createeditor">createEditor()</a> succeeds.</td>
+<td><strong><a href="../../api_generated/Classes/classEditorRegistry.html#signal-editorcreated">editorCreated</a></strong>(<a href="../../api_generated/Classes/structEditorLib_1_1EditorInstanceId.html">EditorLib::EditorInstanceId</a> instance_id, <a href="../../api_generated/Classes/structEditorLib_1_1EditorTypeId.html">EditorLib::EditorTypeId</a> type_id)<br>Emitted when <a href="../../api_generated/Classes/classEditorRegistry.html#function-createeditor">createEditor()</a> succeeds.</td>
 </tr>
 <tr class="even">
 <td>void</td>
@@ -734,37 +734,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="signal-typeregistered" class="level3">
 <h3 class="anchored" data-anchor-id="signal-typeregistered">signal typeRegistered</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> typeRegistered<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    EditorTypeId type_id</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorTypeId type_id</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when a new type is registered.</p>
 </section>
 <section id="signal-typeunregistered" class="level3">
 <h3 class="anchored" data-anchor-id="signal-typeunregistered">signal typeUnregistered</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> typeUnregistered<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    EditorTypeId type_id</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorTypeId type_id</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when a type is unregistered.</p>
 </section>
 <section id="signal-stateregistered" class="level3">
 <h3 class="anchored" data-anchor-id="signal-stateregistered">signal stateRegistered</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> stateRegistered<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EditorInstanceId instance_id<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    EditorTypeId type_id</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorInstanceId instance_id<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorTypeId type_id</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when a state is registered.</p>
 </section>
 <section id="signal-stateunregistered" class="level3">
 <h3 class="anchored" data-anchor-id="signal-stateunregistered">signal stateUnregistered</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> stateUnregistered<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EditorInstanceId instance_id</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorInstanceId instance_id</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when a state is unregistered.</p>
 </section>
 <section id="signal-editorcreated" class="level3">
 <h3 class="anchored" data-anchor-id="signal-editorcreated">signal editorCreated</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> editorCreated<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EditorInstanceId instance_id<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    EditorTypeId type_id</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorInstanceId instance_id<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>EditorTypeId type_id</span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when <a href="../../api_generated/Classes/classEditorRegistry.html#function-createeditor">createEditor()</a> succeeds.</p>
 </section>
@@ -1149,7 +1149,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Use setCurrentTime(TimeKey, TimeFrameIndex) instead</p>
 <p>This method is kept for backward compatibility during migration. It uses the active <a href="../../api_generated/Classes/classTimeKey.html">TimeKey</a> and converts the int64_t to <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>.</p>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:50 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:31 +0000</p>
 
 
 </section>

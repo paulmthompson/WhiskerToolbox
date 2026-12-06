@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1119,132 +1119,135 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-682"><a href="#cb3-682" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb3-683"><a href="#cb3-683" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-684"><a href="#cb3-684" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>_updateAllItemAppearances<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb3-685"><a href="#cb3-685" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Prevent appearance updates from emitting itemChanged</span></span>
-<span id="cb3-686"><a href="#cb3-686" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ui <span class="op">&amp;&amp;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">)</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
-<span id="cb3-687"><a href="#cb3-687" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Recursively update all items in the tree</span></span>
-<span id="cb3-688"><a href="#cb3-688" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> updateItem <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-689"><a href="#cb3-689" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-690"><a href="#cb3-690" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb3-691"><a href="#cb3-691" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-692"><a href="#cb3-692" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-693"><a href="#cb3-693" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Get the enabled state for this item</span></span>
-<span id="cb3-694"><a href="#cb3-694" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> enabled <span class="op">=</span> <span class="op">(</span>item<span class="op">-&gt;</span>checkState<span class="op">(</span><span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="ex">Qt::Checked</span><span class="op">);</span></span>
-<span id="cb3-695"><a href="#cb3-695" aria-hidden="true" tabindex="-1"></a>        _updateItemAppearance<span class="op">(</span>item<span class="op">,</span> enabled<span class="op">);</span></span>
-<span id="cb3-696"><a href="#cb3-696" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-697"><a href="#cb3-697" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Update all children</span></span>
-<span id="cb3-698"><a href="#cb3-698" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-699"><a href="#cb3-699" aria-hidden="true" tabindex="-1"></a>            updateItem<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-700"><a href="#cb3-700" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-701"><a href="#cb3-701" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
-<span id="cb3-702"><a href="#cb3-702" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-703"><a href="#cb3-703" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update all top-level items and their children</span></span>
-<span id="cb3-704"><a href="#cb3-704" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-705"><a href="#cb3-705" aria-hidden="true" tabindex="-1"></a>        updateItem<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-706"><a href="#cb3-706" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-707"><a href="#cb3-707" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ui <span class="op">&amp;&amp;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">)</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
-<span id="cb3-708"><a href="#cb3-708" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-709"><a href="#cb3-709" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-710"><a href="#cb3-710" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>_saveCurrentState<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb3-711"><a href="#cb3-711" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Clear previous state</span></span>
-<span id="cb3-712"><a href="#cb3-712" aria-hidden="true" tabindex="-1"></a>    _enabled_features<span class="op">.</span>clear<span class="op">();</span></span>
-<span id="cb3-713"><a href="#cb3-713" aria-hidden="true" tabindex="-1"></a>    _expanded_groups<span class="op">.</span>clear<span class="op">();</span></span>
-<span id="cb3-714"><a href="#cb3-714" aria-hidden="true" tabindex="-1"></a>    _selected_feature_for_restoration<span class="op">.</span>clear<span class="op">();</span></span>
-<span id="cb3-715"><a href="#cb3-715" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-716"><a href="#cb3-716" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save currently selected feature</span></span>
-<span id="cb3-717"><a href="#cb3-717" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTreeWidgetItem</span> <span class="op">*</span> currentItem <span class="op">=</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>currentItem<span class="op">();</span></span>
-<span id="cb3-718"><a href="#cb3-718" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>currentItem<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-719"><a href="#cb3-719" aria-hidden="true" tabindex="-1"></a>        _selected_feature_for_restoration <span class="op">=</span> currentItem<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
-<span id="cb3-720"><a href="#cb3-720" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-721"><a href="#cb3-721" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-722"><a href="#cb3-722" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper function to recursively save state for all items</span></span>
-<span id="cb3-723"><a href="#cb3-723" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> saveItemState <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-724"><a href="#cb3-724" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb3-725"><a href="#cb3-725" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-726"><a href="#cb3-726" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> itemKey <span class="op">=</span> item<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
-<span id="cb3-727"><a href="#cb3-727" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-728"><a href="#cb3-728" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Save enabled state (checkbox in column 1)</span></span>
-<span id="cb3-729"><a href="#cb3-729" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>checkState<span class="op">(</span><span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="ex">Qt::Checked</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-730"><a href="#cb3-730" aria-hidden="true" tabindex="-1"></a>            _enabled_features<span class="op">.</span>insert<span class="op">(</span>itemKey<span class="op">);</span></span>
-<span id="cb3-731"><a href="#cb3-731" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-732"><a href="#cb3-732" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-733"><a href="#cb3-733" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Save expanded state</span></span>
-<span id="cb3-734"><a href="#cb3-734" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>isExpanded<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb3-735"><a href="#cb3-735" aria-hidden="true" tabindex="-1"></a>            _expanded_groups<span class="op">.</span>insert<span class="op">(</span>itemKey<span class="op">);</span></span>
-<span id="cb3-736"><a href="#cb3-736" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-737"><a href="#cb3-737" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-738"><a href="#cb3-738" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Recursively save child states</span></span>
-<span id="cb3-739"><a href="#cb3-739" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-740"><a href="#cb3-740" aria-hidden="true" tabindex="-1"></a>            saveItemState<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-741"><a href="#cb3-741" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-742"><a href="#cb3-742" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
-<span id="cb3-743"><a href="#cb3-743" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-744"><a href="#cb3-744" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save state for all top-level items</span></span>
-<span id="cb3-745"><a href="#cb3-745" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-746"><a href="#cb3-746" aria-hidden="true" tabindex="-1"></a>        saveItemState<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-747"><a href="#cb3-747" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-748"><a href="#cb3-748" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-749"><a href="#cb3-749" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-750"><a href="#cb3-750" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>_restoreState<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb3-751"><a href="#cb3-751" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Block signals during state restoration to avoid triggering itemChanged</span></span>
-<span id="cb3-752"><a href="#cb3-752" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
-<span id="cb3-753"><a href="#cb3-753" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-754"><a href="#cb3-754" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper function to recursively restore state for all items</span></span>
-<span id="cb3-755"><a href="#cb3-755" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> restoreItemState <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-756"><a href="#cb3-756" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb3-757"><a href="#cb3-757" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-758"><a href="#cb3-758" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> itemKey <span class="op">=</span> item<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
-<span id="cb3-759"><a href="#cb3-759" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-760"><a href="#cb3-760" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore enabled state (checkbox in column 1)</span></span>
-<span id="cb3-761"><a href="#cb3-761" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> shouldBeEnabled <span class="op">=</span> _enabled_features<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _enabled_features<span class="op">.</span>end<span class="op">();</span></span>
-<span id="cb3-762"><a href="#cb3-762" aria-hidden="true" tabindex="-1"></a>        item<span class="op">-&gt;</span>setCheckState<span class="op">(</span><span class="dv">1</span><span class="op">,</span> shouldBeEnabled <span class="op">?</span> <span class="ex">Qt::Checked</span> <span class="op">:</span> <span class="ex">Qt::Unchecked</span><span class="op">);</span></span>
-<span id="cb3-763"><a href="#cb3-763" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-764"><a href="#cb3-764" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Update the feature state in our internal tracking</span></span>
-<span id="cb3-765"><a href="#cb3-765" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_features<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _features<span class="op">.</span>end<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb3-766"><a href="#cb3-766" aria-hidden="true" tabindex="-1"></a>            _features<span class="op">[</span>itemKey<span class="op">].</span>enabled <span class="op">=</span> shouldBeEnabled<span class="op">;</span></span>
-<span id="cb3-767"><a href="#cb3-767" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-768"><a href="#cb3-768" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-769"><a href="#cb3-769" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore expanded state</span></span>
-<span id="cb3-770"><a href="#cb3-770" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> shouldBeExpanded <span class="op">=</span> _expanded_groups<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _expanded_groups<span class="op">.</span>end<span class="op">();</span></span>
-<span id="cb3-771"><a href="#cb3-771" aria-hidden="true" tabindex="-1"></a>        item<span class="op">-&gt;</span>setExpanded<span class="op">(</span>shouldBeExpanded<span class="op">);</span></span>
-<span id="cb3-772"><a href="#cb3-772" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-773"><a href="#cb3-773" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore selection state</span></span>
-<span id="cb3-774"><a href="#cb3-774" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>itemKey <span class="op">==</span> _selected_feature_for_restoration<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-775"><a href="#cb3-775" aria-hidden="true" tabindex="-1"></a>            ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>setCurrentItem<span class="op">(</span>item<span class="op">);</span></span>
-<span id="cb3-776"><a href="#cb3-776" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-777"><a href="#cb3-777" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-778"><a href="#cb3-778" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Recursively restore child states</span></span>
-<span id="cb3-779"><a href="#cb3-779" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-780"><a href="#cb3-780" aria-hidden="true" tabindex="-1"></a>            restoreItemState<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-781"><a href="#cb3-781" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb3-782"><a href="#cb3-782" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
-<span id="cb3-783"><a href="#cb3-783" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-784"><a href="#cb3-784" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Restore state for all top-level items</span></span>
-<span id="cb3-785"><a href="#cb3-785" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-786"><a href="#cb3-786" aria-hidden="true" tabindex="-1"></a>        restoreItemState<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb3-787"><a href="#cb3-787" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-788"><a href="#cb3-788" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-789"><a href="#cb3-789" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Unblock signals after restoration is complete</span></span>
-<span id="cb3-790"><a href="#cb3-790" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
-<span id="cb3-791"><a href="#cb3-791" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-792"><a href="#cb3-792" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-793"><a href="#cb3-793" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>resizeEvent<span class="op">(</span><span class="ex">QResizeEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-794"><a href="#cb3-794" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::resizeEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb3-685"><a href="#cb3-685" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>ui <span class="op">||</span> <span class="op">!</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-686"><a href="#cb3-686" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb3-687"><a href="#cb3-687" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-688"><a href="#cb3-688" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Prevent appearance updates from emitting itemChanged</span></span>
+<span id="cb3-689"><a href="#cb3-689" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
+<span id="cb3-690"><a href="#cb3-690" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Recursively update all items in the tree</span></span>
+<span id="cb3-691"><a href="#cb3-691" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> updateItem <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-692"><a href="#cb3-692" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-693"><a href="#cb3-693" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb3-694"><a href="#cb3-694" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-695"><a href="#cb3-695" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-696"><a href="#cb3-696" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Get the enabled state for this item</span></span>
+<span id="cb3-697"><a href="#cb3-697" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> enabled <span class="op">=</span> <span class="op">(</span>item<span class="op">-&gt;</span>checkState<span class="op">(</span><span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="ex">Qt::Checked</span><span class="op">);</span></span>
+<span id="cb3-698"><a href="#cb3-698" aria-hidden="true" tabindex="-1"></a>        _updateItemAppearance<span class="op">(</span>item<span class="op">,</span> enabled<span class="op">);</span></span>
+<span id="cb3-699"><a href="#cb3-699" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-700"><a href="#cb3-700" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Update all children</span></span>
+<span id="cb3-701"><a href="#cb3-701" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-702"><a href="#cb3-702" aria-hidden="true" tabindex="-1"></a>            updateItem<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-703"><a href="#cb3-703" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-704"><a href="#cb3-704" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb3-705"><a href="#cb3-705" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-706"><a href="#cb3-706" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update all top-level items and their children</span></span>
+<span id="cb3-707"><a href="#cb3-707" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-708"><a href="#cb3-708" aria-hidden="true" tabindex="-1"></a>        updateItem<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-709"><a href="#cb3-709" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-710"><a href="#cb3-710" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
+<span id="cb3-711"><a href="#cb3-711" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-712"><a href="#cb3-712" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-713"><a href="#cb3-713" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>_saveCurrentState<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb3-714"><a href="#cb3-714" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Clear previous state</span></span>
+<span id="cb3-715"><a href="#cb3-715" aria-hidden="true" tabindex="-1"></a>    _enabled_features<span class="op">.</span>clear<span class="op">();</span></span>
+<span id="cb3-716"><a href="#cb3-716" aria-hidden="true" tabindex="-1"></a>    _expanded_groups<span class="op">.</span>clear<span class="op">();</span></span>
+<span id="cb3-717"><a href="#cb3-717" aria-hidden="true" tabindex="-1"></a>    _selected_feature_for_restoration<span class="op">.</span>clear<span class="op">();</span></span>
+<span id="cb3-718"><a href="#cb3-718" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-719"><a href="#cb3-719" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save currently selected feature</span></span>
+<span id="cb3-720"><a href="#cb3-720" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTreeWidgetItem</span> <span class="op">*</span> currentItem <span class="op">=</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>currentItem<span class="op">();</span></span>
+<span id="cb3-721"><a href="#cb3-721" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>currentItem<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-722"><a href="#cb3-722" aria-hidden="true" tabindex="-1"></a>        _selected_feature_for_restoration <span class="op">=</span> currentItem<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
+<span id="cb3-723"><a href="#cb3-723" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-724"><a href="#cb3-724" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-725"><a href="#cb3-725" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper function to recursively save state for all items</span></span>
+<span id="cb3-726"><a href="#cb3-726" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> saveItemState <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-727"><a href="#cb3-727" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb3-728"><a href="#cb3-728" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-729"><a href="#cb3-729" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> itemKey <span class="op">=</span> item<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
+<span id="cb3-730"><a href="#cb3-730" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-731"><a href="#cb3-731" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Save enabled state (checkbox in column 1)</span></span>
+<span id="cb3-732"><a href="#cb3-732" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>checkState<span class="op">(</span><span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="ex">Qt::Checked</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-733"><a href="#cb3-733" aria-hidden="true" tabindex="-1"></a>            _enabled_features<span class="op">.</span>insert<span class="op">(</span>itemKey<span class="op">);</span></span>
+<span id="cb3-734"><a href="#cb3-734" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-735"><a href="#cb3-735" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-736"><a href="#cb3-736" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Save expanded state</span></span>
+<span id="cb3-737"><a href="#cb3-737" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>isExpanded<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-738"><a href="#cb3-738" aria-hidden="true" tabindex="-1"></a>            _expanded_groups<span class="op">.</span>insert<span class="op">(</span>itemKey<span class="op">);</span></span>
+<span id="cb3-739"><a href="#cb3-739" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-740"><a href="#cb3-740" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-741"><a href="#cb3-741" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Recursively save child states</span></span>
+<span id="cb3-742"><a href="#cb3-742" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-743"><a href="#cb3-743" aria-hidden="true" tabindex="-1"></a>            saveItemState<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-744"><a href="#cb3-744" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-745"><a href="#cb3-745" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb3-746"><a href="#cb3-746" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-747"><a href="#cb3-747" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save state for all top-level items</span></span>
+<span id="cb3-748"><a href="#cb3-748" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-749"><a href="#cb3-749" aria-hidden="true" tabindex="-1"></a>        saveItemState<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-750"><a href="#cb3-750" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-751"><a href="#cb3-751" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-752"><a href="#cb3-752" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-753"><a href="#cb3-753" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>_restoreState<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb3-754"><a href="#cb3-754" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Block signals during state restoration to avoid triggering itemChanged</span></span>
+<span id="cb3-755"><a href="#cb3-755" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
+<span id="cb3-756"><a href="#cb3-756" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-757"><a href="#cb3-757" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper function to recursively restore state for all items</span></span>
+<span id="cb3-758"><a href="#cb3-758" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="ex">QTreeWidgetItem</span> <span class="op">*)&gt;</span> restoreItemState <span class="op">=</span> <span class="op">[&amp;](</span><span class="ex">QTreeWidgetItem</span> <span class="op">*</span> item<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-759"><a href="#cb3-759" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>item<span class="op">)</span> <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb3-760"><a href="#cb3-760" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-761"><a href="#cb3-761" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> itemKey <span class="op">=</span> item<span class="op">-&gt;</span>text<span class="op">(</span><span class="dv">0</span><span class="op">).</span>toStdString<span class="op">();</span></span>
+<span id="cb3-762"><a href="#cb3-762" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-763"><a href="#cb3-763" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore enabled state (checkbox in column 1)</span></span>
+<span id="cb3-764"><a href="#cb3-764" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> shouldBeEnabled <span class="op">=</span> _enabled_features<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _enabled_features<span class="op">.</span>end<span class="op">();</span></span>
+<span id="cb3-765"><a href="#cb3-765" aria-hidden="true" tabindex="-1"></a>        item<span class="op">-&gt;</span>setCheckState<span class="op">(</span><span class="dv">1</span><span class="op">,</span> shouldBeEnabled <span class="op">?</span> <span class="ex">Qt::Checked</span> <span class="op">:</span> <span class="ex">Qt::Unchecked</span><span class="op">);</span></span>
+<span id="cb3-766"><a href="#cb3-766" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-767"><a href="#cb3-767" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Update the feature state in our internal tracking</span></span>
+<span id="cb3-768"><a href="#cb3-768" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_features<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _features<span class="op">.</span>end<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-769"><a href="#cb3-769" aria-hidden="true" tabindex="-1"></a>            _features<span class="op">[</span>itemKey<span class="op">].</span>enabled <span class="op">=</span> shouldBeEnabled<span class="op">;</span></span>
+<span id="cb3-770"><a href="#cb3-770" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-771"><a href="#cb3-771" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-772"><a href="#cb3-772" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore expanded state</span></span>
+<span id="cb3-773"><a href="#cb3-773" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> shouldBeExpanded <span class="op">=</span> _expanded_groups<span class="op">.</span>find<span class="op">(</span>itemKey<span class="op">)</span> <span class="op">!=</span> _expanded_groups<span class="op">.</span>end<span class="op">();</span></span>
+<span id="cb3-774"><a href="#cb3-774" aria-hidden="true" tabindex="-1"></a>        item<span class="op">-&gt;</span>setExpanded<span class="op">(</span>shouldBeExpanded<span class="op">);</span></span>
+<span id="cb3-775"><a href="#cb3-775" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-776"><a href="#cb3-776" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Restore selection state</span></span>
+<span id="cb3-777"><a href="#cb3-777" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>itemKey <span class="op">==</span> _selected_feature_for_restoration<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-778"><a href="#cb3-778" aria-hidden="true" tabindex="-1"></a>            ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>setCurrentItem<span class="op">(</span>item<span class="op">);</span></span>
+<span id="cb3-779"><a href="#cb3-779" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-780"><a href="#cb3-780" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-781"><a href="#cb3-781" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Recursively restore child states</span></span>
+<span id="cb3-782"><a href="#cb3-782" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> item<span class="op">-&gt;</span>childCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-783"><a href="#cb3-783" aria-hidden="true" tabindex="-1"></a>            restoreItemState<span class="op">(</span>item<span class="op">-&gt;</span>child<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-784"><a href="#cb3-784" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-785"><a href="#cb3-785" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb3-786"><a href="#cb3-786" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-787"><a href="#cb3-787" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Restore state for all top-level items</span></span>
+<span id="cb3-788"><a href="#cb3-788" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-789"><a href="#cb3-789" aria-hidden="true" tabindex="-1"></a>        restoreItemState<span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItem<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb3-790"><a href="#cb3-790" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-791"><a href="#cb3-791" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-792"><a href="#cb3-792" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Unblock signals after restoration is complete</span></span>
+<span id="cb3-793"><a href="#cb3-793" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>blockSignals<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
+<span id="cb3-794"><a href="#cb3-794" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb3-795"><a href="#cb3-795" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-796"><a href="#cb3-796" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_is_resizing<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-797"><a href="#cb3-797" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span><span class="co">// Prevent infinite resize loops</span></span>
-<span id="cb3-798"><a href="#cb3-798" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-799"><a href="#cb3-799" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-800"><a href="#cb3-800" aria-hidden="true" tabindex="-1"></a>    _is_resizing <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb3-801"><a href="#cb3-801" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-802"><a href="#cb3-802" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Only recalculate if the tree has items</span></span>
-<span id="cb3-803"><a href="#cb3-803" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget <span class="op">&amp;&amp;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-804"><a href="#cb3-804" aria-hidden="true" tabindex="-1"></a>        _setAdaptiveColumnWidths<span class="op">();</span></span>
-<span id="cb3-805"><a href="#cb3-805" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-806"><a href="#cb3-806" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-807"><a href="#cb3-807" aria-hidden="true" tabindex="-1"></a>    _is_resizing <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb3-808"><a href="#cb3-808" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-796"><a href="#cb3-796" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Feature_Tree_Widget<span class="op">::</span>resizeEvent<span class="op">(</span><span class="ex">QResizeEvent</span> <span class="op">*</span> event<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-797"><a href="#cb3-797" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget::resizeEvent</span><span class="op">(</span>event<span class="op">);</span></span>
+<span id="cb3-798"><a href="#cb3-798" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-799"><a href="#cb3-799" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_is_resizing<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-800"><a href="#cb3-800" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span><span class="co">// Prevent infinite resize loops</span></span>
+<span id="cb3-801"><a href="#cb3-801" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-802"><a href="#cb3-802" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-803"><a href="#cb3-803" aria-hidden="true" tabindex="-1"></a>    _is_resizing <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb3-804"><a href="#cb3-804" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-805"><a href="#cb3-805" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Only recalculate if the tree has items</span></span>
+<span id="cb3-806"><a href="#cb3-806" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ui<span class="op">-&gt;</span>treeWidget <span class="op">&amp;&amp;</span> ui<span class="op">-&gt;</span>treeWidget<span class="op">-&gt;</span>topLevelItemCount<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-807"><a href="#cb3-807" aria-hidden="true" tabindex="-1"></a>        _setAdaptiveColumnWidths<span class="op">();</span></span>
+<span id="cb3-808"><a href="#cb3-808" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-809"><a href="#cb3-809" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-810"><a href="#cb3-810" aria-hidden="true" tabindex="-1"></a>    _is_resizing <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb3-811"><a href="#cb3-811" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:53 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:35 +0000</p>
 
 
 </section>

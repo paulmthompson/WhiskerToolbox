@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -581,136 +581,137 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create new groups for unassigned observations if enabled</span></span>
 <span id="cb1-173"><a href="#cb1-173" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>create_new_groups <span class="op">&amp;&amp;</span> <span class="op">!</span>result<span class="op">.</span>unassigned_objects<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb1-174"><a href="#cb1-174" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span>FeatureVector<span class="op">&gt;</span> unassigned_features<span class="op">;</span></span>
-<span id="cb1-175"><a href="#cb1-175" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> obs_idx<span class="op">:</span> result<span class="op">.</span>unassigned_objects<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a>            unassigned_features<span class="op">.</span>push_back<span class="op">(</span>observations<span class="op">[</span>obs_idx<span class="op">]);</span></span>
-<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> new_groups <span class="op">=</span> createNewGroups<span class="op">(</span>unassigned_features<span class="op">);</span></span>
-<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>        result<span class="op">.</span>new_groups <span class="op">=</span> new_groups<span class="op">;</span></span>
-<span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a>        result<span class="op">.</span>unassigned_objects<span class="op">.</span>clear<span class="op">();</span><span class="co">// All assigned to new groups</span></span>
-<span id="cb1-182"><a href="#cb1-182" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-183"><a href="#cb1-183" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-184"><a href="#cb1-184" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Created "</span> <span class="op">&lt;&lt;</span> new_groups<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" new groups"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb1-185"><a href="#cb1-185" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-186"><a href="#cb1-186" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-187"><a href="#cb1-187" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-188"><a href="#cb1-188" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span>success <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> result<span class="op">;</span></span>
-<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeaturePrediction<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getPredictions<span class="op">(</span><span class="dt">double</span> time<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeaturePrediction<span class="op">&gt;</span> predictions<span class="op">;</span></span>
-<span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> dt <span class="op">=</span> time <span class="op">-</span> <span class="va">current_time_</span><span class="op">;</span></span>
-<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>dt <span class="op">&gt;</span> <span class="va">config_</span><span class="op">.</span>max_prediction_time<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-197"><a href="#cb1-197" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-198"><a href="#cb1-198" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Prediction time "</span> <span class="op">&lt;&lt;</span> dt <span class="op">&lt;&lt;</span> <span class="st">" exceeds maximum "</span></span>
-<span id="cb1-199"><a href="#cb1-199" aria-hidden="true" tabindex="-1"></a>                      <span class="op">&lt;&lt;</span> <span class="va">config_</span><span class="op">.</span>max_prediction_time <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb1-200"><a href="#cb1-200" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-201"><a href="#cb1-201" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> predictions<span class="op">;</span><span class="co">// Empty predictions</span></span>
-<span id="cb1-202"><a href="#cb1-202" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-203"><a href="#cb1-203" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-204"><a href="#cb1-204" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tracked_groups <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
-<span id="cb1-205"><a href="#cb1-205" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> group_id<span class="op">:</span> tracked_groups<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-206"><a href="#cb1-206" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> prediction <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>predictGroup<span class="op">(</span>group_id<span class="op">,</span> dt<span class="op">);</span></span>
-<span id="cb1-207"><a href="#cb1-207" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>prediction<span class="op">.</span>valid<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-208"><a href="#cb1-208" aria-hidden="true" tabindex="-1"></a>            predictions<span class="op">[</span>group_id<span class="op">]</span> <span class="op">=</span> prediction<span class="op">;</span></span>
-<span id="cb1-209"><a href="#cb1-209" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-210"><a href="#cb1-210" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-211"><a href="#cb1-211" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-212"><a href="#cb1-212" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> predictions<span class="op">;</span></span>
-<span id="cb1-213"><a href="#cb1-213" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-214"><a href="#cb1-214" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-215"><a href="#cb1-215" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeatureVector<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getCurrentFeatures<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb1-216"><a href="#cb1-216" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeatureVector<span class="op">&gt;</span> current_features<span class="op">;</span></span>
-<span id="cb1-217"><a href="#cb1-217" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-218"><a href="#cb1-218" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tracked_groups <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
-<span id="cb1-219"><a href="#cb1-219" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> group_id<span class="op">:</span> tracked_groups<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-220"><a href="#cb1-220" aria-hidden="true" tabindex="-1"></a>        current_features<span class="op">[</span>group_id<span class="op">]</span> <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getCurrentFeatures<span class="op">(</span>group_id<span class="op">);</span></span>
-<span id="cb1-221"><a href="#cb1-221" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-222"><a href="#cb1-222" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-223"><a href="#cb1-223" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> current_features<span class="op">;</span></span>
-<span id="cb1-224"><a href="#cb1-224" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-225"><a href="#cb1-225" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-226"><a href="#cb1-226" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TrackingSession<span class="op">::</span>isGroupTracked<span class="op">(</span>GroupId group_id<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb1-227"><a href="#cb1-227" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>isGroupTracked<span class="op">(</span>group_id<span class="op">);</span></span>
-<span id="cb1-228"><a href="#cb1-228" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-229"><a href="#cb1-229" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-230"><a href="#cb1-230" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>removeGroup<span class="op">(</span>GroupId group_id<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-231"><a href="#cb1-231" aria-hidden="true" tabindex="-1"></a>    <span class="va">group_tracker_</span><span class="op">-&gt;</span>removeGroup<span class="op">(</span>group_id<span class="op">);</span></span>
-<span id="cb1-232"><a href="#cb1-232" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-233"><a href="#cb1-233" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-234"><a href="#cb1-234" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Removed group "</span> <span class="op">&lt;&lt;</span> group_id <span class="op">&lt;&lt;</span> <span class="st">" from tracking"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb1-235"><a href="#cb1-235" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-236"><a href="#cb1-236" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-237"><a href="#cb1-237" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getTrackedGroups<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb1-239"><a href="#cb1-239" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
-<span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>reset<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>    <span class="va">group_tracker_</span><span class="op">-&gt;</span>reset<span class="op">();</span></span>
-<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>    <span class="va">current_time_</span> <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
-<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>    <span class="va">next_new_group_id_</span> <span class="op">=</span> <span class="dv">1000000</span><span class="op">;</span></span>
-<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Reset tracking session"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>setAssignmentAlgorithm<span class="op">(</span><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>AssignmentProblem<span class="op">&gt;</span> algorithm<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a>    <span class="va">assignment_algorithm_</span> <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>algorithm<span class="op">);</span></span>
-<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> TrackingSession<span class="op">::</span>createNewGroups<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span>FeatureVector<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> unassigned_observations<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> new_groups<span class="op">;</span></span>
-<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> features<span class="op">:</span> unassigned_observations<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>        GroupId new_group_id <span class="op">=</span> generateNewGroupId<span class="op">();</span></span>
-<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>        initializeGroup<span class="op">(</span>new_group_id<span class="op">,</span> features<span class="op">,</span> <span class="va">current_time_</span><span class="op">);</span></span>
-<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>        new_groups<span class="op">.</span>push_back<span class="op">(</span>new_group_id<span class="op">);</span></span>
-<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> new_groups<span class="op">;</span></span>
-<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a>GroupId TrackingSession<span class="op">::</span>generateNewGroupId<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">next_new_group_id_</span><span class="op">++;</span></span>
-<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a><span class="co">// ========== DataTrackingBridge Implementation ==========</span></span>
-<span id="cb1-273"><a href="#cb1-273" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-274"><a href="#cb1-274" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> DataType<span class="op">&gt;</span></span>
-<span id="cb1-275"><a href="#cb1-275" aria-hidden="true" tabindex="-1"></a>DataTrackingBridge<span class="op">&lt;</span>DataType<span class="op">&gt;::</span>DataTrackingBridge<span class="op">(</span></span>
-<span id="cb1-276"><a href="#cb1-276" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>FeatureExtractor<span class="op">&lt;</span>DataType<span class="op">&gt;&gt;</span> feature_extractor<span class="op">,</span></span>
-<span id="cb1-277"><a href="#cb1-277" aria-hidden="true" tabindex="-1"></a>        TrackingSessionConfig config<span class="op">)</span></span>
-<span id="cb1-278"><a href="#cb1-278" aria-hidden="true" tabindex="-1"></a>    <span class="op">:</span> <span class="va">feature_extractor_</span><span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>feature_extractor<span class="op">)),</span></span>
-<span id="cb1-279"><a href="#cb1-279" aria-hidden="true" tabindex="-1"></a>      <span class="va">tracking_session_</span><span class="op">(</span>config<span class="op">)</span> <span class="op">{}</span></span>
-<span id="cb1-280"><a href="#cb1-280" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-281"><a href="#cb1-281" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> DataType<span class="op">&gt;</span></span>
-<span id="cb1-282"><a href="#cb1-282" aria-hidden="true" tabindex="-1"></a>TrackingUpdateResult DataTrackingBridge<span class="op">&lt;</span>DataType<span class="op">&gt;::</span>processTimeFrame<span class="op">(</span></span>
-<span id="cb1-283"><a href="#cb1-283" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span>DataType<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> data_objects<span class="op">,</span></span>
-<span id="cb1-284"><a href="#cb1-284" aria-hidden="true" tabindex="-1"></a>        <span class="dt">double</span> time_frame<span class="op">,</span></span>
-<span id="cb1-285"><a href="#cb1-285" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>unordered_map<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">,</span> GroupId<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> ground_truth_groups<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-286"><a href="#cb1-286" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-287"><a href="#cb1-287" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Extract features from all data objects</span></span>
-<span id="cb1-288"><a href="#cb1-288" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>FeatureVector<span class="op">&gt;</span> feature_vectors<span class="op">;</span></span>
-<span id="cb1-289"><a href="#cb1-289" aria-hidden="true" tabindex="-1"></a>    feature_vectors<span class="op">.</span>reserve<span class="op">(</span>data_objects<span class="op">.</span>size<span class="op">());</span></span>
-<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-291"><a href="#cb1-291" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> data_obj<span class="op">:</span> data_objects<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-292"><a href="#cb1-292" aria-hidden="true" tabindex="-1"></a>        feature_vectors<span class="op">.</span>push_back<span class="op">(</span><span class="va">feature_extractor_</span><span class="op">-&gt;</span>extractFeatures<span class="op">(</span>data_obj<span class="op">));</span></span>
-<span id="cb1-293"><a href="#cb1-293" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-294"><a href="#cb1-294" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-295"><a href="#cb1-295" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Process with tracking session</span></span>
-<span id="cb1-296"><a href="#cb1-296" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">tracking_session_</span><span class="op">.</span>processObservations<span class="op">(</span>feature_vectors<span class="op">,</span> time_frame<span class="op">,</span> ground_truth_groups<span class="op">);</span></span>
-<span id="cb1-297"><a href="#cb1-297" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-298"><a href="#cb1-298" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-299"><a href="#cb1-299" aria-hidden="true" tabindex="-1"></a><span class="co">// Explicit template instantiation for Line2D</span></span>
-<span id="cb1-300"><a href="#cb1-300" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="kw">class</span> DataTrackingBridge<span class="op">&lt;</span>Line2D<span class="op">&gt;;</span></span>
-<span id="cb1-301"><a href="#cb1-301" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-302"><a href="#cb1-302" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace StateEstimation</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-175"><a href="#cb1-175" aria-hidden="true" tabindex="-1"></a>        unassigned_features<span class="op">.</span>reserve<span class="op">(</span>result<span class="op">.</span>unassigned_objects<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> obs_idx<span class="op">:</span> result<span class="op">.</span>unassigned_objects<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>            unassigned_features<span class="op">.</span>push_back<span class="op">(</span>observations<span class="op">[</span>obs_idx<span class="op">]);</span></span>
+<span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> new_groups <span class="op">=</span> createNewGroups<span class="op">(</span>unassigned_features<span class="op">);</span></span>
+<span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a>        result<span class="op">.</span>new_groups <span class="op">=</span> new_groups<span class="op">;</span></span>
+<span id="cb1-182"><a href="#cb1-182" aria-hidden="true" tabindex="-1"></a>        result<span class="op">.</span>unassigned_objects<span class="op">.</span>clear<span class="op">();</span><span class="co">// All assigned to new groups</span></span>
+<span id="cb1-183"><a href="#cb1-183" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-184"><a href="#cb1-184" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-185"><a href="#cb1-185" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Created "</span> <span class="op">&lt;&lt;</span> new_groups<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" new groups"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb1-186"><a href="#cb1-186" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-187"><a href="#cb1-187" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-188"><a href="#cb1-188" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span>success <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> result<span class="op">;</span></span>
+<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeaturePrediction<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getPredictions<span class="op">(</span><span class="dt">double</span> time<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeaturePrediction<span class="op">&gt;</span> predictions<span class="op">;</span></span>
+<span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> dt <span class="op">=</span> time <span class="op">-</span> <span class="va">current_time_</span><span class="op">;</span></span>
+<span id="cb1-197"><a href="#cb1-197" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>dt <span class="op">&gt;</span> <span class="va">config_</span><span class="op">.</span>max_prediction_time<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-198"><a href="#cb1-198" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-199"><a href="#cb1-199" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Prediction time "</span> <span class="op">&lt;&lt;</span> dt <span class="op">&lt;&lt;</span> <span class="st">" exceeds maximum "</span></span>
+<span id="cb1-200"><a href="#cb1-200" aria-hidden="true" tabindex="-1"></a>                      <span class="op">&lt;&lt;</span> <span class="va">config_</span><span class="op">.</span>max_prediction_time <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb1-201"><a href="#cb1-201" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-202"><a href="#cb1-202" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> predictions<span class="op">;</span><span class="co">// Empty predictions</span></span>
+<span id="cb1-203"><a href="#cb1-203" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-204"><a href="#cb1-204" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-205"><a href="#cb1-205" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tracked_groups <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
+<span id="cb1-206"><a href="#cb1-206" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> group_id<span class="op">:</span> tracked_groups<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-207"><a href="#cb1-207" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> prediction <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>predictGroup<span class="op">(</span>group_id<span class="op">,</span> dt<span class="op">);</span></span>
+<span id="cb1-208"><a href="#cb1-208" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>prediction<span class="op">.</span>valid<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-209"><a href="#cb1-209" aria-hidden="true" tabindex="-1"></a>            predictions<span class="op">[</span>group_id<span class="op">]</span> <span class="op">=</span> prediction<span class="op">;</span></span>
+<span id="cb1-210"><a href="#cb1-210" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-211"><a href="#cb1-211" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-212"><a href="#cb1-212" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-213"><a href="#cb1-213" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> predictions<span class="op">;</span></span>
+<span id="cb1-214"><a href="#cb1-214" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-215"><a href="#cb1-215" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-216"><a href="#cb1-216" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeatureVector<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getCurrentFeatures<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-217"><a href="#cb1-217" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>GroupId<span class="op">,</span> FeatureVector<span class="op">&gt;</span> current_features<span class="op">;</span></span>
+<span id="cb1-218"><a href="#cb1-218" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-219"><a href="#cb1-219" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tracked_groups <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
+<span id="cb1-220"><a href="#cb1-220" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> group_id<span class="op">:</span> tracked_groups<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-221"><a href="#cb1-221" aria-hidden="true" tabindex="-1"></a>        current_features<span class="op">[</span>group_id<span class="op">]</span> <span class="op">=</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getCurrentFeatures<span class="op">(</span>group_id<span class="op">);</span></span>
+<span id="cb1-222"><a href="#cb1-222" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-223"><a href="#cb1-223" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-224"><a href="#cb1-224" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> current_features<span class="op">;</span></span>
+<span id="cb1-225"><a href="#cb1-225" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-226"><a href="#cb1-226" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-227"><a href="#cb1-227" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TrackingSession<span class="op">::</span>isGroupTracked<span class="op">(</span>GroupId group_id<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-228"><a href="#cb1-228" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>isGroupTracked<span class="op">(</span>group_id<span class="op">);</span></span>
+<span id="cb1-229"><a href="#cb1-229" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-230"><a href="#cb1-230" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-231"><a href="#cb1-231" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>removeGroup<span class="op">(</span>GroupId group_id<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-232"><a href="#cb1-232" aria-hidden="true" tabindex="-1"></a>    <span class="va">group_tracker_</span><span class="op">-&gt;</span>removeGroup<span class="op">(</span>group_id<span class="op">);</span></span>
+<span id="cb1-233"><a href="#cb1-233" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-234"><a href="#cb1-234" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-235"><a href="#cb1-235" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Removed group "</span> <span class="op">&lt;&lt;</span> group_id <span class="op">&lt;&lt;</span> <span class="st">" from tracking"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb1-236"><a href="#cb1-236" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-237"><a href="#cb1-237" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-239"><a href="#cb1-239" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> TrackingSession<span class="op">::</span>getTrackedGroups<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">group_tracker_</span><span class="op">-&gt;</span>getTrackedGroups<span class="op">();</span></span>
+<span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>reset<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>    <span class="va">group_tracker_</span><span class="op">-&gt;</span>reset<span class="op">();</span></span>
+<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>    <span class="va">current_time_</span> <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
+<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    <span class="va">next_new_group_id_</span> <span class="op">=</span> <span class="dv">1000000</span><span class="op">;</span></span>
+<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="va">config_</span><span class="op">.</span>verbose_logging<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Reset tracking session"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TrackingSession<span class="op">::</span>setAssignmentAlgorithm<span class="op">(</span><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>AssignmentProblem<span class="op">&gt;</span> algorithm<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a>    <span class="va">assignment_algorithm_</span> <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>algorithm<span class="op">);</span></span>
+<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> TrackingSession<span class="op">::</span>createNewGroups<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span>FeatureVector<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> unassigned_observations<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>GroupId<span class="op">&gt;</span> new_groups<span class="op">;</span></span>
+<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> features<span class="op">:</span> unassigned_observations<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>        GroupId new_group_id <span class="op">=</span> generateNewGroupId<span class="op">();</span></span>
+<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>        initializeGroup<span class="op">(</span>new_group_id<span class="op">,</span> features<span class="op">,</span> <span class="va">current_time_</span><span class="op">);</span></span>
+<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a>        new_groups<span class="op">.</span>push_back<span class="op">(</span>new_group_id<span class="op">);</span></span>
+<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> new_groups<span class="op">;</span></span>
+<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>GroupId TrackingSession<span class="op">::</span>generateNewGroupId<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">next_new_group_id_</span><span class="op">++;</span></span>
+<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-273"><a href="#cb1-273" aria-hidden="true" tabindex="-1"></a><span class="co">// ========== DataTrackingBridge Implementation ==========</span></span>
+<span id="cb1-274"><a href="#cb1-274" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-275"><a href="#cb1-275" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> DataType<span class="op">&gt;</span></span>
+<span id="cb1-276"><a href="#cb1-276" aria-hidden="true" tabindex="-1"></a>DataTrackingBridge<span class="op">&lt;</span>DataType<span class="op">&gt;::</span>DataTrackingBridge<span class="op">(</span></span>
+<span id="cb1-277"><a href="#cb1-277" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>FeatureExtractor<span class="op">&lt;</span>DataType<span class="op">&gt;&gt;</span> feature_extractor<span class="op">,</span></span>
+<span id="cb1-278"><a href="#cb1-278" aria-hidden="true" tabindex="-1"></a>        TrackingSessionConfig config<span class="op">)</span></span>
+<span id="cb1-279"><a href="#cb1-279" aria-hidden="true" tabindex="-1"></a>    <span class="op">:</span> <span class="va">feature_extractor_</span><span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>feature_extractor<span class="op">)),</span></span>
+<span id="cb1-280"><a href="#cb1-280" aria-hidden="true" tabindex="-1"></a>      <span class="va">tracking_session_</span><span class="op">(</span>config<span class="op">)</span> <span class="op">{}</span></span>
+<span id="cb1-281"><a href="#cb1-281" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-282"><a href="#cb1-282" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> DataType<span class="op">&gt;</span></span>
+<span id="cb1-283"><a href="#cb1-283" aria-hidden="true" tabindex="-1"></a>TrackingUpdateResult DataTrackingBridge<span class="op">&lt;</span>DataType<span class="op">&gt;::</span>processTimeFrame<span class="op">(</span></span>
+<span id="cb1-284"><a href="#cb1-284" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span>DataType<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> data_objects<span class="op">,</span></span>
+<span id="cb1-285"><a href="#cb1-285" aria-hidden="true" tabindex="-1"></a>        <span class="dt">double</span> time_frame<span class="op">,</span></span>
+<span id="cb1-286"><a href="#cb1-286" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>unordered_map<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">,</span> GroupId<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> ground_truth_groups<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-287"><a href="#cb1-287" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-288"><a href="#cb1-288" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Extract features from all data objects</span></span>
+<span id="cb1-289"><a href="#cb1-289" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>FeatureVector<span class="op">&gt;</span> feature_vectors<span class="op">;</span></span>
+<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a>    feature_vectors<span class="op">.</span>reserve<span class="op">(</span>data_objects<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb1-291"><a href="#cb1-291" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-292"><a href="#cb1-292" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> data_obj<span class="op">:</span> data_objects<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-293"><a href="#cb1-293" aria-hidden="true" tabindex="-1"></a>        feature_vectors<span class="op">.</span>push_back<span class="op">(</span><span class="va">feature_extractor_</span><span class="op">-&gt;</span>extractFeatures<span class="op">(</span>data_obj<span class="op">));</span></span>
+<span id="cb1-294"><a href="#cb1-294" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-295"><a href="#cb1-295" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-296"><a href="#cb1-296" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Process with tracking session</span></span>
+<span id="cb1-297"><a href="#cb1-297" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="va">tracking_session_</span><span class="op">.</span>processObservations<span class="op">(</span>feature_vectors<span class="op">,</span> time_frame<span class="op">,</span> ground_truth_groups<span class="op">);</span></span>
+<span id="cb1-298"><a href="#cb1-298" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-299"><a href="#cb1-299" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-300"><a href="#cb1-300" aria-hidden="true" tabindex="-1"></a><span class="co">// Explicit template instantiation for Line2D</span></span>
+<span id="cb1-301"><a href="#cb1-301" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="kw">class</span> DataTrackingBridge<span class="op">&lt;</span>Line2D<span class="op">&gt;;</span></span>
+<span id="cb1-302"><a href="#cb1-302" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-303"><a href="#cb1-303" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace StateEstimation</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:53 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
 
 
 </section>

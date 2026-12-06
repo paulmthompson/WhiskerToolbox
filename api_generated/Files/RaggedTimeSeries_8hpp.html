@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -840,7 +840,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-421"><a href="#cb1-421" aria-hidden="true" tabindex="-1"></a>        <span class="op">});</span></span>
 <span id="cb1-422"><a href="#cb1-422" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-423"><a href="#cb1-423" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-424"><a href="#cb1-424" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> clearByEntityId<span class="op">(</span>EntityId entity_id<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-424"><a href="#cb1-424" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> clearByEntityId<span class="op">(</span>EntityId entity_id<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-425"><a href="#cb1-425" aria-hidden="true" tabindex="-1"></a>        _invalidateStorageCache<span class="op">();</span></span>
 <span id="cb1-426"><a href="#cb1-426" aria-hidden="true" tabindex="-1"></a>        <span class="dt">bool</span> <span class="at">const</span> removed <span class="op">=</span> _storage<span class="op">.</span>removeByEntityId<span class="op">(</span>entity_id<span class="op">);</span></span>
 <span id="cb1-427"><a href="#cb1-427" aria-hidden="true" tabindex="-1"></a>        _updateStorageCache<span class="op">();</span></span>
@@ -863,7 +863,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-444"><a href="#cb1-444" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> removed<span class="op">;</span></span>
 <span id="cb1-445"><a href="#cb1-445" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-446"><a href="#cb1-446" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-447"><a href="#cb1-447" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> clearAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-447"><a href="#cb1-447" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> clearAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-448"><a href="#cb1-448" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex <span class="at">const</span> converted_time <span class="op">=</span> convert_time_index<span class="op">(</span>time_index_and_frame<span class="op">.</span>index<span class="op">,</span></span>
 <span id="cb1-449"><a href="#cb1-449" aria-hidden="true" tabindex="-1"></a>                                                                 time_index_and_frame<span class="op">.</span>time_frame<span class="op">,</span></span>
 <span id="cb1-450"><a href="#cb1-450" aria-hidden="true" tabindex="-1"></a>                                                                 _time_frame<span class="op">.</span>get<span class="op">());</span></span>
@@ -872,7 +872,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-453"><a href="#cb1-453" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-454"><a href="#cb1-454" aria-hidden="true" tabindex="-1"></a>    <span class="co">// ========== Add Data Methods ==========</span></span>
 <span id="cb1-455"><a href="#cb1-455" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-456"><a href="#cb1-456" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId addAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> TData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-456"><a href="#cb1-456" aria-hidden="true" tabindex="-1"></a>    EntityId addAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> TData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-457"><a href="#cb1-457" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">[</span>start<span class="op">,</span> end<span class="op">]</span> <span class="op">=</span> _storage<span class="op">.</span>getTimeRange<span class="op">(</span>time<span class="op">);</span></span>
 <span id="cb1-458"><a href="#cb1-458" aria-hidden="true" tabindex="-1"></a>        <span class="dt">int</span> <span class="at">const</span> local_index <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>end <span class="op">-</span> start<span class="op">);</span></span>
 <span id="cb1-459"><a href="#cb1-459" aria-hidden="true" tabindex="-1"></a>        EntityId entity_id <span class="op">=</span> EntityId<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
@@ -891,14 +891,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-472"><a href="#cb1-472" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> entity_id<span class="op">;</span></span>
 <span id="cb1-473"><a href="#cb1-473" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-474"><a href="#cb1-474" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-475"><a href="#cb1-475" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId addAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> TData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-475"><a href="#cb1-475" aria-hidden="true" tabindex="-1"></a>    EntityId addAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> TData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-476"><a href="#cb1-476" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex <span class="at">const</span> converted_time <span class="op">=</span> convert_time_index<span class="op">(</span>time_index_and_frame<span class="op">.</span>index<span class="op">,</span></span>
 <span id="cb1-477"><a href="#cb1-477" aria-hidden="true" tabindex="-1"></a>                                                                 time_index_and_frame<span class="op">.</span>time_frame<span class="op">,</span></span>
 <span id="cb1-478"><a href="#cb1-478" aria-hidden="true" tabindex="-1"></a>                                                                 _time_frame<span class="op">.</span>get<span class="op">());</span></span>
 <span id="cb1-479"><a href="#cb1-479" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> addAtTime<span class="op">(</span>converted_time<span class="op">,</span> data<span class="op">,</span> notify<span class="op">);</span></span>
 <span id="cb1-480"><a href="#cb1-480" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-481"><a href="#cb1-481" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-482"><a href="#cb1-482" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId addAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> TData <span class="op">&amp;&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-482"><a href="#cb1-482" aria-hidden="true" tabindex="-1"></a>    EntityId addAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> TData <span class="op">&amp;&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-483"><a href="#cb1-483" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">[</span>start<span class="op">,</span> end<span class="op">]</span> <span class="op">=</span> _storage<span class="op">.</span>getTimeRange<span class="op">(</span>time<span class="op">);</span></span>
 <span id="cb1-484"><a href="#cb1-484" aria-hidden="true" tabindex="-1"></a>        <span class="dt">int</span> <span class="at">const</span> local_index <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>end <span class="op">-</span> start<span class="op">);</span></span>
 <span id="cb1-485"><a href="#cb1-485" aria-hidden="true" tabindex="-1"></a>        EntityId entity_id <span class="op">=</span> EntityId<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
@@ -917,7 +917,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-498"><a href="#cb1-498" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> entity_id<span class="op">;</span></span>
 <span id="cb1-499"><a href="#cb1-499" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-500"><a href="#cb1-500" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-501"><a href="#cb1-501" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId addAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> TData <span class="op">&amp;&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-501"><a href="#cb1-501" aria-hidden="true" tabindex="-1"></a>    EntityId addAtTime<span class="op">(</span>TimeIndexAndFrame <span class="at">const</span> <span class="op">&amp;</span> time_index_and_frame<span class="op">,</span> TData <span class="op">&amp;&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-502"><a href="#cb1-502" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex <span class="at">const</span> converted_time <span class="op">=</span> convert_time_index<span class="op">(</span>time_index_and_frame<span class="op">.</span>index<span class="op">,</span></span>
 <span id="cb1-503"><a href="#cb1-503" aria-hidden="true" tabindex="-1"></a>                                                                 time_index_and_frame<span class="op">.</span>time_frame<span class="op">,</span></span>
 <span id="cb1-504"><a href="#cb1-504" aria-hidden="true" tabindex="-1"></a>                                                                 _time_frame<span class="op">.</span>get<span class="op">());</span></span>
@@ -1207,7 +1207,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-788"><a href="#cb1-788" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb1-789"><a href="#cb1-789" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-790"><a href="#cb1-790" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-791"><a href="#cb1-791" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> _clearAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-791"><a href="#cb1-791" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _clearAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> NotifyObservers notify<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-792"><a href="#cb1-792" aria-hidden="true" tabindex="-1"></a>        _invalidateStorageCache<span class="op">();</span></span>
 <span id="cb1-793"><a href="#cb1-793" aria-hidden="true" tabindex="-1"></a>        <span class="dt">size_t</span> <span class="at">const</span> removed <span class="op">=</span> _storage<span class="op">.</span>removeAtTime<span class="op">(</span>time<span class="op">);</span></span>
 <span id="cb1-794"><a href="#cb1-794" aria-hidden="true" tabindex="-1"></a>        _updateStorageCache<span class="op">();</span></span>
@@ -1271,31 +1271,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-852"><a href="#cb1-852" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-853"><a href="#cb1-853" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> begin<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb1-854"><a href="#cb1-854" aria-hidden="true" tabindex="-1"></a>        ensureView<span class="op">();</span></span>
-<span id="cb1-855"><a href="#cb1-855" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> _cached_view<span class="op">-&gt;</span>begin<span class="op">();</span></span>
-<span id="cb1-856"><a href="#cb1-856" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-857"><a href="#cb1-857" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-858"><a href="#cb1-858" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> end<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb1-859"><a href="#cb1-859" aria-hidden="true" tabindex="-1"></a>        ensureView<span class="op">();</span></span>
-<span id="cb1-860"><a href="#cb1-860" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> _cached_view<span class="op">-&gt;</span>end<span class="op">();</span></span>
-<span id="cb1-861"><a href="#cb1-861" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-862"><a href="#cb1-862" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-863"><a href="#cb1-863" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Convenience method for explicit flattening</span></span>
-<span id="cb1-864"><a href="#cb1-864" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">auto</span> flatten<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts<span class="op">-&gt;</span>elements<span class="op">();</span> <span class="op">}</span></span>
-<span id="cb1-865"><a href="#cb1-865" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">auto</span> elements<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts<span class="op">-&gt;</span>elements<span class="op">();</span> <span class="op">}</span></span>
-<span id="cb1-866"><a href="#cb1-866" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-867"><a href="#cb1-867" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Size information</span></span>
-<span id="cb1-868"><a href="#cb1-868" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>size_t size<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts <span class="op">?</span> _ts<span class="op">-&gt;</span>getTotalEntryCount<span class="op">()</span> <span class="op">:</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}</span></span>
-<span id="cb1-869"><a href="#cb1-869" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> empty<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> size<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}</span></span>
-<span id="cb1-870"><a href="#cb1-870" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb1-871"><a href="#cb1-871" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-872"><a href="#cb1-872" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> TData<span class="op">&gt;</span></span>
-<span id="cb1-873"><a href="#cb1-873" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> RaggedTimeSeries<span class="op">&lt;</span>TData<span class="op">&gt;::</span>view<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb1-874"><a href="#cb1-874" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> RaggedTimeSeriesView<span class="op">&lt;</span>TData<span class="op">&gt;(*</span><span class="kw">this</span><span class="op">);</span></span>
-<span id="cb1-875"><a href="#cb1-875" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-876"><a href="#cb1-876" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-877"><a href="#cb1-877" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// RAGGED_TIME_SERIES_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-855"><a href="#cb1-855" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_cached_view<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-856"><a href="#cb1-856" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> _cached_view<span class="op">-&gt;</span>begin<span class="op">();</span></span>
+<span id="cb1-857"><a href="#cb1-857" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-858"><a href="#cb1-858" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>ranges::iterator_t<span class="op">&lt;</span>ElementsView<span class="op">&gt;{};</span></span>
+<span id="cb1-859"><a href="#cb1-859" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-860"><a href="#cb1-860" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-861"><a href="#cb1-861" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> end<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-862"><a href="#cb1-862" aria-hidden="true" tabindex="-1"></a>        ensureView<span class="op">();</span></span>
+<span id="cb1-863"><a href="#cb1-863" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_cached_view<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-864"><a href="#cb1-864" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> _cached_view<span class="op">-&gt;</span>end<span class="op">();</span></span>
+<span id="cb1-865"><a href="#cb1-865" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-866"><a href="#cb1-866" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>ranges::sentinel_t<span class="op">&lt;</span>ElementsView<span class="op">&gt;{};</span></span>
+<span id="cb1-867"><a href="#cb1-867" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-868"><a href="#cb1-868" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-869"><a href="#cb1-869" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Convenience method for explicit flattening</span></span>
+<span id="cb1-870"><a href="#cb1-870" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">auto</span> flatten<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts<span class="op">-&gt;</span>elements<span class="op">();</span> <span class="op">}</span></span>
+<span id="cb1-871"><a href="#cb1-871" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">auto</span> elements<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts<span class="op">-&gt;</span>elements<span class="op">();</span> <span class="op">}</span></span>
+<span id="cb1-872"><a href="#cb1-872" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-873"><a href="#cb1-873" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Size information</span></span>
+<span id="cb1-874"><a href="#cb1-874" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>size_t size<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _ts <span class="op">?</span> _ts<span class="op">-&gt;</span>getTotalEntryCount<span class="op">()</span> <span class="op">:</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}</span></span>
+<span id="cb1-875"><a href="#cb1-875" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> empty<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> size<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}</span></span>
+<span id="cb1-876"><a href="#cb1-876" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-877"><a href="#cb1-877" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-878"><a href="#cb1-878" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> TData<span class="op">&gt;</span></span>
+<span id="cb1-879"><a href="#cb1-879" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> RaggedTimeSeries<span class="op">&lt;</span>TData<span class="op">&gt;::</span>view<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-880"><a href="#cb1-880" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> RaggedTimeSeriesView<span class="op">&lt;</span>TData<span class="op">&gt;(*</span><span class="kw">this</span><span class="op">);</span></span>
+<span id="cb1-881"><a href="#cb1-881" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-882"><a href="#cb1-882" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-883"><a href="#cb1-883" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// RAGGED_TIME_SERIES_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:52 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:33 +0000</p>
 
 
 </section>

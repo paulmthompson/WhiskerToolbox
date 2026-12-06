@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -861,45 +861,48 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-452"><a href="#cb1-452" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-453"><a href="#cb1-453" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-454"><a href="#cb1-454" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> data <span class="op">=</span> _captureCurrentState<span class="op">();</span></span>
-<span id="cb1-455"><a href="#cb1-455" aria-hidden="true" tabindex="-1"></a>    _writeWorkspaceFile<span class="op">(</span>recoveryFilePath<span class="op">(),</span> data<span class="op">);</span></span>
-<span id="cb1-456"><a href="#cb1-456" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-457"><a href="#cb1-457" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-458"><a href="#cb1-458" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_setDirty<span class="op">(</span><span class="dt">bool</span> dirty<span class="op">)</span></span>
-<span id="cb1-459"><a href="#cb1-459" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
-<span id="cb1-460"><a href="#cb1-460" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_is_dirty <span class="op">!=</span> dirty<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-461"><a href="#cb1-461" aria-hidden="true" tabindex="-1"></a>        _is_dirty <span class="op">=</span> dirty<span class="op">;</span></span>
-<span id="cb1-462"><a href="#cb1-462" aria-hidden="true" tabindex="-1"></a>        <span class="ex">emit</span> dirtyChanged<span class="op">(</span>dirty<span class="op">);</span></span>
-<span id="cb1-463"><a href="#cb1-463" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-464"><a href="#cb1-464" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-465"><a href="#cb1-465" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-466"><a href="#cb1-466" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_convertToRelativePaths<span class="op">(</span>WorkspaceData <span class="op">&amp;</span> data<span class="op">,</span></span>
-<span id="cb1-467"><a href="#cb1-467" aria-hidden="true" tabindex="-1"></a>                                                <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> workspace_path<span class="op">)</span> <span class="at">const</span></span>
-<span id="cb1-468"><a href="#cb1-468" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
-<span id="cb1-469"><a href="#cb1-469" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> ws_dir <span class="op">=</span> <span class="ex">QFileInfo</span><span class="op">(</span>workspace_path<span class="op">).</span>absolutePath<span class="op">().</span>toStdString<span class="op">();</span></span>
-<span id="cb1-470"><a href="#cb1-470" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> entry <span class="op">:</span> data<span class="op">.</span>data_loads<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-471"><a href="#cb1-471" aria-hidden="true" tabindex="-1"></a>        entry<span class="op">.</span>relative_path <span class="op">=</span> PathResolver<span class="op">::</span>toRelative<span class="op">(</span>entry<span class="op">.</span>source_path<span class="op">,</span> ws_dir<span class="op">);</span></span>
-<span id="cb1-472"><a href="#cb1-472" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-473"><a href="#cb1-473" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-474"><a href="#cb1-474" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-475"><a href="#cb1-475" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_resolveRelativePaths<span class="op">(</span>WorkspaceData <span class="op">&amp;</span> data<span class="op">,</span></span>
-<span id="cb1-476"><a href="#cb1-476" aria-hidden="true" tabindex="-1"></a>                                              <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> workspace_path<span class="op">)</span> <span class="at">const</span></span>
-<span id="cb1-477"><a href="#cb1-477" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
-<span id="cb1-478"><a href="#cb1-478" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> ws_dir <span class="op">=</span> <span class="ex">QFileInfo</span><span class="op">(</span>workspace_path<span class="op">).</span>absolutePath<span class="op">().</span>toStdString<span class="op">();</span></span>
-<span id="cb1-479"><a href="#cb1-479" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> entry <span class="op">:</span> data<span class="op">.</span>data_loads<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-480"><a href="#cb1-480" aria-hidden="true" tabindex="-1"></a>        <span class="co">// If source_path doesn't exist but relative_path does, resolve it</span></span>
-<span id="cb1-481"><a href="#cb1-481" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>entry<span class="op">.</span>relative_path<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-482"><a href="#cb1-482" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> <span class="at">const</span> resolved <span class="op">=</span> PathResolver<span class="op">::</span>toAbsolute<span class="op">(</span>entry<span class="op">.</span>relative_path<span class="op">,</span> ws_dir<span class="op">);</span></span>
-<span id="cb1-483"><a href="#cb1-483" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(</span>PathResolver<span class="op">::</span>fileExists<span class="op">(</span>resolved<span class="op">))</span> <span class="op">{</span></span>
-<span id="cb1-484"><a href="#cb1-484" aria-hidden="true" tabindex="-1"></a>                entry<span class="op">.</span>source_path <span class="op">=</span> resolved<span class="op">;</span></span>
-<span id="cb1-485"><a href="#cb1-485" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb1-486"><a href="#cb1-486" aria-hidden="true" tabindex="-1"></a>            <span class="co">// If original source_path still exists, keep it (takes priority)</span></span>
-<span id="cb1-487"><a href="#cb1-487" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-488"><a href="#cb1-488" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-489"><a href="#cb1-489" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-490"><a href="#cb1-490" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-491"><a href="#cb1-491" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="co">// namespace StateManagement</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-455"><a href="#cb1-455" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>_writeWorkspaceFile<span class="op">(</span>recoveryFilePath<span class="op">(),</span> data<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-456"><a href="#cb1-456" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cerr <span class="op">&lt;&lt;</span> <span class="st">"WorkspaceManager: failed to write auto-recovery workspace file"</span></span>
+<span id="cb1-457"><a href="#cb1-457" aria-hidden="true" tabindex="-1"></a>                  <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb1-458"><a href="#cb1-458" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-459"><a href="#cb1-459" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-460"><a href="#cb1-460" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-461"><a href="#cb1-461" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_setDirty<span class="op">(</span><span class="dt">bool</span> dirty<span class="op">)</span></span>
+<span id="cb1-462"><a href="#cb1-462" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
+<span id="cb1-463"><a href="#cb1-463" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_is_dirty <span class="op">!=</span> dirty<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-464"><a href="#cb1-464" aria-hidden="true" tabindex="-1"></a>        _is_dirty <span class="op">=</span> dirty<span class="op">;</span></span>
+<span id="cb1-465"><a href="#cb1-465" aria-hidden="true" tabindex="-1"></a>        <span class="ex">emit</span> dirtyChanged<span class="op">(</span>dirty<span class="op">);</span></span>
+<span id="cb1-466"><a href="#cb1-466" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-467"><a href="#cb1-467" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-468"><a href="#cb1-468" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-469"><a href="#cb1-469" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_convertToRelativePaths<span class="op">(</span>WorkspaceData <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb1-470"><a href="#cb1-470" aria-hidden="true" tabindex="-1"></a>                                                <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> workspace_path<span class="op">)</span> <span class="at">const</span></span>
+<span id="cb1-471"><a href="#cb1-471" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
+<span id="cb1-472"><a href="#cb1-472" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> ws_dir <span class="op">=</span> <span class="ex">QFileInfo</span><span class="op">(</span>workspace_path<span class="op">).</span>absolutePath<span class="op">().</span>toStdString<span class="op">();</span></span>
+<span id="cb1-473"><a href="#cb1-473" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> entry <span class="op">:</span> data<span class="op">.</span>data_loads<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-474"><a href="#cb1-474" aria-hidden="true" tabindex="-1"></a>        entry<span class="op">.</span>relative_path <span class="op">=</span> PathResolver<span class="op">::</span>toRelative<span class="op">(</span>entry<span class="op">.</span>source_path<span class="op">,</span> ws_dir<span class="op">);</span></span>
+<span id="cb1-475"><a href="#cb1-475" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-476"><a href="#cb1-476" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-477"><a href="#cb1-477" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-478"><a href="#cb1-478" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> WorkspaceManager<span class="op">::</span>_resolveRelativePaths<span class="op">(</span>WorkspaceData <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb1-479"><a href="#cb1-479" aria-hidden="true" tabindex="-1"></a>                                              <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> workspace_path<span class="op">)</span> <span class="at">const</span></span>
+<span id="cb1-480"><a href="#cb1-480" aria-hidden="true" tabindex="-1"></a><span class="op">{</span></span>
+<span id="cb1-481"><a href="#cb1-481" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> ws_dir <span class="op">=</span> <span class="ex">QFileInfo</span><span class="op">(</span>workspace_path<span class="op">).</span>absolutePath<span class="op">().</span>toStdString<span class="op">();</span></span>
+<span id="cb1-482"><a href="#cb1-482" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> entry <span class="op">:</span> data<span class="op">.</span>data_loads<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-483"><a href="#cb1-483" aria-hidden="true" tabindex="-1"></a>        <span class="co">// If source_path doesn't exist but relative_path does, resolve it</span></span>
+<span id="cb1-484"><a href="#cb1-484" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>entry<span class="op">.</span>relative_path<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-485"><a href="#cb1-485" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> <span class="at">const</span> resolved <span class="op">=</span> PathResolver<span class="op">::</span>toAbsolute<span class="op">(</span>entry<span class="op">.</span>relative_path<span class="op">,</span> ws_dir<span class="op">);</span></span>
+<span id="cb1-486"><a href="#cb1-486" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(</span>PathResolver<span class="op">::</span>fileExists<span class="op">(</span>resolved<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-487"><a href="#cb1-487" aria-hidden="true" tabindex="-1"></a>                entry<span class="op">.</span>source_path <span class="op">=</span> resolved<span class="op">;</span></span>
+<span id="cb1-488"><a href="#cb1-488" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb1-489"><a href="#cb1-489" aria-hidden="true" tabindex="-1"></a>            <span class="co">// If original source_path still exists, keep it (takes priority)</span></span>
+<span id="cb1-490"><a href="#cb1-490" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-491"><a href="#cb1-491" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-492"><a href="#cb1-492" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-493"><a href="#cb1-493" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-494"><a href="#cb1-494" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> <span class="co">// namespace StateManagement</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:54 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:36 +0000</p>
 
 
 </section>

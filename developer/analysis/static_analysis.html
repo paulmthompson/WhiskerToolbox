@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -47,9 +82,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1470,8 +1505,8 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#clang-format" id="toc-clang-format" class="nav-link active" data-scroll-target="#clang-format">Clang Format</a></li>
   <li><a href="#clang-tidy" id="toc-clang-tidy" class="nav-link" data-scroll-target="#clang-tidy">Clang Tidy</a></li>
+  <li><a href="#code-checker-passing-floor-ratchet" id="toc-code-checker-passing-floor-ratchet" class="nav-link" data-scroll-target="#code-checker-passing-floor-ratchet">Code Checker (Passing Floor / Ratchet)</a></li>
   <li><a href="#include-what-you-use-iwyu" id="toc-include-what-you-use-iwyu" class="nav-link" data-scroll-target="#include-what-you-use-iwyu">Include What you Use (IWYU)</a></li>
-  <li><a href="#code-checker" id="toc-code-checker" class="nav-link" data-scroll-target="#code-checker">Code Checker</a></li>
   <li><a href="#optview2" id="toc-optview2" class="nav-link" data-scroll-target="#optview2">Optview2</a></li>
   <li><a href="#gamma-ray" id="toc-gamma-ray" class="nav-link" data-scroll-target="#gamma-ray"><strong>Gamma Ray</strong></a></li>
   <li><a href="#heaptrack" id="toc-heaptrack" class="nav-link" data-scroll-target="#heaptrack">HeapTrack</a></li>
@@ -1506,15 +1541,119 @@ ul.task-list li input[type="checkbox"] {
 
 <section id="clang-format" class="level3">
 <h3 class="anchored" data-anchor-id="clang-format">Clang Format</h3>
+<p>Use <code>.clang-format</code> at the repository root to format modified C++ files:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">clang-format</span> <span class="at">-i</span> path/to/file.cpp</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="clang-tidy" class="level3">
 <h3 class="anchored" data-anchor-id="clang-tidy">Clang Tidy</h3>
+<p>The repository root contains an aspirational <code>.clang-tidy</code> configuration used for IDE hints and PR diff checks. Because older files still accumulate warnings under the full <code>.clang-tidy</code> rule set, regression-free enforcement uses the <strong>CodeChecker Passing Floor</strong> described below.</p>
+</section>
+<section id="code-checker-passing-floor-ratchet" class="level3">
+<h3 class="anchored" data-anchor-id="code-checker-passing-floor-ratchet">Code Checker (Passing Floor / Ratchet)</h3>
+<p>We maintain an always-green <strong>static analysis floor</strong> under <code>tools/static_analysis/</code> using <a href="https://codechecker.readthedocs.io/">CodeChecker</a>. Unlike the aspirational <code>.clang-tidy</code>, every check listed in a floor config has been driven to <strong>0 warnings</strong> across its declared scope.</p>
+<p>As additional checks or modules are cleaned up, promote them into the corresponding floor config in the same commit as the fixes so regressions are caught immediately.</p>
+<section id="config-files-toolsstatic_analysis" class="level4">
+<h4 class="anchored" data-anchor-id="config-files-toolsstatic_analysis">Config files (<code>tools/static_analysis/</code>)</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Scope</th>
+<th>What it enforces</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>floor_clang_tidy.json</code></td>
+<td>All <code>src/</code> production code</td>
+<td>9 high-SNR <code>clang-tidy</code> bug checks (see ledger below)</td>
+</tr>
+<tr class="even">
+<td><code>floor_clangsa_core.json</code></td>
+<td><code>src/DataObjects/*</code>, <code>src/DataManager/*</code> (incl.&nbsp;tests)</td>
+<td>Full <code>clangsa --enable sensitive</code> profile (68 checkers)</td>
+</tr>
+<tr class="odd">
+<td><code>floor_clangsa_gui.json</code></td>
+<td><code>src/WhiskerToolbox/*</code></td>
+<td><code>cplusplus.NewDelete</code>, <code>core.CallAndMessage</code>, <code>core.NonNullParamChecker</code></td>
+</tr>
+<tr class="even">
+<td><code>skipfile.txt</code></td>
+<td>—</td>
+<td>Includes <code>*/src/*</code>, excludes <code>_autogen</code>, <code>cmake_pch</code>, third-party &amp; system headers</td>
+</tr>
+<tr class="odd">
+<td><code>skipfile_prod.txt</code></td>
+<td>—</td>
+<td>Same as <code>skipfile.txt</code>, plus excludes <code>*.test.cpp</code> / <code>*.test.hpp</code></td>
+</tr>
+<tr class="even">
+<td><code>tidyargs.txt</code> / <code>saargs.txt</code></td>
+<td>—</td>
+<td>Passes <code>-Wdeprecated</code> so Clang’s <code>__DEPRECATED</code> macro matches CMake PCH files</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="current-passing-floor-ledger" class="level4">
+<h4 class="anchored" data-anchor-id="current-passing-floor-ledger">Current Passing Floor Ledger</h4>
+<p><strong><code>clang-tidy</code> (<code>floor_clang_tidy.json</code> — all <code>src/</code> production code):</strong></p>
+<ul>
+<li><code>bugprone-use-after-move</code></li>
+<li><code>cppcoreguidelines-slicing</code></li>
+<li><code>bugprone-dangling-handle</code></li>
+<li><code>bugprone-unchecked-optional-access</code> <em>(tests excluded via <code>skipfile_prod.txt</code> because Catch2’s <code>REQUIRE</code> macro is not marked <code>[[noreturn]]</code>)</em></li>
+<li><code>bugprone-infinite-loop</code></li>
+<li><code>bugprone-suspicious-stringview-data-usage</code></li>
+<li><code>bugprone-stringview-nullptr</code></li>
+<li><code>bugprone-copy-constructor-init</code></li>
+<li><code>bugprone-virtual-near-miss</code></li>
+</ul>
+<p><strong><code>clangsa</code> (<code>floor_clangsa_core.json</code> — <code>src/DataObjects/*</code> and <code>src/DataManager/*</code>):</strong></p>
+<ul>
+<li>Full <code>default</code> + <code>sensitive</code> profile (68 checkers, including <code>core.*</code>, <code>cplusplus.*</code>, <code>deadcode.DeadStores</code>, <code>optin.cplusplus.UninitializedObject</code>, <code>optin.cplusplus.VirtualCall</code>, <code>optin.core.EnumCastOutOfRange</code>).</li>
+</ul>
+<p><strong><code>clangsa</code> (<code>floor_clangsa_gui.json</code> — <code>src/WhiskerToolbox/*</code>):</strong></p>
+<ul>
+<li><code>cplusplus.NewDelete</code> (use-after-free, double-free, e.g.&nbsp;<code>QCache::insert()</code> ownership traps)</li>
+<li><code>core.CallAndMessage</code> (null-pointer method calls)</li>
+<li><code>core.NonNullParamChecker</code> (forming references to null pointers / passing null to non-null params)</li>
+</ul>
+</section>
+<section id="running-the-floor" class="level4">
+<h4 class="anchored" data-anchor-id="running-the-floor">Running the floor</h4>
+<p>From the repository root (with <code>CodeChecker</code> on <code>PATH</code> or installed in a conda env named <code>codechecker</code>):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Fast check on only git-modified production files under src/ (~5-15s):</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy <span class="at">--diff</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Full clang-tidy floor across all src/ production files:</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Module-scoped Clang Static Analyzer floors:</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa-core</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa-gui</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Everything in the passing floor:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> all</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Override defaults with environment variables if needed (for example, <code>BUILD_DIR=out/build/Clang/Debug JOBS=6 ./tools/static_analysis/run_floor.sh tidy</code>).</p>
+</section>
+<section id="notes-known-quirks" class="level4">
+<h4 class="anchored" data-anchor-id="notes-known-quirks">Notes &amp; Known Quirks</h4>
+<ul>
+<li><strong>PCH compatibility:</strong> When CodeChecker disables default compiler warnings (<code>-Wno-everything</code> / <code>-Wno-deprecated</code>), Clang toggles its predefined <code>__DEPRECATED</code> macro off and rejects <code>.pch</code> files built without <code>-Wno-deprecated</code>. <code>tidyargs.txt</code> (<code>--extra-arg=-Wdeprecated</code>) and <code>saargs.txt</code> (<code>-Wdeprecated</code>) restore <code>__DEPRECATED</code> cleanly and are harmless on non-PCH builds.</li>
+<li><strong>Test files and <code>bugprone-unchecked-optional-access</code>:</strong> Catch2’s <code>REQUIRE(opt.has_value())</code> does not expand to a <code>[[noreturn]]</code> path, so Clang’s dataflow engine treats subsequent <code>*opt</code> / <code>opt-&gt;</code> accesses in tests as unchecked. Production code is checked strictly via <code>skipfile_prod.txt</code>.</li>
+<li><strong>Memory usage on 16 GiB hosts:</strong> <code>JOBS=4</code> is the default to avoid excessive RAM usage on heavy Qt/libtorch/mlpack translation units.</li>
+</ul>
+</section>
 </section>
 <section id="include-what-you-use-iwyu" class="level3">
 <h3 class="anchored" data-anchor-id="include-what-you-use-iwyu">Include What you Use (IWYU)</h3>
-</section>
-<section id="code-checker" class="level3">
-<h3 class="anchored" data-anchor-id="code-checker">Code Checker</h3>
 </section>
 <section id="optview2" class="level3">
 <h3 class="anchored" data-anchor-id="optview2">Optview2</h3>

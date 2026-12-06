@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -609,195 +609,196 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-155"><a href="#cb4-155" aria-hidden="true" tabindex="-1"></a>            <span class="dt">size_t</span> <span class="at">const</span> num_samples <span class="op">=</span> temp_storage<span class="op">.</span>size<span class="op">();</span></span>
 <span id="cb4-156"><a href="#cb4-156" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-157"><a href="#cb4-157" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>vector<span class="op">&lt;</span>TimeFrameIndex<span class="op">&gt;</span> time_vector<span class="op">;</span></span>
-<span id="cb4-158"><a href="#cb4-158" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> num_samples<span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-159"><a href="#cb4-159" aria-hidden="true" tabindex="-1"></a>                time_vector<span class="op">.</span>emplace_back<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int64_t</span><span class="op">&gt;(</span>i<span class="op">));</span></span>
-<span id="cb4-160"><a href="#cb4-160" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb4-161"><a href="#cb4-161" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-162"><a href="#cb4-162" aria-hidden="true" tabindex="-1"></a>            <span class="co">// Now create the actual series with the config</span></span>
-<span id="cb4-163"><a href="#cb4-163" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> series <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createMemoryMapped<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>config<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>time_vector<span class="op">));</span></span>
-<span id="cb4-164"><a href="#cb4-164" aria-hidden="true" tabindex="-1"></a>            analog_time_series<span class="op">.</span>push_back<span class="op">(</span>series<span class="op">);</span></span>
-<span id="cb4-165"><a href="#cb4-165" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb4-166"><a href="#cb4-166" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-167"><a href="#cb4-167" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Memory-mapped "</span> <span class="op">&lt;&lt;</span> analog_time_series<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" channel(s)"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb4-168"><a href="#cb4-168" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> analog_time_series<span class="op">;</span></span>
-<span id="cb4-169"><a href="#cb4-169" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-170"><a href="#cb4-170" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-171"><a href="#cb4-171" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Traditional in-memory loading path</span></span>
-<span id="cb4-172"><a href="#cb4-172" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> binary_loader_opts <span class="op">=</span> Loader<span class="op">::</span>BinaryAnalogOptions<span class="op">{.</span>file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">,</span></span>
-<span id="cb4-173"><a href="#cb4-173" aria-hidden="true" tabindex="-1"></a>                                                          <span class="op">.</span>header_size_bytes <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">),</span></span>
-<span id="cb4-174"><a href="#cb4-174" aria-hidden="true" tabindex="-1"></a>                                                          <span class="op">.</span>num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">)};</span></span>
-<span id="cb4-175"><a href="#cb4-175" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-176"><a href="#cb4-176" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_type_str <span class="op">=</span> opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">;</span></span>
-<span id="cb4-177"><a href="#cb4-177" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-178"><a href="#cb4-178" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>opts<span class="op">.</span>num_channels <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-179"><a href="#cb4-179" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-180"><a href="#cb4-180" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data <span class="op">=</span> readMultiChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
-<span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Read "</span> <span class="op">&lt;&lt;</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" channels"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Reserve space for all channel pointers upfront</span></span>
-<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a>        analog_time_series<span class="op">.</span>reserve<span class="op">(</span>data<span class="op">.</span>size<span class="op">());</span></span>
-<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> channel<span class="op">:</span> data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a>            <span class="dt">size_t</span> <span class="at">const</span> num_samples <span class="op">=</span> channel<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>            analog_time_series<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>channel<span class="op">),</span></span>
-<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a>                                                                            num_samples<span class="op">));</span></span>
-<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data_float <span class="op">=</span> readSingleChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
-<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a>        <span class="dt">size_t</span> <span class="at">const</span> num_samples <span class="op">=</span> data_float<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>        analog_time_series<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>data_float<span class="op">),</span> num_samples<span class="op">));</span></span>
-<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> analog_time_series<span class="op">;</span></span>
-<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a>BinaryAnalogLoadResult loadTensorBacked<span class="op">(</span>BinaryAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Tensor-backed applies to multi-channel loading (both in-memory and mmap)</span></span>
-<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> <span class="at">const</span> should_use_tensor <span class="op">=</span></span>
-<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a>            opts<span class="op">.</span>use_tensor_backed <span class="op">&amp;&amp;</span></span>
-<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a>            opts<span class="op">.</span>num_channels <span class="op">&gt;</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>should_use_tensor<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Fall back to legacy per-channel loading</span></span>
-<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> channels <span class="op">=</span> load<span class="op">(</span>opts<span class="op">);</span></span>
-<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="kw">nullptr</span><span class="op">,</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
-<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>opts<span class="op">.</span>use_memory_mapped<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Block-cached mmap path: single shared mmap + decoded float block cache</span></span>
-<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>filesystem::path file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">;</span></span>
-<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>file_path<span class="op">.</span>is_absolute<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>            file_path <span class="op">=</span> <span class="bu">std::</span>filesystem::path<span class="op">(</span>opts<span class="op">.</span>parent_dir<span class="op">)</span> <span class="op">/</span> file_path<span class="op">;</span></span>
-<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">);</span></span>
-<span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a>        SharedMmapBlockCacheConfig cache_config<span class="op">;</span></span>
-<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>file_path <span class="op">=</span> file_path<span class="op">;</span></span>
-<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>header_size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">);</span></span>
-<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>num_channels <span class="op">=</span> num_channels<span class="op">;</span></span>
-<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> stringToMmapDataType<span class="op">(</span>opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">);</span></span>
-<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>scale_factor <span class="op">=</span> opts<span class="op">.</span>scale_factor<span class="op">;</span></span>
-<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>offset_value <span class="op">=</span> opts<span class="op">.</span>offset_value<span class="op">;</span></span>
-<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> cache <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>SharedMmapBlockCache<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>cache_config<span class="op">));</span></span>
-<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> num_samples <span class="op">=</span> cache<span class="op">-&gt;</span>numSamplesPerChannel<span class="op">();</span></span>
-<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create time storage (dense 0..N-1)</span></span>
-<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createDenseFromZero<span class="op">(</span>num_samples<span class="op">);</span></span>
-<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Build column names: "0", "1", ...</span></span>
-<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> col_names<span class="op">;</span></span>
-<span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a>        col_names<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
-<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a>            col_names<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>to_string<span class="op">(</span>ch<span class="op">));</span></span>
-<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create TensorData with MmapTensorStorage</span></span>
-<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> mmap_storage <span class="op">=</span> MmapTensorStorage<span class="op">(</span>cache<span class="op">);</span></span>
-<span id="cb4-249"><a href="#cb4-249" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> tensor <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span></span>
-<span id="cb4-250"><a href="#cb4-250" aria-hidden="true" tabindex="-1"></a>                TensorData<span class="op">::</span>createTimeSeries2DFromStorage<span class="op">(</span></span>
-<span id="cb4-251"><a href="#cb4-251" aria-hidden="true" tabindex="-1"></a>                        TensorStorageWrapper<span class="op">{</span><span class="bu">std::</span>move<span class="op">(</span>mmap_storage<span class="op">)},</span></span>
-<span id="cb4-252"><a href="#cb4-252" aria-hidden="true" tabindex="-1"></a>                        time_storage<span class="op">,</span></span>
-<span id="cb4-253"><a href="#cb4-253" aria-hidden="true" tabindex="-1"></a>                        <span class="kw">nullptr</span><span class="op">,</span></span>
-<span id="cb4-254"><a href="#cb4-254" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>move<span class="op">(</span>col_names<span class="op">)));</span></span>
-<span id="cb4-255"><a href="#cb4-255" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-256"><a href="#cb4-256" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create per-channel analog views via BlockCachedMmapAnalogStorage</span></span>
-<span id="cb4-257"><a href="#cb4-257" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;&gt;</span> channels<span class="op">;</span></span>
-<span id="cb4-258"><a href="#cb4-258" aria-hidden="true" tabindex="-1"></a>        channels<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
-<span id="cb4-259"><a href="#cb4-259" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-260"><a href="#cb4-260" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> const_cache <span class="op">=</span> <span class="bu">std::</span>const_pointer_cast<span class="op">&lt;</span>SharedMmapBlockCache <span class="at">const</span><span class="op">&gt;(</span>cache<span class="op">);</span></span>
-<span id="cb4-261"><a href="#cb4-261" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-262"><a href="#cb4-262" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> block_storage <span class="op">=</span> BlockCachedMmapAnalogStorage<span class="op">(</span>const_cache<span class="op">,</span> ch<span class="op">);</span></span>
-<span id="cb4-263"><a href="#cb4-263" aria-hidden="true" tabindex="-1"></a>            AnalogDataStorageWrapper wrapper<span class="op">(</span>block_storage<span class="op">);</span></span>
-<span id="cb4-264"><a href="#cb4-264" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-265"><a href="#cb4-265" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> analog <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromStorage<span class="op">(</span></span>
-<span id="cb4-266"><a href="#cb4-266" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>wrapper<span class="op">),</span> time_storage<span class="op">);</span></span>
-<span id="cb4-267"><a href="#cb4-267" aria-hidden="true" tabindex="-1"></a>            channels<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>analog<span class="op">));</span></span>
-<span id="cb4-268"><a href="#cb4-268" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb4-269"><a href="#cb4-269" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-270"><a href="#cb4-270" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Block-cached mmap tensor loading: "</span> <span class="op">&lt;&lt;</span> num_channels</span>
-<span id="cb4-271"><a href="#cb4-271" aria-hidden="true" tabindex="-1"></a>                  <span class="op">&lt;&lt;</span> <span class="st">" channels, "</span> <span class="op">&lt;&lt;</span> num_samples <span class="op">&lt;&lt;</span> <span class="st">" samples"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb4-272"><a href="#cb4-272" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-273"><a href="#cb4-273" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tensor<span class="op">),</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
-<span id="cb4-274"><a href="#cb4-274" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-275"><a href="#cb4-275" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-276"><a href="#cb4-276" aria-hidden="true" tabindex="-1"></a>    <span class="co">// In-memory tensor path</span></span>
-<span id="cb4-277"><a href="#cb4-277" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> binary_loader_opts <span class="op">=</span> Loader<span class="op">::</span>BinaryAnalogOptions<span class="op">{</span></span>
-<span id="cb4-278"><a href="#cb4-278" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">,</span></span>
-<span id="cb4-279"><a href="#cb4-279" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>header_size_bytes <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">),</span></span>
-<span id="cb4-280"><a href="#cb4-280" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">)};</span></span>
-<span id="cb4-281"><a href="#cb4-281" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-282"><a href="#cb4-282" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_type_str <span class="op">=</span> opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">;</span></span>
-<span id="cb4-283"><a href="#cb4-283" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-284"><a href="#cb4-284" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Read interleaved binary → per-channel float vectors</span></span>
-<span id="cb4-285"><a href="#cb4-285" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> channel_data <span class="op">=</span> readMultiChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
-<span id="cb4-286"><a href="#cb4-286" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-287"><a href="#cb4-287" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>channel_data<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb4-288"><a href="#cb4-288" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{};</span></span>
-<span id="cb4-289"><a href="#cb4-289" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-290"><a href="#cb4-290" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-291"><a href="#cb4-291" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> num_channels <span class="op">=</span> channel_data<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb4-292"><a href="#cb4-292" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> num_samples <span class="op">=</span> channel_data<span class="op">[</span><span class="dv">0</span><span class="op">].</span>size<span class="op">();</span></span>
-<span id="cb4-293"><a href="#cb4-293" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-294"><a href="#cb4-294" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build an Armadillo matrix (column-major): rows = time, cols = channels</span></span>
-<span id="cb4-295"><a href="#cb4-295" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fmat matrix<span class="op">(</span>num_samples<span class="op">,</span> num_channels<span class="op">);</span></span>
-<span id="cb4-296"><a href="#cb4-296" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-297"><a href="#cb4-297" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> <span class="op">*</span> col <span class="op">=</span> matrix<span class="op">.</span>colptr<span class="op">(</span>ch<span class="op">);</span></span>
-<span id="cb4-298"><a href="#cb4-298" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> src <span class="op">=</span> channel_data<span class="op">[</span>ch<span class="op">];</span></span>
-<span id="cb4-299"><a href="#cb4-299" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>copy<span class="op">(</span>src<span class="op">.</span>begin<span class="op">(),</span> src<span class="op">.</span>end<span class="op">(),</span> col<span class="op">);</span></span>
-<span id="cb4-300"><a href="#cb4-300" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-301"><a href="#cb4-301" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-302"><a href="#cb4-302" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Free the intermediate per-channel vectors</span></span>
-<span id="cb4-303"><a href="#cb4-303" aria-hidden="true" tabindex="-1"></a>    channel_data<span class="op">.</span>clear<span class="op">();</span></span>
-<span id="cb4-304"><a href="#cb4-304" aria-hidden="true" tabindex="-1"></a>    channel_data<span class="op">.</span>shrink_to_fit<span class="op">();</span></span>
-<span id="cb4-305"><a href="#cb4-305" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-306"><a href="#cb4-306" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build column names: "0", "1", ...</span></span>
-<span id="cb4-307"><a href="#cb4-307" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> col_names<span class="op">;</span></span>
-<span id="cb4-308"><a href="#cb4-308" aria-hidden="true" tabindex="-1"></a>    col_names<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
-<span id="cb4-309"><a href="#cb4-309" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-310"><a href="#cb4-310" aria-hidden="true" tabindex="-1"></a>        col_names<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>to_string<span class="op">(</span>ch<span class="op">));</span></span>
-<span id="cb4-311"><a href="#cb4-311" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-312"><a href="#cb4-312" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-313"><a href="#cb4-313" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create time storage (dense 0..N-1)</span></span>
-<span id="cb4-314"><a href="#cb4-314" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createDenseFromZero<span class="op">(</span>num_samples<span class="op">);</span></span>
-<span id="cb4-315"><a href="#cb4-315" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-316"><a href="#cb4-316" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create TensorData from the Armadillo matrix (zero-copy move)</span></span>
-<span id="cb4-317"><a href="#cb4-317" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tensor <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span></span>
-<span id="cb4-318"><a href="#cb4-318" aria-hidden="true" tabindex="-1"></a>            TensorData<span class="op">::</span>createTimeSeries2D<span class="op">(</span></span>
-<span id="cb4-319"><a href="#cb4-319" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>matrix<span class="op">),</span></span>
-<span id="cb4-320"><a href="#cb4-320" aria-hidden="true" tabindex="-1"></a>                    time_storage<span class="op">,</span></span>
-<span id="cb4-321"><a href="#cb4-321" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">nullptr</span><span class="op">,</span><span class="co">// TimeFrame will be set by DataManager on registration</span></span>
-<span id="cb4-322"><a href="#cb4-322" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>col_names<span class="op">)));</span></span>
-<span id="cb4-323"><a href="#cb4-323" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-324"><a href="#cb4-324" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create zero-copy AnalogTimeSeries views via TensorColumnAnalogStorage</span></span>
-<span id="cb4-325"><a href="#cb4-325" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;&gt;</span> channels<span class="op">;</span></span>
-<span id="cb4-326"><a href="#cb4-326" aria-hidden="true" tabindex="-1"></a>    channels<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
-<span id="cb4-327"><a href="#cb4-327" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-328"><a href="#cb4-328" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> const_tensor <span class="op">=</span> <span class="bu">std::</span>const_pointer_cast<span class="op">&lt;</span>TensorData <span class="at">const</span><span class="op">&gt;(</span>tensor<span class="op">);</span></span>
-<span id="cb4-329"><a href="#cb4-329" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-330"><a href="#cb4-330" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-331"><a href="#cb4-331" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> col_storage <span class="op">=</span> TensorColumnAnalogStorage<span class="op">(</span>const_tensor<span class="op">,</span> ch<span class="op">);</span></span>
-<span id="cb4-332"><a href="#cb4-332" aria-hidden="true" tabindex="-1"></a>        AnalogDataStorageWrapper wrapper<span class="op">(</span>col_storage<span class="op">);</span></span>
-<span id="cb4-333"><a href="#cb4-333" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-334"><a href="#cb4-334" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> analog <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromStorage<span class="op">(</span></span>
-<span id="cb4-335"><a href="#cb4-335" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>move<span class="op">(</span>wrapper<span class="op">),</span> time_storage<span class="op">);</span></span>
-<span id="cb4-336"><a href="#cb4-336" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-337"><a href="#cb4-337" aria-hidden="true" tabindex="-1"></a>        channels<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>analog<span class="op">));</span></span>
-<span id="cb4-338"><a href="#cb4-338" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-339"><a href="#cb4-339" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-340"><a href="#cb4-340" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Tensor-backed loading: "</span> <span class="op">&lt;&lt;</span> num_channels</span>
-<span id="cb4-341"><a href="#cb4-341" aria-hidden="true" tabindex="-1"></a>              <span class="op">&lt;&lt;</span> <span class="st">" channels, "</span> <span class="op">&lt;&lt;</span> num_samples <span class="op">&lt;&lt;</span> <span class="st">" samples"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
-<span id="cb4-342"><a href="#cb4-342" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-343"><a href="#cb4-343" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tensor<span class="op">),</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
-<span id="cb4-344"><a href="#cb4-344" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-158"><a href="#cb4-158" aria-hidden="true" tabindex="-1"></a>            time_vector<span class="op">.</span>reserve<span class="op">(</span>num_samples<span class="op">);</span></span>
+<span id="cb4-159"><a href="#cb4-159" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> num_samples<span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-160"><a href="#cb4-160" aria-hidden="true" tabindex="-1"></a>                time_vector<span class="op">.</span>emplace_back<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int64_t</span><span class="op">&gt;(</span>i<span class="op">));</span></span>
+<span id="cb4-161"><a href="#cb4-161" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb4-162"><a href="#cb4-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-163"><a href="#cb4-163" aria-hidden="true" tabindex="-1"></a>            <span class="co">// Now create the actual series with the config</span></span>
+<span id="cb4-164"><a href="#cb4-164" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> series <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createMemoryMapped<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>config<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>time_vector<span class="op">));</span></span>
+<span id="cb4-165"><a href="#cb4-165" aria-hidden="true" tabindex="-1"></a>            analog_time_series<span class="op">.</span>push_back<span class="op">(</span>series<span class="op">);</span></span>
+<span id="cb4-166"><a href="#cb4-166" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-167"><a href="#cb4-167" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-168"><a href="#cb4-168" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Memory-mapped "</span> <span class="op">&lt;&lt;</span> analog_time_series<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" channel(s)"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb4-169"><a href="#cb4-169" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> analog_time_series<span class="op">;</span></span>
+<span id="cb4-170"><a href="#cb4-170" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-171"><a href="#cb4-171" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-172"><a href="#cb4-172" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Traditional in-memory loading path</span></span>
+<span id="cb4-173"><a href="#cb4-173" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> binary_loader_opts <span class="op">=</span> Loader<span class="op">::</span>BinaryAnalogOptions<span class="op">{.</span>file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">,</span></span>
+<span id="cb4-174"><a href="#cb4-174" aria-hidden="true" tabindex="-1"></a>                                                          <span class="op">.</span>header_size_bytes <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">),</span></span>
+<span id="cb4-175"><a href="#cb4-175" aria-hidden="true" tabindex="-1"></a>                                                          <span class="op">.</span>num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">)};</span></span>
+<span id="cb4-176"><a href="#cb4-176" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-177"><a href="#cb4-177" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_type_str <span class="op">=</span> opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">;</span></span>
+<span id="cb4-178"><a href="#cb4-178" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-179"><a href="#cb4-179" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>opts<span class="op">.</span>num_channels <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-180"><a href="#cb4-180" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-181"><a href="#cb4-181" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data <span class="op">=</span> readMultiChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
+<span id="cb4-182"><a href="#cb4-182" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-183"><a href="#cb4-183" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Read "</span> <span class="op">&lt;&lt;</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">&lt;&lt;</span> <span class="st">" channels"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb4-184"><a href="#cb4-184" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-185"><a href="#cb4-185" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Reserve space for all channel pointers upfront</span></span>
+<span id="cb4-186"><a href="#cb4-186" aria-hidden="true" tabindex="-1"></a>        analog_time_series<span class="op">.</span>reserve<span class="op">(</span>data<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb4-187"><a href="#cb4-187" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-188"><a href="#cb4-188" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> channel<span class="op">:</span> data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-189"><a href="#cb4-189" aria-hidden="true" tabindex="-1"></a>            <span class="dt">size_t</span> <span class="at">const</span> num_samples <span class="op">=</span> channel<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb4-190"><a href="#cb4-190" aria-hidden="true" tabindex="-1"></a>            analog_time_series<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>channel<span class="op">),</span></span>
+<span id="cb4-191"><a href="#cb4-191" aria-hidden="true" tabindex="-1"></a>                                                                            num_samples<span class="op">));</span></span>
+<span id="cb4-192"><a href="#cb4-192" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-193"><a href="#cb4-193" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-194"><a href="#cb4-194" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb4-195"><a href="#cb4-195" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-196"><a href="#cb4-196" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data_float <span class="op">=</span> readSingleChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
+<span id="cb4-197"><a href="#cb4-197" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-198"><a href="#cb4-198" aria-hidden="true" tabindex="-1"></a>        <span class="dt">size_t</span> <span class="at">const</span> num_samples <span class="op">=</span> data_float<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb4-199"><a href="#cb4-199" aria-hidden="true" tabindex="-1"></a>        analog_time_series<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>data_float<span class="op">),</span> num_samples<span class="op">));</span></span>
+<span id="cb4-200"><a href="#cb4-200" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-201"><a href="#cb4-201" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-202"><a href="#cb4-202" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> analog_time_series<span class="op">;</span></span>
+<span id="cb4-203"><a href="#cb4-203" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-204"><a href="#cb4-204" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-205"><a href="#cb4-205" aria-hidden="true" tabindex="-1"></a>BinaryAnalogLoadResult loadTensorBacked<span class="op">(</span>BinaryAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-206"><a href="#cb4-206" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-207"><a href="#cb4-207" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Tensor-backed applies to multi-channel loading (both in-memory and mmap)</span></span>
+<span id="cb4-208"><a href="#cb4-208" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> <span class="at">const</span> should_use_tensor <span class="op">=</span></span>
+<span id="cb4-209"><a href="#cb4-209" aria-hidden="true" tabindex="-1"></a>            opts<span class="op">.</span>use_tensor_backed <span class="op">&amp;&amp;</span></span>
+<span id="cb4-210"><a href="#cb4-210" aria-hidden="true" tabindex="-1"></a>            opts<span class="op">.</span>num_channels <span class="op">&gt;</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb4-211"><a href="#cb4-211" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-212"><a href="#cb4-212" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>should_use_tensor<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-213"><a href="#cb4-213" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Fall back to legacy per-channel loading</span></span>
+<span id="cb4-214"><a href="#cb4-214" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> channels <span class="op">=</span> load<span class="op">(</span>opts<span class="op">);</span></span>
+<span id="cb4-215"><a href="#cb4-215" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="kw">nullptr</span><span class="op">,</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
+<span id="cb4-216"><a href="#cb4-216" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-217"><a href="#cb4-217" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-218"><a href="#cb4-218" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>opts<span class="op">.</span>use_memory_mapped<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-219"><a href="#cb4-219" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Block-cached mmap path: single shared mmap + decoded float block cache</span></span>
+<span id="cb4-220"><a href="#cb4-220" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>filesystem::path file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">;</span></span>
+<span id="cb4-221"><a href="#cb4-221" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>file_path<span class="op">.</span>is_absolute<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb4-222"><a href="#cb4-222" aria-hidden="true" tabindex="-1"></a>            file_path <span class="op">=</span> <span class="bu">std::</span>filesystem::path<span class="op">(</span>opts<span class="op">.</span>parent_dir<span class="op">)</span> <span class="op">/</span> file_path<span class="op">;</span></span>
+<span id="cb4-223"><a href="#cb4-223" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-224"><a href="#cb4-224" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-225"><a href="#cb4-225" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">);</span></span>
+<span id="cb4-226"><a href="#cb4-226" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-227"><a href="#cb4-227" aria-hidden="true" tabindex="-1"></a>        SharedMmapBlockCacheConfig cache_config<span class="op">;</span></span>
+<span id="cb4-228"><a href="#cb4-228" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>file_path <span class="op">=</span> file_path<span class="op">;</span></span>
+<span id="cb4-229"><a href="#cb4-229" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>header_size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">);</span></span>
+<span id="cb4-230"><a href="#cb4-230" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>num_channels <span class="op">=</span> num_channels<span class="op">;</span></span>
+<span id="cb4-231"><a href="#cb4-231" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> stringToMmapDataType<span class="op">(</span>opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">);</span></span>
+<span id="cb4-232"><a href="#cb4-232" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>scale_factor <span class="op">=</span> opts<span class="op">.</span>scale_factor<span class="op">;</span></span>
+<span id="cb4-233"><a href="#cb4-233" aria-hidden="true" tabindex="-1"></a>        cache_config<span class="op">.</span>offset_value <span class="op">=</span> opts<span class="op">.</span>offset_value<span class="op">;</span></span>
+<span id="cb4-234"><a href="#cb4-234" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-235"><a href="#cb4-235" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> cache <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>SharedMmapBlockCache<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>cache_config<span class="op">));</span></span>
+<span id="cb4-236"><a href="#cb4-236" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> num_samples <span class="op">=</span> cache<span class="op">-&gt;</span>numSamplesPerChannel<span class="op">();</span></span>
+<span id="cb4-237"><a href="#cb4-237" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-238"><a href="#cb4-238" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create time storage (dense 0..N-1)</span></span>
+<span id="cb4-239"><a href="#cb4-239" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createDenseFromZero<span class="op">(</span>num_samples<span class="op">);</span></span>
+<span id="cb4-240"><a href="#cb4-240" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-241"><a href="#cb4-241" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Build column names: "0", "1", ...</span></span>
+<span id="cb4-242"><a href="#cb4-242" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> col_names<span class="op">;</span></span>
+<span id="cb4-243"><a href="#cb4-243" aria-hidden="true" tabindex="-1"></a>        col_names<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
+<span id="cb4-244"><a href="#cb4-244" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-245"><a href="#cb4-245" aria-hidden="true" tabindex="-1"></a>            col_names<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>to_string<span class="op">(</span>ch<span class="op">));</span></span>
+<span id="cb4-246"><a href="#cb4-246" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-247"><a href="#cb4-247" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-248"><a href="#cb4-248" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create TensorData with MmapTensorStorage</span></span>
+<span id="cb4-249"><a href="#cb4-249" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> mmap_storage <span class="op">=</span> MmapTensorStorage<span class="op">(</span>cache<span class="op">);</span></span>
+<span id="cb4-250"><a href="#cb4-250" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> tensor <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span></span>
+<span id="cb4-251"><a href="#cb4-251" aria-hidden="true" tabindex="-1"></a>                TensorData<span class="op">::</span>createTimeSeries2DFromStorage<span class="op">(</span></span>
+<span id="cb4-252"><a href="#cb4-252" aria-hidden="true" tabindex="-1"></a>                        TensorStorageWrapper<span class="op">{</span><span class="bu">std::</span>move<span class="op">(</span>mmap_storage<span class="op">)},</span></span>
+<span id="cb4-253"><a href="#cb4-253" aria-hidden="true" tabindex="-1"></a>                        time_storage<span class="op">,</span></span>
+<span id="cb4-254"><a href="#cb4-254" aria-hidden="true" tabindex="-1"></a>                        <span class="kw">nullptr</span><span class="op">,</span></span>
+<span id="cb4-255"><a href="#cb4-255" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>move<span class="op">(</span>col_names<span class="op">)));</span></span>
+<span id="cb4-256"><a href="#cb4-256" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-257"><a href="#cb4-257" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create per-channel analog views via BlockCachedMmapAnalogStorage</span></span>
+<span id="cb4-258"><a href="#cb4-258" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;&gt;</span> channels<span class="op">;</span></span>
+<span id="cb4-259"><a href="#cb4-259" aria-hidden="true" tabindex="-1"></a>        channels<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
+<span id="cb4-260"><a href="#cb4-260" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-261"><a href="#cb4-261" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> const_cache <span class="op">=</span> <span class="bu">std::</span>const_pointer_cast<span class="op">&lt;</span>SharedMmapBlockCache <span class="at">const</span><span class="op">&gt;(</span>cache<span class="op">);</span></span>
+<span id="cb4-262"><a href="#cb4-262" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-263"><a href="#cb4-263" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> block_storage <span class="op">=</span> BlockCachedMmapAnalogStorage<span class="op">(</span>const_cache<span class="op">,</span> ch<span class="op">);</span></span>
+<span id="cb4-264"><a href="#cb4-264" aria-hidden="true" tabindex="-1"></a>            AnalogDataStorageWrapper wrapper<span class="op">(</span>block_storage<span class="op">);</span></span>
+<span id="cb4-265"><a href="#cb4-265" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-266"><a href="#cb4-266" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> analog <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromStorage<span class="op">(</span></span>
+<span id="cb4-267"><a href="#cb4-267" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>wrapper<span class="op">),</span> time_storage<span class="op">);</span></span>
+<span id="cb4-268"><a href="#cb4-268" aria-hidden="true" tabindex="-1"></a>            channels<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>analog<span class="op">));</span></span>
+<span id="cb4-269"><a href="#cb4-269" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb4-270"><a href="#cb4-270" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-271"><a href="#cb4-271" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Block-cached mmap tensor loading: "</span> <span class="op">&lt;&lt;</span> num_channels</span>
+<span id="cb4-272"><a href="#cb4-272" aria-hidden="true" tabindex="-1"></a>                  <span class="op">&lt;&lt;</span> <span class="st">" channels, "</span> <span class="op">&lt;&lt;</span> num_samples <span class="op">&lt;&lt;</span> <span class="st">" samples"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb4-273"><a href="#cb4-273" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-274"><a href="#cb4-274" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tensor<span class="op">),</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
+<span id="cb4-275"><a href="#cb4-275" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-276"><a href="#cb4-276" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-277"><a href="#cb4-277" aria-hidden="true" tabindex="-1"></a>    <span class="co">// In-memory tensor path</span></span>
+<span id="cb4-278"><a href="#cb4-278" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> binary_loader_opts <span class="op">=</span> Loader<span class="op">::</span>BinaryAnalogOptions<span class="op">{</span></span>
+<span id="cb4-279"><a href="#cb4-279" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>file_path <span class="op">=</span> opts<span class="op">.</span>filepath<span class="op">,</span></span>
+<span id="cb4-280"><a href="#cb4-280" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>header_size_bytes <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>header_size<span class="op">),</span></span>
+<span id="cb4-281"><a href="#cb4-281" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>num_channels <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>opts<span class="op">.</span>num_channels<span class="op">)};</span></span>
+<span id="cb4-282"><a href="#cb4-282" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-283"><a href="#cb4-283" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_type_str <span class="op">=</span> opts<span class="op">.</span><span class="dt">binary_data_type</span><span class="op">;</span></span>
+<span id="cb4-284"><a href="#cb4-284" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-285"><a href="#cb4-285" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Read interleaved binary → per-channel float vectors</span></span>
+<span id="cb4-286"><a href="#cb4-286" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> channel_data <span class="op">=</span> readMultiChannelAsFloat<span class="op">(</span>binary_loader_opts<span class="op">,</span> data_type_str<span class="op">);</span></span>
+<span id="cb4-287"><a href="#cb4-287" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-288"><a href="#cb4-288" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>channel_data<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb4-289"><a href="#cb4-289" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{};</span></span>
+<span id="cb4-290"><a href="#cb4-290" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-291"><a href="#cb4-291" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-292"><a href="#cb4-292" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> num_channels <span class="op">=</span> channel_data<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb4-293"><a href="#cb4-293" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> num_samples <span class="op">=</span> channel_data<span class="op">[</span><span class="dv">0</span><span class="op">].</span>size<span class="op">();</span></span>
+<span id="cb4-294"><a href="#cb4-294" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-295"><a href="#cb4-295" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build an Armadillo matrix (column-major): rows = time, cols = channels</span></span>
+<span id="cb4-296"><a href="#cb4-296" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fmat matrix<span class="op">(</span>num_samples<span class="op">,</span> num_channels<span class="op">);</span></span>
+<span id="cb4-297"><a href="#cb4-297" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-298"><a href="#cb4-298" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> <span class="op">*</span> col <span class="op">=</span> matrix<span class="op">.</span>colptr<span class="op">(</span>ch<span class="op">);</span></span>
+<span id="cb4-299"><a href="#cb4-299" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> src <span class="op">=</span> channel_data<span class="op">[</span>ch<span class="op">];</span></span>
+<span id="cb4-300"><a href="#cb4-300" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>copy<span class="op">(</span>src<span class="op">.</span>begin<span class="op">(),</span> src<span class="op">.</span>end<span class="op">(),</span> col<span class="op">);</span></span>
+<span id="cb4-301"><a href="#cb4-301" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-302"><a href="#cb4-302" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-303"><a href="#cb4-303" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Free the intermediate per-channel vectors</span></span>
+<span id="cb4-304"><a href="#cb4-304" aria-hidden="true" tabindex="-1"></a>    channel_data<span class="op">.</span>clear<span class="op">();</span></span>
+<span id="cb4-305"><a href="#cb4-305" aria-hidden="true" tabindex="-1"></a>    channel_data<span class="op">.</span>shrink_to_fit<span class="op">();</span></span>
+<span id="cb4-306"><a href="#cb4-306" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-307"><a href="#cb4-307" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build column names: "0", "1", ...</span></span>
+<span id="cb4-308"><a href="#cb4-308" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> col_names<span class="op">;</span></span>
+<span id="cb4-309"><a href="#cb4-309" aria-hidden="true" tabindex="-1"></a>    col_names<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
+<span id="cb4-310"><a href="#cb4-310" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-311"><a href="#cb4-311" aria-hidden="true" tabindex="-1"></a>        col_names<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>to_string<span class="op">(</span>ch<span class="op">));</span></span>
+<span id="cb4-312"><a href="#cb4-312" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-313"><a href="#cb4-313" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-314"><a href="#cb4-314" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create time storage (dense 0..N-1)</span></span>
+<span id="cb4-315"><a href="#cb4-315" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createDenseFromZero<span class="op">(</span>num_samples<span class="op">);</span></span>
+<span id="cb4-316"><a href="#cb4-316" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-317"><a href="#cb4-317" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create TensorData from the Armadillo matrix (zero-copy move)</span></span>
+<span id="cb4-318"><a href="#cb4-318" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tensor <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span></span>
+<span id="cb4-319"><a href="#cb4-319" aria-hidden="true" tabindex="-1"></a>            TensorData<span class="op">::</span>createTimeSeries2D<span class="op">(</span></span>
+<span id="cb4-320"><a href="#cb4-320" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>matrix<span class="op">),</span></span>
+<span id="cb4-321"><a href="#cb4-321" aria-hidden="true" tabindex="-1"></a>                    time_storage<span class="op">,</span></span>
+<span id="cb4-322"><a href="#cb4-322" aria-hidden="true" tabindex="-1"></a>                    <span class="kw">nullptr</span><span class="op">,</span><span class="co">// TimeFrame will be set by DataManager on registration</span></span>
+<span id="cb4-323"><a href="#cb4-323" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>move<span class="op">(</span>col_names<span class="op">)));</span></span>
+<span id="cb4-324"><a href="#cb4-324" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-325"><a href="#cb4-325" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create zero-copy AnalogTimeSeries views via TensorColumnAnalogStorage</span></span>
+<span id="cb4-326"><a href="#cb4-326" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;&gt;</span> channels<span class="op">;</span></span>
+<span id="cb4-327"><a href="#cb4-327" aria-hidden="true" tabindex="-1"></a>    channels<span class="op">.</span>reserve<span class="op">(</span>num_channels<span class="op">);</span></span>
+<span id="cb4-328"><a href="#cb4-328" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-329"><a href="#cb4-329" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> const_tensor <span class="op">=</span> <span class="bu">std::</span>const_pointer_cast<span class="op">&lt;</span>TensorData <span class="at">const</span><span class="op">&gt;(</span>tensor<span class="op">);</span></span>
+<span id="cb4-330"><a href="#cb4-330" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-331"><a href="#cb4-331" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t ch <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> ch <span class="op">&lt;</span> num_channels<span class="op">;</span> <span class="op">++</span>ch<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-332"><a href="#cb4-332" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> col_storage <span class="op">=</span> TensorColumnAnalogStorage<span class="op">(</span>const_tensor<span class="op">,</span> ch<span class="op">);</span></span>
+<span id="cb4-333"><a href="#cb4-333" aria-hidden="true" tabindex="-1"></a>        AnalogDataStorageWrapper wrapper<span class="op">(</span>col_storage<span class="op">);</span></span>
+<span id="cb4-334"><a href="#cb4-334" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-335"><a href="#cb4-335" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> analog <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromStorage<span class="op">(</span></span>
+<span id="cb4-336"><a href="#cb4-336" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>move<span class="op">(</span>wrapper<span class="op">),</span> time_storage<span class="op">);</span></span>
+<span id="cb4-337"><a href="#cb4-337" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-338"><a href="#cb4-338" aria-hidden="true" tabindex="-1"></a>        channels<span class="op">.</span>push_back<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>analog<span class="op">));</span></span>
+<span id="cb4-339"><a href="#cb4-339" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-340"><a href="#cb4-340" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-341"><a href="#cb4-341" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Tensor-backed loading: "</span> <span class="op">&lt;&lt;</span> num_channels</span>
+<span id="cb4-342"><a href="#cb4-342" aria-hidden="true" tabindex="-1"></a>              <span class="op">&lt;&lt;</span> <span class="st">" channels, "</span> <span class="op">&lt;&lt;</span> num_samples <span class="op">&lt;&lt;</span> <span class="st">" samples"</span> <span class="op">&lt;&lt;</span> <span class="bu">std::</span>endl<span class="op">;</span></span>
+<span id="cb4-343"><a href="#cb4-343" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-344"><a href="#cb4-344" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> BinaryAnalogLoadResult<span class="op">{.</span>tensor <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tensor<span class="op">),</span> <span class="op">.</span>channels <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>channels<span class="op">)};</span></span>
+<span id="cb4-345"><a href="#cb4-345" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:52 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
 
 
 </section>

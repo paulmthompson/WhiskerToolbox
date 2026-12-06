@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -609,61 +609,62 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-216"><a href="#cb1-216" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-217"><a href="#cb1-217" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-218"><a href="#cb1-218" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaPoint_Widget<span class="op">::</span>_addPointAtCurrentTime<span class="op">(</span><span class="ex">qreal</span> x_media<span class="op">,</span> <span class="ex">qreal</span> y_media<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-219"><a href="#cb1-219" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">())</span></span>
+<span id="cb1-219"><a href="#cb1-219" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> <span class="op">!</span>_state<span class="op">)</span></span>
 <span id="cb1-220"><a href="#cb1-220" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
 <span id="cb1-221"><a href="#cb1-221" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-222"><a href="#cb1-222" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> point_data <span class="op">=</span> _data_manager<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span>_active_key<span class="op">);</span></span>
-<span id="cb1-223"><a href="#cb1-223" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-224"><a href="#cb1-224" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_position <span class="op">=</span> _state<span class="op">-&gt;</span>current_position<span class="op">;</span></span>
-<span id="cb1-225"><a href="#cb1-225" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> point_time_index <span class="op">=</span> time_position<span class="op">.</span>convertTo<span class="op">(</span>point_data<span class="op">-&gt;</span>getTimeFrame<span class="op">().</span>get<span class="op">());</span></span>
+<span id="cb1-223"><a href="#cb1-223" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>point_data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-224"><a href="#cb1-224" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-225"><a href="#cb1-225" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-226"><a href="#cb1-226" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-227"><a href="#cb1-227" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>point_data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-228"><a href="#cb1-228" aria-hidden="true" tabindex="-1"></a>        Point2D<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="at">const</span> data_coords <span class="op">=</span> _mediaCoordsToDataCoords<span class="op">(</span>x_media<span class="op">,</span> y_media<span class="op">);</span></span>
-<span id="cb1-229"><a href="#cb1-229" aria-hidden="true" tabindex="-1"></a>        point_data<span class="op">-&gt;</span>addAtTime<span class="op">(</span>point_time_index<span class="op">,</span> data_coords<span class="op">,</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
-<span id="cb1-230"><a href="#cb1-230" aria-hidden="true" tabindex="-1"></a>        spdlog<span class="op">::</span>debug<span class="op">(</span><span class="st">"MediaPoint_Widget: added point at (</span><span class="sc">{}</span><span class="st">, </span><span class="sc">{}</span><span class="st">) at time </span><span class="sc">{}</span><span class="st">"</span><span class="op">,</span> data_coords<span class="op">.</span>x<span class="op">,</span> data_coords<span class="op">.</span>y<span class="op">,</span> point_time_index<span class="op">.</span>getValue<span class="op">());</span></span>
-<span id="cb1-231"><a href="#cb1-231" aria-hidden="true" tabindex="-1"></a>        point_data<span class="op">-&gt;</span>notifyObservers<span class="op">();</span></span>
-<span id="cb1-232"><a href="#cb1-232" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-233"><a href="#cb1-233" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-234"><a href="#cb1-234" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-235"><a href="#cb1-235" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaPoint_Widget<span class="op">::</span>_syncGlyphStateFromOptions<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-236"><a href="#cb1-236" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> <span class="op">!</span>_state <span class="op">||</span> <span class="op">!</span>_glyph_state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-237"><a href="#cb1-237" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-239"><a href="#cb1-239" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">*</span> config <span class="op">=</span> _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>get<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span><span class="ex">QString::fromStdString</span><span class="op">(</span>_active_key<span class="op">));</span></span>
-<span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>config<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>    CorePlotting<span class="op">::</span>GlyphStyleData style<span class="op">;</span></span>
-<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span><span class="dt">glyph_type</span> <span class="op">=</span> config<span class="op">-&gt;</span>marker_shape<span class="op">;</span></span>
-<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;(</span>config<span class="op">-&gt;</span>point_size<span class="op">);</span></span>
-<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>hex_color <span class="op">=</span> config<span class="op">-&gt;</span>hex_color<span class="op">();</span></span>
-<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>alpha <span class="op">=</span> config<span class="op">-&gt;</span>alpha<span class="op">();</span></span>
-<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a>    _glyph_state<span class="op">-&gt;</span>setStyleSilent<span class="op">(</span>style<span class="op">);</span></span>
-<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaPoint_Widget<span class="op">::</span>_applyGlyphStateToOptions<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> <span class="op">!</span>_state <span class="op">||</span> <span class="op">!</span>_glyph_state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> key <span class="op">=</span> <span class="ex">QString::fromStdString</span><span class="op">(</span>_active_key<span class="op">);</span></span>
-<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> point_opts <span class="op">=</span> _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>getMutable<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span>key<span class="op">);</span></span>
-<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>point_opts<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> style <span class="op">=</span> _glyph_state<span class="op">-&gt;</span>data<span class="op">();</span></span>
-<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>marker_shape <span class="op">=</span> style<span class="op">.</span><span class="dt">glyph_type</span><span class="op">;</span></span>
-<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>point_size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>style<span class="op">.</span>size<span class="op">);</span></span>
-<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>hex_color<span class="op">()</span> <span class="op">=</span> style<span class="op">.</span>hex_color<span class="op">;</span></span>
-<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>alpha<span class="op">()</span> <span class="op">=</span> style<span class="op">.</span>alpha<span class="op">;</span></span>
-<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>notifyChanged<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span>key<span class="op">);</span></span>
-<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a>    _scene<span class="op">-&gt;</span>UpdateCanvas<span class="op">();</span></span>
-<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-227"><a href="#cb1-227" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_position <span class="op">=</span> _state<span class="op">-&gt;</span>current_position<span class="op">;</span></span>
+<span id="cb1-228"><a href="#cb1-228" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> point_time_index <span class="op">=</span> time_position<span class="op">.</span>convertTo<span class="op">(</span>point_data<span class="op">-&gt;</span>getTimeFrame<span class="op">().</span>get<span class="op">());</span></span>
+<span id="cb1-229"><a href="#cb1-229" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-230"><a href="#cb1-230" aria-hidden="true" tabindex="-1"></a>    Point2D<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="at">const</span> data_coords <span class="op">=</span> _mediaCoordsToDataCoords<span class="op">(</span>x_media<span class="op">,</span> y_media<span class="op">);</span></span>
+<span id="cb1-231"><a href="#cb1-231" aria-hidden="true" tabindex="-1"></a>    point_data<span class="op">-&gt;</span>addAtTime<span class="op">(</span>point_time_index<span class="op">,</span> data_coords<span class="op">,</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
+<span id="cb1-232"><a href="#cb1-232" aria-hidden="true" tabindex="-1"></a>    spdlog<span class="op">::</span>debug<span class="op">(</span><span class="st">"MediaPoint_Widget: added point at (</span><span class="sc">{}</span><span class="st">, </span><span class="sc">{}</span><span class="st">) at time </span><span class="sc">{}</span><span class="st">"</span><span class="op">,</span> data_coords<span class="op">.</span>x<span class="op">,</span> data_coords<span class="op">.</span>y<span class="op">,</span> point_time_index<span class="op">.</span>getValue<span class="op">());</span></span>
+<span id="cb1-233"><a href="#cb1-233" aria-hidden="true" tabindex="-1"></a>    point_data<span class="op">-&gt;</span>notifyObservers<span class="op">();</span></span>
+<span id="cb1-234"><a href="#cb1-234" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-235"><a href="#cb1-235" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-236"><a href="#cb1-236" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaPoint_Widget<span class="op">::</span>_syncGlyphStateFromOptions<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-237"><a href="#cb1-237" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> <span class="op">!</span>_state <span class="op">||</span> <span class="op">!</span>_glyph_state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-239"><a href="#cb1-239" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">*</span> config <span class="op">=</span> _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>get<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span><span class="ex">QString::fromStdString</span><span class="op">(</span>_active_key<span class="op">));</span></span>
+<span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>config<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    CorePlotting<span class="op">::</span>GlyphStyleData style<span class="op">;</span></span>
+<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span><span class="dt">glyph_type</span> <span class="op">=</span> config<span class="op">-&gt;</span>marker_shape<span class="op">;</span></span>
+<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;(</span>config<span class="op">-&gt;</span>point_size<span class="op">);</span></span>
+<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>hex_color <span class="op">=</span> config<span class="op">-&gt;</span>hex_color<span class="op">();</span></span>
+<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a>    style<span class="op">.</span>alpha <span class="op">=</span> config<span class="op">-&gt;</span>alpha<span class="op">();</span></span>
+<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a>    _glyph_state<span class="op">-&gt;</span>setStyleSilent<span class="op">(</span>style<span class="op">);</span></span>
+<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaPoint_Widget<span class="op">::</span>_applyGlyphStateToOptions<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_active_key<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> <span class="op">!</span>_state <span class="op">||</span> <span class="op">!</span>_glyph_state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> key <span class="op">=</span> <span class="ex">QString::fromStdString</span><span class="op">(</span>_active_key<span class="op">);</span></span>
+<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> point_opts <span class="op">=</span> _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>getMutable<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span>key<span class="op">);</span></span>
+<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>point_opts<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> style <span class="op">=</span> _glyph_state<span class="op">-&gt;</span>data<span class="op">();</span></span>
+<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>marker_shape <span class="op">=</span> style<span class="op">.</span><span class="dt">glyph_type</span><span class="op">;</span></span>
+<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>point_size <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>style<span class="op">.</span>size<span class="op">);</span></span>
+<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>hex_color<span class="op">()</span> <span class="op">=</span> style<span class="op">.</span>hex_color<span class="op">;</span></span>
+<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    point_opts<span class="op">-&gt;</span>alpha<span class="op">()</span> <span class="op">=</span> style<span class="op">.</span>alpha<span class="op">;</span></span>
+<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a>    _state<span class="op">-&gt;</span>displayOptions<span class="op">().</span>notifyChanged<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span>key<span class="op">);</span></span>
+<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a>    _scene<span class="op">-&gt;</span>UpdateCanvas<span class="op">();</span></span>
+<span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:54 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:35 +0000</p>
 
 
 </section>

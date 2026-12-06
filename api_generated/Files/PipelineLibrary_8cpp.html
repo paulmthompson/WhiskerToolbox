@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -447,7 +447,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> rfl<span class="op">::</span>Result<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> readFileToString<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ifstream file<span class="op">(</span>filepath<span class="op">);</span></span>
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>file<span class="op">.</span>is_open<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span><span class="st">"Failed to open file: "</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">());</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span><span class="st">"Failed to open file: "</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">());</span></span>
 <span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ostringstream buffer<span class="op">;</span></span>
@@ -466,7 +466,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> dir <span class="op">=</span> defaultUserPipelineDirectory<span class="op">(</span>config_dir<span class="op">);</span></span>
 <span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>error_code error<span class="op">;</span></span>
 <span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>filesystem::create_directories<span class="op">(</span>dir<span class="op">,</span> error<span class="op">)</span> <span class="op">&amp;&amp;</span> error<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span><span class="st">"Failed to create pipeline directory '"</span> <span class="op">+</span> dir<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span></span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span><span class="st">"Failed to create pipeline directory '"</span> <span class="op">+</span> dir<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span></span>
 <span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>                          <span class="st">"': "</span> <span class="op">+</span> error<span class="op">.</span>message<span class="op">());</span></span>
 <span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> rfl<span class="op">::</span>Result<span class="op">&lt;</span><span class="bu">std::</span>filesystem::path<span class="op">&gt;(</span>dir<span class="op">);</span></span>
@@ -553,7 +553,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-134"><a href="#cb1-134" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-135"><a href="#cb1-135" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> result <span class="op">=</span> loadPipelineDescriptorFromJsonFile<span class="op">(</span>filepath<span class="op">.</span>string<span class="op">());</span></span>
 <span id="cb1-136"><a href="#cb1-136" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>result<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-137"><a href="#cb1-137" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span>result<span class="op">.</span>error<span class="op">()-&gt;</span>what<span class="op">());</span></span>
+<span id="cb1-137"><a href="#cb1-137" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span>result<span class="op">.</span>error<span class="op">());</span></span>
 <span id="cb1-138"><a href="#cb1-138" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-139"><a href="#cb1-139" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> rfl<span class="op">::</span>Result<span class="op">&lt;</span>PipelineDescriptor<span class="op">&gt;(</span>result<span class="op">.</span>value<span class="op">());</span></span>
 <span id="cb1-140"><a href="#cb1-140" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
@@ -563,7 +563,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-144"><a href="#cb1-144" aria-hidden="true" tabindex="-1"></a>        PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-145"><a href="#cb1-145" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> result <span class="op">=</span> savePipelineToFile<span class="op">(</span>filepath<span class="op">.</span>string<span class="op">(),</span> descriptor<span class="op">);</span></span>
 <span id="cb1-146"><a href="#cb1-146" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>result<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-147"><a href="#cb1-147" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span>result<span class="op">.</span>error<span class="op">()-&gt;</span>what<span class="op">());</span></span>
+<span id="cb1-147"><a href="#cb1-147" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span>result<span class="op">.</span>error<span class="op">());</span></span>
 <span id="cb1-148"><a href="#cb1-148" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-149"><a href="#cb1-149" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> rfl<span class="op">::</span>Result<span class="op">&lt;</span>rfl<span class="op">::</span>Nothing<span class="op">&gt;(</span>rfl<span class="op">::</span>Nothing<span class="op">{});</span></span>
 <span id="cb1-150"><a href="#cb1-150" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
@@ -571,11 +571,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-152"><a href="#cb1-152" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span>rfl<span class="op">::</span>Nothing<span class="op">&gt;</span> deletePipelineFile<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-153"><a href="#cb1-153" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>error_code error<span class="op">;</span></span>
 <span id="cb1-154"><a href="#cb1-154" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>filesystem::exists<span class="op">(</span>filepath<span class="op">,</span> error<span class="op">))</span> <span class="op">{</span></span>
-<span id="cb1-155"><a href="#cb1-155" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span><span class="st">"Pipeline file does not exist: "</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">());</span></span>
+<span id="cb1-155"><a href="#cb1-155" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span><span class="st">"Pipeline file does not exist: "</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">());</span></span>
 <span id="cb1-156"><a href="#cb1-156" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-157"><a href="#cb1-157" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-158"><a href="#cb1-158" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>filesystem::remove<span class="op">(</span>filepath<span class="op">,</span> error<span class="op">))</span> <span class="op">{</span></span>
-<span id="cb1-159"><a href="#cb1-159" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>Error<span class="op">(</span><span class="st">"Failed to delete pipeline file '"</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span> <span class="st">"': "</span> <span class="op">+</span></span>
+<span id="cb1-159"><a href="#cb1-159" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> rfl<span class="op">::</span>error<span class="op">(</span><span class="st">"Failed to delete pipeline file '"</span> <span class="op">+</span> filepath<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span> <span class="st">"': "</span> <span class="op">+</span></span>
 <span id="cb1-160"><a href="#cb1-160" aria-hidden="true" tabindex="-1"></a>                          error<span class="op">.</span>message<span class="op">());</span></span>
 <span id="cb1-161"><a href="#cb1-161" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-162"><a href="#cb1-162" aria-hidden="true" tabindex="-1"></a></span>
@@ -584,7 +584,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-165"><a href="#cb1-165" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-166"><a href="#cb1-166" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace Neuralyzer::Transforms::V2::Examples</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:53 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:35 +0000</p>
 
 
 </section>

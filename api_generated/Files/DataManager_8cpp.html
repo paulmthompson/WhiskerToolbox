@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1711,26 +1711,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb20-994"><a href="#cb20-994" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb20-995"><a href="#cb20-995" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb20-996"><a href="#cb20-996" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>video_pool<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb20-997"><a href="#cb20-997" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>video_pool<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb20-998"><a href="#cb20-998" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> <span class="at">const</span> chosen <span class="op">=</span> pick_best<span class="op">(</span>video_pool<span class="op">);</span></span>
+<span id="cb20-997"><a href="#cb20-997" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> chosen <span class="op">=</span> pick_best<span class="op">(</span>video_pool<span class="op">);</span></span>
+<span id="cb20-998"><a href="#cb20-998" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>video_pool<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">1</span> <span class="op">&amp;&amp;</span> chosen<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb20-999"><a href="#cb20-999" aria-hidden="true" tabindex="-1"></a>            spdlog<span class="op">::</span>warn<span class="op">(</span></span>
 <span id="cb20-1000"><a href="#cb20-1000" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"ensureDefaultTimeFrameFallback: multiple video media keys found; using '</span><span class="sc">{}</span><span class="st">' "</span></span>
 <span id="cb20-1001"><a href="#cb20-1001" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"(</span><span class="sc">{}</span><span class="st"> frames) for default 'time' TimeFrame"</span><span class="op">,</span></span>
 <span id="cb20-1002"><a href="#cb20-1002" aria-hidden="true" tabindex="-1"></a>                    chosen<span class="op">-&gt;</span>key<span class="op">,</span></span>
 <span id="cb20-1003"><a href="#cb20-1003" aria-hidden="true" tabindex="-1"></a>                    chosen<span class="op">-&gt;</span>frame_count<span class="op">);</span></span>
 <span id="cb20-1004"><a href="#cb20-1004" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb20-1005"><a href="#cb20-1005" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> pick_best<span class="op">(</span>video_pool<span class="op">);</span></span>
+<span id="cb20-1005"><a href="#cb20-1005" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> chosen<span class="op">;</span></span>
 <span id="cb20-1006"><a href="#cb20-1006" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb20-1007"><a href="#cb20-1007" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-1008"><a href="#cb20-1008" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>candidates<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb20-1009"><a href="#cb20-1009" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> chosen <span class="op">=</span> pick_best<span class="op">(</span>candidates<span class="op">);</span></span>
+<span id="cb20-1008"><a href="#cb20-1008" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> chosen <span class="op">=</span> pick_best<span class="op">(</span>candidates<span class="op">);</span></span>
+<span id="cb20-1009"><a href="#cb20-1009" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>candidates<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">1</span> <span class="op">&amp;&amp;</span> chosen<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb20-1010"><a href="#cb20-1010" aria-hidden="true" tabindex="-1"></a>        spdlog<span class="op">::</span>warn<span class="op">(</span></span>
 <span id="cb20-1011"><a href="#cb20-1011" aria-hidden="true" tabindex="-1"></a>                <span class="st">"ensureDefaultTimeFrameFallback: multiple media keys found; using '</span><span class="sc">{}</span><span class="st">' "</span></span>
 <span id="cb20-1012"><a href="#cb20-1012" aria-hidden="true" tabindex="-1"></a>                <span class="st">"(</span><span class="sc">{}</span><span class="st"> frames) for default 'time' TimeFrame"</span><span class="op">,</span></span>
 <span id="cb20-1013"><a href="#cb20-1013" aria-hidden="true" tabindex="-1"></a>                chosen<span class="op">-&gt;</span>key<span class="op">,</span></span>
 <span id="cb20-1014"><a href="#cb20-1014" aria-hidden="true" tabindex="-1"></a>                chosen<span class="op">-&gt;</span>frame_count<span class="op">);</span></span>
 <span id="cb20-1015"><a href="#cb20-1015" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb20-1016"><a href="#cb20-1016" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> pick_best<span class="op">(</span>candidates<span class="op">);</span></span>
+<span id="cb20-1016"><a href="#cb20-1016" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> chosen<span class="op">;</span></span>
 <span id="cb20-1017"><a href="#cb20-1017" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb20-1018"><a href="#cb20-1018" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb20-1019"><a href="#cb20-1019" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace</span></span>
@@ -2151,7 +2151,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb20-1434"><a href="#cb20-1434" aria-hidden="true" tabindex="-1"></a>            <span class="cf">continue</span><span class="op">;</span></span>
 <span id="cb20-1435"><a href="#cb20-1435" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb20-1436"><a href="#cb20-1436" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-1437"><a href="#cb20-1437" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> file_path <span class="op">=</span> file_exists<span class="op">.</span>value<span class="op">();</span></span>
+<span id="cb20-1437"><a href="#cb20-1437" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path <span class="op">=</span> file_exists<span class="op">.</span>value<span class="op">();</span></span>
 <span id="cb20-1438"><a href="#cb20-1438" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb20-1439"><a href="#cb20-1439" aria-hidden="true" tabindex="-1"></a>        <span class="cf">switch</span> <span class="op">(</span><span class="dt">data_type</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb20-1440"><a href="#cb20-1440" aria-hidden="true" tabindex="-1"></a>            <span class="cf">case</span> DM_DataType<span class="op">::</span>Video<span class="op">:</span> <span class="op">{</span></span>
@@ -2628,7 +2628,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb20-1911"><a href="#cb20-1911" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="dt">void</span> DataManager<span class="op">::</span>setData<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> TimeKey <span class="at">const</span> <span class="op">&amp;</span> time_key<span class="op">);</span></span>
 <span id="cb20-1912"><a href="#cb20-1912" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="dt">void</span> DataManager<span class="op">::</span>setData<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TensorData<span class="op">&gt;</span> data<span class="op">,</span> TimeKey <span class="at">const</span> <span class="op">&amp;</span> time_key<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 23:24:52 +0000</p>
+<p>Updated on 2026-12-06 at 21:29:33 +0000</p>
 
 
 </section>
