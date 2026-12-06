@@ -116,7 +116,7 @@ std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions cons
 
             if (has_identifier_column) {
                 // Multi-column case: group by identifier
-                std::string const identifier = tokens[static_cast<size_t>(options.identifier_column)];
+                std::string const & identifier = tokens[static_cast<size_t>(options.identifier_column)];
                 events_by_identifier[identifier].push_back(event_time);
             } else {
                 // Single column case: add to main vector

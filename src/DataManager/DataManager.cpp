@@ -1507,7 +1507,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
             continue;
         }
 
-        std::string const file_path = file_exists.value();
+        std::string const & file_path = file_exists.value();
 
         switch (data_type) {
             case DM_DataType::Video: {

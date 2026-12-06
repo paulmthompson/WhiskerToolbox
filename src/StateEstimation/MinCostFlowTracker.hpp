@@ -804,10 +804,9 @@ private:
                                 }
                             }
 
-                            // Each chain gets its own copy of 'used' to explore independently
-                            std::set<std::pair<long long, EntityId>> chain_used = used;
+                            // run_n_scan_lookahead takes 'used' by value so each chain explores independently
                             auto [n_scan_path, path_cost] = run_n_scan_lookahead(chain, viable_candidates, f, end_frame,
-                                                                                 frame_lookup, chain_used);
+                                                                                 frame_lookup, used);
 
                             if (!n_scan_path.empty()) {
                                 n_scan_results[chain_idx] = {n_scan_path, path_cost};

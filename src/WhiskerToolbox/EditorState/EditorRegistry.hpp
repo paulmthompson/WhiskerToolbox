@@ -461,19 +461,19 @@ public:
 
 signals:
     /// Emitted when a new type is registered
-    void typeRegistered(EditorTypeId type_id);
+    void typeRegistered(EditorLib::EditorTypeId type_id);
 
     /// Emitted when a type is unregistered
-    void typeUnregistered(EditorTypeId type_id);
+    void typeUnregistered(EditorLib::EditorTypeId type_id);
 
     /// Emitted when a state is registered
-    void stateRegistered(EditorInstanceId instance_id, EditorTypeId type_id);
+    void stateRegistered(EditorLib::EditorInstanceId instance_id, EditorLib::EditorTypeId type_id);
 
     /// Emitted when a state is unregistered
-    void stateUnregistered(EditorInstanceId instance_id);
+    void stateUnregistered(EditorLib::EditorInstanceId instance_id);
 
     /// Emitted when createEditor() succeeds
-    void editorCreated(EditorInstanceId instance_id, EditorTypeId type_id);
+    void editorCreated(EditorLib::EditorInstanceId instance_id, EditorLib::EditorTypeId type_id);
 
     /// Emitted when any state changes
     void workspaceChanged();

@@ -392,7 +392,7 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
                               std::string(err->what()));
         }
 
-        auto opts = opts_result.value();
+        auto const & opts = opts_result.value();
         if (auto err = ::validate(opts)) {
             return LoadResult("DLCPointLoader validation failed: " + *err);
         }
@@ -454,7 +454,7 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
                                           std::string(err->what()));
         }
 
-        auto opts = opts_result.value();
+        auto const & opts = opts_result.value();
         if (auto err = ::validate(opts)) {
             return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
         }

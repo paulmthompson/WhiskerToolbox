@@ -80,13 +80,13 @@ public:
      * @brief Construct with custom configuration
      */
     explicit LineInteractionController(LineInteractionConfig config)
-        : _config(std::move(config)) {}
+        : _config(config) {}
 
     /**
      * @brief Set configuration
      */
     void setConfig(LineInteractionConfig config) {
-        _config = std::move(config);
+        _config = config;
     }
 
     /**

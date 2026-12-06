@@ -78,13 +78,13 @@ public:
      * @param config Hit testing configuration
      */
     explicit SceneHitTester(HitTestConfig config)
-        : _config(std::move(config)) {}
+        : _config(config) {}
 
     /**
      * @brief Set hit testing configuration
      */
     void setConfig(HitTestConfig config) {
-        _config = std::move(config);
+        _config = config;
     }
 
     /**

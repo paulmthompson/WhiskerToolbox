@@ -346,6 +346,10 @@ struct ComputerInfo {
         }
         return *this;
     }
+
+    ComputerInfo(ComputerInfo &&) noexcept = default;
+    ComputerInfo & operator=(ComputerInfo &&) noexcept = default;
+    ~ComputerInfo() = default;
 };
 
 /**

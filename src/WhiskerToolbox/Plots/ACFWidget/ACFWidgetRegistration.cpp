@@ -21,7 +21,7 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
     auto reg = registry;
 
     registry->registerType({.type_id = QStringLiteral("ACFWidget"),

@@ -1644,17 +1644,27 @@ void MainWindow::_connectProvenanceTracking() {
                 if (type_id.toString() == QStringLiteral("DataTransformWidget")) {
                     for (auto * dock: _m_DockManager->dockWidgetsMap()) {
                         if (auto * dtw = dynamic_cast<DataTransform_Widget *>(dock->widget())) {
-                            connect(dtw, &DataTransform_Widget::pipelineExecuted, this, [this](QString const & json) { _state_manager->workspace()->recordAppliedPipeline(
-                                                                                                                               json.toStdString()); }, Qt::UniqueConnection);
+                            connect(dtw, &DataTransform_Widget::pipelineExecuted,
+                                    this, &MainWindow::_onPipelineExecuted,
+                                    Qt::UniqueConnection);
                         }
                     }
                 } else if (type_id.toString() == QStringLiteral("TableDesignerWidget")) {
                     for (auto * dock: _m_DockManager->dockWidgetsMap()) {
                         if (auto * tdw = dynamic_cast<TableDesignerWidget *>(dock->widget())) {
-                            connect(tdw, &TableDesignerWidget::tableCreated, this, [this](QString const & table_id) { _state_manager->workspace()->recordTableDefinition(
-                                                                                                                              table_id.toStdString()); }, Qt::UniqueConnection);
+                            connect(tdw, &TableDesignerWidget::tableCreated,
+                                    this, &MainWindow::_onTableCreated,
+                                    Qt::UniqueConnection);
                         }
                     }
                 }
             });
+}
+
+void MainWindow::_onPipelineExecuted(QString const & json) {
+    _state_manager->workspace()->recordAppliedPipeline(json.toStdString());
+}
+
+void MainWindow::_onTableCreated(QString const & table_id) {
+    _state_manager->workspace()->recordTableDefinition(table_id.toStdString());
 }

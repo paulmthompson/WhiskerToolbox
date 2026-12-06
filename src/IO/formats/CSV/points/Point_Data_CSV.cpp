@@ -365,7 +365,7 @@ std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_d
         return {};
     }
 
-    auto const opts = result.value();
+    auto const & opts = result.value();
     if (auto err = validate(opts)) {
         std::cerr << "Error validating DLCPointLoaderOptions: " << *err << std::endl;
         return {};

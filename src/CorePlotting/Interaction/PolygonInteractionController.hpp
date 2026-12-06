@@ -111,13 +111,13 @@ public:
      * @brief Construct with custom configuration
      */
     explicit PolygonInteractionController(PolygonInteractionConfig config)
-        : _config(std::move(config)) {}
+        : _config(config) {}
 
     /**
      * @brief Set configuration
      */
     void setConfig(PolygonInteractionConfig config) {
-        _config = std::move(config);
+        _config = config;
     }
 
     /**
