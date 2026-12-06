@@ -111,7 +111,7 @@ NormalizedSeriesIdentity parseSeriesIdentity(std::string const & key) {
         return identity;
     }
 
-    identity.group = parsed_group;
+    identity.group = std::move(parsed_group);
     if (channel <= 0) {
         identity.channel_id = std::nullopt;
     } else {

@@ -65,33 +65,25 @@ RenderableRectangleBatch HeatmapMapper::toRectangleBatch(
     }
 
     // Determine value range for colormap normalisation
-    float vmin = 0.0f;
-    float vmax = 1.0f;
-
-    switch (color_range.mode) {
-        case HeatmapColorRange::Mode::Auto: {
-            auto [auto_min, auto_max] = computeAutoRange(rows);
-            vmin = auto_min;
-            vmax = auto_max;
-            break;
-        }
-        case HeatmapColorRange::Mode::Manual:
-            vmin = color_range.vmin;
-            vmax = color_range.vmax;
-            break;
-        case HeatmapColorRange::Mode::Symmetric: {
-            float abs_max = 0.0f;
-            for (auto const & row: rows) {
-                for (double const v: row.values) {
-                    abs_max = std::max(abs_max, static_cast<float>(std::abs(v)));
+    auto const [vmin, vmax] = [&]() -> std::pair<float, float> {
+        switch (color_range.mode) {
+            case HeatmapColorRange::Mode::Auto:
+                return computeAutoRange(rows);
+            case HeatmapColorRange::Mode::Manual:
+                return {color_range.vmin, color_range.vmax};
+            case HeatmapColorRange::Mode::Symmetric: {
+                float abs_max = 0.0f;
+                for (auto const & row: rows) {
+                    for (double const v: row.values) {
+                        abs_max = std::max(abs_max, static_cast<float>(std::abs(v)));
+                    }
                 }
+                if (abs_max <= 0.0f) abs_max = 1.0f;
+                return {-abs_max, abs_max};
             }
-            if (abs_max <= 0.0f) abs_max = 1.0f;
-            vmin = -abs_max;
-            vmax = abs_max;
-            break;
         }
-    }
+        return {0.0f, 1.0f};
+    }();
 
     // Count total cells for reservation
     std::size_t total_cells = 0;

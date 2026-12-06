@@ -461,7 +461,7 @@ void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
-        int cv_colormap = cv::COLORMAP_JET; // default
+        int cv_colormap;
         
         switch (options.colormap) {
             case ColormapType::Jet:
@@ -574,7 +574,7 @@ std::vector<uint8_t> apply_colormap_for_display(std::vector<uint8_t> const& gray
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
-        int cv_colormap = cv::COLORMAP_JET; // default
+        int cv_colormap;
         
         switch (options.colormap) {
             case ColormapType::Jet:

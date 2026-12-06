@@ -12,7 +12,10 @@ ObserverData::CallbackID ObserverData::addObserver(ObserverCallback callback, st
 }
 
 void ObserverData::notifyObservers() {
-    // Copy the callback map so observers can safely add/remove during iteration.
+    // Intentional defensive copy: observer callbacks invoked below may re-entrantly
+    // call addObserver() or removeObserver(), which would invalidate iterators into
+    // _observers (UB / use-after-free) if we iterated _observers directly.
+    // @infer-ignore PULSE_UNNECESSARY_COPY
     auto const snapshot = _observers;
 
     // Log the domain name
