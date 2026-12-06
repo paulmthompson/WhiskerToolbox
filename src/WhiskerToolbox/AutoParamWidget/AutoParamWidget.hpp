@@ -215,7 +215,6 @@ private:
                              QFormLayout * layout);
     void buildVariantRow(ParameterFieldDescriptor const & desc,
                          QFormLayout * layout);
-    static std::string variantSubRowsToJson(FieldRow const & row);
     static void variantSubRowsFromJson(FieldRow & row, std::string const & json_obj_str);
     void clearLayout();
     void onFieldChanged();
@@ -225,7 +224,7 @@ private:
     QGroupBox * _advanced_group = nullptr;
     QFormLayout * _advanced_layout = nullptr;
 
-    std::vector<FieldRow> _field_rows;
+    std::vector<FieldRow> _field_rows{};
     bool _updating = false;      // Guard against recursive signal emission
     PostEditHook _post_edit_hook;// Optional post-edit transformation hook
 };

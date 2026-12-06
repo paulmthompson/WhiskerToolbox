@@ -19,12 +19,18 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <rfl/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
 #include <limits>
-#include <sstream>
+#include <optional>
+#include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
@@ -54,6 +60,104 @@ std::unordered_map<QString, std::function<QString()>> s_dialog_fallbacks;
         return {};
     }
     return it->second();
+}
+
+[[nodiscard]] std::string_view trimHorizontalWhitespace(std::string_view sv) {
+    auto const start = sv.find_first_not_of(" \t");
+    if (start == std::string_view::npos) {
+        return {};
+    }
+    auto const end = sv.find_last_not_of(" \t");
+    return sv.substr(start, end - start + 1);
+}
+
+[[nodiscard]] std::optional<int> parseIntToken(std::string_view token) {
+    int value = 0;
+    auto const * const begin = token.data();
+    auto const * const end = token.data() + token.size();
+    auto const [ptr, ec] = std::from_chars(begin, end, value);
+    if (ec != std::errc{} || ptr != end) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+[[nodiscard]] std::optional<double> parseDoubleToken(std::string_view token) {
+    double value = 0.0;
+    auto const * const begin = token.data();
+    auto const * const end = token.data() + token.size();
+    auto const [ptr, ec] = std::from_chars(begin, end, value);
+    if (ec != std::errc{} || ptr != end || !std::isfinite(value)) {
+        return std::nullopt;
+    }
+    if (value == 0.0) {
+        value = 0.0;// Normalize -0.0 to 0.0 for deterministic JSON round-trip
+    }
+    return value;
+}
+
+[[nodiscard]] QString formatDoubleShortest(double value) {
+    if (value == 0.0) {
+        value = 0.0;
+    }
+    std::array<char, 64> buf{};
+    auto const [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), value);
+    if (ec == std::errc{}) {
+        return QString::fromUtf8(buf.data(), static_cast<qsizetype>(ptr - buf.data()));
+    }
+    return QString::number(value, 'g', 17);
+}
+
+enum class CsvElementKind {
+    Int,
+    Float,
+    String,
+};
+
+[[nodiscard]] CsvElementKind parseCsvElementKind(std::string_view element_type) {
+    if (element_type == "int") {
+        return CsvElementKind::Int;
+    }
+    if (element_type == "float" || element_type == "double") {
+        return CsvElementKind::Float;
+    }
+    return CsvElementKind::String;
+}
+
+[[nodiscard]] rfl::Generic::Array parseCsvToGenericArray(
+        std::string_view text,
+        CsvElementKind kind) {
+    rfl::Generic::Array arr;
+    std::size_t pos = 0;
+    while (pos <= text.size()) {
+        auto const comma = text.find(',', pos);
+        auto const raw_token = (comma == std::string_view::npos)
+                                       ? text.substr(pos)
+                                       : text.substr(pos, comma - pos);
+        auto const token = trimHorizontalWhitespace(raw_token);
+        if (!token.empty()) {
+            switch (kind) {
+                case CsvElementKind::Int:
+                    if (auto const parsed = parseIntToken(token)) {
+                        arr.emplace_back(*parsed);
+                    }
+                    break;
+                case CsvElementKind::Float:
+                    if (auto const parsed = parseDoubleToken(token)) {
+                        arr.emplace_back(*parsed);
+                    }
+                    break;
+                case CsvElementKind::String:
+                    arr.emplace_back(std::string{token});
+                    break;
+            }
+        }
+        if (comma == std::string_view::npos) {
+            break;
+        }
+        pos = comma + 1;
+    }
+    return arr;
 }
 
 }// namespace
@@ -446,7 +550,7 @@ void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
                     for (int i = 0; i < list->count(); ++i) {
                         auto * item = list->item(i);
                         auto text = item->text().toStdString();
-                        bool const in_defaults = std::find(defaults.begin(), defaults.end(), text) != defaults.end();
+                        bool const in_defaults = std::ranges::find(defaults, text) != defaults.end();
                         item->setCheckState(in_defaults ? Qt::Checked : Qt::Unchecked);
                     }
                 }
@@ -735,42 +839,6 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
 }
 
 // ============================================================================
-// variantSubRowsToJson — Serialize the active variant alternative to JSON
-// ============================================================================
-
-std::string AutoParamWidget::variantSubRowsToJson(FieldRow const & row) {
-    std::ostringstream oss;
-    oss << "{";
-    oss << "\"" << row.variant_discriminator << "\":\""
-        << row.variant_combo->currentText().toStdString() << "\"";
-
-    int const stack_idx = row.variant_combo->currentData().toInt();
-    if (stack_idx >= 0 && stack_idx < static_cast<int>(row.variant_sub_rows.size())) {
-        for (auto const & sub: row.variant_sub_rows[static_cast<size_t>(stack_idx)]) {
-            oss << ",\"" << sub.field_name << "\":";
-            if (sub.double_spin) {
-                oss << sub.double_spin->value();
-            } else if (sub.int_spin) {
-                oss << sub.int_spin->value();
-            } else if (sub.bool_check) {
-                oss << (sub.bool_check->isChecked() ? "true" : "false");
-            } else if (sub.combo_box) {
-                auto text = sub.combo_box->currentText().toStdString();
-                if (sub.include_none_sentinel && text == "(None)") {
-                    oss << "\"\"";
-                } else {
-                    oss << "\"" << text << "\"";
-                }
-            } else if (sub.line_edit) {
-                oss << "\"" << sub.line_edit->text().toStdString() << "\"";
-            }
-        }
-    }
-    oss << "}";
-    return oss.str();
-}
-
-// ============================================================================
 // variantSubRowsFromJson — Populate variant widgets from a JSON object string
 // ============================================================================
 
@@ -794,7 +862,7 @@ void AutoParamWidget::variantSubRowsFromJson(FieldRow & row, std::string const &
 
     // Populate sub-row widgets from the JSON fields
     int const stack_idx = row.variant_combo->currentData().toInt();
-    if (stack_idx < 0 || stack_idx >= static_cast<int>(row.variant_sub_rows.size())) return;
+    if (stack_idx < 0 || std::cmp_greater_equal(stack_idx, row.variant_sub_rows.size())) return;
 
     for (auto & sub: row.variant_sub_rows[static_cast<size_t>(stack_idx)]) {
         auto field_result = obj->get(sub.field_name);
@@ -839,91 +907,74 @@ void AutoParamWidget::variantSubRowsFromJson(FieldRow & row, std::string const &
 // ============================================================================
 
 std::string AutoParamWidget::toJson() const {
-    std::ostringstream oss;
-    oss << "{";
+    auto scalarRowToGeneric = [](FieldRow const & r) -> std::optional<rfl::Generic> {
+        if (r.double_spin) {
+            return rfl::Generic{r.double_spin->value()};
+        }
+        if (r.int_spin) {
+            return rfl::Generic{r.int_spin->value()};
+        }
+        if (r.bool_check) {
+            return rfl::Generic{r.bool_check->isChecked()};
+        }
+        if (r.combo_box) {
+            auto text = r.combo_box->currentText().toStdString();
+            if (r.include_none_sentinel && text == "(None)") {
+                return rfl::Generic{std::string{}};
+            }
+            return rfl::Generic{std::move(text)};
+        }
+        if (r.line_edit) {
+            return rfl::Generic{r.line_edit->text().toStdString()};
+        }
+        return std::nullopt;
+    };
 
-    bool first = true;
+    rfl::Generic::Object root;
+
     for (auto const & row: _field_rows) {
         // For optional fields, skip if the gate checkbox is unchecked
         if (row.is_optional && row.optional_gate && !row.optional_gate->isChecked()) {
             continue;
         }
 
-        if (!first) {
-            oss << ",";
-        }
-        first = false;
-
-        oss << "\"" << row.field_name << "\":";
-
         if (row.is_variant && row.variant_combo) {
-            oss << variantSubRowsToJson(row);
+            rfl::Generic::Object variant_obj;
+            variant_obj[row.variant_discriminator] =
+                    row.variant_combo->currentText().toStdString();
+
+            int const stack_idx = row.variant_combo->currentData().toInt();
+            if (stack_idx >= 0 &&
+                std::cmp_less(stack_idx, row.variant_sub_rows.size())) {
+                for (auto const & sub:
+                     row.variant_sub_rows[static_cast<size_t>(stack_idx)]) {
+                    if (auto val = scalarRowToGeneric(sub)) {
+                        variant_obj[sub.field_name] = std::move(*val);
+                    }
+                }
+            }
+            root[row.field_name] = variant_obj;
         } else if (row.is_vector_field && row.multi_select_list) {
             // Multi-select list → JSON array of checked item strings
-            oss << "[";
-            bool first_item = true;
+            rfl::Generic::Array arr;
             for (int i = 0; i < row.multi_select_list->count(); ++i) {
                 auto const * item = row.multi_select_list->item(i);
                 if (item->checkState() == Qt::Checked) {
-                    if (!first_item) oss << ",";
-                    first_item = false;
-                    oss << "\"" << item->text().toStdString() << "\"";
+                    arr.emplace_back(item->text().toStdString());
                 }
             }
-            oss << "]";
+            root[row.field_name] = arr;
         } else if (row.is_vector_field && row.csv_input) {
-            // CSV line edit → JSON array
-            auto text = row.csv_input->text().trimmed().toStdString();
-            if (text.empty()) {
-                oss << "[]";
-            } else {
-                oss << "[";
-                std::istringstream stream(text);
-                std::string token;
-                bool first_item = true;
-                while (std::getline(stream, token, ',')) {
-                    // Trim whitespace from token
-                    auto start = token.find_first_not_of(" \t");
-                    auto end = token.find_last_not_of(" \t");
-                    if (start == std::string::npos) continue;
-                    token = token.substr(start, end - start + 1);
-                    if (token.empty()) continue;
-
-                    if (!first_item) oss << ",";
-                    first_item = false;
-
-                    if (row.vector_element_type == "int") {
-                        oss << token;// numeric, no quotes
-                    } else if (row.vector_element_type == "float" || row.vector_element_type == "double") {
-                        oss << token;// numeric, no quotes
-                    } else {
-                        oss << "\"" << token << "\"";// string, with quotes
-                    }
-                }
-                oss << "]";
-            }
-        } else if (row.double_spin) {
-            oss << row.double_spin->value();
-        } else if (row.int_spin) {
-            oss << row.int_spin->value();
-        } else if (row.bool_check) {
-            oss << (row.bool_check->isChecked() ? "true" : "false");
-        } else if (row.combo_box) {
-            auto text = row.combo_box->currentText().toStdString();
-            if (row.include_none_sentinel && text == "(None)") {
-                oss << "\"\"";
-            } else {
-                oss << "\"" << text << "\"";
-            }
-        } else if (row.line_edit) {
-            // Escape the string for JSON
-            auto text = row.line_edit->text().toStdString();
-            oss << "\"" << text << "\"";
+            // CSV line edit → typed JSON array (malformed numeric tokens skipped)
+            auto const text = row.csv_input->text().toStdString();
+            root[row.field_name] = parseCsvToGenericArray(
+                    text, parseCsvElementKind(row.vector_element_type));
+        } else if (auto val = scalarRowToGeneric(row)) {
+            root[row.field_name] = std::move(*val);
         }
     }
 
-    oss << "}";
-    return oss.str();
+    return rfl::json::write(root);
 }
 
 // ============================================================================
@@ -981,7 +1032,7 @@ bool AutoParamWidget::fromJson(std::string const & json) {
                 for (int i = 0; i < row.multi_select_list->count(); ++i) {
                     auto * item = row.multi_select_list->item(i);
                     auto text = item->text().toStdString();
-                    bool const should_check = std::find(checked_values.begin(), checked_values.end(), text) != checked_values.end();
+                    bool const should_check = std::ranges::find(checked_values, text) != checked_values.end();
                     item->setCheckState(should_check ? Qt::Checked : Qt::Unchecked);
                 }
             }
@@ -994,7 +1045,7 @@ bool AutoParamWidget::fromJson(std::string const & json) {
                     if (auto const * s = std::get_if<std::string>(&elem.get())) {
                         parts.append(QString::fromStdString(*s));
                     } else if (auto const * d = std::get_if<double>(&elem.get())) {
-                        parts.append(QString::number(*d));
+                        parts.append(formatDoubleShortest(*d));
                     } else if (auto const * i_val = std::get_if<int>(&elem.get())) {
                         parts.append(QString::number(*i_val));
                     }
@@ -1161,7 +1212,7 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
                 item->setCheckState(Qt::Checked);
             } else {
                 // Subsequent updates: preserve checked state
-                bool const was_checked = std::find(previously_checked.begin(), previously_checked.end(), val) != previously_checked.end();
+                bool const was_checked = std::ranges::find(previously_checked, val) != previously_checked.end();
                 item->setCheckState(was_checked ? Qt::Checked : Qt::Unchecked);
             }
         }
@@ -1213,7 +1264,7 @@ void AutoParamWidget::updateVariantAlternatives(std::string const & field_name,
 
         for (size_t i = 0; i < row.variant_all_tags.size(); ++i) {
             auto const & tag = row.variant_all_tags[i];
-            if (std::find(allowed_tags.begin(), allowed_tags.end(), tag) != allowed_tags.end()) {
+            if (std::ranges::find(allowed_tags, tag) != allowed_tags.end()) {
                 row.variant_combo->addItem(
                         QString::fromStdString(tag),
                         QVariant(static_cast<int>(i)));

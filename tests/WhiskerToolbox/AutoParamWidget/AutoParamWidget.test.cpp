@@ -11,8 +11,10 @@
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QStackedWidget>
 
 #include <rfl.hpp>
@@ -568,9 +570,9 @@ TEST_CASE("vector<int> creates CSV line edit with default values",
     auto json = widget.toJson();
     // Default is [0,1,2]
     CHECK(json.find("\"column_indices\":[") != std::string::npos);
-    CHECK(json.find("0") != std::string::npos);
-    CHECK(json.find("1") != std::string::npos);
-    CHECK(json.find("2") != std::string::npos);
+    CHECK(json.find('0') != std::string::npos);
+    CHECK(json.find('1') != std::string::npos);
+    CHECK(json.find('2') != std::string::npos);
 }
 
 TEST_CASE("vector<int> fromJson populates CSV input",
@@ -609,4 +611,208 @@ TEST_CASE("vector<string> without dynamic_combo creates CSV line edit",
 
     auto json2 = widget.toJson();
     CHECK(json2.find("\"tags\":[\"alpha\",\"beta\"]") != std::string::npos);
+}
+
+// ============================================================================
+// Tests: JSON escaping and valid serialization across all widget types
+// ============================================================================
+
+namespace test_json_escaping {
+
+struct VariantTextMode {
+    std::string pattern;
+};
+
+struct VariantDelimMode {
+    std::string separator = ",";
+};
+
+using EscapingVariant = rfl::TaggedUnion<"mode", VariantTextMode, VariantDelimMode>;
+
+struct KitchenSinkParams {
+    std::string filepath;
+    std::string delimiter = ",";
+    std::string line_delim = "\n";
+    std::vector<std::string> selected_items;
+    std::vector<std::string> tags;
+    std::vector<int> indices = {0, 1};
+    std::vector<double> weights = {0.5, 1.5};
+    std::optional<std::string> opt_note;
+    EscapingVariant variant = VariantTextMode{};
+};
+
+ParameterSchema getKitchenSinkSchema() {
+    auto schema = parameter_schema::detail::extractParameterSchema<KitchenSinkParams>(
+            [](ParameterSchema & s) {
+                if (auto * f = s.field("delimiter")) {
+                    f->allowed_values = {",", "\t", " ", ";", "\"", "\\"};
+                }
+                if (auto * f = s.field("line_delim")) {
+                    f->allowed_values = {"\n", "\r\n", "\r"};
+                }
+                if (auto * f = s.field("selected_items")) {
+                    f->dynamic_combo = true;
+                }
+                if (auto * v = s.field("variant")) {
+                    for (auto & alt: v->variant_alternatives) {
+                        if (alt.tag == "VariantDelimMode" && alt.schema) {
+                            if (auto * sep = alt.schema->field("separator")) {
+                                sep->allowed_values = {",", "\t", "\r\n", "\\", "\""};
+                            }
+                        }
+                    }
+                }
+            });
+    return schema;
+}
+
+}// namespace test_json_escaping
+
+TEST_CASE("AutoParamWidget escapes Windows paths, quotes, and Unicode in QLineEdit",
+          "[auto_param_widget][json_escaping]") {
+    auto const schema = test_json_escaping::getKitchenSinkSchema();
+
+    std::vector<std::string> const hostile_strings = {
+            R"(C:\Users\alice\new_data\trial_1\file.csv)",
+            R"(C:\trailing\backslash\)",
+            R"(\\server\share\dir\file.csv)",
+            R"(value with "quotes" inside)",
+            R"(inject","fake_field":true,"x":")",
+            "tab\there and\nnewline and\r\ncrlf",
+            "unicode: μm café 日本語",
+            R"({ "nested": [1, 2, 3] })",
+    };
+
+    for (auto const & raw: hostile_strings) {
+        CAPTURE(raw);
+        AutoParamWidget widget;
+        widget.setSchema(schema);
+
+        test_json_escaping::KitchenSinkParams input;
+        input.filepath = raw;
+        input.opt_note = raw;
+        input.variant = test_json_escaping::VariantTextMode{.pattern = raw};
+
+        auto const seed_json = rfl::json::write(input);
+        REQUIRE(widget.fromJson(seed_json));
+
+        auto const out_json = widget.toJson();
+        CAPTURE(out_json);
+
+        auto parsed = rfl::json::read<test_json_escaping::KitchenSinkParams>(out_json);
+        REQUIRE(static_cast<bool>(parsed));
+        CHECK(parsed.value().filepath == raw);
+        REQUIRE(parsed.value().opt_note.has_value());
+        CHECK(parsed.value().opt_note.value_or("") == raw);
+
+        auto const * text_mode = rfl::get_if<test_json_escaping::VariantTextMode>(
+                &parsed.value().variant.variant());
+        REQUIRE(text_mode != nullptr);
+        CHECK(text_mode->pattern == raw);
+    }
+}
+
+TEST_CASE("AutoParamWidget escapes control characters and quotes in QComboBox",
+          "[auto_param_widget][json_escaping]") {
+    auto const schema = test_json_escaping::getKitchenSinkSchema();
+
+    struct Case {
+        std::string delimiter;
+        std::string line_delim;
+        std::string variant_sep;
+    };
+
+    std::vector<Case> const cases = {
+            {"\t", "\n", "\t"},
+            {" ", "\r\n", "\r\n"},
+            {"\"", "\r", "\""},
+            {"\\", "\n", "\\"},
+    };
+
+    for (auto const & c: cases) {
+        CAPTURE(c.delimiter, c.line_delim, c.variant_sep);
+        AutoParamWidget widget;
+        widget.setSchema(schema);
+
+        test_json_escaping::KitchenSinkParams input;
+        input.delimiter = c.delimiter;
+        input.line_delim = c.line_delim;
+        input.variant = test_json_escaping::VariantDelimMode{.separator = c.variant_sep};
+
+        REQUIRE(widget.fromJson(rfl::json::write(input)));
+
+        auto const out_json = widget.toJson();
+        CAPTURE(out_json);
+
+        auto parsed = rfl::json::read<test_json_escaping::KitchenSinkParams>(out_json);
+        REQUIRE(static_cast<bool>(parsed));
+        CHECK(parsed.value().delimiter == c.delimiter);
+        CHECK(parsed.value().line_delim == c.line_delim);
+
+        auto const * delim_mode = rfl::get_if<test_json_escaping::VariantDelimMode>(
+                &parsed.value().variant.variant());
+        REQUIRE(delim_mode != nullptr);
+        CHECK(delim_mode->separator == c.variant_sep);
+    }
+}
+
+TEST_CASE("AutoParamWidget escapes special characters in multi-select and CSV vector<string>",
+          "[auto_param_widget][json_escaping]") {
+    auto const schema = test_json_escaping::getKitchenSinkSchema();
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    std::vector<std::string> const items = {
+            R"(C:\dir\ch_0)",
+            R"(ch_"quoted")",
+            "ch\twith\ttab",
+    };
+    widget.updateAllowedValues("selected_items", items);
+
+    test_json_escaping::KitchenSinkParams input;
+    input.selected_items = items;
+    input.tags = {R"(C:\path\a)", R"(tag"with"quotes)"};
+    REQUIRE(widget.fromJson(rfl::json::write(input)));
+
+    auto const out_json = widget.toJson();
+    CAPTURE(out_json);
+
+    auto parsed = rfl::json::read<test_json_escaping::KitchenSinkParams>(out_json);
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().selected_items == items);
+    CHECK(parsed.value().tags == input.tags);
+}
+
+TEST_CASE("AutoParamWidget produces valid JSON when numeric CSV vector contains malformed tokens",
+          "[auto_param_widget][json_escaping]") {
+    auto const schema = test_json_escaping::getKitchenSinkSchema();
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    // Find the CSV QLineEdits for indices (initially "0, 1") and weights (initially "0.5, 1.5")
+    auto const edits = widget.findChildren<QLineEdit *>();
+    QLineEdit * indices_edit = nullptr;
+    QLineEdit * weights_edit = nullptr;
+    for (auto * edit: edits) {
+        if (edit->text() == QStringLiteral("0, 1")) {
+            indices_edit = edit;
+        } else if (edit->text().contains(QStringLiteral("0.5"))) {
+            weights_edit = edit;
+        }
+    }
+    REQUIRE(indices_edit != nullptr);
+    REQUIRE(weights_edit != nullptr);
+
+    indices_edit->setText(QStringLiteral("1, not_an_int, 3, \"bad\""));
+    weights_edit->setText(QStringLiteral("1.25, oops, NaN, inf, 2.5"));
+
+    auto const out_json = widget.toJson();
+    CAPTURE(out_json);
+
+    auto parsed = rfl::json::read<test_json_escaping::KitchenSinkParams>(out_json);
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().indices == std::vector<int>{1, 3});
+    CHECK(parsed.value().weights == std::vector<double>{1.25, 2.5});
 }
