@@ -58,8 +58,6 @@ public:
         _buildLocalIndices();
     }
 
-    virtual ~LazyDigitalEventStorage() = default;
-
     // ========== CRTP Implementation ==========
 
     [[nodiscard]] size_t sizeImpl() const { return _num_elements; }

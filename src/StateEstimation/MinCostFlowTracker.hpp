@@ -580,9 +580,6 @@ private:
             return {};
         }
 
-        auto start_anchors = start_anchors_it->second;
-        auto end_anchors = end_anchors_it->second;
-
         // 1) Build greedy meta-nodes (cheap consecutive links) independent of groups
         auto meta_nodes = build_meta_nodes(frame_lookup, start_frame, end_frame, progress);
 
