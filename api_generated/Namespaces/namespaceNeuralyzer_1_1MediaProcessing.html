@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -367,6 +367,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-ischainstepactive" id="toc-function-ischainstepactive" class="nav-link" data-scroll-target="#function-ischainstepactive">function isChainStepActive</a></li>
   <li><a href="#function-chainstepoptionsjson" id="toc-function-chainstepoptionsjson" class="nav-link" data-scroll-target="#function-chainstepoptionsjson">function chainStepOptionsJson</a></li>
   <li><a href="#function-applymediaprocessingchain" id="toc-function-applymediaprocessingchain" class="nav-link" data-scroll-target="#function-applymediaprocessingchain">function applyMediaProcessingChain</a></li>
+  <li><a href="#function-annotatecontrastoptionsschema" id="toc-function-annotatecontrastoptionsschema" class="nav-link" data-scroll-target="#function-annotatecontrastoptionsschema">function annotateContrastOptionsSchema</a></li>
+  <li><a href="#function-annotategammaoptionsschema" id="toc-function-annotategammaoptionsschema" class="nav-link" data-scroll-target="#function-annotategammaoptionsschema">function annotateGammaOptionsSchema</a></li>
+  <li><a href="#function-annotatesharpenoptionsschema" id="toc-function-annotatesharpenoptionsschema" class="nav-link" data-scroll-target="#function-annotatesharpenoptionsschema">function annotateSharpenOptionsSchema</a></li>
+  <li><a href="#function-annotateclaheoptionsschema" id="toc-function-annotateclaheoptionsschema" class="nav-link" data-scroll-target="#function-annotateclaheoptionsschema">function annotateClaheOptionsSchema</a></li>
+  <li><a href="#function-annotatebilateraloptionsschema" id="toc-function-annotatebilateraloptionsschema" class="nav-link" data-scroll-target="#function-annotatebilateraloptionsschema">function annotateBilateralOptionsSchema</a></li>
+  <li><a href="#function-annotatemedianoptionsschema" id="toc-function-annotatemedianoptionsschema" class="nav-link" data-scroll-target="#function-annotatemedianoptionsschema">function annotateMedianOptionsSchema</a></li>
+  <li><a href="#function-annotatemagiceraserparamsschema" id="toc-function-annotatemagiceraserparamsschema" class="nav-link" data-scroll-target="#function-annotatemagiceraserparamsschema">function annotateMagicEraserParamsSchema</a></li>
+  <li><a href="#function-annotatecolormapoptionsschema" id="toc-function-annotatecolormapoptionsschema" class="nav-link" data-scroll-target="#function-annotatecolormapoptionsschema">function annotateColormapOptionsSchema</a></li>
   </ul></li>
   <li><a href="#attributes-documentation" id="toc-attributes-documentation" class="nav-link" data-scroll-target="#attributes-documentation">Attributes Documentation</a>
   <ul class="collapse">
@@ -457,6 +465,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>void</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-applymediaprocessingchain">applyMediaProcessingChain</a></strong>(<a href="../../api_generated/Classes/classMediaData.html">MediaData</a> &amp; target, <a href="../../api_generated/Classes/structNeuralyzer_1_1MediaProcessing_1_1MediaImageProcessingOptions.html">MediaImageProcessingOptions</a> const &amp; options)<br>Rebuild OpenCV processing steps on <code>target</code> from <code>options</code>.</td>
 </tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatecontrastoptionsschema">annotateContrastOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotategammaoptionsschema">annotateGammaOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatesharpenoptionsschema">annotateSharpenOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotateclaheoptionsschema">annotateClaheOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatebilateraloptionsschema">annotateBilateralOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatemedianoptionsschema">annotateMedianOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatemagiceraserparamsschema">annotateMagicEraserParamsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1MediaProcessing.html#function-annotatecolormapoptionsschema">annotateColormapOptionsSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -525,52 +565,106 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Precondition</strong>: target must be loaded (valid image size) before calling magic eraser.</p>
 <p>Clears existing steps on <code>target</code>, ensures an OpenCV processor backend, then registers active registry steps and optional magic eraser.</p>
 </section>
+<section id="function-annotatecontrastoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatecontrastoptionsschema">function annotateContrastOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateContrastOptionsSchema<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotategammaoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotategammaoptionsschema">function annotateGammaOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateGammaOptionsSchema<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotatesharpenoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatesharpenoptionsschema">function annotateSharpenOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateSharpenOptionsSchema<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotateclaheoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotateclaheoptionsschema">function annotateClaheOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateClaheOptionsSchema<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotatebilateraloptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatebilateraloptionsschema">function annotateBilateralOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateBilateralOptionsSchema<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotatemedianoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatemedianoptionsschema">function annotateMedianOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateMedianOptionsSchema<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotatemagiceraserparamsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatemagiceraserparamsschema">function annotateMagicEraserParamsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateMagicEraserParamsSchema<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-annotatecolormapoptionsschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotatecolormapoptionsschema">function annotateColormapOptionsSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateColormapOptionsSchema<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 </section>
 <section id="attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="attributes-documentation">Attributes Documentation</h2>
 <section id="variable-reg_contrast" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_contrast">variable reg_contrast</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> ContrastOptions <span class="op">&gt;</span> <span class="at">const</span> reg_contrast <span class="op">{</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Linear Transform"</span><span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"1__lineartransform"</span><span class="op">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> ContrastOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>linear_transform<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> ContrastOptions <span class="op">&gt;</span> <span class="at">const</span> reg_contrast <span class="op">{</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Linear Transform"</span><span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"1__lineartransform"</span><span class="op">,</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> ContrastOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>linear_transform<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>        annotateContrastOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-reg_gamma" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_gamma">variable reg_gamma</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> GammaOptions <span class="op">&gt;</span> <span class="at">const</span> reg_gamma <span class="op">{</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Gamma Correction"</span><span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"2__gamma"</span><span class="op">,</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> GammaOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>gamma_transform<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> GammaOptions <span class="op">&gt;</span> <span class="at">const</span> reg_gamma <span class="op">{</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Gamma Correction"</span><span class="op">,</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"2__gamma"</span><span class="op">,</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> GammaOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>gamma_transform<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>        annotateGammaOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-reg_sharpen" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_sharpen">variable reg_sharpen</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> SharpenOptions <span class="op">&gt;</span> <span class="at">const</span> reg_sharpen <span class="op">{</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Image Sharpening"</span><span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"3__sharpen"</span><span class="op">,</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> SharpenOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>sharpen_image<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> SharpenOptions <span class="op">&gt;</span> <span class="at">const</span> reg_sharpen <span class="op">{</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Image Sharpening"</span><span class="op">,</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"3__sharpen"</span><span class="op">,</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> SharpenOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>sharpen_image<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>        annotateSharpenOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-reg_clahe" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_clahe">variable reg_clahe</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> ClaheOptions <span class="op">&gt;</span> <span class="at">const</span> reg_clahe <span class="op">{</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"CLAHE"</span><span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"4__clahe"</span><span class="op">,</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> ClaheOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>clahe<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> ClaheOptions <span class="op">&gt;</span> <span class="at">const</span> reg_clahe <span class="op">{</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"CLAHE"</span><span class="op">,</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"4__clahe"</span><span class="op">,</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> ClaheOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>clahe<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>        annotateClaheOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-reg_bilateral" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_bilateral">variable reg_bilateral</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> BilateralOptions <span class="op">&gt;</span> <span class="at">const</span> reg_bilateral <span class="op">{</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Bilateral Filter"</span><span class="op">,</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"5__bilateral"</span><span class="op">,</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> BilateralOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>bilateral_filter<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> BilateralOptions <span class="op">&gt;</span> <span class="at">const</span> reg_bilateral <span class="op">{</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Bilateral Filter"</span><span class="op">,</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"5__bilateral"</span><span class="op">,</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> BilateralOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>bilateral_filter<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>        annotateBilateralOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-reg_median" class="level3">
 <h3 class="anchored" data-anchor-id="variable-reg_median">variable reg_median</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> MedianOptions <span class="op">&gt;</span> <span class="at">const</span> reg_median <span class="op">{</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Median Filter"</span><span class="op">,</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"6__median"</span><span class="op">,</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> MedianOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>median_filter<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">}};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> RegisterStep<span class="op">&lt;</span> MedianOptions <span class="op">&gt;</span> <span class="at">const</span> reg_median <span class="op">{</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>        <span class="st">"Median Filter"</span><span class="op">,</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"6__median"</span><span class="op">,</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">[](</span>cv<span class="op">::</span>Mat <span class="op">&amp;</span> m<span class="op">,</span> MedianOptions <span class="at">const</span> <span class="op">&amp;</span> o<span class="op">)</span> <span class="op">{</span> ImageProcessing<span class="op">::</span>median_filter<span class="op">(</span>m<span class="op">,</span> o<span class="op">);</span> <span class="op">},</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>        annotateMedianOptionsSchema<span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:12 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:51 +0000</p>
 
 
 </section>

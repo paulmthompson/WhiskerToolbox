@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,16 +359,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#csvmaskrleloaderoptions" id="toc-csvmaskrleloaderoptions" class="nav-link active" data-scroll-target="#csvmaskrleloaderoptions">CSVMaskRLELoaderOptions</a>
   <ul class="collapse">
-  <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
   <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
-  <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
-  <ul class="collapse">
-  <li><a href="#function-getdelimiter" id="toc-function-getdelimiter" class="nav-link" data-scroll-target="#function-getdelimiter">function getDelimiter</a></li>
-  <li><a href="#function-getrledelimiter" id="toc-function-getrledelimiter" class="nav-link" data-scroll-target="#function-getrledelimiter">function getRLEDelimiter</a></li>
-  <li><a href="#function-gethasheader" id="toc-function-gethasheader" class="nav-link" data-scroll-target="#function-gethasheader">function getHasHeader</a></li>
-  <li><a href="#function-getheaderidentifier" id="toc-function-getheaderidentifier" class="nav-link" data-scroll-target="#function-getheaderidentifier">function getHeaderIdentifier</a></li>
-  </ul></li>
   <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
   <ul class="collapse">
   <li><a href="#variable-filepath" id="toc-variable-filepath" class="nav-link" data-scroll-target="#variable-filepath">variable filepath</a></li>
@@ -408,37 +400,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="csvmaskrleloaderoptions" class="level1">
 <h1>CSVMaskRLELoaderOptions</h1>
-<p>Options for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding. <a href="#detailed-description">More…</a></p>
+<p>Plain options struct for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;Mask_Data_CSV.hpp&gt;</code></p>
-<section id="public-functions" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th></th>
-<th>Name</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#function-getdelimiter">getDelimiter</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#function-getrledelimiter">getRLEDelimiter</a></strong>() const</td>
-</tr>
-<tr class="odd">
-<td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#function-gethasheader">getHasHeader</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#function-getheaderidentifier">getHeaderIdentifier</a></strong>() const</td>
-</tr>
-</tbody>
-</table>
-</section>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
@@ -454,28 +417,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-filepath">filepath</a></strong> <br>Path to the CSV file (required).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; std::string &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-delimiter">delimiter</a></strong> <br><a href="">Column</a> delimiter (default: “,”).</td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-delimiter">delimiter</a></strong> <br><a href="">Column</a> delimiter.</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; std::string &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-rle-delimiter">rle_delimiter</a></strong> <br>Delimiter within RLE data (default: “,”).</td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-rle-delimiter">rle_delimiter</a></strong> <br>Delimiter within RLE data.</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; bool &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-has-header">has_header</a></strong> <br>Whether file has a header row (default: true).</td>
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-has-header">has_header</a></strong> <br>Whether file has a header row.</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; std::string &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-header-identifier">header_identifier</a></strong> <br>String to identify header row (default: “Frame”).</td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-header-identifier">header_identifier</a></strong> <br>String to identify header row.</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 1 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-height">height</a></strong> <br><a href="../../api_generated/Classes/structImage.html">Image</a> height in pixels.</td>
+<td>std::optional&lt; int &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-height">height</a></strong> <br>Optional image height in pixels (&gt;= 1).</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 1 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-width">width</a></strong> <br><a href="../../api_generated/Classes/structImage.html">Image</a> width in pixels.</td>
+<td>std::optional&lt; int &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html#variable-width">width</a></strong> <br>Optional image width in pixels (&gt;= 1).</td>
 </tr>
 </tbody>
 </table>
@@ -483,68 +446,48 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLELoaderOptions<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Options for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding.</p>
+<p>Plain options struct for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding.</p>
 <p><strong>Note</strong>: This struct conforms to ValidLoaderOptions concept.</p>
 <p>The CSV file should have a frame column followed by a quoted RLE-encoded string of (y, x_start, length) triplets representing horizontal pixel runs.</p>
-<p>Uses reflect-cpp for automatic JSON serialization/deserialization. Optional fields can be omitted from JSON and will use default values.</p>
-</section>
-<section id="public-functions-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
-<section id="function-getdelimiter" class="level3">
-<h3 class="anchored" data-anchor-id="function-getdelimiter">function getDelimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string getDelimiter<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getrledelimiter" class="level3">
-<h3 class="anchored" data-anchor-id="function-getrledelimiter">function getRLEDelimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string getRLEDelimiter<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-gethasheader" class="level3">
-<h3 class="anchored" data-anchor-id="function-gethasheader">function getHasHeader</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> getHasHeader<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getheaderidentifier" class="level3">
-<h3 class="anchored" data-anchor-id="function-getheaderidentifier">function getHeaderIdentifier</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string getHeaderIdentifier<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
 </section>
 <section id="public-attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
 <section id="variable-filepath" class="level3">
 <h3 class="anchored" data-anchor-id="variable-filepath">variable filepath</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Path to the CSV file (required).</p>
 </section>
 <section id="variable-delimiter" class="level3">
 <h3 class="anchored" data-anchor-id="variable-delimiter">variable delimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> delimiter<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="">Column</a> delimiter (default: “,”).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="">Column</a> delimiter.</p>
 </section>
 <section id="variable-rle_delimiter" class="level3">
 <h3 class="anchored" data-anchor-id="variable-rle_delimiter">variable rle_delimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> rle_delimiter<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Delimiter within RLE data (default: “,”).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Delimiter within RLE data.</p>
 </section>
 <section id="variable-has_header" class="level3">
 <h3 class="anchored" data-anchor-id="variable-has_header">variable has_header</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">bool</span> <span class="op">&gt;</span> has_header<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Whether file has a header row (default: true).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether file has a header row.</p>
 </section>
 <section id="variable-header_identifier" class="level3">
 <h3 class="anchored" data-anchor-id="variable-header_identifier">variable header_identifier</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> header_identifier<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>String to identify header row (default: “Frame”).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string header_identifier <span class="op">=</span> <span class="st">"Frame"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>String to identify header row.</p>
 </section>
 <section id="variable-height" class="level3">
 <h3 class="anchored" data-anchor-id="variable-height">variable height</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">1</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> height<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="../../api_generated/Classes/structImage.html">Image</a> height in pixels.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">int</span> <span class="op">&gt;</span> height<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional image height in pixels (&gt;= 1).</p>
 </section>
 <section id="variable-width" class="level3">
 <h3 class="anchored" data-anchor-id="variable-width">variable width</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">1</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> width<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="../../api_generated/Classes/structImage.html">Image</a> width in pixels.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">int</span> <span class="op">&gt;</span> width<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional image width in pixels (&gt;= 1).</p>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:10 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:49 +0000</p>
 
 
 </section>

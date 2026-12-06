@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,18 +359,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#multicolumnbinarycsvloaderoptions" id="toc-multicolumnbinarycsvloaderoptions" class="nav-link active" data-scroll-target="#multicolumnbinarycsvloaderoptions">MultiColumnBinaryCSVLoaderOptions</a>
   <ul class="collapse">
-  <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
   <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
-  <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
-  <ul class="collapse">
-  <li><a href="#function-getheaderlinestoskip" id="toc-function-getheaderlinestoskip" class="nav-link" data-scroll-target="#function-getheaderlinestoskip">function getHeaderLinesToSkip</a></li>
-  <li><a href="#function-gettimecolumn" id="toc-function-gettimecolumn" class="nav-link" data-scroll-target="#function-gettimecolumn">function getTimeColumn</a></li>
-  <li><a href="#function-getdatacolumn" id="toc-function-getdatacolumn" class="nav-link" data-scroll-target="#function-getdatacolumn">function getDataColumn</a></li>
-  <li><a href="#function-getdelimiter" id="toc-function-getdelimiter" class="nav-link" data-scroll-target="#function-getdelimiter">function getDelimiter</a></li>
-  <li><a href="#function-getsamplingrate" id="toc-function-getsamplingrate" class="nav-link" data-scroll-target="#function-getsamplingrate">function getSamplingRate</a></li>
-  <li><a href="#function-getbinarythreshold" id="toc-function-getbinarythreshold" class="nav-link" data-scroll-target="#function-getbinarythreshold">function getBinaryThreshold</a></li>
-  </ul></li>
   <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
   <ul class="collapse">
   <li><a href="#variable-filepath" id="toc-variable-filepath" class="nav-link" data-scroll-target="#variable-filepath">variable filepath</a></li>
@@ -410,45 +400,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="multicolumnbinarycsvloaderoptions" class="level1">
 <h1>MultiColumnBinaryCSVLoaderOptions</h1>
-<p>Options for loading multi-column binary event data from CSV-like files. <a href="#detailed-description">More…</a></p>
+<p>Plain options struct for loading multi-column binary event data from CSV-like files. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;MultiColumnBinaryCSV.hpp&gt;</code></p>
-<section id="public-functions" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th></th>
-<th>Name</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-getheaderlinestoskip">getHeaderLinesToSkip</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-gettimecolumn">getTimeColumn</a></strong>() const</td>
-</tr>
-<tr class="odd">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-getdatacolumn">getDataColumn</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-getdelimiter">getDelimiter</a></strong>() const</td>
-</tr>
-<tr class="odd">
-<td>double</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-getsamplingrate">getSamplingRate</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>double</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#function-getbinarythreshold">getBinaryThreshold</a></strong>() const</td>
-</tr>
-</tbody>
-</table>
-</section>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
@@ -464,28 +417,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-filepath">filepath</a></strong> <br>Path to the CSV file (required).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-header-lines-to-skip">header_lines_to_skip</a></strong></td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-header-lines-to-skip">header_lines_to_skip</a></strong> <br>Number of header lines to skip before reaching column headers (&gt;= 0).</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-time-column">time_column</a></strong> <br><a href="">Column</a> index (0-based) containing time values (default: 0).</td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-time-column">time_column</a></strong> <br><a href="">Column</a> index (0-based) containing time values (&gt;= 0).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-data-column">data_column</a></strong></td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-data-column">data_column</a></strong> <br><a href="">Column</a> index (0-based) containing binary event data to extract (&gt;= 0).</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; std::string &gt;</td>
+<td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-delimiter">delimiter</a></strong> <br>Delimiter between columns (default: “ for tab-separated).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; double, rfl::Minimum&lt; 0.0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-sampling-rate">sampling_rate</a></strong></td>
+<td>double</td>
+<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-sampling-rate">sampling_rate</a></strong> <br>Sampling rate in Hz for converting fractional time to integer indices (&gt;= 0.0; 0 uses row indices).</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; double &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-binary-threshold">binary_threshold</a></strong></td>
+<td>double</td>
+<td><strong><a href="../../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html#variable-binary-threshold">binary_threshold</a></strong> <br>Threshold for considering a value as “on” (values &gt;= threshold are 1, &lt; threshold are 0).</td>
 </tr>
 </tbody>
 </table>
@@ -493,7 +446,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MultiColumnBinaryCSVLoaderOptions<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Options for loading multi-column binary event data from CSV-like files.</p>
+<p>Plain options struct for loading multi-column binary event data from CSV-like files.</p>
 <p>This loader handles files with the following format:</p>
 <ul>
 <li>Multiple header lines (date, time, blank lines) that can be skipped</li>
@@ -508,73 +461,45 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>Time    v0    v1    v2    v3    y0    y1    y2    y3</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="fl">0.000000</span>    <span class="fl">1.000000</span>    <span class="fl">0.000000</span>    <span class="fl">0.000000</span>    <span class="fl">0.000000</span></span>
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fl">0.000071</span>    <span class="fl">1.000000</span>    <span class="fl">0.000000</span>    <span class="fl">0.000000</span>    <span class="fl">0.000000</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Uses reflect-cpp for automatic JSON serialization/deserialization.</p>
-</section>
-<section id="public-functions-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
-<section id="function-getheaderlinestoskip" class="level3">
-<h3 class="anchored" data-anchor-id="function-getheaderlinestoskip">function getHeaderLinesToSkip</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getHeaderLinesToSkip<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-gettimecolumn" class="level3">
-<h3 class="anchored" data-anchor-id="function-gettimecolumn">function getTimeColumn</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getTimeColumn<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getdatacolumn" class="level3">
-<h3 class="anchored" data-anchor-id="function-getdatacolumn">function getDataColumn</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getDataColumn<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getdelimiter" class="level3">
-<h3 class="anchored" data-anchor-id="function-getdelimiter">function getDelimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string getDelimiter<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getsamplingrate" class="level3">
-<h3 class="anchored" data-anchor-id="function-getsamplingrate">function getSamplingRate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">double</span> getSamplingRate<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getbinarythreshold" class="level3">
-<h3 class="anchored" data-anchor-id="function-getbinarythreshold">function getBinaryThreshold</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">double</span> getBinaryThreshold<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
 </section>
 <section id="public-attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
 <section id="variable-filepath" class="level3">
 <h3 class="anchored" data-anchor-id="variable-filepath">variable filepath</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Path to the CSV file (required).</p>
 </section>
 <section id="variable-header_lines_to_skip" class="level3">
 <h3 class="anchored" data-anchor-id="variable-header_lines_to_skip">variable header_lines_to_skip</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> header_lines_to_skip<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Number of header lines to skip before reaching column headers (default: 5) This includes date, time, and any blank lines before the header row</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> header_lines_to_skip <span class="op">=</span> <span class="dv">5</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Number of header lines to skip before reaching column headers (&gt;= 0).</p>
 </section>
 <section id="variable-time_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-time_column">variable time_column</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> time_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="">Column</a> index (0-based) containing time values (default: 0).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> time_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="">Column</a> index (0-based) containing time values (&gt;= 0).</p>
 </section>
 <section id="variable-data_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-data_column">variable data_column</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> data_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="../../api_generated/Classes/classColumn.html">Column</a> index (0-based) containing binary event data to extract (default: 1) This is the column that will be converted to intervals</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> data_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="">Column</a> index (0-based) containing binary event data to extract (&gt;= 0).</p>
 </section>
 <section id="variable-delimiter" class="level3">
 <h3 class="anchored" data-anchor-id="variable-delimiter">variable delimiter</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> delimiter<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">"</span><span class="sc">\t</span><span class="st">"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Delimiter between columns (default: “ for tab-separated).</p>
 </section>
 <section id="variable-sampling_rate" class="level3">
 <h3 class="anchored" data-anchor-id="variable-sampling_rate">variable sampling_rate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">double</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="fl">0.0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> sampling_rate<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Sampling rate in Hz for converting fractional time to integer indices If provided, time values are multiplied by this rate to get integer indices If not provided (or 0), row indices are used directly as <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> values</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> sampling_rate <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Sampling rate in Hz for converting fractional time to integer indices (&gt;= 0.0; 0 uses row indices).</p>
 </section>
 <section id="variable-binary_threshold" class="level3">
 <h3 class="anchored" data-anchor-id="variable-binary_threshold">variable binary_threshold</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">double</span> <span class="op">&gt;</span> binary_threshold<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Threshold for considering a value as “on” (default: 0.5) Values &gt;= threshold are considered 1, values &lt; threshold are considered 0</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> binary_threshold <span class="op">=</span> <span class="fl">0.5</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Threshold for considering a value as “on” (values &gt;= threshold are 1, &lt; threshold are 0).</p>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:10 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:49 +0000</p>
 
 
 </section>

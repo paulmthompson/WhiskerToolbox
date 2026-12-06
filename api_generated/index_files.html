@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -370,7 +370,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/AdvanceFrame_8cpp.html#file-advanceframe.cpp">cpp</a></strong> <br>Implementation of AdvanceFrame command.</li>
 <li><strong>file <a href="../api_generated/Files/AdvanceFrame_8hpp.html#file-advanceframe.hpp">hpp</a></strong> <br>Command to shift the current visualization frame by a signed delta.</li>
 <li><strong>file <a href="../api_generated/Files/AdvanceFrame_8test_8cpp.html#file-advanceframe.test.cpp">cpp</a></strong> <br>Tests for <a href="../api_generated/Classes/classcommands_1_1AdvanceFrame.html">AdvanceFrame</a> command and sequence execution with <a href="../api_generated/Classes/classTimeController.html">TimeController</a>.</li>
-<li><strong>file <a href="../api_generated/Files/CommandUIHints_8hpp.html#file-commanduihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for all command parameter structs.</li>
+<li><strong>file <a href="../api_generated/Files/CommandUIHints_8hpp.html#file-commanduihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotators for core command parameter structs.</li>
 <li><strong>file <a href="../api_generated/Files/Commands_8test_8cpp.html#file-commands.test.cpp">cpp</a></strong> <br>Unit tests for <a href="../api_generated/Classes/classcommands_1_1MoveByTimeRange.html">MoveByTimeRange</a>, <a href="../api_generated/Classes/classcommands_1_1CopyByTimeRange.html">CopyByTimeRange</a>, <a href="../api_generated/Classes/classcommands_1_1AddInterval.html">AddInterval</a>, and <a href="../api_generated/Classes/classcommands_1_1ForEachKey.html">ForEachKey</a> commands.</li>
 <li><strong>file <a href="../api_generated/Files/CopyByTimeRange_8cpp.html#file-copybytimerange.cpp">cpp</a></strong> <br>Implementation of the CopyByTimeRange command.</li>
 <li><strong>file <a href="../api_generated/Files/CopyByTimeRange_8hpp.html#file-copybytimerange.hpp">hpp</a></strong> <br>Command to copy entities in a time range between data objects.</li>
@@ -1370,8 +1370,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/register__deeplearning__commands_8hpp.html#file-register-deeplearning-commands.hpp">hpp</a></strong> <br>Registration function for DeepLearning-owned commands.</li>
 <li><strong>dir <a href="../api_generated/Files/dir_bbac7cda0d6f15cc56fa4171aa26367e.html#dir-src/deeplearning/bindings">src/DeepLearning/bindings</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/BindingParamSchemas_8cpp.html#file-bindingparamschemas.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> implementations for slot binding form structs.</li>
-<li><strong>file <a href="../api_generated/Files/BindingParamSchemas_8hpp.html#file-bindingparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a> form structs and <a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> for slot bindings.</li>
+<li><strong>file <a href="../api_generated/Files/BindingParamSchemas_8cpp.html#file-bindingparamschemas.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for slot binding form structs.</li>
+<li><strong>file <a href="../api_generated/Files/BindingParamSchemas_8hpp.html#file-bindingparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a> form structs and <a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for slot bindings.</li>
 <li><strong>file <a href="../api_generated/Files/DeepLearningBindingData_8hpp.html#file-deeplearningbindingdata.hpp">hpp</a></strong> <br>Pure-data structs for model slot bindings.</li>
 <li><strong>file <a href="../api_generated/Files/EncoderDecoderBindingTypes_8hpp.html#file-encoderdecoderbindingtypes.hpp">hpp</a></strong> <br>rfl::TaggedUnion encoder/decoder parameter types for slot bindings.</li>
 <li><strong>file <a href="../api_generated/Files/SlotBindingTypes_8hpp.html#file-slotbindingtypes.hpp">hpp</a></strong> <br>Serializable slot binding structs for deep learning inference sessions.</li>
@@ -1383,7 +1383,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/DecoderDispatch_8hpp.html#file-decoderdispatch.hpp">hpp</a></strong> <br>Type-safe dispatch for channel decoders (params variant → geometry).</li>
 <li><strong>file <a href="../api_generated/Files/DecoderFactory_8cpp.html#file-decoderfactory.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classdl_1_1DecoderFactory.html">dl::DecoderFactory</a> decoder registration.</li>
 <li><strong>file <a href="../api_generated/Files/DecoderFactory_8hpp.html#file-decoderfactory.hpp">hpp</a></strong> <br>Factory for channel decoders that map model output tensors back into <a href="../api_generated/Classes/classDataManager.html">DataManager</a> geometry types.</li>
-<li><strong>file <a href="../api_generated/Files/DecoderParamSchemas_8hpp.html#file-decoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for per-decoder parameter structs.</li>
+<li><strong>file <a href="../api_generated/Files/DecoderParamSchemas_8hpp.html#file-decoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotators for per-decoder parameter structs.</li>
 <li><strong>file <a href="../api_generated/Files/TensorToFeatureVector_8cpp.html#file-tensortofeaturevector.cpp">cpp</a></strong> <br>Implementation of the feature vector decoder.</li>
 <li><strong>file <a href="../api_generated/Files/TensorToFeatureVector_8hpp.html#file-tensortofeaturevector.hpp">hpp</a></strong> <br>Decoder that extracts a flat feature vector from a 1D or 2D tensor.</li>
 <li><strong>file <a href="../api_generated/Files/TensorToLine2D_8cpp.html#file-tensortoline2d.cpp">cpp</a></strong> <br>Implementation of the spatial line decoder.</li>
@@ -1400,7 +1400,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/EncoderDispatch_8hpp.html#file-encoderdispatch.hpp">hpp</a></strong> <br>Type-safe dispatch for channel encoders (params variant → tensor).</li>
 <li><strong>file <a href="../api_generated/Files/EncoderFactory_8cpp.html#file-encoderfactory.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classdl_1_1EncoderFactory.html">dl::EncoderFactory</a> encoder registration.</li>
 <li><strong>file <a href="../api_generated/Files/EncoderFactory_8hpp.html#file-encoderfactory.hpp">hpp</a></strong> <br>Factory for channel encoders that map <a href="../api_generated/Classes/classDataManager.html">DataManager</a> geometry and images into model input tensors.</li>
-<li><strong>file <a href="../api_generated/Files/EncoderParamSchemas_8hpp.html#file-encoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for per-encoder parameter structs.</li>
+<li><strong>file <a href="../api_generated/Files/EncoderParamSchemas_8hpp.html#file-encoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotators for per-encoder parameter structs.</li>
 <li><strong>file <a href="../api_generated/Files/ImageEncoder_8cpp.html#file-imageencoder.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/ImageEncoder_8hpp.html#file-imageencoder.hpp">hpp</a></strong> <br>Encoder for image pixel data (grayscale or RGB) into tensor channels.</li>
 <li><strong>file <a href="../api_generated/Files/Line2DEncoder_8cpp.html#file-line2dencoder.cpp">cpp</a></strong></li>
@@ -1464,7 +1464,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/GeneralEncoderModel_8cpp.html#file-generalencodermodel.cpp">cpp</a></strong> <br>Implementation of the general-purpose encoder model wrapper.</li>
 <li><strong>file <a href="../api_generated/Files/GeneralEncoderModel_8hpp.html#file-generalencodermodel.hpp">hpp</a></strong> <br>A general-purpose encoder model wrapper for image feature extraction.</li>
 <li><strong>file <a href="../api_generated/Files/GeneralEncoderModelParams_8hpp.html#file-generalencodermodelparams.hpp">hpp</a></strong> <br>Serializable configuration parameters for GeneralEncoderModel.</li>
-<li><strong>file <a href="../api_generated/Files/GeneralEncoderParamSchemas_8hpp.html#file-generalencoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for GeneralEncoderModelParams.</li>
+<li><strong>file <a href="../api_generated/Files/GeneralEncoderParamSchemas_8hpp.html#file-generalencoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotator for GeneralEncoderModelParams.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_435ebd36de1f22919beb4ed5eb8770bf.html#dir-src/deeplearning/models-v2/neurosam">src/DeepLearning/models_v2/neurosam</a></strong>
 <ul>
@@ -1482,7 +1482,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/PostEncoderModuleRegistry_8hpp.html#file-postencodermoduleregistry.hpp">hpp</a></strong> <br>Singleton registry of available post-encoder modules.</li>
 <li><strong>file <a href="../api_generated/Files/PostEncoderOutputTransform_8cpp.html#file-postencoderoutputtransform.cpp">cpp</a></strong> <br>Implementation of post-encoder output transform helpers.</li>
 <li><strong>file <a href="../api_generated/Files/PostEncoderOutputTransform_8hpp.html#file-postencoderoutputtransform.hpp">hpp</a></strong> <br>Free functions for applying post-encoder modules to model output tensors.</li>
-<li><strong>file <a href="../api_generated/Files/PostEncoderParamSchemas_8hpp.html#file-postencoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for post-encoder module parameter structs.</li>
+<li><strong>file <a href="../api_generated/Files/PostEncoderParamSchemas_8hpp.html#file-postencoderparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotators for post-encoder module parameter structs.</li>
 <li><strong>file <a href="../api_generated/Files/PostEncoderPipeline_8cpp.html#file-postencoderpipeline.cpp">cpp</a></strong> <br>Implementation of the sequential post-encoder pipeline.</li>
 <li><strong>file <a href="../api_generated/Files/PostEncoderPipeline_8hpp.html#file-postencoderpipeline.hpp">hpp</a></strong> <br>Sequential pipeline of PostEncoderModule instances.</li>
 <li><strong>file <a href="../api_generated/Files/RegisterPostEncoderModule_8hpp.html#file-registerpostencodermodule.hpp">hpp</a></strong> <br>RAII helper for static registration of post-encoder modules.</li>
@@ -1568,7 +1568,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>dir <a href="../api_generated/Files/dir_3af771e6696f872642fa0d2b034c558c.html#dir-src/io/formats/binary/analogtimeseries">src/IO/formats/Binary/analogtimeseries</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Binary_8cpp.html#file-analog-time-series-binary.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Binary_8hpp.html#file-analog-time-series-binary.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Binary_8hpp.html#file-analog-time-series-binary.hpp">hpp</a></strong> <br>Binary loader options and functions for <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Binary__Schema_8cpp.html#file-analog-time-series-binary-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for <a href="../api_generated/Classes/structBinaryAnalogLoaderOptions.html">BinaryAnalogLoaderOptions</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Binary__Schema_8hpp.html#file-analog-time-series-binary-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factory for <a href="../api_generated/Classes/structBinaryAnalogLoaderOptions.html">BinaryAnalogLoaderOptions</a>.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_d52de1096b2acf2c142803c0d2ae1d7c.html#dir-src/io/formats/binary/common">src/IO/formats/Binary/common</a></strong>
 <ul>
@@ -1576,8 +1578,14 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_49fc726bff001dc292bfda6dd87e9a6f.html#dir-src/io/formats/binary/digitaltimeseries">src/IO/formats/Binary/digitaltimeseries</a></strong>
 <ul>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__Binary_8cpp.html#file-digital-event-series-binary.cpp">cpp</a></strong> <br>Implementation of binary loading for <a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__Binary_8hpp.html#file-digital-event-series-binary.hpp">hpp</a></strong> <br>Binary loader options and functions for <a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__Binary__Schema_8cpp.html#file-digital-event-series-binary-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for <a href="../api_generated/Classes/structBinaryEventLoaderOptions.html">BinaryEventLoaderOptions</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__Binary__Schema_8hpp.html#file-digital-event-series-binary-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factory for <a href="../api_generated/Classes/structBinaryEventLoaderOptions.html">BinaryEventLoaderOptions</a>.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__Binary_8cpp.html#file-digital-interval-series-binary.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__Binary_8hpp.html#file-digital-interval-series-binary.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__Binary__Schema_8cpp.html#file-digital-interval-series-binary-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for <a href="../api_generated/Classes/structBinaryIntervalLoaderOptions.html">BinaryIntervalLoaderOptions</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__Binary__Schema_8hpp.html#file-digital-interval-series-binary-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factory for <a href="../api_generated/Classes/structBinaryIntervalLoaderOptions.html">BinaryIntervalLoaderOptions</a>.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_032730df99299815a6bc936d06fe832a.html#dir-src/io/formats/csv">src/IO/formats/CSV</a></strong>
@@ -1587,7 +1595,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>dir <a href="../api_generated/Files/dir_618ebd2a2928c809bc664eea72974856.html#dir-src/io/formats/csv/analogtimeseries">src/IO/formats/CSV/analogtimeseries</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Analog__Time__Series__CSV_8cpp.html#file-analog-time-series-csv.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__CSV_8hpp.html#file-analog-time-series-csv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__CSV_8hpp.html#file-analog-time-series-csv.hpp">hpp</a></strong> <br>CSV loader/saver options and functions for <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__CSV__Schema_8cpp.html#file-analog-time-series-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV analog loader/saver options.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__CSV__Schema_8hpp.html#file-analog-time-series-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for <a href="../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a> and <a href="../api_generated/Classes/structCSVAnalogSaverOptions.html">CSVAnalogSaverOptions</a>.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_c264a8a2d0d11d2315c0617ce48152aa.html#dir-src/io/formats/csv/common">src/IO/formats/CSV/common</a></strong>
 <ul>
@@ -1598,30 +1608,44 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>file <a href="../api_generated/Files/Digital__Event__Series__CSV_8cpp.html#file-digital-event-series-csv.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#file-digital-event-series-csv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__CSV__Schema_8cpp.html#file-digital-event-series-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV <a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series__CSV__Schema_8hpp.html#file-digital-event-series-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV <a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> loader/saver options.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__CSV_8cpp.html#file-digital-interval-series-csv.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__CSV_8hpp.html#file-digital-interval-series-csv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__CSV__Schema_8cpp.html#file-digital-interval-series-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV <a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series__CSV__Schema_8hpp.html#file-digital-interval-series-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV <a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> loader/saver options.</li>
 <li><strong>file <a href="../api_generated/Files/MultiColumnBinaryCSV_8cpp.html#file-multicolumnbinarycsv.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/MultiColumnBinaryCSV_8hpp.html#file-multicolumnbinarycsv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/MultiColumnBinaryCSV_8hpp.html#file-multicolumnbinarycsv.hpp">hpp</a></strong> <br>Options and loaders for multi-column binary-state CSV files (<a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> and <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a>).</li>
+<li><strong>file <a href="../api_generated/Files/MultiColumnBinaryCSV__Schema_8cpp.html#file-multicolumnbinarycsv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for multi-column binary CSV options.</li>
+<li><strong>file <a href="../api_generated/Files/MultiColumnBinaryCSV__Schema_8hpp.html#file-multicolumnbinarycsv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for multi-column binary CSV loader options.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_7fbad825da5cbc994eba5c4001f1207a.html#dir-src/io/formats/csv/lines">src/IO/formats/CSV/lines</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Line__Data__CSV_8cpp.html#file-line-data-csv.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Line__Data__CSV_8hpp.html#file-line-data-csv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__CSV_8hpp.html#file-line-data-csv.hpp">hpp</a></strong> <br>CSV loader/saver options and functions for <a href="../api_generated/Classes/classLineData.html">LineData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__CSV__Schema_8cpp.html#file-line-data-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV <a href="../api_generated/Classes/classLineData.html">LineData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__CSV__Schema_8hpp.html#file-line-data-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV <a href="../api_generated/Classes/classLineData.html">LineData</a> loader and saver options.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_4e32ad2cc5a4c626397ea7f7d31552af.html#dir-src/io/formats/csv/mask">src/IO/formats/CSV/mask</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Mask__Data__CSV_8cpp.html#file-mask-data-csv.cpp">cpp</a></strong> <br>Implementation of CSV RLE loader/saver for <a href="../api_generated/Classes/classMaskData.html">MaskData</a>.</li>
 <li><strong>file <a href="../api_generated/Files/Mask__Data__CSV_8hpp.html#file-mask-data-csv.hpp">hpp</a></strong> <br>CSV loader/saver for <a href="../api_generated/Classes/classMaskData.html">MaskData</a> using Run-Length Encoding (RLE).</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__CSV__Schema_8cpp.html#file-mask-data-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV <a href="../api_generated/Classes/classMaskData.html">MaskData</a> RLE options.</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__CSV__Schema_8hpp.html#file-mask-data-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV <a href="../api_generated/Classes/classMaskData.html">MaskData</a> RLE loader and saver options.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_5bf0892f47bb713ea24a84cbc503c3f5.html#dir-src/io/formats/csv/points">src/IO/formats/CSV/points</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Point__Data__CSV_8cpp.html#file-point-data-csv.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Point__Data__CSV_8hpp.html#file-point-data-csv.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__CSV_8hpp.html#file-point-data-csv.hpp">hpp</a></strong> <br>CSV and DeepLabCut (DLC) loader/saver options and functions for <a href="../api_generated/Classes/classPointData.html">PointData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__CSV__Schema_8cpp.html#file-point-data-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV and DLC <a href="../api_generated/Classes/classPointData.html">PointData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__CSV__Schema_8hpp.html#file-point-data-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV and DLC <a href="../api_generated/Classes/classPointData.html">PointData</a> loader/saver options.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_fd643d6be4da93aeb21953fdf75bb201.html#dir-src/io/formats/csv/tensors">src/IO/formats/CSV/tensors</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Tensor__Data__CSV_8cpp.html#file-tensor-data-csv.cpp">cpp</a></strong> <br>CSV loading and saving implementation for <a href="../api_generated/Classes/classTensorData.html">TensorData</a> objects.</li>
 <li><strong>file <a href="../api_generated/Files/Tensor__Data__CSV_8hpp.html#file-tensor-data-csv.hpp">hpp</a></strong> <br>CSV loading and saving for <a href="../api_generated/Classes/classTensorData.html">TensorData</a> objects.</li>
+<li><strong>file <a href="../api_generated/Files/Tensor__Data__CSV__Schema_8cpp.html#file-tensor-data-csv-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CSV <a href="../api_generated/Classes/classTensorData.html">TensorData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Tensor__Data__CSV__Schema_8hpp.html#file-tensor-data-csv-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CSV <a href="../api_generated/Classes/classTensorData.html">TensorData</a> loader/saver options.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_ff86f713b3fb78fe6e04c3ff0e3539ce.html#dir-src/io/formats/capnproto">src/IO/formats/CapnProto</a></strong>
@@ -1638,7 +1662,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>dir <a href="../api_generated/Files/dir_6724afba4a11c431576ee2fcf6d79ee0.html#dir-src/io/formats/capnproto/linedata">src/IO/formats/CapnProto/linedata</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Line__Data__Binary_8cpp.html#file-line-data-binary.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Line__Data__Binary_8hpp.html#file-line-data-binary.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__Binary_8hpp.html#file-line-data-binary.hpp">hpp</a></strong> <br>CapnProto binary loading and saving options for <a href="../api_generated/Classes/classLineData.html">LineData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__Binary__Schema_8cpp.html#file-line-data-binary-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for CapnProto binary <a href="../api_generated/Classes/classLineData.html">LineData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Line__Data__Binary__Schema_8hpp.html#file-line-data-binary-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for CapnProto binary <a href="../api_generated/Classes/classLineData.html">LineData</a> loader/saver options.</li>
 <li><strong>file <a href="../api_generated/Files/line__data_8capnp_8c_09_09.html#file-line-data.capnp.c++">c++</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/line__data_8capnp_8h.html#file-line-data.capnp.h">h</a></strong></li>
 </ul></li>
@@ -1662,7 +1688,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>dir <a href="../api_generated/Files/dir_2e47e7f149a631cac5b7dd60155a0cf7.html#dir-src/io/formats/hdf5/maskdata">src/IO/formats/HDF5/maskdata</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Mask__Data__HDF5_8cpp.html#file-mask-data-hdf5.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Mask__Data__HDF5_8hpp.html#file-mask-data-hdf5.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__HDF5_8hpp.html#file-mask-data-hdf5.hpp">hpp</a></strong> <br>HDF5 loading options for <a href="../api_generated/Classes/classMaskData.html">MaskData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__HDF5__Schema_8cpp.html#file-mask-data-hdf5-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for HDF5 <a href="../api_generated/Classes/classMaskData.html">MaskData</a> loader options.</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__HDF5__Schema_8hpp.html#file-mask-data-hdf5-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factory for HDF5 <a href="../api_generated/Classes/classMaskData.html">MaskData</a> loader options.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_39ff0571f1036d1df1ece380d278a1b2.html#dir-src/io/formats/numpy">src/IO/formats/Numpy</a></strong>
@@ -1675,6 +1703,8 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>file <a href="../api_generated/Files/Tensor__Data__numpy_8cpp.html#file-tensor-data-numpy.cpp">cpp</a></strong> <br>Numpy (.npy) loading and saving implementation for <a href="../api_generated/Classes/classTensorData.html">TensorData</a> objects.</li>
 <li><strong>file <a href="../api_generated/Files/Tensor__Data__numpy_8hpp.html#file-tensor-data-numpy.hpp">hpp</a></strong> <br>Numpy (.npy) loading and saving for <a href="../api_generated/Classes/classTensorData.html">TensorData</a> objects.</li>
+<li><strong>file <a href="../api_generated/Files/Tensor__Data__numpy__Schema_8cpp.html#file-tensor-data-numpy-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for Numpy (.npy) <a href="../api_generated/Classes/classTensorData.html">TensorData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Tensor__Data__numpy__Schema_8hpp.html#file-tensor-data-numpy-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for Numpy (.npy) <a href="../api_generated/Classes/classTensorData.html">TensorData</a> loader/saver options.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_090635fd7d5098d8289cea9d3c91b5e4.html#dir-src/io/formats/opencv">src/IO/formats/OpenCV</a></strong>
@@ -1688,13 +1718,17 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>dir <a href="../api_generated/Files/dir_3e8cd236109cba0287150fdb25f1c107.html#dir-src/io/formats/opencv/maskdata">src/IO/formats/OpenCV/maskdata</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Mask__Data__Image_8cpp.html#file-mask-data-image.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Mask__Data__Image_8hpp.html#file-mask-data-image.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__Image_8hpp.html#file-mask-data-image.hpp">hpp</a></strong> <br>OpenCV binary image loading and saving options for <a href="../api_generated/Classes/classMaskData.html">MaskData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__Image__Schema_8cpp.html#file-mask-data-image-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for OpenCV binary image <a href="../api_generated/Classes/classMaskData.html">MaskData</a> options.</li>
+<li><strong>file <a href="../api_generated/Files/Mask__Data__Image__Schema_8hpp.html#file-mask-data-image-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for OpenCV binary image <a href="../api_generated/Classes/classMaskData.html">MaskData</a> loader/saver options.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_a1880bebf76cb8328925eb22afbf1542.html#dir-src/io/formats/spike2">src/IO/formats/Spike2</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/Spike2PythonFormatLoader_8cpp.html#file-spike2pythonformatloader.cpp">cpp</a></strong> <br>Optional Spike2/SonPy loader skeleton implementation.</li>
 <li><strong>file <a href="../api_generated/Files/Spike2PythonFormatLoader_8hpp.html#file-spike2pythonformatloader.hpp">hpp</a></strong> <br>Optional Spike2 loader skeleton backed by embedded Python and CED SonPy.</li>
+<li><strong>file <a href="../api_generated/Files/Spike2PythonFormatLoader__Schema_8cpp.html#file-spike2pythonformatloader-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for Spike2/SonPy loader options.</li>
+<li><strong>file <a href="../api_generated/Files/Spike2PythonFormatLoader__Schema_8hpp.html#file-spike2pythonformatloader-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for Spike2/SonPy loader options.</li>
 </ul></li>
 </ul></li>
 </ul></li>
@@ -1813,7 +1847,7 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>file <a href="../api_generated/Files/MediaProcessingChainApply_8cpp.html#file-mediaprocessingchainapply.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classMediaData.html">MediaData</a> processing chain application.</li>
 <li><strong>file <a href="../api_generated/Files/MediaProcessingChainApply_8hpp.html#file-mediaprocessingchainapply.hpp">hpp</a></strong> <br>Apply registry-driven image processing steps to <a href="../api_generated/Classes/classMediaData.html">MediaData</a> (Qt-free).</li>
-<li><strong>file <a href="../api_generated/Files/ProcessingOptionsSchema_8hpp.html#file-processingoptionsschema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> specializations for <a href="../api_generated/Namespaces/namespaceImageProcessing.html">ImageProcessing</a> option structs.</li>
+<li><strong>file <a href="../api_generated/Files/ProcessingOptionsSchema_8hpp.html#file-processingoptionsschema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotators for <a href="../api_generated/Namespaces/namespaceImageProcessing.html">ImageProcessing</a> option structs.</li>
 <li><strong>file <a href="../api_generated/Files/ProcessingStep_8hpp.html#file-processingstep.hpp">hpp</a></strong> <br>Descriptor for a named image processing step in the pipeline.</li>
 <li><strong>file <a href="../api_generated/Files/ProcessingStepRegistry_8cpp.html#file-processingstepregistry.cpp">cpp</a></strong> <br>Implementation of ProcessingStepRegistry and static step registrations.</li>
 <li><strong>file <a href="../api_generated/Files/ProcessingStepRegistry_8hpp.html#file-processingstepregistry.hpp">hpp</a></strong> <br>Singleton registry of available image processing steps.</li>
@@ -1826,8 +1860,9 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_e25f1a73f8cb5f5f7769bebca89ccb4c.html#dir-src/parameterschema">src/ParameterSchema</a></strong>
 <ul>
+<li><strong>file <a href="../api_generated/Files/ExtractParameterSchema_8hpp.html#file-extractparameterschema.hpp">hpp</a></strong> <br>Compile-time parameter schema extraction for reflect-cpp structs.</li>
 <li><strong>file <a href="../api_generated/Files/ParameterSchema_8cpp.html#file-parameterschema.cpp">cpp</a></strong> <br>Implementation of helper functions for <a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> type-string parsing.</li>
-<li><strong>file <a href="../api_generated/Files/ParameterSchema_8hpp.html#file-parameterschema.hpp">hpp</a></strong> <br>Compile-time parameter schema extraction for reflect-cpp structs.</li>
+<li><strong>file <a href="../api_generated/Files/ParameterSchema_8hpp.html#file-parameterschema.hpp">hpp</a></strong> <br>Runtime parameter schema types and type-string parsing helpers.</li>
 <li><strong>file <a href="../api_generated/Files/PathFieldKind_8hpp.html#file-pathfieldkind.hpp">hpp</a></strong> <br>Path-picker mode for string parameter fields in schema-driven UI.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_cb33333b76292b306801a41c4f908a25.html#dir-src/plotdataexport">src/PlotDataExport</a></strong>
@@ -2058,8 +2093,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/RunTransformsV2Pipeline_8hpp.html#file-runtransformsv2pipeline.hpp">hpp</a></strong> <br>Command to run a saved TransformsV2 pipeline on an entire data object.</li>
 <li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineAtTime_8cpp.html#file-runtransformsv2pipelineattime.cpp">cpp</a></strong> <br>Implementation of RunTransformsV2PipelineAtTime command.</li>
 <li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineAtTime_8hpp.html#file-runtransformsv2pipelineattime.hpp">hpp</a></strong> <br>Command to run a saved TransformsV2 pipeline on a single frame.</li>
-<li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineAtTimeUIHints_8hpp.html#file-runtransformsv2pipelineattimeuihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> for RunTransformsV2PipelineAtTime command parameters.</li>
-<li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineUIHints_8hpp.html#file-runtransformsv2pipelineuihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a> for RunTransformsV2Pipeline command parameters.</li>
+<li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineAtTimeUIHints_8hpp.html#file-runtransformsv2pipelineattimeuihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotator for RunTransformsV2PipelineAtTime command parameters.</li>
+<li><strong>file <a href="../api_generated/Files/RunTransformsV2PipelineUIHints_8hpp.html#file-runtransformsv2pipelineuihints.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotator for RunTransformsV2Pipeline command parameters.</li>
 <li><strong>file <a href="../api_generated/Files/TransformsV2PipelineOutput_8cpp.html#file-transformsv2pipelineoutput.cpp">cpp</a></strong> <br>Implementation of shared TransformsV2 pipeline output storage helpers.</li>
 <li><strong>file <a href="../api_generated/Files/TransformsV2PipelineOutput_8hpp.html#file-transformsv2pipelineoutput.hpp">hpp</a></strong> <br>Shared helpers for storing TransformsV2 pipeline command output in <a href="../api_generated/Classes/classDataManager.html">DataManager</a>.</li>
 </ul></li>
@@ -4186,7 +4221,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/tableview__design__doc_8md.html#file-tableview-design-doc.md">tableview_design_doc.md</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:18 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:54 +0000</p>
 
 
 </section>

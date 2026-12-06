@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -363,6 +363,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
   <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
   <ul class="collapse">
+  <li><a href="#function-validate" id="toc-function-validate" class="nav-link" data-scroll-target="#function-validate">function validate</a></li>
+  <li><a href="#function-validate-1" id="toc-function-validate-1" class="nav-link" data-scroll-target="#function-validate-1">function validate</a></li>
   <li><a href="#function-save_line_as_csv" id="toc-function-save_line_as_csv" class="nav-link" data-scroll-target="#function-save_line_as_csv">function save_line_as_csv</a></li>
   <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
   <li><a href="#function-save-1" id="toc-function-save-1" class="nav-link" data-scroll-target="#function-save-1">function save</a></li>
@@ -402,6 +404,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="srcioformatscsvlinesline_data_csv.hpp" class="level1">
 <h1>src/IO/formats/CSV/lines/Line_Data_CSV.hpp</h1>
+<p>CSV loader/saver options and functions for <a href="../../api_generated/Classes/classLineData.html">LineData</a>.</p>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
 <table class="caption-top table">
@@ -414,7 +417,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVSingleFileLineSaverOptions.html">CSVSingleFileLineSaverOptions</a></strong> <br>Options for saving 2D <a href="">LineData</a> into single CSV file.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVSingleFileLineSaverOptions.html">CSVSingleFileLineSaverOptions</a></strong> <br>Options for saving 2D <a href="">LineData</a> into a single CSV file.</td>
 </tr>
 <tr class="even">
 <td>struct</td>
@@ -422,27 +425,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a></strong> <br>Options for loading 2D <a href="">LineData</a> from multiple CSV files, one per timestamp.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a></strong> <br>Plain options struct for loading 2D <a href="">LineData</a> from multiple CSV files, one per timestamp.</td>
 </tr>
 <tr class="even">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a></strong> <br>Options for loading 2D <a href="">LineData</a> from a single CSV file containing all timestamps.</td>
-</tr>
-<tr class="odd">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structParameterUIHints_3_01CSVMultiFileLineLoaderOptions_01_4.html">ParameterUIHints&lt; CSVMultiFileLineLoaderOptions &gt;</a></strong></td>
-</tr>
-<tr class="even">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structParameterUIHints_3_01CSVSingleFileLineLoaderOptions_01_4.html">ParameterUIHints&lt; CSVSingleFileLineLoaderOptions &gt;</a></strong></td>
-</tr>
-<tr class="odd">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structParameterUIHints_3_01CSVSingleFileLineSaverOptions_01_4.html">ParameterUIHints&lt; CSVSingleFileLineSaverOptions &gt;</a></strong></td>
-</tr>
-<tr class="even">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structParameterUIHints_3_01CSVMultiFileLineSaverOptions_01_4.html">ParameterUIHints&lt; CSVMultiFileLineSaverOptions &gt;</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a></strong> <br>Plain options struct for loading 2D <a href="">LineData</a> from a single CSV file containing all timestamps.</td>
 </tr>
 </tbody>
 </table>
@@ -457,6 +444,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </thead>
 <tbody>
+<tr class="odd">
+<td>DATAMANAGERIO_EXPORT std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Files/Line__Data__CSV_8hpp.html#function-validate">validate</a></strong>(<a href="../../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a> const &amp; opts)<br>Validate constraints on <a href="../../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a>.</td>
+</tr>
+<tr class="even">
+<td>DATAMANAGERIO_EXPORT std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Files/Line__Data__CSV_8hpp.html#function-validate">validate</a></strong>(<a href="../../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a> const &amp; opts)<br>Validate constraints on <a href="../../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a>.</td>
+</tr>
 <tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Files/Line__Data__CSV_8hpp.html#function-save-line-as-csv">save_line_as_csv</a></strong>(<a href="../../api_generated/Classes/classLine2D.html">Line2D</a> const &amp; line, std::string const &amp; filename, int point_precision =2)</td>
@@ -494,20 +489,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
+<section id="function-validate" class="level3">
+<h3 class="anchored" data-anchor-id="function-validate">function validate</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validate<span class="op">(</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate constraints on <a href="../../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a>.</p>
+<p><strong>Return</strong>: Error message if invalid, or std::nullopt if valid.</p>
+</section>
+<section id="function-validate-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-validate-1">function validate</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validate<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate constraints on <a href="../../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a>.</p>
+<p><strong>Return</strong>: Error message if invalid, or std::nullopt if valid.</p>
+</section>
 <section id="function-save_line_as_csv" class="level3">
 <h3 class="anchored" data-anchor-id="function-save_line_as_csv">function save_line_as_csv</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> save_line_as_csv<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    Line2D <span class="at">const</span> <span class="op">&amp;</span> line<span class="op">,</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">,</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> point_precision <span class="op">=</span><span class="dv">2</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> save_line_as_csv<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    Line2D <span class="at">const</span> <span class="op">&amp;</span> line<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> point_precision <span class="op">=</span><span class="dv">2</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    CSVSingleFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    CSVSingleFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save <a href="../../api_generated/Classes/classLineData.html">LineData</a> to a single CSV file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -520,293 +531,159 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-save-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-save-1">function save</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    CSVMultiFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    CSVMultiFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save <a href="../../api_generated/Classes/classLineData.html">LineData</a> to multiple CSV files, one per timestamp.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>line_data</strong> The <a href="../../api_generated/Classes/classLineData.html">LineData</a> object to save</li>
-<li><strong>opts</strong> Options controlling the save behavior</li>
 <li><strong>line_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classLineData.html">LineData</a> to save.</li>
 <li><strong>opts</strong> Options controlling the save behavior.</li>
 </ul>
 <p><strong>Return</strong>: true on success, false if any file write failed.</p>
 <p><strong>Precondition</strong>: line_data must not be null.</p>
-<p>Creates one CSV file per timestamp containing X and Y coordinates in separate columns. Only saves the first line (index 0) at each timestamp. Filenames are zero-padded frame numbers with .csv extension.</p>
-<p>Save <a href="../../api_generated/Classes/classLineData.html">LineData</a> to multiple CSV files, one per timestamp.</p>
 <p>Creates one CSV file per timestamp containing X and Y coordinates in separate columns. Only saves the first line (index 0) at each timestamp. Filenames are zero-padded frame numbers with .csv extension. Each per-frame file is written atomically.</p>
 </section>
 <section id="function-load" class="level3">
 <h3 class="anchored" data-anchor-id="function-load">function load</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load <a href="../../api_generated/Classes/classLineData.html">LineData</a> from multiple CSV files, one per timestamp.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>opts</strong> Options controlling the load behavior</li>
 </ul>
-<p><strong>Return</strong>: A map of timestamps to vectors of <a href="../../api_generated/Classes/classLine2D.html">Line2D</a> objects</p>
+<p><strong>Return</strong>: Vector of (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, <a href="../../api_generated/Classes/classLine2D.html">Line2D</a>) entries</p>
 <p>Loads CSV files from a directory where each file represents one timestamp. The filename (without extension) is parsed as the frame number. Each file should contain X and Y coordinates in separate columns.</p>
 </section>
 <section id="function-load-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-load-1">function load</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load <a href="../../api_generated/Classes/classLineData.html">LineData</a> from a single CSV file containing all timestamps.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>opts</strong> Options controlling the load behavior</li>
 </ul>
-<p><strong>Return</strong>: A map of timestamps to vectors of <a href="../../api_generated/Classes/classLine2D.html">Line2D</a> objects</p>
-<p>Loads line data from a single CSV file where each row contains a frame number followed by comma-separated X coordinates and comma-separated Y coordinates. This function wraps the optimized load_line_csv function with configurable options.</p>
+<p><strong>Return</strong>: Vector of (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, <a href="../../api_generated/Classes/classLine2D.html">Line2D</a>) entries</p>
+<p>Loads line data from a single CSV file where each row contains a frame number followed by comma-separated X coordinates and comma-separated Y coordinates.</p>
 </section>
 <section id="function-parse_string_to_float_vector" class="level3">
 <h3 class="anchored" data-anchor-id="function-parse_string_to_float_vector">function parse_string_to_float_vector</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> parse_string_to_float_vector<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view str<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> delimiter <span class="op">=</span><span class="st">","</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> parse_string_to_float_vector<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view str<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> delimiter <span class="op">=</span><span class="st">","</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-load_line_csv" class="level3">
 <h3 class="anchored" data-anchor-id="function-load_line_csv">function load_line_csv</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load_line_csv<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> Line2D <span class="op">&gt;</span> <span class="op">&gt;</span> load_line_csv<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-load_line_from_csv" class="level3">
 <h3 class="anchored" data-anchor-id="function-load_line_from_csv">function load_line_from_csv</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>Line2D load_line_from_csv<span class="op">(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>Line2D load_line_from_csv<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef LINE_DATA_LOADER_HPP</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define LINE_DATA_LOADER_HPP</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/ImageSize.hpp"</span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/lines.hpp"</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderOptionsConcepts.hpp"</span></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ParameterSchema.hpp"</span></span>
-<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
-<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;rfl.hpp&gt;</span></span>
-<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;rfl/json.hpp&gt;</span></span>
-<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;map&gt;</span></span>
-<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
-<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LineData<span class="op">;</span></span>
-<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVSingleFileLineSaverOptions <span class="op">{</span></span>
-<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename<span class="op">;</span></span>
-<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
-<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Frame,X,Y"</span><span class="op">;</span></span>
-<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMultiFileLineSaverOptions <span class="op">{</span></span>
-<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
-<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"X,Y"</span><span class="op">;</span></span>
-<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> frame_id_padding <span class="op">=</span> <span class="dv">7</span><span class="op">;</span></span>
-<span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> overwrite_existing <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMultiFileLineLoaderOptions <span class="op">{</span></span>
-<span id="cb9-44"><a href="#cb9-44" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir<span class="op">;</span><span class="co">// Directory containing CSV files (required)</span></span>
-<span id="cb9-45"><a href="#cb9-45" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-46"><a href="#cb9-46" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> delimiter<span class="op">;</span></span>
-<span id="cb9-47"><a href="#cb9-47" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;&gt;&gt;</span> x_column<span class="op">;</span></span>
-<span id="cb9-48"><a href="#cb9-48" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;&gt;&gt;</span> y_column<span class="op">;</span></span>
-<span id="cb9-49"><a href="#cb9-49" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">bool</span><span class="op">&gt;</span> has_header<span class="op">;</span></span>
-<span id="cb9-50"><a href="#cb9-50" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> file_pattern<span class="op">;</span></span>
-<span id="cb9-51"><a href="#cb9-51" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;&gt;&gt;</span> height<span class="op">;</span></span>
-<span id="cb9-52"><a href="#cb9-52" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;&gt;&gt;</span> width<span class="op">;</span></span>
-<span id="cb9-53"><a href="#cb9-53" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-54"><a href="#cb9-54" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper methods to get values with defaults</span></span>
-<span id="cb9-55"><a href="#cb9-55" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string getDelimiter<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> delimiter<span class="op">.</span>value_or<span class="op">(</span><span class="st">","</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-56"><a href="#cb9-56" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> getXColumn<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> x_column<span class="op">.</span>has_value<span class="op">()</span> <span class="op">?</span> x_column<span class="op">.</span>value<span class="op">().</span>value<span class="op">()</span> <span class="op">:</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}</span></span>
-<span id="cb9-57"><a href="#cb9-57" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> getYColumn<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> y_column<span class="op">.</span>has_value<span class="op">()</span> <span class="op">?</span> y_column<span class="op">.</span>value<span class="op">().</span>value<span class="op">()</span> <span class="op">:</span> <span class="dv">1</span><span class="op">;</span> <span class="op">}</span></span>
-<span id="cb9-58"><a href="#cb9-58" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> getHasHeader<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> has_header<span class="op">.</span>value_or<span class="op">(</span><span class="kw">true</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-59"><a href="#cb9-59" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string getFilePattern<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> file_pattern<span class="op">.</span>value_or<span class="op">(</span><span class="st">"*.csv"</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-60"><a href="#cb9-60" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-61"><a href="#cb9-61" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-62"><a href="#cb9-62" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVSingleFileLineLoaderOptions <span class="op">{</span></span>
-<span id="cb9-63"><a href="#cb9-63" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span><span class="co">// Path to the CSV file (required, consistent with DataManager JSON)</span></span>
-<span id="cb9-64"><a href="#cb9-64" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-65"><a href="#cb9-65" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> delimiter<span class="op">;</span></span>
-<span id="cb9-66"><a href="#cb9-66" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> coordinate_delimiter<span class="op">;</span></span>
-<span id="cb9-67"><a href="#cb9-67" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">bool</span><span class="op">&gt;</span> has_header<span class="op">;</span></span>
-<span id="cb9-68"><a href="#cb9-68" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> header_identifier<span class="op">;</span></span>
-<span id="cb9-69"><a href="#cb9-69" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;&gt;&gt;</span> height<span class="op">;</span></span>
-<span id="cb9-70"><a href="#cb9-70" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Validator<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;&gt;&gt;</span> width<span class="op">;</span></span>
-<span id="cb9-71"><a href="#cb9-71" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-72"><a href="#cb9-72" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Helper methods to get values with defaults</span></span>
-<span id="cb9-73"><a href="#cb9-73" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string getDelimiter<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> delimiter<span class="op">.</span>value_or<span class="op">(</span><span class="st">","</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-74"><a href="#cb9-74" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string getCoordinateDelimiter<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> coordinate_delimiter<span class="op">.</span>value_or<span class="op">(</span><span class="st">","</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-75"><a href="#cb9-75" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> getHasHeader<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> has_header<span class="op">.</span>value_or<span class="op">(</span><span class="kw">true</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-76"><a href="#cb9-76" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string getHeaderIdentifier<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> header_identifier<span class="op">.</span>value_or<span class="op">(</span><span class="st">"Frame"</span><span class="op">);</span> <span class="op">}</span></span>
-<span id="cb9-77"><a href="#cb9-77" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-78"><a href="#cb9-78" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-79"><a href="#cb9-79" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time validation that CSVSingleFileLineLoaderOptions conforms to loader requirements</span></span>
-<span id="cb9-80"><a href="#cb9-80" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span>Neuralyzer<span class="op">::</span>ValidLoaderOptions<span class="op">&lt;</span>CSVSingleFileLineLoaderOptions<span class="op">&gt;,</span></span>
-<span id="cb9-81"><a href="#cb9-81" aria-hidden="true" tabindex="-1"></a>              <span class="st">"CSVSingleFileLineLoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields"</span><span class="op">);</span></span>
-<span id="cb9-82"><a href="#cb9-82" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-83"><a href="#cb9-83" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> save_line_as_csv<span class="op">(</span>Line2D <span class="at">const</span> <span class="op">&amp;</span> line<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">,</span> <span class="dt">int</span> point_precision <span class="op">=</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb9-84"><a href="#cb9-84" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-85"><a href="#cb9-85" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
-<span id="cb9-86"><a href="#cb9-86" aria-hidden="true" tabindex="-1"></a>                               CSVSingleFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb9-87"><a href="#cb9-87" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-88"><a href="#cb9-88" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
-<span id="cb9-89"><a href="#cb9-89" aria-hidden="true" tabindex="-1"></a>                               CSVMultiFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb9-90"><a href="#cb9-90" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-91"><a href="#cb9-91" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb9-92"><a href="#cb9-92" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-93"><a href="#cb9-93" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb9-94"><a href="#cb9-94" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-95"><a href="#cb9-95" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
-<span id="cb9-96"><a href="#cb9-96" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>CSVMultiFileLineLoaderOptions<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb9-97"><a href="#cb9-97" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb9-98"><a href="#cb9-98" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"parent_dir"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-99"><a href="#cb9-99" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Directory of per-frame CSV files (filenames encode frame index, e.g. zero-padded numbers)"</span><span class="op">;</span></span>
-<span id="cb9-100"><a href="#cb9-100" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-101"><a href="#cb9-101" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"delimiter"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-102"><a href="#cb9-102" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Character separating the X and Y columns in each file"</span><span class="op">;</span></span>
-<span id="cb9-103"><a href="#cb9-103" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>allowed_values <span class="op">=</span> <span class="op">{</span><span class="st">","</span><span class="op">,</span> <span class="st">"</span><span class="sc">\t</span><span class="st">"</span><span class="op">,</span> <span class="st">";"</span><span class="op">,</span> <span class="st">"|"</span><span class="op">,</span> <span class="st">" "</span><span class="op">};</span></span>
-<span id="cb9-104"><a href="#cb9-104" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-105"><a href="#cb9-105" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"x_column"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-106"><a href="#cb9-106" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"0-based column index for X coordinates"</span><span class="op">;</span></span>
-<span id="cb9-107"><a href="#cb9-107" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-108"><a href="#cb9-108" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"y_column"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-109"><a href="#cb9-109" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"0-based column index for Y coordinates"</span><span class="op">;</span></span>
-<span id="cb9-110"><a href="#cb9-110" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-111"><a href="#cb9-111" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"has_header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-112"><a href="#cb9-112" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Whether each file begins with a header row to skip"</span><span class="op">;</span></span>
-<span id="cb9-113"><a href="#cb9-113" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-114"><a href="#cb9-114" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"file_pattern"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-115"><a href="#cb9-115" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Glob pattern to select CSV files under parent_dir (default *.csv)"</span><span class="op">;</span></span>
-<span id="cb9-116"><a href="#cb9-116" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-117"><a href="#cb9-117" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"height"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-118"><a href="#cb9-118" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Image height in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb9-119"><a href="#cb9-119" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-120"><a href="#cb9-120" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"width"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-121"><a href="#cb9-121" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Image width in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb9-122"><a href="#cb9-122" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-123"><a href="#cb9-123" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-124"><a href="#cb9-124" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-125"><a href="#cb9-125" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-126"><a href="#cb9-126" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
-<span id="cb9-127"><a href="#cb9-127" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>CSVSingleFileLineLoaderOptions<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb9-128"><a href="#cb9-128" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb9-129"><a href="#cb9-129" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"filepath"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-130"><a href="#cb9-130" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Path to one CSV with a frame column and quoted/comma-separated X and Y coordinate lists"</span><span class="op">;</span></span>
-<span id="cb9-131"><a href="#cb9-131" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-132"><a href="#cb9-132" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"delimiter"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-133"><a href="#cb9-133" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Character separating columns in each row"</span><span class="op">;</span></span>
-<span id="cb9-134"><a href="#cb9-134" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>allowed_values <span class="op">=</span> <span class="op">{</span><span class="st">","</span><span class="op">,</span> <span class="st">"</span><span class="sc">\t</span><span class="st">"</span><span class="op">,</span> <span class="st">";"</span><span class="op">,</span> <span class="st">"|"</span><span class="op">,</span> <span class="st">" "</span><span class="op">};</span></span>
-<span id="cb9-135"><a href="#cb9-135" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-136"><a href="#cb9-136" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"coordinate_delimiter"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-137"><a href="#cb9-137" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Separator between values inside the X and Y coordinate lists"</span><span class="op">;</span></span>
-<span id="cb9-138"><a href="#cb9-138" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>allowed_values <span class="op">=</span> <span class="op">{</span><span class="st">","</span><span class="op">,</span> <span class="st">"</span><span class="sc">\t</span><span class="st">"</span><span class="op">,</span> <span class="st">";"</span><span class="op">,</span> <span class="st">"|"</span><span class="op">,</span> <span class="st">" "</span><span class="op">};</span></span>
-<span id="cb9-139"><a href="#cb9-139" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-140"><a href="#cb9-140" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"has_header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-141"><a href="#cb9-141" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Whether the first row is a header line to skip when parsing"</span><span class="op">;</span></span>
-<span id="cb9-142"><a href="#cb9-142" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-143"><a href="#cb9-143" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"header_identifier"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-144"><a href="#cb9-144" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Expected name of the frame column in the header row (default Frame)"</span><span class="op">;</span></span>
-<span id="cb9-145"><a href="#cb9-145" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-146"><a href="#cb9-146" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"height"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-147"><a href="#cb9-147" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Image height in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb9-148"><a href="#cb9-148" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-149"><a href="#cb9-149" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"width"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-150"><a href="#cb9-150" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Image width in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb9-151"><a href="#cb9-151" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-152"><a href="#cb9-152" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-153"><a href="#cb9-153" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-154"><a href="#cb9-154" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-155"><a href="#cb9-155" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> parse_string_to_float_vector<span class="op">(</span><span class="bu">std::</span>string_view str<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
-<span id="cb9-156"><a href="#cb9-156" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-157"><a href="#cb9-157" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load_line_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">);</span></span>
-<span id="cb9-158"><a href="#cb9-158" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-159"><a href="#cb9-159" aria-hidden="true" tabindex="-1"></a>Line2D load_line_from_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">);</span></span>
-<span id="cb9-160"><a href="#cb9-160" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-161"><a href="#cb9-161" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-162"><a href="#cb9-162" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
-<span id="cb9-163"><a href="#cb9-163" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>CSVSingleFileLineSaverOptions<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb9-164"><a href="#cb9-164" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb9-165"><a href="#cb9-165" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"filename"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-166"><a href="#cb9-166" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Output filename (combined with parent_dir)"</span><span class="op">;</span></span>
-<span id="cb9-167"><a href="#cb9-167" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-168"><a href="#cb9-168" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"parent_dir"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-169"><a href="#cb9-169" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Directory in which to create the output file"</span><span class="op">;</span></span>
-<span id="cb9-170"><a href="#cb9-170" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-171"><a href="#cb9-171" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"delimiter"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-172"><a href="#cb9-172" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between coordinate values within X/Y lists"</span><span class="op">;</span></span>
-<span id="cb9-173"><a href="#cb9-173" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-174"><a href="#cb9-174" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"save_header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-175"><a href="#cb9-175" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Whether to write a header row as the first line"</span><span class="op">;</span></span>
-<span id="cb9-176"><a href="#cb9-176" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-177"><a href="#cb9-177" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-178"><a href="#cb9-178" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Header text to write when save_header is true"</span><span class="op">;</span></span>
-<span id="cb9-179"><a href="#cb9-179" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-180"><a href="#cb9-180" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"precision"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-181"><a href="#cb9-181" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Number of decimal places for floating-point coordinates"</span><span class="op">;</span></span>
-<span id="cb9-182"><a href="#cb9-182" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>min_value <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
-<span id="cb9-183"><a href="#cb9-183" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>max_value <span class="op">=</span> <span class="fl">15.0</span><span class="op">;</span></span>
-<span id="cb9-184"><a href="#cb9-184" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-185"><a href="#cb9-185" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-186"><a href="#cb9-186" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-187"><a href="#cb9-187" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-188"><a href="#cb9-188" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
-<span id="cb9-189"><a href="#cb9-189" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>CSVMultiFileLineSaverOptions<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb9-190"><a href="#cb9-190" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb9-191"><a href="#cb9-191" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"parent_dir"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-192"><a href="#cb9-192" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Directory where per-frame CSV files will be saved"</span><span class="op">;</span></span>
-<span id="cb9-193"><a href="#cb9-193" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-194"><a href="#cb9-194" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"delimiter"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-195"><a href="#cb9-195" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between X and Y columns"</span><span class="op">;</span></span>
-<span id="cb9-196"><a href="#cb9-196" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-197"><a href="#cb9-197" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"save_header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-198"><a href="#cb9-198" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Whether to include a header row in each CSV file"</span><span class="op">;</span></span>
-<span id="cb9-199"><a href="#cb9-199" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-200"><a href="#cb9-200" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"header"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-201"><a href="#cb9-201" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Header text for each file when save_header is true"</span><span class="op">;</span></span>
-<span id="cb9-202"><a href="#cb9-202" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-203"><a href="#cb9-203" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"precision"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-204"><a href="#cb9-204" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Number of decimal places for floating-point coordinates"</span><span class="op">;</span></span>
-<span id="cb9-205"><a href="#cb9-205" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>min_value <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
-<span id="cb9-206"><a href="#cb9-206" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>max_value <span class="op">=</span> <span class="fl">15.0</span><span class="op">;</span></span>
-<span id="cb9-207"><a href="#cb9-207" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-208"><a href="#cb9-208" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"frame_id_padding"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-209"><a href="#cb9-209" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"Number of digits for zero-padding frame numbers in filenames"</span><span class="op">;</span></span>
-<span id="cb9-210"><a href="#cb9-210" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>min_value <span class="op">=</span> <span class="fl">1.0</span><span class="op">;</span></span>
-<span id="cb9-211"><a href="#cb9-211" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>max_value <span class="op">=</span> <span class="fl">10.0</span><span class="op">;</span></span>
-<span id="cb9-212"><a href="#cb9-212" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-213"><a href="#cb9-213" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> f <span class="op">=</span> schema<span class="op">.</span>field<span class="op">(</span><span class="st">"overwrite_existing"</span><span class="op">))</span> <span class="op">{</span></span>
-<span id="cb9-214"><a href="#cb9-214" aria-hidden="true" tabindex="-1"></a>            f<span class="op">-&gt;</span>tooltip <span class="op">=</span> <span class="st">"If true, overwrite existing files; otherwise skip them"</span><span class="op">;</span></span>
-<span id="cb9-215"><a href="#cb9-215" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb9-216"><a href="#cb9-216" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-217"><a href="#cb9-217" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb9-218"><a href="#cb9-218" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-219"><a href="#cb9-219" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LINE_DATA_LOADER_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef LINE_DATA_LOADER_HPP</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define LINE_DATA_LOADER_HPP</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/ImageSize.hpp"</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/lines.hpp"</span></span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderOptionsConcepts.hpp"</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;map&gt;</span></span>
+<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
+<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string_view&gt;</span></span>
+<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;utility&gt;</span></span>
+<span id="cb11-17"><a href="#cb11-17" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb11-18"><a href="#cb11-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-19"><a href="#cb11-19" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LineData<span class="op">;</span></span>
+<span id="cb11-20"><a href="#cb11-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-21"><a href="#cb11-21" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVSingleFileLineSaverOptions <span class="op">{</span></span>
+<span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename<span class="op">;</span></span>
+<span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
+<span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb11-25"><a href="#cb11-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb11-26"><a href="#cb11-26" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb11-27"><a href="#cb11-27" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Frame,X,Y"</span><span class="op">;</span></span>
+<span id="cb11-28"><a href="#cb11-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb11-29"><a href="#cb11-29" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb11-30"><a href="#cb11-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-31"><a href="#cb11-31" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMultiFileLineSaverOptions <span class="op">{</span></span>
+<span id="cb11-32"><a href="#cb11-32" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
+<span id="cb11-33"><a href="#cb11-33" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb11-34"><a href="#cb11-34" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb11-35"><a href="#cb11-35" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb11-36"><a href="#cb11-36" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"X,Y"</span><span class="op">;</span></span>
+<span id="cb11-37"><a href="#cb11-37" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb11-38"><a href="#cb11-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> frame_id_padding <span class="op">=</span> <span class="dv">7</span><span class="op">;</span></span>
+<span id="cb11-39"><a href="#cb11-39" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> overwrite_existing <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb11-40"><a href="#cb11-40" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb11-41"><a href="#cb11-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-42"><a href="#cb11-42" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMultiFileLineLoaderOptions <span class="op">{</span></span>
+<span id="cb11-43"><a href="#cb11-43" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir<span class="op">;</span>            </span>
+<span id="cb11-44"><a href="#cb11-44" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>       </span>
+<span id="cb11-45"><a href="#cb11-45" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> x_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>                  </span>
+<span id="cb11-46"><a href="#cb11-46" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> y_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span>                  </span>
+<span id="cb11-47"><a href="#cb11-47" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>            </span>
+<span id="cb11-48"><a href="#cb11-48" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_pattern <span class="op">=</span> <span class="st">"*.csv"</span><span class="op">;</span></span>
+<span id="cb11-49"><a href="#cb11-49" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> height<span class="op">;</span>         </span>
+<span id="cb11-50"><a href="#cb11-50" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> width<span class="op">;</span>          </span>
+<span id="cb11-51"><a href="#cb11-51" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb11-52"><a href="#cb11-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-53"><a href="#cb11-53" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVSingleFileLineLoaderOptions <span class="op">{</span></span>
+<span id="cb11-54"><a href="#cb11-54" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>                   </span>
+<span id="cb11-55"><a href="#cb11-55" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>            </span>
+<span id="cb11-56"><a href="#cb11-56" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string coordinate_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span> </span>
+<span id="cb11-57"><a href="#cb11-57" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                 </span>
+<span id="cb11-58"><a href="#cb11-58" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header_identifier <span class="op">=</span> <span class="st">"Frame"</span><span class="op">;</span></span>
+<span id="cb11-59"><a href="#cb11-59" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> height<span class="op">;</span>              </span>
+<span id="cb11-60"><a href="#cb11-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> width<span class="op">;</span>               </span>
+<span id="cb11-61"><a href="#cb11-61" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb11-62"><a href="#cb11-62" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-63"><a href="#cb11-63" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time validation that CSVSingleFileLineLoaderOptions conforms to loader requirements</span></span>
+<span id="cb11-64"><a href="#cb11-64" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span>Neuralyzer<span class="op">::</span>ValidLoaderOptions<span class="op">&lt;</span>CSVSingleFileLineLoaderOptions<span class="op">&gt;,</span></span>
+<span id="cb11-65"><a href="#cb11-65" aria-hidden="true" tabindex="-1"></a>              <span class="st">"CSVSingleFileLineLoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields"</span><span class="op">);</span></span>
+<span id="cb11-66"><a href="#cb11-66" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-67"><a href="#cb11-67" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">(</span>CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-68"><a href="#cb11-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-69"><a href="#cb11-69" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">(</span>CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-70"><a href="#cb11-70" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-71"><a href="#cb11-71" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> save_line_as_csv<span class="op">(</span>Line2D <span class="at">const</span> <span class="op">&amp;</span> line<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">,</span> <span class="dt">int</span> point_precision <span class="op">=</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb11-72"><a href="#cb11-72" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-73"><a href="#cb11-73" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
+<span id="cb11-74"><a href="#cb11-74" aria-hidden="true" tabindex="-1"></a>                               CSVSingleFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-75"><a href="#cb11-75" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-76"><a href="#cb11-76" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span></span>
+<span id="cb11-77"><a href="#cb11-77" aria-hidden="true" tabindex="-1"></a>                               CSVMultiFileLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-78"><a href="#cb11-78" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-79"><a href="#cb11-79" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVMultiFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-80"><a href="#cb11-80" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-81"><a href="#cb11-81" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVSingleFileLineLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb11-82"><a href="#cb11-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-83"><a href="#cb11-83" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> parse_string_to_float_vector<span class="op">(</span><span class="bu">std::</span>string_view str<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
+<span id="cb11-84"><a href="#cb11-84" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-85"><a href="#cb11-85" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> Line2D<span class="op">&gt;&gt;</span> load_line_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">);</span></span>
+<span id="cb11-86"><a href="#cb11-86" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-87"><a href="#cb11-87" aria-hidden="true" tabindex="-1"></a>Line2D load_line_from_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">);</span></span>
+<span id="cb11-88"><a href="#cb11-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-89"><a href="#cb11-89" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LINE_DATA_LOADER_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:15 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:52 +0000</p>
 
 
 </section>

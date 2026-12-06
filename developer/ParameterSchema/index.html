@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1511,8 +1511,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#parameterschema" id="toc-parameterschema" class="nav-link" data-scroll-target="#parameterschema"><code>ParameterSchema</code></a></li>
   <li><a href="#parameteruihintst" id="toc-parameteruihintst" class="nav-link" data-scroll-target="#parameteruihintst"><code>ParameterUIHints&lt;T&gt;</code></a></li>
   </ul></li>
-  <li><a href="#extractparameterschemat" id="toc-extractparameterschemat" class="nav-link" data-scroll-target="#extractparameterschemat"><code>extractParameterSchema&lt;T&gt;()</code></a>
+  <li><a href="#schema-extraction-extractparameterschema.hpp" id="toc-schema-extraction-extractparameterschema.hpp" class="nav-link" data-scroll-target="#schema-extraction-extractparameterschema.hpp">Schema Extraction (<code>ExtractParameterSchema.hpp</code>)</a>
   <ul class="collapse">
+  <li><a href="#explicit-annotator-extraction-parameter_schemadetail" id="toc-explicit-annotator-extraction-parameter_schemadetail" class="nav-link" data-scroll-target="#explicit-annotator-extraction-parameter_schemadetail">Explicit-Annotator Extraction (<code>parameter_schema::detail</code>)</a></li>
+  <li><a href="#legacy-extractparameterschemat" id="toc-legacy-extractparameterschemat" class="nav-link" data-scroll-target="#legacy-extractparameterschemat">Legacy <code>extractParameterSchema&lt;T&gt;()</code></a></li>
   <li><a href="#stdvectort-auto-detection" id="toc-stdvectort-auto-detection" class="nav-link" data-scroll-target="#stdvectort-auto-detection"><code>std::vector&lt;T&gt;</code> Auto-Detection</a></li>
   <li><a href="#enum-class-auto-detection" id="toc-enum-class-auto-detection" class="nav-link" data-scroll-target="#enum-class-auto-detection">Enum Class Auto-Detection</a></li>
   <li><a href="#tagged-variant-discriminated-union-auto-detection" id="toc-tagged-variant-discriminated-union-auto-detection" class="nav-link" data-scroll-target="#tagged-variant-discriminated-union-auto-detection">Tagged Variant (Discriminated Union) Auto-Detection</a></li>
@@ -1520,7 +1522,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#helper-functions" id="toc-helper-functions" class="nav-link" data-scroll-target="#helper-functions">Helper Functions</a></li>
   <li><a href="#cmake-integration" id="toc-cmake-integration" class="nav-link" data-scroll-target="#cmake-integration">CMake Integration</a></li>
   <li><a href="#namespace" id="toc-namespace" class="nav-link" data-scroll-target="#namespace">Namespace</a></li>
-  <li><a href="#include-path" id="toc-include-path" class="nav-link" data-scroll-target="#include-path">Include Path</a></li>
+  <li><a href="#include-paths" id="toc-include-paths" class="nav-link" data-scroll-target="#include-paths">Include Paths</a></li>
+  <li><a href="#migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat" id="toc-migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat" class="nav-link" data-scroll-target="#migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat">Migration Tracker: Legacy <code>ParameterUIHints&lt;T&gt;</code> &amp; 0-Arg <code>extractParameterSchema&lt;T&gt;()</code></a>
+  <ul class="collapse">
+  <li><a href="#completed" id="toc-completed" class="nav-link" data-scroll-target="#completed">Completed</a></li>
+  <li><a href="#known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" id="toc-known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" class="nav-link" data-scroll-target="#known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback">Known Buggy <code>.cpp</code>-Only Specializations (High Priority — ODR / Silent Fallback)</a></li>
+  <li><a href="#legacy-callers-by-module" id="toc-legacy-callers-by-module" class="nav-link" data-scroll-target="#legacy-callers-by-module">Legacy Callers by Module</a></li>
+  </ul></li>
   </ul>
 </nav>
     </div>
@@ -1556,8 +1564,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="source-location">Source Location</h2>
 <pre><code>src/ParameterSchema/
 ├── CMakeLists.txt
-├── ParameterSchema.hpp   — All types, template function, and helper declarations
-└── ParameterSchema.cpp   — Non-template helper implementations</code></pre>
+├── PathFieldKind.hpp            — PathFieldKind enum (None, FilePath, DirectoryPath)
+├── ParameterSchema.hpp          — Lightweight runtime schema types, ParameterUIHints&lt;T&gt;, and string helpers (no reflect-cpp)
+├── ExtractParameterSchema.hpp   — Compile-time reflect-cpp extraction (parameter_schema::detail and legacy extractParameterSchema&lt;T&gt;())
+└── ParameterSchema.cpp          — Non-template helper implementations</code></pre>
 </section>
 <section id="key-types" class="level2">
 <h2 class="anchored" data-anchor-id="key-types">Key Types</h2>
@@ -1724,11 +1734,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
-<section id="extractparameterschemat" class="level2">
-<h2 class="anchored" data-anchor-id="extractparameterschemat"><code>extractParameterSchema&lt;T&gt;()</code></h2>
-<p>The core function template. Enumerates all fields of a reflect-cpp struct at compile time, parses type strings (stripping <code>std::optional&lt;&gt;</code>, <code>rfl::Validator&lt;&gt;</code> wrappers), extracts validator constraints, and applies any <code>ParameterUIHints&lt;T&gt;</code> specialization:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>ParameterSchema schema <span class="op">=</span> extractParameterSchema<span class="op">&lt;</span>MyParams<span class="op">&gt;();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="schema-extraction-extractparameterschema.hpp" class="level2">
+<h2 class="anchored" data-anchor-id="schema-extraction-extractparameterschema.hpp">Schema Extraction (<code>ExtractParameterSchema.hpp</code>)</h2>
+<p>Compile-time extraction lives in <code>"ParameterSchema/ExtractParameterSchema.hpp"</code>, keeping <code>&lt;rfl.hpp&gt;</code> and <code>&lt;rfl/json.hpp&gt;</code> out of <code>"ParameterSchema/ParameterSchema.hpp"</code> so runtime consumers (<code>IFormatLoader</code>, <code>LoaderInfo</code>, <code>SaverInfo</code>, <code>AutoParamWidget</code>, etc.) do not pull in reflect-cpp headers.</p>
+<section id="explicit-annotator-extraction-parameter_schemadetail" class="level3">
+<h3 class="anchored" data-anchor-id="explicit-annotator-extraction-parameter_schemadetail">Explicit-Annotator Extraction (<code>parameter_schema::detail</code>)</h3>
+<p>Preferred for format loaders and registries that own their UI hints locally in a <code>.cpp</code> file without global <code>ParameterUIHints&lt;T&gt;</code> template specializations (avoiding ODR and missing-include hazards):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ExtractParameterSchema.hpp"</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co">// With an explicit annotator callable (does not consult ParameterUIHints&lt;T&gt;):</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Use requireField() so field-name typos fail loudly instead of silently skipping hints.</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>ParameterSchema schema <span class="op">=</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">&lt;</span>MyOptions<span class="op">&gt;(</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">[](</span>ParameterSchema <span class="op">&amp;</span> s<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>        parameter_schema<span class="op">::</span>detail::requireField<span class="op">(</span>s<span class="op">,</span> <span class="st">"threshold"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Detection threshold (0.0–1.0)"</span><span class="op">;</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="co">// Explicitly opting out of UI hints:</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>ParameterSchema raw <span class="op">=</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">&lt;</span>MyOptions<span class="op">&gt;(</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>detail::NoUIHints<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="legacy-extractparameterschemat" class="level3">
+<h3 class="anchored" data-anchor-id="legacy-extractparameterschemat">Legacy <code>extractParameterSchema&lt;T&gt;()</code></h3>
+<p>Enumerates all fields of a reflect-cpp struct at compile time, parses type strings (stripping <code>std::optional&lt;&gt;</code>, <code>rfl::Validator&lt;&gt;</code> wrappers), extracts validator constraints, and applies any visible <code>ParameterUIHints&lt;T&gt;</code> specialization:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ExtractParameterSchema.hpp"</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>ParameterSchema schema <span class="op">=</span> extractParameterSchema<span class="op">&lt;</span>MyParams<span class="op">&gt;();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>This is typically called once per type — either at static registration time (TransformsV2) or lazily by the command factory (Command Architecture).</p>
+</section>
 <section id="stdvectort-auto-detection" class="level3">
 <h3 class="anchored" data-anchor-id="stdvectort-auto-detection"><code>std::vector&lt;T&gt;</code> Auto-Detection</h3>
 <p><code>std::vector&lt;T&gt;</code> fields (where <code>T</code> is <code>std::string</code>, <code>int</code>, <code>float</code>, or <code>double</code>) are automatically detected at compile time using <code>detail::is_std_vector_v&lt;T&gt;</code>. When detected:</p>
@@ -1738,11 +1771,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>type_name</code> is set to <code>"vector&lt;element_type&gt;"</code> (e.g.&nbsp;<code>"vector&lt;std::string&gt;"</code>)</li>
 <li>Default values serialize as JSON arrays (e.g.&nbsp;<code>["ch1","ch2"]</code> or <code>[0,1,2]</code>)</li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MultiChannelParams <span class="op">{</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> channels<span class="op">;</span>  <span class="co">// → multi-select list or free-form CSV</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> columns <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span>  <span class="co">// → CSV line edit with defaults</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> thresholds<span class="op">;</span>  <span class="co">// → CSV line edit</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MultiChannelParams <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> channels<span class="op">;</span>  <span class="co">// → multi-select list or free-form CSV</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> columns <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span>  <span class="co">// → CSV line edit with defaults</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> thresholds<span class="op">;</span>  <span class="co">// → CSV line edit</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>AutoParamWidget</code> renders vector fields in two modes:</p>
 <ol type="1">
 <li><p><strong>Multi-select list</strong> — When <code>vector_element_type == "std::string"</code> and <code>dynamic_combo == true</code>, a <code>QListWidget</code> with checkable items is created. Items are populated at runtime via <code>updateAllowedValues()</code>. All items are checked by default on first population. The list has a maximum height of 200px and scrolls for larger lists.</p></li>
@@ -1752,12 +1785,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="parameteruihints-for-vectors" class="level4">
 <h4 class="anchored" data-anchor-id="parameteruihints-for-vectors"><code>ParameterUIHints</code> for Vectors</h4>
 <p>Use <code>dynamic_combo = true</code> on a <code>std::vector&lt;std::string&gt;</code> field to enable the multi-select list mode. The allowed values are populated at runtime by <code>updateAllowedValues()</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>MultiChannelParams<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        schema<span class="op">.</span>field<span class="op">(</span><span class="st">"channels"</span><span class="op">)-&gt;</span>dynamic_combo <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ParameterUIHints<span class="op">&lt;</span>MultiChannelParams<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="dt">void</span> annotate<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        schema<span class="op">.</span>field<span class="op">(</span><span class="st">"channels"</span><span class="op">)-&gt;</span>dynamic_combo <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="enum-class-auto-detection" class="level3">
@@ -1769,12 +1802,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Default values serialize as JSON strings (e.g.&nbsp;<code>"fast"</code> for <code>MyEnum::fast</code>)</li>
 <li>No <code>ParameterUIHints</code> specialization is needed</li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> MotionModel <span class="op">{</span> linear<span class="op">,</span> sinusoidal<span class="op">,</span> brownian <span class="op">};</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MyParams <span class="op">{</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    MotionModel model <span class="op">=</span> MotionModel<span class="op">::</span>linear<span class="op">;</span>   <span class="co">// → combo box with 3 entries</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>MotionModel<span class="op">&gt;</span> alt_model<span class="op">;</span>      <span class="co">// → gated combo box</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> MotionModel <span class="op">{</span> linear<span class="op">,</span> sinusoidal<span class="op">,</span> brownian <span class="op">};</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MyParams <span class="op">{</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    MotionModel model <span class="op">=</span> MotionModel<span class="op">::</span>linear<span class="op">;</span>   <span class="co">// → combo box with 3 entries</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>MotionModel<span class="op">&gt;</span> alt_model<span class="op">;</span>      <span class="co">// → gated combo box</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Limitations:</strong></p>
 <ul>
 <li>Scoped enum underlying values are scanned in <strong>[0, 127]</strong> by default (reflect-cpp compile-time name extraction via <code>rfl::get_enumerator_array&lt;E&gt;()</code>).</li>
@@ -1792,51 +1825,51 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>allowed_values</code> is auto-populated with the tag names (for combo box rendering)</li>
 <li><code>default_value_json</code> is the full JSON serialization of the default-constructed variant (including discriminator and sub-fields)</li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> LinearMotionParams <span class="op">{</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> velocity_x <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> velocity_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> SinusoidalMotionParams <span class="op">{</span></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> amplitude_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> amplitude_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> frequency_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> frequency_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> phase_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> phase_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BrownianMotionParams <span class="op">{</span></span>
-<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> diffusion <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span> seed <span class="op">=</span> <span class="dv">42</span><span class="op">;</span></span>
-<span id="cb8-18"><a href="#cb8-18" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-19"><a href="#cb8-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-20"><a href="#cb8-20" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> MotionVariant <span class="op">=</span> rfl<span class="op">::</span>TaggedUnion<span class="op">&lt;</span></span>
-<span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"model"</span><span class="op">,</span></span>
-<span id="cb8-22"><a href="#cb8-22" aria-hidden="true" tabindex="-1"></a>    LinearMotionParams<span class="op">,</span></span>
-<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>    SinusoidalMotionParams<span class="op">,</span></span>
-<span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>    BrownianMotionParams<span class="op">&gt;;</span></span>
-<span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-26"><a href="#cb8-26" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MovingPointParams <span class="op">{</span></span>
-<span id="cb8-27"><a href="#cb8-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> start_x <span class="op">=</span> <span class="fl">100.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb8-28"><a href="#cb8-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> num_frames <span class="op">=</span> <span class="dv">100</span><span class="op">;</span></span>
-<span id="cb8-29"><a href="#cb8-29" aria-hidden="true" tabindex="-1"></a>    MotionVariant motion <span class="op">=</span> LinearMotionParams<span class="op">{};</span>  <span class="co">// ← variant field</span></span>
-<span id="cb8-30"><a href="#cb8-30" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> LinearMotionParams <span class="op">{</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> velocity_x <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> velocity_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> SinusoidalMotionParams <span class="op">{</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> amplitude_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> amplitude_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> frequency_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> frequency_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> phase_x <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> phase_y <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BrownianMotionParams <span class="op">{</span></span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> diffusion <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span> seed <span class="op">=</span> <span class="dv">42</span><span class="op">;</span></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> MotionVariant <span class="op">=</span> rfl<span class="op">::</span>TaggedUnion<span class="op">&lt;</span></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>    <span class="st">"model"</span><span class="op">,</span></span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>    LinearMotionParams<span class="op">,</span></span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>    SinusoidalMotionParams<span class="op">,</span></span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>    BrownianMotionParams<span class="op">&gt;;</span></span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> MovingPointParams <span class="op">{</span></span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> start_x <span class="op">=</span> <span class="fl">100.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> num_frames <span class="op">=</span> <span class="dv">100</span><span class="op">;</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>    MotionVariant motion <span class="op">=</span> LinearMotionParams<span class="op">{};</span>  <span class="co">// ← variant field</span></span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>JSON output:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"start_x"</span><span class="fu">:</span> <span class="fl">100.0</span><span class="fu">,</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"num_frames"</span><span class="fu">:</span> <span class="dv">100</span><span class="fu">,</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"motion"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"model"</span><span class="fu">:</span> <span class="st">"LinearMotionParams"</span><span class="fu">,</span></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"velocity_x"</span><span class="fu">:</span> <span class="fl">1.0</span><span class="fu">,</span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"velocity_y"</span><span class="fu">:</span> <span class="fl">0.0</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"start_x"</span><span class="fu">:</span> <span class="fl">100.0</span><span class="fu">,</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"num_frames"</span><span class="fu">:</span> <span class="dv">100</span><span class="fu">,</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"motion"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"model"</span><span class="fu">:</span> <span class="st">"LinearMotionParams"</span><span class="fu">,</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"velocity_x"</span><span class="fu">:</span> <span class="fl">1.0</span><span class="fu">,</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"velocity_y"</span><span class="fu">:</span> <span class="fl">0.0</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>AutoParamWidget</code> renders variant fields as a combo box (discriminator) above a <code>QStackedWidget</code> containing one sub-form per alternative. Changing the combo box selection swaps the visible sub-form. Each combo item stores its stack index in <code>Qt::UserRole</code> so that <code>updateVariantAlternatives()</code> can filter visible alternatives without breaking the combo-to-stack mapping.</p>
 <section id="runtime-variant-filtering" class="level4">
 <h4 class="anchored" data-anchor-id="runtime-variant-filtering">Runtime Variant Filtering</h4>
 <p>Call <code>AutoParamWidget::updateVariantAlternatives()</code> to show only a subset of alternatives at runtime (e.g.&nbsp;when only some encoder types are valid for the current model):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>widget<span class="op">-&gt;</span>updateVariantAlternatives<span class="op">(</span><span class="st">"motion"</span><span class="op">,</span> <span class="op">{</span><span class="st">"LinearMotionParams"</span><span class="op">,</span> <span class="st">"SinusoidalMotionParams"</span><span class="op">});</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>widget<span class="op">-&gt;</span>updateVariantAlternatives<span class="op">(</span><span class="st">"motion"</span><span class="op">,</span> <span class="op">{</span><span class="st">"LinearMotionParams"</span><span class="op">,</span> <span class="st">"SinusoidalMotionParams"</span><span class="op">});</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>If the currently selected alternative is hidden, the widget switches to the first visible alternative. See <a href="../../developer/ui/autoparam.html">AutoParam System</a> for full behavior.</p>
 <p><strong>Important:</strong> <code>rfl::TaggedUnion</code> has no default constructor. The variant field in your params struct must have a default member initializer that provides one of the alternative types (e.g.&nbsp;<code>= LinearMotionParams{}</code>).</p>
 <p><strong>Limitations:</strong></p>
@@ -1922,19 +1955,90 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="cmake-integration" class="level2">
 <h2 class="anchored" data-anchor-id="cmake-integration">CMake Integration</h2>
 <p>The CMake target is <code>WhiskerToolbox::ParameterSchema</code>. Link it directly when you need schema extraction without pulling in TransformsV2:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cmake code-with-copy"><code class="sourceCode cmake"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">target_link_libraries</span>(<span class="bn">MyTarget</span> <span class="ot">PUBLIC</span> <span class="bn">WhiskerToolbox::ParameterSchema</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cmake code-with-copy"><code class="sourceCode cmake"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">target_link_libraries</span>(<span class="bn">MyTarget</span> <span class="ot">PUBLIC</span> <span class="bn">WhiskerToolbox::ParameterSchema</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>TransformsV2 already links <code>ParameterSchema</code> publicly, so any target that links <code>TransformsV2</code> inherits access to the ParameterSchema headers automatically.</p>
 </section>
 <section id="namespace" class="level2">
 <h2 class="anchored" data-anchor-id="namespace">Namespace</h2>
 <p>All types live in <code>WhiskerToolbox::Transforms::V2</code>. The namespace was preserved during the extraction from TransformsV2 to avoid breaking all existing code that uses <code>using namespace WhiskerToolbox::Transforms::V2</code>.</p>
 </section>
-<section id="include-path" class="level2">
-<h2 class="anchored" data-anchor-id="include-path">Include Path</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ParameterSchema.hpp"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="include-paths" class="level2">
+<h2 class="anchored" data-anchor-id="include-paths">Include Paths</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Lightweight runtime types only (no reflect-cpp):</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ParameterSchema.hpp"</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time reflect-cpp extraction:</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ExtractParameterSchema.hpp"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The library’s <code>target_include_directories</code> exposes <code>src/</code> as the include root, so this include works from any target that links <code>WhiskerToolbox::ParameterSchema</code> (directly or transitively through TransformsV2).</p>
+</section>
+<section id="migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat" class="level2">
+<h2 class="anchored" data-anchor-id="migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat">Migration Tracker: Legacy <code>ParameterUIHints&lt;T&gt;</code> &amp; 0-Arg <code>extractParameterSchema&lt;T&gt;()</code></h2>
+<p>New schema producers should use <code>parameter_schema::detail::extractParameterSchema&lt;Params&gt;(annotator)</code> (or <code>parameter_schema::detail::NoUIHints</code>) rather than global <code>ParameterUIHints&lt;T&gt;</code> template specializations. Once all items below are migrated, the legacy 0-arg <code>extractParameterSchema&lt;T&gt;()</code> and <code>ParameterUIHints&lt;T&gt;</code> trait can be removed.</p>
+<section id="completed" class="level3">
+<h3 class="anchored" data-anchor-id="completed">Completed</h3>
+<ul class="task-list">
+<li><label><input type="checkbox" checked=""><code>BinaryIntervalLoaderOptions</code> — plain struct in <code>Digital_Interval_Series_Binary.hpp</code> with colocated <code>Digital_Interval_Series_Binary_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>BinaryEventLoaderOptions</code> — plain struct in <code>Digital_Event_Series_Binary.hpp</code> with colocated <code>Digital_Event_Series_Binary_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>BinaryAnalogLoaderOptions</code> — plain struct in <code>Analog_Time_Series_Binary.hpp</code> with colocated <code>Analog_Time_Series_Binary_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVAnalogLoaderOptions</code> &amp; <code>CSVAnalogSaverOptions</code> — plain structs in <code>Analog_Time_Series_CSV.hpp</code> with colocated <code>Analog_Time_Series_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVEventLoaderOptions</code>, <code>CSVEventMultiFileLoaderOptions</code>, &amp; <code>CSVEventSaverOptions</code> — plain structs in <code>Digital_Event_Series_CSV.hpp</code> with colocated <code>Digital_Event_Series_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVIntervalLoaderOptions</code> &amp; <code>CSVIntervalSaverOptions</code> — plain structs in <code>Digital_Interval_Series_CSV.hpp</code> with colocated <code>Digital_Interval_Series_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>MultiColumnBinaryCSVLoaderOptions</code> &amp; <code>MultiColumnBinaryCSVTimeFrameOptions</code> — plain structs in <code>MultiColumnBinaryCSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>MultiColumnBinaryCSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVSingleFileLineLoaderOptions</code>, <code>CSVMultiFileLineLoaderOptions</code>, <code>CSVSingleFileLineSaverOptions</code>, &amp; <code>CSVMultiFileLineSaverOptions</code> — plain structs in <code>Line_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Line_Data_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVMaskRLELoaderOptions</code> &amp; <code>CSVMaskRLESaverOptions</code> — plain structs in <code>Mask_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Mask_Data_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVPointLoaderOptions</code>, <code>DLCPointLoaderOptions</code>, &amp; <code>CSVPointSaverOptions</code> — plain structs in <code>Point_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Point_Data_CSV_Schema.hpp/.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>CSVTensorLoaderOptions</code> &amp; <code>CSVTensorSaverOptions</code> — plain structs in <code>Tensor_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Tensor_Data_CSV_Schema.hpp/.cpp</code> (<code>CSVLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>).</label></li>
+<li><label><input type="checkbox" checked=""><code>BinaryLineLoaderOptions</code> &amp; <code>BinaryLineSaverOptions</code> — plain structs in <code>Line_Data_Binary.hpp</code> (now free of <code>ParameterSchema</code>) with colocated <code>Line_Data_Binary_Schema.hpp/.cpp</code> (<code>CapnProtoFormatLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>).</label></li>
+</ul>
+</section>
+<section id="known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" class="level3">
+<h3 class="anchored" data-anchor-id="known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback">Known Buggy <code>.cpp</code>-Only Specializations (High Priority — ODR / Silent Fallback)</h3>
+<p>These define <code>ParameterUIHints&lt;T&gt;</code> only inside the algorithm <code>.cpp</code>, while <code>extractParameterSchema&lt;T&gt;()</code> is instantiated in <code>src/TransformsV2/core/RegisteredTransforms.cpp</code>, so the hints are never visible at instantiation time:</p>
+<ul class="task-list">
+<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.cpp</code> (<code>AnalogDifferenceParams</code>)</label></li>
+<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorWhitening/TensorWhitening.cpp</code> (<code>TensorWhiteningParams</code>)</label></li>
+<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.cpp</code> (<code>TensorCentralDifferenceParams</code>)</label></li>
+<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp</code> (<code>TensorTemporalNeighborParams</code>)</label></li>
+<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorCAR/TensorCAR.cpp</code> (<code>TensorCARParams</code>)</label></li>
+</ul>
+</section>
+<section id="legacy-callers-by-module" class="level3">
+<h3 class="anchored" data-anchor-id="legacy-callers-by-module">Legacy Callers by Module</h3>
+<section id="srcio-format-loaders-savers" class="level4">
+<h4 class="anchored" data-anchor-id="srcio-format-loaders-savers"><code>src/IO</code> (Format Loaders &amp; Savers)</h4>
+<ul class="task-list">
+<li><label><input type="checkbox"><code>src/IO/formats/OpenCV/OpenCVFormatLoader.cpp</code> + <code>formats/OpenCV/maskdata/Mask_Data_Image.hpp</code> (<code>ImageMaskLoaderOptions</code>, <code>ImageMaskSaverOptions</code>)</label></li>
+<li><label><input type="checkbox"><code>src/IO/formats/Spike2/Spike2PythonFormatLoader.cpp</code> + <code>formats/Spike2/Spike2PythonFormatLoader.hpp</code> (<code>Spike2ProcessingOptions</code>, <code>Spike2SonPyLoaderOptions</code>)</label></li>
+<li><label><input type="checkbox"><code>src/IO/formats/Numpy/tensordata/Tensor_Data_numpy.hpp</code> (<code>NpyTensorLoaderOptions</code>, <code>NpyTensorSaverOptions</code>)</label></li>
+<li><label><input type="checkbox"><code>src/IO/formats/HDF5/maskdata/Mask_Data_HDF5.hpp</code> (<code>HDF5MaskLoaderOptions</code>)</label></li>
+</ul>
+</section>
+<section id="registries" class="level4">
+<h4 class="anchored" data-anchor-id="registries">Registries</h4>
+<ul class="task-list">
+<li><label><input type="checkbox"><code>src/TransformsV2/core/ElementRegistry.hpp</code> (lines 955, 1050) + inline hints in <code>SpikeWaveformExtraction.hpp</code>, <code>SwindaleEventDetection.hpp</code> (plus the 5 <code>.cpp</code> files above)</label></li>
+<li><label><input type="checkbox"><code>src/Commands/Core/CommandRegistry.hpp</code> (line 155) + <code>src/Commands/CommandUIHints.hpp</code>, <code>src/TransformsV2/Commands/RunTransformsV2PipelineUIHints.hpp</code>, <code>src/TransformsV2/Commands/RunTransformsV2PipelineAtTimeUIHints.hpp</code></label></li>
+<li><label><input type="checkbox"><code>src/DataSynthesizer/Registration.hpp</code> (lines 79, 106)</label></li>
+<li><label><input type="checkbox"><code>src/MediaProcessingPipeline/ProcessingStepRegistry.hpp</code> (line 60) + <code>src/MediaProcessingPipeline/ProcessingOptionsSchema.hpp</code></label></li>
+<li><label><input type="checkbox"><code>src/DeepLearning/registry/RegisterModelConfiguration.hpp</code> (line 81) + <code>GeneralEncoderParamSchemas.hpp</code></label></li>
+<li><label><input type="checkbox"><code>src/DeepLearning/post_encoder/RegisterPostEncoderModule.hpp</code> (line 69) + <code>PostEncoderParamSchemas.hpp</code></label></li>
+</ul>
+</section>
+<section id="direct-widget-callers" class="level4">
+<h4 class="anchored" data-anchor-id="direct-widget-callers">Direct Widget Callers</h4>
+<ul class="task-list">
+<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/MemorySlotWidget.cpp</code> (<code>StaticFrameSourceForm</code>, <code>RecurrentFrameSourceForm</code>)</label></li>
+<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/OutputSlotWidget.cpp</code> (<code>OutputBindingForm</code>)</label></li>
+<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.cpp</code> (<code>DynamicInputBindingForm</code>)</label>
+<ul>
+<li>Hints in <code>BindingParamSchemas.hpp/.cpp</code>, <code>EncoderParamSchemas.hpp</code>, <code>DecoderParamSchemas.hpp</code></li>
+</ul></li>
+<li><label><input type="checkbox"><code>src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaProcessing_Widget/MediaProcessing_Widget.cpp</code> (<code>MagicEraserParams</code>, <code>ColormapOptions</code>, <code>MedianOptions</code>)</label></li>
+</ul>
 
 
+</section>
+</section>
 </section>
 
 </main> <!-- /main -->

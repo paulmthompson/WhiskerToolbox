@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1567,9 +1567,10 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structBilateralOptions.html">BilateralOptions</a></strong> <br>Options structure for bilateral filtering.</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryAnalogImport__Widget.html">BinaryAnalogImport_Widget</a></strong> <br>Widget for binary analog time series import configuration.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryAnalogLoadResult.html">BinaryAnalogLoadResult</a></strong> <br>Result of tensor-backed binary loading.</li>
-<li><strong>struct <a href="../api_generated/Classes/structBinaryAnalogLoaderOptions.html">BinaryAnalogLoaderOptions</a></strong> <br>Binary analog data loader options with validation.</li>
+<li><strong>struct <a href="../api_generated/Classes/structBinaryAnalogLoaderOptions.html">BinaryAnalogLoaderOptions</a></strong> <br>Plain options struct for loading <a href="">AnalogTimeSeries</a> data from binary files.</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryDatasetPreviewModel.html">BinaryDatasetPreviewModel</a></strong> <br>Lazy-loading table model for raw binary file preview.</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryDigitalIntervalImport__Widget.html">BinaryDigitalIntervalImport_Widget</a></strong> <br>Widget for binary digital interval import configuration.</li>
+<li><strong>struct <a href="../api_generated/Classes/structBinaryEventLoaderOptions.html">BinaryEventLoaderOptions</a></strong> <br>Options for loading <a href="">DigitalEventSeries</a> data from binary files. Binary files contain packed digital data where each bit represents a channel.</li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceBinaryExplorerRegistration.html">BinaryExplorerRegistration</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryExplorer__Widget.html">BinaryExplorer_Widget</a></strong> <br>Widget for browsing raw binary data files.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryFileInfo.html">BinaryFileInfo</a></strong> <br>Metadata computed from parsing a binary file with a given config.</li>
@@ -1596,7 +1597,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classButterworthHighpassFilter.html">ButterworthHighpassFilter</a></strong> <br>Butterworth High-pass filter implementation.</li>
 <li><strong>class <a href="../api_generated/Classes/classButterworthLowpassFilter.html">ButterworthLowpassFilter</a></strong> <br>Butterworth Low-pass filter implementation.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVAnalogImport__Widget.html">CSVAnalogImport_Widget</a></strong> <br>Widget for CSV analog time series import configuration.</li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a></strong> <br>CSV analog data loader options with validation.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a></strong> <br>Plain options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVAnalogSaverOptions.html">CSVAnalogSaverOptions</a></strong> <br>Options for saving <a href="">AnalogTimeSeries</a> data to a CSV file.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVAnalogSaver__Widget.html">CSVAnalogSaver_Widget</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classCSVDigitalEventImport__Widget.html">CSVDigitalEventImport_Widget</a></strong> <br>Widget for CSV digital event import configuration.</li>
@@ -1612,17 +1613,17 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classCSVLineImport__Widget.html">CSVLineImport_Widget</a></strong> <br>Widget for CSV line import configuration.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVLineSaver__Widget.html">CSVLineSaver_Widget</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classCSVLoader.html">CSVLoader</a></strong> <br>Format-centric CSV loader for all CSV file data types.</li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a></strong> <br>Options for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a></strong> <br>Plain options struct for loading <a href="">MaskData</a> from a single CSV file using Run-Length Encoding.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVMaskRLESaverOptions.html">CSVMaskRLESaverOptions</a></strong> <br>Options for saving <a href="">MaskData</a> to a single CSV file using Run-Length Encoding.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVMaskSaver__Widget.html">CSVMaskSaver_Widget</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a></strong> <br>Options for loading 2D <a href="">LineData</a> from multiple CSV files, one per timestamp.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVMultiFileLineLoaderOptions.html">CSVMultiFileLineLoaderOptions</a></strong> <br>Plain options struct for loading 2D <a href="">LineData</a> from multiple CSV files, one per timestamp.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVMultiFileLineSaverOptions.html">CSVMultiFileLineSaverOptions</a></strong> <br>Options for saving 2D <a href="">LineData</a> into multiple CSV files, one per timestamp.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVPointImport__Widget.html">CSVPointImport_Widget</a></strong> <br>Widget for CSV point import configuration.</li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVPointLoaderOptions.html">CSVPointLoaderOptions</a></strong> <br>Options for loading point data from CSV files.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVPointLoaderOptions.html">CSVPointLoaderOptions</a></strong> <br>Plain options struct for loading point data from CSV files.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVPointSaverOptions.html">CSVPointSaverOptions</a></strong> <br>Options for saving points to a CSV file.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVPointSaver__Widget.html">CSVPointSaver_Widget</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a></strong> <br>Options for loading 2D <a href="">LineData</a> from a single CSV file containing all timestamps.</li>
-<li><strong>struct <a href="../api_generated/Classes/structCSVSingleFileLineSaverOptions.html">CSVSingleFileLineSaverOptions</a></strong> <br>Options for saving 2D <a href="">LineData</a> into single CSV file.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVSingleFileLineLoaderOptions.html">CSVSingleFileLineLoaderOptions</a></strong> <br>Plain options struct for loading 2D <a href="">LineData</a> from a single CSV file containing all timestamps.</li>
+<li><strong>struct <a href="../api_generated/Classes/structCSVSingleFileLineSaverOptions.html">CSVSingleFileLineSaverOptions</a></strong> <br>Options for saving 2D <a href="">LineData</a> into a single CSV file.</li>
 <li><strong>class <a href="../api_generated/Classes/classCSVTensorImport__Widget.html">CSVTensorImport_Widget</a></strong> <br>Widget for CSV tensor import configuration.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVTensorLoaderOptions.html">CSVTensorLoaderOptions</a></strong> <br>Options for loading <a href="">TensorData</a> from CSV.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCSVTensorSaverOptions.html">CSVTensorSaverOptions</a></strong> <br>Options for saving <a href="">TensorData</a> to CSV.</li>
@@ -1810,7 +1811,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structCsvFileInfo.html">CsvFileInfo</a></strong> <br>Metadata computed from parsing a CSV file with a given config.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCsvParseConfig.html">CsvParseConfig</a></strong> <br>Configuration for how to parse a CSV file.</li>
 <li><strong>struct <a href="../api_generated/Classes/structCsvPreviewDataChunk.html">CsvPreviewDataChunk</a></strong> <br>Cached chunk of row data for the preview model.</li>
-<li><strong>struct <a href="../api_generated/Classes/structDLCPointLoaderOptions.html">DLCPointLoaderOptions</a></strong> <br>Options for loading DLC (DeepLabCut) format CSV files.</li>
+<li><strong>struct <a href="../api_generated/Classes/structDLCPointLoaderOptions.html">DLCPointLoaderOptions</a></strong> <br>Plain options struct for loading DLC (DeepLabCut) format CSV files.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataArrayIndex.html">DataArrayIndex</a></strong> <br>Strong type for indices into data arrays within time series objects.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataChunk.html">DataChunk</a></strong> <br>Represents a continuous chunk of data in the time series.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataDisplayConfig.html">DataDisplayConfig</a></strong> <br>UI display configuration for a data item.</li>
@@ -1823,8 +1824,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structDataImportWidgetStateData.html">DataImportWidgetStateData</a></strong> <br>Serializable data structure for <a href="">DataImportWidgetState</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a></strong> <br>Main container widget for data import functionality.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataInfo.html">DataInfo</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataInspectorModule_1_1.md">DataInspectorModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataInspectorModule.html">DataInspectorModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataInspectorModule_1_1.md">DataInspectorModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classDataInspectorPropertiesWidget.html">DataInspectorPropertiesWidget</a></strong> <br>Properties panel for inspecting data items.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a></strong> <br>State class for DataInspector_Widget.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataInspectorStateData.html">DataInspectorStateData</a></strong> <br>Serializable data structure for <a href="">DataInspectorState</a>.</li>
@@ -1851,7 +1852,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structDataTransformWidgetStateData.html">DataTransformWidgetStateData</a></strong> <br>Serializable data structure for <a href="">DataTransformWidgetState</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataTransform__Widget.html">DataTransform_Widget</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer.html">DataViewer</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewer_1_1AnalogSeriesEntry.html">AnalogSeriesEntry</a></strong> <br>Data structure holding analog series and its computed/cached state.</li>
@@ -1876,16 +1876,17 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structDataViewer_1_1SeriesInfo.html">SeriesInfo</a></strong> <br>Information about a series at a specific position.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataViewer_1_1TimeSeriesDataStore.html">TimeSeriesDataStore</a></strong> <br>Centralized storage for time series data in the <a href="../api_generated/Namespaces/namespaceDataViewer.html">DataViewer</a> widget.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classDataViewerDebugPanel.html">DataViewerDebugPanel</a></strong> <br>Developer diagnostics panel showing layout, rendering, and coordinate info.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerDiagnostics.html">DataViewerDiagnostics</a></strong> <br>Complete diagnostics snapshot returned by <a href="">OpenGLWidget::getDiagnostics()</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerGridState.html">DataViewerGridState</a></strong> <br>Grid overlay configuration.</li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers_1_1.md">DataViewerHelpers</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers.html">DataViewerHelpers</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1AnalogBatchParams.html">AnalogBatchParams</a></strong> <br>Parameters for building an analog series batch.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1EventBatchParams.html">EventBatchParams</a></strong> <br>Parameters for building a digital event series batch.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1IntervalBatchParams.html">IntervalBatchParams</a></strong> <br>Parameters for building a digital interval series batch.</li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers_1_1.md">DataViewerHelpers</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerInteractionState.html">DataViewerInteractionState</a></strong> <br>Current interaction state.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerLayoutConfig.html">DataViewerLayoutConfig</a></strong> <br>Configurable layout parameters for stacked series.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataViewerPropertiesWidget.html">DataViewerPropertiesWidget</a></strong> <br>Properties panel for Data Viewer Widget.</li>
@@ -1905,8 +1906,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classDeepLearningState.html">DeepLearningState</a></strong> <br>State class for the DeepLearning widget.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDeepLearningStateData.html">DeepLearningStateData</a></strong> <br>Aggregate data for reflect-cpp serialization.</li>
 <li><strong>class <a href="../api_generated/Classes/classDeepLearningViewWidget.html">DeepLearningViewWidget</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDeepLearningWidgetModule_1_1.md">DeepLearningWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDeepLearningWidgetModule.html">DeepLearningWidgetModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDeepLearningWidgetModule_1_1.md">DeepLearningWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDefaultDisplayValues.html">DefaultDisplayValues</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classDenseTensorStorage.html">DenseTensorStorage</a></strong> <br>Tensor storage backend using a flat std::vector<float> in row-major order.</float></li>
 <li><strong>class <a href="../api_generated/Classes/classDenseTimeIndexStorage.html">DenseTimeIndexStorage</a></strong> <br>Dense time index storage for consecutive, regularly-sampled data.</li>
@@ -2081,8 +2082,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classHeatmapState.html">HeatmapState</a></strong> <br>State class for <a href="../api_generated/Classes/classHeatmapWidget.html">HeatmapWidget</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structHeatmapStateData.html">HeatmapStateData</a></strong> <br>Serializable state data for <a href="">HeatmapWidget</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classHeatmapWidget.html">HeatmapWidget</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceHeatmapWidgetModule_1_1.md">HeatmapWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceHeatmapWidgetModule.html">HeatmapWidgetModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceHeatmapWidgetModule_1_1.md">HeatmapWidgetModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classHilbertPhaseOperation.html">HilbertPhaseOperation</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structHilbertPhaseParams.html">HilbertPhaseParams</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classHorizontalAxisRangeControls.html">HorizontalAxisRangeControls</a></strong> <br>Widget containing spinboxes for editing min/max range.</li>
@@ -2168,8 +2169,8 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>class <a href="../api_generated/Classes/classKeySequenceRecorder.html">KeySequenceRecorder</a></strong> <br>Push button that captures a single key combination when recording.</li>
 <li><strong>class <a href="../api_generated/Classes/classKeybindingEditor.html">KeybindingEditor</a></strong> <br>Panel for viewing and editing keybindings.</li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceKeybindingEditorModule.html">KeybindingEditorModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceKeybindingEditorModule_1_1.md">KeybindingEditorModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceKeybindingEditorModule.html">KeybindingEditorModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classKeybindingEditorState.html">KeybindingEditorState</a></strong> <br>Minimal <a href="">EditorState</a> for the <a href="">KeybindingEditor</a> widget.</li>
 <li><strong>class <a href="../api_generated/Classes/classKeymapModel.html">KeymapModel</a></strong> <br>Two-level tree model mapping KeymapManager actions into Category → Action rows.
 <ul>
@@ -2321,6 +2322,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore.html">MLCore</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structMLCore_1_1AssembledLabels.html">AssembledLabels</a></strong> <br>Result of label assembly.</li>
@@ -2454,7 +2456,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCore_1_1.md">MLCore</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classMLCoreWidget.html">MLCoreWidget</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceMLCoreWidgetModule.html">MLCoreWidgetModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classMLCoreWidgetState.html">MLCoreWidgetState</a></strong></li>
@@ -2551,8 +2552,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structMockStateData.html">MockStateData</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classModelConfigPanel.html">ModelConfigPanel</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classModificationHandle.html">ModificationHandle</a></strong> <br>A RAII handle for modifying an object and notifying on completion.</li>
-<li><strong>struct <a href="../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html">MultiColumnBinaryCSVLoaderOptions</a></strong> <br>Options for loading multi-column binary event data from CSV-like files.</li>
-<li><strong>struct <a href="../api_generated/Classes/structMultiColumnBinaryCSVTimeFrameOptions.html">MultiColumnBinaryCSVTimeFrameOptions</a></strong> <br>Options for loading <a href="">TimeFrame</a> from multi-column binary CSV files.</li>
+<li><strong>struct <a href="../api_generated/Classes/structMultiColumnBinaryCSVLoaderOptions.html">MultiColumnBinaryCSVLoaderOptions</a></strong> <br>Plain options struct for loading multi-column binary event data from CSV-like files.</li>
+<li><strong>struct <a href="../api_generated/Classes/structMultiColumnBinaryCSVTimeFrameOptions.html">MultiColumnBinaryCSVTimeFrameOptions</a></strong> <br>Plain options struct for loading <a href="">TimeFrame</a> from multi-column binary CSV files.</li>
 <li><strong>class <a href="../api_generated/Classes/classMultiComputerOutputView.html">MultiComputerOutputView</a></strong> <br>Adapter that exposes one output of an <a href="">IMultiColumnComputer<t></t></a> as a normal <a href="">IColumnComputer<t></t></a>.
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structMultiComputerOutputView_1_1SharedBatchCache.html">SharedBatchCache</a></strong></li>
@@ -2989,79 +2990,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classParameterFactory.html">ParameterFactory</a></strong> <br>Registry for parameter setters for different transform types and parameter names.</li>
 <li><strong>struct <a href="../api_generated/Classes/structParameterFieldDescriptor.html">ParameterFieldDescriptor</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></strong> <br>Runtime schema describing all fields in a parameter struct.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints.html">ParameterUIHints</a></strong> <br>Trait struct for providing custom UI hints for a parameter type.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01BilateralOptions_01_4.html">ParameterUIHints&lt; BilateralOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01BinaryAnalogLoaderOptions_01_4.html">ParameterUIHints&lt; BinaryAnalogLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01BinaryIntervalLoaderOptions_01_4.html">ParameterUIHints&lt; BinaryIntervalLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01BinaryLineLoaderOptions_01_4.html">ParameterUIHints&lt; BinaryLineLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01BinaryLineSaverOptions_01_4.html">ParameterUIHints&lt; BinaryLineSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVAnalogLoaderOptions_01_4.html">ParameterUIHints&lt; CSVAnalogLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVAnalogSaverOptions_01_4.html">ParameterUIHints&lt; CSVAnalogSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVEventLoaderOptions_01_4.html">ParameterUIHints&lt; CSVEventLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVEventMultiFileLoaderOptions_01_4.html">ParameterUIHints&lt; CSVEventMultiFileLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVEventSaverOptions_01_4.html">ParameterUIHints&lt; CSVEventSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVIntervalLoaderOptions_01_4.html">ParameterUIHints&lt; CSVIntervalLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVIntervalSaverOptions_01_4.html">ParameterUIHints&lt; CSVIntervalSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVMaskRLELoaderOptions_01_4.html">ParameterUIHints&lt; CSVMaskRLELoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVMaskRLESaverOptions_01_4.html">ParameterUIHints&lt; CSVMaskRLESaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVMultiFileLineLoaderOptions_01_4.html">ParameterUIHints&lt; CSVMultiFileLineLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVMultiFileLineSaverOptions_01_4.html">ParameterUIHints&lt; CSVMultiFileLineSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVPointLoaderOptions_01_4.html">ParameterUIHints&lt; CSVPointLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVPointSaverOptions_01_4.html">ParameterUIHints&lt; CSVPointSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVSingleFileLineLoaderOptions_01_4.html">ParameterUIHints&lt; CSVSingleFileLineLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVSingleFileLineSaverOptions_01_4.html">ParameterUIHints&lt; CSVSingleFileLineSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVTensorLoaderOptions_01_4.html">ParameterUIHints&lt; CSVTensorLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01CSVTensorSaverOptions_01_4.html">ParameterUIHints&lt; CSVTensorSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01ClaheOptions_01_4.html">ParameterUIHints&lt; ClaheOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01ColormapOptions_01_4.html">ParameterUIHints&lt; ColormapOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01ContrastOptions_01_4.html">ParameterUIHints&lt; ContrastOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01DLCPointLoaderOptions_01_4.html">ParameterUIHints&lt; DLCPointLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01GammaOptions_01_4.html">ParameterUIHints&lt; GammaOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01HDF5MaskLoaderOptions_01_4.html">ParameterUIHints&lt; HDF5MaskLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01ImageMaskLoaderOptions_01_4.html">ParameterUIHints&lt; ImageMaskLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01ImageMaskSaverOptions_01_4.html">ParameterUIHints&lt; ImageMaskSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01MagicEraserParams_01_4.html">ParameterUIHints&lt; MagicEraserParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01MedianOptions_01_4.html">ParameterUIHints&lt; MedianOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01MultiColumnBinaryCSVLoaderOptions_01_4.html">ParameterUIHints&lt; MultiColumnBinaryCSVLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01MultiColumnBinaryCSVTimeFrameOptions_01_4.html">ParameterUIHints&lt; MultiColumnBinaryCSVTimeFrameOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1AnalogDifferenceParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::Examples::AnalogDifferenceParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for AnalogDifferenceParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1TensorCARParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::Examples::TensorCARParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for TensorCARParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1TensorCentralDifferenceParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::Examples::TensorCentralDifferenceParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for TensorCentralDifferenceParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1TensorTemporalNeighborParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::Examples::TensorTemporalNeighborParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for TensorTemporalNeighborParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1TensorWhiteningParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::Examples::TensorWhiteningParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1SpikeWaveformExtractionParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::SpikeWaveformExtractionParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for SpikeWaveformExtractionParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Neuralyzer_1_1Transforms_1_1V2_1_1SwindaleEventDetectionParams_01_4.html">ParameterUIHints&lt; Neuralyzer::Transforms::V2::SwindaleEventDetectionParams &gt;</a></strong> <br><a href="">ParameterUIHints</a> specialization for SwindaleEventDetectionParams.</li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01NpyTensorLoaderOptions_01_4.html">ParameterUIHints&lt; NpyTensorLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01NpyTensorSaverOptions_01_4.html">ParameterUIHints&lt; NpyTensorSaverOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01SharpenOptions_01_4.html">ParameterUIHints&lt; SharpenOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Spike2ProcessingOptions_01_4.html">ParameterUIHints&lt; Spike2ProcessingOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01Spike2SonPyLoaderOptions_01_4.html">ParameterUIHints&lt; Spike2SonPyLoaderOptions &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1AddIntervalParams_01_4.html">ParameterUIHints&lt; commands::AddIntervalParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1ClearLineDataAtTimeParams_01_4.html">ParameterUIHints&lt; commands::ClearLineDataAtTimeParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1CopyByTimeRangeParams_01_4.html">ParameterUIHints&lt; commands::CopyByTimeRangeParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1ForEachKeyParams_01_4.html">ParameterUIHints&lt; commands::ForEachKeyParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1LoadDataParams_01_4.html">ParameterUIHints&lt; commands::LoadDataParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1MoveByTimeRangeParams_01_4.html">ParameterUIHints&lt; commands::MoveByTimeRangeParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1RunTransformsV2PipelineAtTimeParams_01_4.html">ParameterUIHints&lt; commands::RunTransformsV2PipelineAtTimeParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1RunTransformsV2PipelineParams_01_4.html">ParameterUIHints&lt; commands::RunTransformsV2PipelineParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1SaveDataParams_01_4.html">ParameterUIHints&lt; commands::SaveDataParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01commands_1_1UpsampleTimeFrameParams_01_4.html">ParameterUIHints&lt; commands::UpsampleTimeFrameParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1DataBankStaticSource_01_4.html">ParameterUIHints&lt; dl::DataBankStaticSource &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1DataManagerStaticSource_01_4.html">ParameterUIHints&lt; dl::DataManagerStaticSource &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1DynamicInputBindingForm_01_4.html">ParameterUIHints&lt; dl::DynamicInputBindingForm &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1GeneralEncoderModelParams_01_4.html">ParameterUIHints&lt; dl::GeneralEncoderModelParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1ImageEncoderParams_01_4.html">ParameterUIHints&lt; dl::ImageEncoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1Line2DEncoderParams_01_4.html">ParameterUIHints&lt; dl::Line2DEncoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1LineDecoderParams_01_4.html">ParameterUIHints&lt; dl::LineDecoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1Mask2DEncoderParams_01_4.html">ParameterUIHints&lt; dl::Mask2DEncoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1MaskDecoderParams_01_4.html">ParameterUIHints&lt; dl::MaskDecoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1OutputBindingForm_01_4.html">ParameterUIHints&lt; dl::OutputBindingForm &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1Point2DEncoderParams_01_4.html">ParameterUIHints&lt; dl::Point2DEncoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1PointDecoderParams_01_4.html">ParameterUIHints&lt; dl::PointDecoderParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1RecurrentFrameSourceForm_01_4.html">ParameterUIHints&lt; dl::RecurrentFrameSourceForm &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1SpatialPointModuleParams_01_4.html">ParameterUIHints&lt; dl::SpatialPointModuleParams &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1StaticCaptureInit_01_4.html">ParameterUIHints&lt; dl::StaticCaptureInit &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structParameterUIHints_3_01dl_1_1StaticFrameSourceForm_01_4.html">ParameterUIHints&lt; dl::StaticFrameSourceForm &gt;</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structParametricCoefficients.html">ParametricCoefficients</a></strong> <br>Result structure for parametric polynomial fitting.</li>
 <li><strong>class <a href="../api_generated/Classes/classPenToolOptions__Widget.html">PenToolOptions_Widget</a></strong> <br>Displays Pen tool target, append-endpoint controls, and usage instructions.</li>
 <li><strong>struct <a href="../api_generated/Classes/structPerformanceMetrics.html">PerformanceMetrics</a></strong> <br>Real-time performance and frame timing metrics.</li>
@@ -3260,8 +3188,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classScatterPlotState.html">ScatterPlotState</a></strong> <br>State class for <a href="../api_generated/Classes/classScatterPlotWidget.html">ScatterPlotWidget</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structScatterPlotStateData.html">ScatterPlotStateData</a></strong> <br>Serializable state data for <a href="">ScatterPlotWidget</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classScatterPlotWidget.html">ScatterPlotWidget</a></strong> <br>Main widget for 2D scatter plot visualization.</li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule.html">ScatterPlotWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule_1_1.md">ScatterPlotWidgetModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule.html">ScatterPlotWidgetModule</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structScatterPointData.html">ScatterPointData</a></strong> <br>Holds computed scatter point data from two axis sources.</li>
 <li><strong>struct <a href="../api_generated/Classes/structSceneCacheState.html">SceneCacheState</a></strong> <br>Cached rendering and hit-testing state.</li>
 <li><strong>class <a href="../api_generated/Classes/classSection.html">Section</a></strong></li>
@@ -3309,7 +3237,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classSplitButtonHandler.html">SplitButtonHandler</a></strong> <br>Handles adding split buttons to ADS dock area title bars.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStackableOrderingConstraintData.html">StackableOrderingConstraintData</a></strong> <br>Relative ordering constraint for stackable series.</li>
 <li><strong>class <a href="../api_generated/Classes/classStandardizeComputer.html">StandardizeComputer</a></strong> <br>Computer that standardizes (Z-scores) a numerical column.</li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation_1_1.md">StateEstimation</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation.html">StateEstimation</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1AnchorPositions.html">AnchorPositions</a></strong> <br>Locate anchors with both meta-node and member indices.</li>
@@ -3415,6 +3342,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1TrackingSessionConfig.html">TrackingSessionConfig</a></strong> <br>Configuration for a tracking session.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1TrackingUpdateResult.html">TrackingUpdateResult</a></strong> <br>Result of a tracking update.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation_1_1.md">StateEstimation</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement_1_1.md">StateManagement</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement.html">StateManagement</a></strong>
 <ul>
@@ -3559,7 +3487,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceTriageSessionWidgetModule_1_1.md">TriageSessionWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceTriageSessionWidgetModule.html">TriageSessionWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceUi.html">Ui</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structValidBinaryDataType.html">ValidBinaryDataType</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structVariantAlternative.html">VariantAlternative</a></strong> <br>Describes one alternative in a tagged-union variant field.</li>
 <li><strong>class <a href="../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a></strong> <br>Contiguous vector-based analog data storage using CRTP.</li>
 <li><strong>class <a href="../api_generated/Classes/classVerticalAxisRangeControls.html">VerticalAxisRangeControls</a></strong> <br>Widget containing spinboxes for editing min/max range.</li>
@@ -3579,8 +3506,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classWhiskerTracingOperation.html">WhiskerTracingOperation</a></strong> <br>Whisker tracing operation that detects whiskers in media data.</li>
 <li><strong>struct <a href="../api_generated/Classes/structWhiskerTracingParameters.html">WhiskerTracingParameters</a></strong> <br>Parameters for whisker tracing operation.</li>
 <li><strong>class <a href="../api_generated/Classes/classWhiskerTracing__Widget.html">WhiskerTracing_Widget</a></strong> <br>Widget for configuring whisker tracing parameters.</li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceWhiskerWidgetModule_1_1.md">WhiskerWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceWhiskerWidgetModule.html">WhiskerWidgetModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceWhiskerWidgetModule_1_1.md">WhiskerWidgetModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classWhiskerWidgetState.html">WhiskerWidgetState</a></strong> <br>State class for <a href="">Whisker_Widget</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structWhiskerWidgetStateData.html">WhiskerWidgetStateData</a></strong> <br>Serializable data structure for <a href="">WhiskerWidgetState</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classWhisker__Widget.html">Whisker_Widget</a></strong></li>
@@ -3621,14 +3548,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structcbop_1_1SweepEvent.html">SweepEvent</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structcbop_1_1SweepEventComp.html">SweepEventComp</a></strong></li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands.html">commands</a></strong>
@@ -3678,20 +3597,15 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1UpsampleTimeFrameParams.html">UpsampleTimeFrameParams</a></strong> <br>Parameters for <code>[UpsampleTimeFrame]()</code>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1ValidationResult.html">ValidationResult</a></strong> <br>Result of validating a command sequence before execution.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecv.html">cv</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacedetail.html">detail</a></strong>
-<ul>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1first__tagged__union__alt.html">first_tagged_union_alt</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1first__tagged__union__alt_3_01rfl_1_1TaggedUnion_3_01Disc_00_01First_00_01Rest_8_8_8_01_4_01_4.html">first_tagged_union_alt&lt; rfl::TaggedUnion&lt; Disc, First, Rest… &gt; &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1is__std__vector.html">is_std_vector</a></strong> <br>Detect std::vector<t> at compile time.</t></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1is__std__vector_3_01std_1_1vector_3_01T_00_01A_01_4_01_4.html">is_std_vector&lt; std::vector&lt; T, A &gt; &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1is__tagged__union.html">is_tagged_union</a></strong> <br>Detect rfl::TaggedUnion&lt;_discriminator, Ts…&gt; via SFINAE.</li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1is__tagged__union_3_01T_00_01std_1_1void__t_3_01typename_01T_1_1VariantType_00_034a98dcbaac423a8b38239329e625767.html">is_tagged_union&lt; T, std::void_t&lt; typename T::VariantType, decltype(T::discrimininator_)&gt; &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1unwrap__optional.html">unwrap_optional</a></strong> <br>Unwrap std::optional<t> to T; identity for non-optional types.</t></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1unwrap__optional_3_01std_1_1optional_3_01T_01_4_01_4.html">unwrap_optional&lt; std::optional&lt; T &gt; &gt;</a></strong></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1vector__element.html">vector_element</a></strong> <br>Extract the element type from std::vector<t>.</t></li>
-<li><strong>struct <a href="../api_generated/Classes/structdetail_1_1vector__element_3_01std_1_1vector_3_01T_00_01A_01_4_01_4.html">vector_element&lt; std::vector&lt; T, A &gt; &gt;</a></strong></li>
-</ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacedl_1_1.md">dl</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacedl_1_1.md">dl</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacedl_1_1.md">dl</a></strong></li>
@@ -3850,6 +3764,23 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classmask__widget_1_1MaskNoneSelectionWidget.html">MaskNoneSelectionWidget</a></strong> <br>Widget displayed when no mask selection mode is active.</li>
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacenlohmann.html">nlohmann</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceparameter__schema.html">parameter_schema</a></strong>
+<ul>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html">detail</a></strong>
+<ul>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1NoUIHintsTag.html">NoUIHintsTag</a></strong> <br>Tag type used to explicitly opt into raw schema extraction without UI hints.</li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1first__tagged__union__alt.html">first_tagged_union_alt</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1first__tagged__union__alt_3_01rfl_1_1TaggedUnion_3_01Disc_02534cba3a8757420768163a66a04505b.html">first_tagged_union_alt&lt; rfl::TaggedUnion&lt; Disc, First, Rest… &gt; &gt;</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1is__std__vector.html">is_std_vector</a></strong> <br>Detect std::vector<t> at compile time.</t></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1is__std__vector_3_01std_1_1vector_3_01T_00_01A_01_4_01_4.html">is_std_vector&lt; std::vector&lt; T, A &gt; &gt;</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1is__tagged__union.html">is_tagged_union</a></strong> <br>Detect rfl::TaggedUnion&lt;_discriminator, Ts…&gt; via SFINAE.</li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1is__tagged__union_3_01T_00_01std_1_1void__t_3_01typename.md">is_tagged_union&lt; T, std::void_t&lt; typename T::VariantType, decltype(T::discrimininator_)&gt; &gt;</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1unwrap__optional.html">unwrap_optional</a></strong> <br>Unwrap std::optional<t> to T; identity for non-optional types.</t></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1unwrap__optional_3_01std_1_1optional_3_01T_01_4_01_4.html">unwrap_optional&lt; std::optional&lt; T &gt; &gt;</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1vector__element.html">vector_element</a></strong> <br>Extract the element type from std::vector<t>.</t></li>
+<li><strong>struct <a href="../api_generated/Classes/structparameter__schema_1_1detail_1_1vector__element_3_01std_1_1vector_3_01T_00_01A_01_4_01_4.html">vector_element&lt; std::vector&lt; T, A &gt; &gt;</a></strong></li>
+</ul></li>
+</ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacepipeline__json__test.html">pipeline_json_test</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacerfl.html">rfl</a></strong>
 <ul>
@@ -3903,7 +3834,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacewt_1_1widget_1_1.md">wt::widget</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:17 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:54 +0000</p>
 
 
 </section>

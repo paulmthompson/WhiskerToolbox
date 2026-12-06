@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,18 +359,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#csvpointloaderoptions" id="toc-csvpointloaderoptions" class="nav-link active" data-scroll-target="#csvpointloaderoptions">CSVPointLoaderOptions</a>
   <ul class="collapse">
-  <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
-  <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
-  <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
-  <ul class="collapse">
-  <li><a href="#function-getframecolumn" id="toc-function-getframecolumn" class="nav-link" data-scroll-target="#function-getframecolumn">function getFrameColumn</a></li>
-  <li><a href="#function-getxcolumn" id="toc-function-getxcolumn" class="nav-link" data-scroll-target="#function-getxcolumn">function getXColumn</a></li>
-  <li><a href="#function-getycolumn" id="toc-function-getycolumn" class="nav-link" data-scroll-target="#function-getycolumn">function getYColumn</a></li>
-  <li><a href="#function-getcolumndelim" id="toc-function-getcolumndelim" class="nav-link" data-scroll-target="#function-getcolumndelim">function getColumnDelim</a></li>
-  <li><a href="#function-getnanhandling" id="toc-function-getnanhandling" class="nav-link" data-scroll-target="#function-getnanhandling">function getNaNHandling</a></li>
-  </ul></li>
-  <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
+  <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a>
   <ul class="collapse">
   <li><a href="#variable-filepath" id="toc-variable-filepath" class="nav-link" data-scroll-target="#variable-filepath">variable filepath</a></li>
   <li><a href="#variable-frame_column" id="toc-variable-frame_column" class="nav-link" data-scroll-target="#variable-frame_column">variable frame_column</a></li>
@@ -410,41 +400,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="csvpointloaderoptions" class="level1">
 <h1>CSVPointLoaderOptions</h1>
-<p>Options for loading point data from CSV files. <a href="#detailed-description">More…</a></p>
+<p>Plain options struct for loading point data from CSV files. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;Point_Data_CSV.hpp&gt;</code></p>
-<section id="public-functions" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th></th>
-<th>Name</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#function-getframecolumn">getFrameColumn</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#function-getxcolumn">getXColumn</a></strong>() const</td>
-</tr>
-<tr class="odd">
-<td>int</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#function-getycolumn">getYColumn</a></strong>() const</td>
-</tr>
-<tr class="even">
-<td>char</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#function-getcolumndelim">getColumnDelim</a></strong>() const</td>
-</tr>
-<tr class="odd">
-<td><a href="../../api_generated/Files/Point__Data__CSV_8hpp.html#enum-nanhandling">NaNHandling</a></td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#function-getnanhandling">getNaNHandling</a></strong>() const</td>
-</tr>
-</tbody>
-</table>
-</section>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
@@ -457,35 +414,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-filepath">filepath</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-filepath">filepath</a></strong> <br>Path to the CSV file (required).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-frame-column">frame_column</a></strong></td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-frame-column">frame_column</a></strong> <br>0-based column index for frame number (&gt;= 0)</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-x-column">x_column</a></strong></td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-x-column">x_column</a></strong> <br>0-based column index for x coordinate (&gt;= 0)</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 0 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-y-column">y_column</a></strong></td>
+<td>int</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-y-column">y_column</a></strong> <br>0-based column index for y coordinate (&gt;= 0)</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; std::string &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-column-delim">column_delim</a></strong></td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-column-delim">column_delim</a></strong> <br><a href="">Column</a> separator (first character used).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; <a href="../../api_generated/Files/Point__Data__CSV_8hpp.html#enum-nanhandling">NaNHandling</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-nan-handling">nan_handling</a></strong></td>
+<td><a href="../../api_generated/Files/Point__Data__CSV_8hpp.html#enum-nanhandling">NaNHandling</a></td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-nan-handling">nan_handling</a></strong> <br>How to handle NaN coordinate rows.</td>
 </tr>
 <tr class="odd">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 1 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-height">height</a></strong></td>
+<td>std::optional&lt; int &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-height">height</a></strong> <br>Optional image height in pixels (&gt;= 1).</td>
 </tr>
 <tr class="even">
-<td>std::optional&lt; rfl::Validator&lt; int, rfl::Minimum&lt; 1 &gt; &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-width">width</a></strong></td>
+<td>std::optional&lt; int &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structCSVPointLoaderOptions.html#variable-width">width</a></strong> <br>Optional image width in pixels (&gt;= 1).</td>
 </tr>
 </tbody>
 </table>
@@ -493,68 +450,49 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVPointLoaderOptions<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Options for loading point data from CSV files.</p>
-<p><strong>Note</strong>: This struct conforms to ValidLoaderOptions concept.</p>
-<p>Uses reflect-cpp for automatic JSON serialization/deserialization. Optional fields can be omitted from JSON and will use default values.</p>
-</section>
-<section id="public-functions-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
-<section id="function-getframecolumn" class="level3">
-<h3 class="anchored" data-anchor-id="function-getframecolumn">function getFrameColumn</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getFrameColumn<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getxcolumn" class="level3">
-<h3 class="anchored" data-anchor-id="function-getxcolumn">function getXColumn</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getXColumn<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getycolumn" class="level3">
-<h3 class="anchored" data-anchor-id="function-getycolumn">function getYColumn</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> getYColumn<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getcolumndelim" class="level3">
-<h3 class="anchored" data-anchor-id="function-getcolumndelim">function getColumnDelim</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">char</span> getColumnDelim<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-getnanhandling" class="level3">
-<h3 class="anchored" data-anchor-id="function-getnanhandling">function getNaNHandling</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> NaNHandling getNaNHandling<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-</section>
-<section id="public-attributes-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
+<p>Plain options struct for loading point data from CSV files.</p>
+<p><strong>Note</strong>: This struct conforms to ValidLoaderOptions concept. ## Public Attributes Documentation</p>
 <section id="variable-filepath" class="level3">
 <h3 class="anchored" data-anchor-id="variable-filepath">variable filepath</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Path to the CSV file (required).</p>
 </section>
 <section id="variable-frame_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-frame_column">variable frame_column</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> frame_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> frame_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>0-based column index for frame number (&gt;= 0)</p>
 </section>
 <section id="variable-x_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-x_column">variable x_column</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> x_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> x_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>0-based column index for x coordinate (&gt;= 0)</p>
 </section>
 <section id="variable-y_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-y_column">variable y_column</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">0</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> y_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> y_column <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>0-based column index for y coordinate (&gt;= 0)</p>
 </section>
 <section id="variable-column_delim" class="level3">
 <h3 class="anchored" data-anchor-id="variable-column_delim">variable column_delim</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> column_delim<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string column_delim <span class="op">=</span> <span class="st">" "</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="">Column</a> separator (first character used).</p>
 </section>
 <section id="variable-nan_handling" class="level3">
 <h3 class="anchored" data-anchor-id="variable-nan_handling">variable nan_handling</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> NaNHandling <span class="op">&gt;</span> nan_handling<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>NaNHandling nan_handling <span class="op">=</span> NaNHandling<span class="op">::</span>Skip<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>How to handle NaN coordinate rows.</p>
 </section>
 <section id="variable-height" class="level3">
 <h3 class="anchored" data-anchor-id="variable-height">variable height</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">1</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> height<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">int</span> <span class="op">&gt;</span> height<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional image height in pixels (&gt;= 1).</p>
 </section>
 <section id="variable-width" class="level3">
 <h3 class="anchored" data-anchor-id="variable-width">variable width</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Validator<span class="op">&lt;</span> <span class="dt">int</span><span class="op">,</span> rfl<span class="op">::</span>Minimum<span class="op">&lt;</span> <span class="dv">1</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&gt;</span> width<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">int</span> <span class="op">&gt;</span> width<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional image width in pixels (&gt;= 1).</p>
 <hr>
-<p>Updated on 2026-12-05 at 17:09:10 +0000</p>
+<p>Updated on 2026-12-05 at 23:24:49 +0000</p>
 
 
 </section>
