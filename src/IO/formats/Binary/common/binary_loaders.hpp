@@ -53,12 +53,15 @@ inline std::vector<T> readBinaryFile(BinaryAnalogOptions const & options) {
     }
 
     size_t const data_size_bytes = static_cast<size_t>(file_size) - options.header_size_bytes;
-    size_t num_samples = data_size_bytes / sizeof(T);
+    size_t const num_samples = data_size_bytes / sizeof(T);
+    size_t const bytes_to_read = num_samples * sizeof(T);
 
     std::vector<T> data(num_samples);
 
-    file.seekg(static_cast<std::ios::off_type>(options.header_size_bytes), std::ios::beg);
-    file.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(data_size_bytes));
+    if (bytes_to_read > 0) {
+        file.seekg(static_cast<std::ios::off_type>(options.header_size_bytes), std::ios::beg);
+        file.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(bytes_to_read));
+    }
 
 #ifdef BINARY_LOADERS_ENABLE_PROFILING
     auto t2 = std::chrono::steady_clock::now();

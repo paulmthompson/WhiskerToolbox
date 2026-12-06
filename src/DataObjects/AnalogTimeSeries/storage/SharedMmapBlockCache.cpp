@@ -59,11 +59,18 @@ SharedMmapBlockCache::SharedMmapBlockCache(SharedMmapBlockCacheConfig config)
                 "SharedMmapBlockCache: file does not exist: " + _config.file_path.string());
     }
 
+    auto const file_size = std::filesystem::file_size(_config.file_path);
+    if (file_size < _config.header_size) {
+        throw std::runtime_error(
+                "SharedMmapBlockCache: header_size (" + std::to_string(_config.header_size) +
+                ") exceeds file size (" + std::to_string(file_size) + "): " +
+                _config.file_path.string());
+    }
+
     _element_size = _getElementSize();
     _openAndMapFile();
 
     // Calculate number of samples per channel from file size
-    auto const file_size = std::filesystem::file_size(_config.file_path);
     auto const data_size = file_size - _config.header_size;
     auto const total_elements = data_size / _element_size;
     _num_samples_per_channel = total_elements / _config.num_channels;
@@ -300,7 +307,7 @@ void SharedMmapBlockCache::_openAndMapFile() {
                 "SharedMmapBlockCache: failed to open file: " + _config.file_path.string());
     }
 
-    struct stat sb {};
+    struct stat sb{};
     if (fstat(_platform->file_descriptor, &sb) == -1) {
         close(_platform->file_descriptor);
         _platform->file_descriptor = -1;

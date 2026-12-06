@@ -218,6 +218,38 @@ target_link_options(fuzz_csv_mask_rle_roundtrip
 
 add_fuzz_test(fuzz_csv_mask_rle_roundtrip)
 
+# Binary AnalogTimeSeries loader fuzz test
+
+add_executable(fuzz_binary_analog_loader
+    fuzz_binary_analog_loader.cpp
+)
+
+add_fuzz_test_with_instantiations(fuzz_binary_analog_loader)
+
+target_link_libraries(fuzz_binary_analog_loader
+    PRIVATE
+        DataManager
+        DataManagerIO
+        NEURALYZER_GEOMETRY
+        gtest
+        fuzztest::fuzztest
+        fuzztest::fuzztest_gtest_main
+        WhiskerToolbox::AnalogTimeSeries
+        WhiskerToolbox::TensorData
+)
+
+target_compile_options(fuzz_binary_analog_loader
+    PRIVATE
+        -fsanitize=address
+)
+
+target_link_options(fuzz_binary_analog_loader
+    PRIVATE
+        -fsanitize=address
+)
+
+add_fuzz_test(fuzz_binary_analog_loader)
+
 # CapnProto LineData round-trip fuzz test
 
 if(ENABLE_CAPNPROTO)
