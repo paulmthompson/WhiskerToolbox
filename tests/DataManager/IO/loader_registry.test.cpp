@@ -782,6 +782,8 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         auto const & info = mask_savers[0];
         CHECK(info.format == "image");
         CHECK(info.data_type == DM_DataType::Mask);
+        CHECK(info.is_directory);
+        CHECK(info.file_filter.empty());
         REQUIRE(info.schema.fields.size() == 9);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
@@ -790,3 +792,124 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
     }
 }
 #endif
+
+// ============================================================================
+// Dynamic getSupportedFormats & UI shell metadata (file_filter / is_directory)
+// ============================================================================
+
+TEST_CASE("getSupportedFormats discovers formats dynamically from registered loaders",
+          "[LoaderRegistry]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<StubLoaderWithInfo>());
+    registry.registerLoader(std::make_unique<StubBatchLoader>());
+    registry.registerLoader(std::make_unique<CSVLoader>());
+    registry.registerLoader(std::make_unique<NumpyFormatLoader>());
+#ifdef ENABLE_HDF5
+    registry.registerLoader(std::make_unique<HDF5FormatLoader>());
+#endif
+
+    SECTION("Custom/non-hardcoded formats are discovered") {
+        auto const point_formats = registry.getSupportedFormats(DM_DataType::Points);
+        CHECK(std::ranges::find(point_formats, "stub") != point_formats.end());
+        CHECK(std::ranges::find(point_formats, "csv") != point_formats.end());
+        CHECK(std::ranges::find(point_formats, "dlc_csv") != point_formats.end());
+
+        auto const analog_formats = registry.getSupportedFormats(DM_DataType::Analog);
+        CHECK(std::ranges::find(analog_formats, "stub_batch") != analog_formats.end());
+        CHECK(std::ranges::find(analog_formats, "csv") != analog_formats.end());
+
+        auto const tensor_formats = registry.getSupportedFormats(DM_DataType::Tensor);
+        CHECK(std::ranges::find(tensor_formats, "numpy") != tensor_formats.end());
+        CHECK(std::ranges::find(tensor_formats, "csv") != tensor_formats.end());
+    }
+
+#ifdef ENABLE_HDF5
+    SECTION("Formats supported across multiple data types are discovered via supportsFormat") {
+        auto const line_formats = registry.getSupportedFormats(DM_DataType::Line);
+        CHECK(std::ranges::find(line_formats, "hdf5") != line_formats.end());
+        CHECK(std::ranges::find(line_formats, "csv") != line_formats.end());
+    }
+#endif
+
+    SECTION("Duplicate formats across loaders and savers are deduplicated") {
+        auto const point_formats = registry.getSupportedFormats(DM_DataType::Points);
+        auto const csv_count = std::ranges::count(point_formats, "csv");
+        CHECK(csv_count == 1);
+    }
+}
+
+TEST_CASE("All built-in loaders and savers provide valid file_filter or is_directory metadata",
+          "[LoaderRegistry]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+    registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+    registry.registerLoader(std::make_unique<NumpyFormatLoader>());
+#ifdef ENABLE_CAPNPROTO
+    registry.registerLoader(std::make_unique<CapnProtoFormatLoader>());
+#endif
+#ifdef ENABLE_HDF5
+    registry.registerLoader(std::make_unique<HDF5FormatLoader>());
+#endif
+#ifdef ENABLE_OPENCV
+    registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
+#endif
+
+    auto const all_loaders = registry.getSupportedLoadFormats();
+    REQUIRE(!all_loaders.empty());
+    for (auto const & info: all_loaders) {
+        INFO("Loader format=" << info.format << " desc=" << info.description);
+        if (info.is_directory) {
+            CHECK(info.file_filter.empty());
+        } else {
+            CHECK_FALSE(info.file_filter.empty());
+        }
+    }
+
+    auto const all_savers = registry.getSupportedSaveFormats();
+    REQUIRE(!all_savers.empty());
+    for (auto const & info: all_savers) {
+        INFO("Saver format=" << info.format << " desc=" << info.description);
+        if (info.is_directory) {
+            CHECK(info.file_filter.empty());
+        } else {
+            CHECK_FALSE(info.file_filter.empty());
+        }
+    }
+
+#ifdef ENABLE_OPENCV
+    auto const mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+    auto const img_it = std::ranges::find_if(mask_loaders, [](LoaderInfo const & i) {
+        return i.format == "image";
+    });
+    REQUIRE(img_it != mask_loaders.end());
+    CHECK(img_it->is_directory);
+#endif
+}
+
+TEST_CASE("CSV loader and saver delimiter fields provide allowed_value_labels matching allowed_values",
+          "[LoaderRegistry][CSVLoader]") {
+    LoaderRegistry registry;
+    registry.registerLoader(std::make_unique<CSVLoader>());
+
+    auto checkDelimiterFields = [](ParameterSchema const & schema) {
+        for (auto const & field: schema.fields) {
+            if (field.name == "delimiter" || field.name == "column_delim" ||
+                field.name == "coordinate_delimiter" || field.name == "rle_delimiter" ||
+                field.name == "line_delim") {
+                INFO("Checking delimiter field: " << field.name);
+                CHECK_FALSE(field.allowed_values.empty());
+                REQUIRE(field.allowed_value_labels.size() == field.allowed_values.size());
+                for (auto const & label: field.allowed_value_labels) {
+                    CHECK_FALSE(label.empty());
+                }
+            }
+        }
+    };
+
+    for (auto const & info: registry.getSupportedLoadFormats()) {
+        checkDelimiterFields(info.schema);
+    }
+    for (auto const & info: registry.getSupportedSaveFormats()) {
+        checkDelimiterFields(info.schema);
+    }
+}

@@ -160,6 +160,53 @@ enum class CsvElementKind {
     return arr;
 }
 
+void populateComboItems(QComboBox * combo, ParameterFieldDescriptor const & desc) {
+    if (desc.include_none_sentinel) {
+        combo->addItem(QStringLiteral("(None)"), QVariant(QString{}));
+    }
+    for (std::size_t i = 0; i < desc.allowed_values.size(); ++i) {
+        auto const & raw = desc.allowed_values[i];
+        QString const raw_qstr = QString::fromStdString(raw);
+        QString const label = (i < desc.allowed_value_labels.size() &&
+                               !desc.allowed_value_labels[i].empty())
+                                      ? QString::fromStdString(desc.allowed_value_labels[i])
+                                      : raw_qstr;
+        combo->addItem(label, QVariant(raw_qstr));
+    }
+}
+
+void selectComboByRawValue(QComboBox * combo,
+                           std::string const & raw_value,
+                           bool include_none_sentinel) {
+    QString const raw_qstr = QString::fromStdString(raw_value);
+    int idx = combo->findData(QVariant(raw_qstr));
+    if (idx < 0) {
+        QString const target = (include_none_sentinel && raw_value.empty())
+                                       ? QStringLiteral("(None)")
+                                       : raw_qstr;
+        idx = combo->findText(target);
+    }
+    if (idx >= 0) {
+        combo->setCurrentIndex(idx);
+    }
+}
+
+[[nodiscard]] std::string readComboRawValue(QComboBox const * combo,
+                                            bool include_none_sentinel) {
+    if (combo->currentIndex() < 0) {
+        return {};
+    }
+    auto const data = combo->currentData();
+    if (data.isValid() && data.typeId() == QMetaType::QString) {
+        return data.toString().toStdString();
+    }
+    auto text = combo->currentText().toStdString();
+    if (include_none_sentinel && text == "(None)") {
+        return {};
+    }
+    return text;
+}
+
 }// namespace
 
 void AutoParamWidget::setFileDialogOpener(FileDialogOpener opener) {
@@ -349,12 +396,7 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
     } else if ((desc.type_name == "std::string" || desc.type_name == "enum") &&
                (!desc.allowed_values.empty() || desc.dynamic_combo)) {
         auto * combo = new QComboBox(this);
-        if (desc.include_none_sentinel) {
-            combo->addItem(QStringLiteral("(None)"));
-        }
-        for (auto const & val: desc.allowed_values) {
-            combo->addItem(QString::fromStdString(val));
-        }
+        populateComboItems(combo, desc);
 
         // Apply default value if available
         if (desc.default_value_json.has_value()) {
@@ -362,14 +404,7 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
             if (def_result) {
                 auto const & val = def_result.value().get();
                 if (auto const * s = std::get_if<std::string>(&val)) {
-                    QString target = QString::fromStdString(*s);
-                    if (desc.include_none_sentinel && s->empty()) {
-                        target = QStringLiteral("(None)");
-                    }
-                    int const idx = combo->findText(target);
-                    if (idx >= 0) {
-                        combo->setCurrentIndex(idx);
-                    }
+                    selectComboByRawValue(combo, *s, desc.include_none_sentinel);
                 }
             }
         }
@@ -724,23 +759,13 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
             } else if ((sub_desc.type_name == "std::string" || sub_desc.type_name == "enum") &&
                        (!sub_desc.allowed_values.empty() || sub_desc.dynamic_combo)) {
                 auto * sub_combo = new QComboBox(page);
-                if (sub_desc.include_none_sentinel) {
-                    sub_combo->addItem(QStringLiteral("(None)"));
-                }
-                for (auto const & val: sub_desc.allowed_values) {
-                    sub_combo->addItem(QString::fromStdString(val));
-                }
+                populateComboItems(sub_combo, sub_desc);
                 if (sub_desc.default_value_json.has_value()) {
                     auto def_result = rfl::json::read<rfl::Generic>(sub_desc.default_value_json.value());
                     if (def_result) {
                         auto const & val = def_result.value().get();
                         if (auto const * s = std::get_if<std::string>(&val)) {
-                            QString target = QString::fromStdString(*s);
-                            if (sub_desc.include_none_sentinel && s->empty()) {
-                                target = QStringLiteral("(None)");
-                            }
-                            int const idx = sub_combo->findText(target);
-                            if (idx >= 0) sub_combo->setCurrentIndex(idx);
+                            selectComboByRawValue(sub_combo, *s, sub_desc.include_none_sentinel);
                         }
                     }
                 }
@@ -897,12 +922,7 @@ void AutoParamWidget::variantSubRowsFromJson(FieldRow & row, std::string const &
             }
         } else if (sub.combo_box) {
             if (auto const * s = std::get_if<std::string>(&value)) {
-                QString target = QString::fromStdString(*s);
-                if (sub.include_none_sentinel && s->empty()) {
-                    target = QStringLiteral("(None)");
-                }
-                int const idx = sub.combo_box->findText(target);
-                if (idx >= 0) sub.combo_box->setCurrentIndex(idx);
+                selectComboByRawValue(sub.combo_box, *s, sub.include_none_sentinel);
             }
         } else if (sub.line_edit) {
             if (auto const * s = std::get_if<std::string>(&value)) {
@@ -928,11 +948,7 @@ std::string AutoParamWidget::toJson() const {
             return rfl::Generic{r.bool_check->isChecked()};
         }
         if (r.combo_box) {
-            auto text = r.combo_box->currentText().toStdString();
-            if (r.include_none_sentinel && text == "(None)") {
-                return rfl::Generic{std::string{}};
-            }
-            return rfl::Generic{std::move(text)};
+            return rfl::Generic{readComboRawValue(r.combo_box, r.include_none_sentinel)};
         }
         if (r.line_edit) {
             return rfl::Generic{r.line_edit->text().toStdString()};
@@ -1080,14 +1096,7 @@ bool AutoParamWidget::fromJson(std::string const & json) {
             }
         } else if (row.combo_box) {
             if (auto const * s = std::get_if<std::string>(&value)) {
-                QString target = QString::fromStdString(*s);
-                if (row.include_none_sentinel && s->empty()) {
-                    target = QStringLiteral("(None)");
-                }
-                int const idx = row.combo_box->findText(target);
-                if (idx >= 0) {
-                    row.combo_box->setCurrentIndex(idx);
-                }
+                selectComboByRawValue(row.combo_box, *s, row.include_none_sentinel);
             }
         } else if (row.line_edit) {
             if (auto const * s = std::get_if<std::string>(&value)) {
@@ -1174,7 +1183,8 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
     bool selection_changed = false;
 
     auto const updateCombo = [&](QComboBox * combo, bool sentinel) {
-        auto const previous = combo->currentText();
+        auto const previous_raw = readComboRawValue(combo, sentinel);
+        int const previous_index = combo->currentIndex();
 
         // Block signals so intermediate changes don't fire parametersChanged
         bool const was_blocked = combo->signalsBlocked();
@@ -1182,23 +1192,29 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
         combo->clear();
 
         if (sentinel) {
-            combo->addItem(QStringLiteral("(None)"));
+            combo->addItem(QStringLiteral("(None)"), QVariant(QString{}));
         }
         for (auto const & val: values) {
-            combo->addItem(QString::fromStdString(val));
+            QString const qval = QString::fromStdString(val);
+            combo->addItem(qval, QVariant(qval));
         }
 
         // Restore previous selection if still available
-        int const idx = combo->findText(previous);
-        if (idx >= 0) {
-            combo->setCurrentIndex(idx);
+        if (previous_index >= 0) {
+            int const idx = combo->findData(QVariant(QString::fromStdString(previous_raw)));
+            if (idx >= 0) {
+                combo->setCurrentIndex(idx);
+            } else if (combo->count() > 0) {
+                combo->setCurrentIndex(0);
+            }
         } else if (combo->count() > 0) {
             combo->setCurrentIndex(0);
         }
 
         combo->blockSignals(was_blocked);
 
-        if (combo->currentText() != previous) {
+        if (readComboRawValue(combo, sentinel) != previous_raw ||
+            (previous_index < 0 && combo->currentIndex() >= 0)) {
             selection_changed = true;
         }
     };

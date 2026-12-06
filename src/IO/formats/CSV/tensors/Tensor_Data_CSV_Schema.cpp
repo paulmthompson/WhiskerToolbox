@@ -4,6 +4,7 @@
  */
 #include "Tensor_Data_CSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Tensor_Data_CSV.hpp"
 
@@ -17,7 +18,7 @@ ParameterSchema getCSVTensorLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         requireField(schema, "has_header").tooltip =
                 "Whether the first row lists column names (including the row-label column)";
@@ -34,7 +35,7 @@ ParameterSchema getCSVTensorSaverSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         requireField(schema, "save_header").tooltip =
                 "Whether to write a header row as the first line";

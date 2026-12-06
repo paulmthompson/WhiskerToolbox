@@ -29,8 +29,13 @@ bool NumpyFormatLoader::supportsFormat(std::string const & format, DM_DataType d
 
 std::vector<LoaderInfo> NumpyFormatLoader::getLoaderInfo() const {
     return {
-            {"numpy", DM_DataType::Tensor, "Numpy (.npy) tensor data", false,
-             getNpyTensorLoaderSchema()},
+            {.format = "numpy",
+             .data_type = DM_DataType::Tensor,
+             .description = "Numpy (.npy) tensor data",
+             .supports_batch = false,
+             .schema = getNpyTensorLoaderSchema(),
+             .file_filter = "NumPy Files (*.npy);;All Files (*)",
+             .is_directory = false},
     };
 }
 

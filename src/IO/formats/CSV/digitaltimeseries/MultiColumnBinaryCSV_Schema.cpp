@@ -4,6 +4,7 @@
  */
 #include "MultiColumnBinaryCSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "MultiColumnBinaryCSV.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
@@ -32,7 +33,7 @@ ParameterSchema getMultiColumnBinaryCSVLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         auto & sampling_rate = requireField(schema, "sampling_rate");
         sampling_rate.tooltip =
@@ -63,7 +64,7 @@ ParameterSchema getMultiColumnBinaryCSVTimeFrameSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         auto & sampling_rate = requireField(schema, "sampling_rate");
         sampling_rate.tooltip =

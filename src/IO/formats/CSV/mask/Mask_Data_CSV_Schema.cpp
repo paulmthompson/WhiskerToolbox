@@ -4,6 +4,7 @@
  */
 #include "Mask_Data_CSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "Mask_Data_CSV.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
@@ -17,11 +18,11 @@ ParameterSchema getCSVMaskRLELoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating the frame column from the RLE column";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         auto & rle_delimiter = requireField(schema, "rle_delimiter");
         rle_delimiter.tooltip = "Separator between numbers inside the quoted RLE triplet list";
-        rle_delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(rle_delimiter);
 
         requireField(schema, "has_header").tooltip =
                 "Whether the first row is a header line to skip when parsing";
@@ -45,10 +46,13 @@ ParameterSchema getCSVMaskRLESaverSchema() {
     return extractParameterSchema<CSVMaskRLESaverOptions>([](ParameterSchema & schema) {
         requireField(schema, "filename").tooltip = "Output filename (combined with parent_dir)";
         requireField(schema, "parent_dir").tooltip = "Directory in which to create the output file";
-        requireField(schema, "delimiter").tooltip =
-                "Delimiter between columns (frame and RLE data)";
-        requireField(schema, "rle_delimiter").tooltip =
-                "Delimiter between values within RLE triplet data";
+        auto & delimiter = requireField(schema, "delimiter");
+        delimiter.tooltip = "Delimiter between columns (frame and RLE data)";
+        csv_schema::annotateColumnDelimiter(delimiter);
+
+        auto & rle_delimiter = requireField(schema, "rle_delimiter");
+        rle_delimiter.tooltip = "Delimiter between values within RLE triplet data";
+        csv_schema::annotateColumnDelimiter(rle_delimiter);
         requireField(schema, "save_header").tooltip =
                 "Whether to write a header row as the first line";
         requireField(schema, "header").tooltip = "Header text to write when save_header is true";

@@ -69,15 +69,24 @@ std::string CapnProtoFormatLoader::getLoaderName() const {
 
 std::vector<LoaderInfo> CapnProtoFormatLoader::getLoaderInfo() const {
     return {
-            {"capnp", DM_DataType::Line, "CapnProto binary line data", false,
-             getBinaryLineLoaderSchema()},
+            {.format = "capnp",
+             .data_type = DM_DataType::Line,
+             .description = "CapnProto binary line data",
+             .supports_batch = false,
+             .schema = getBinaryLineLoaderSchema(),
+             .file_filter = "CapnProto Files (*.capnp *.bin);;All Files (*)",
+             .is_directory = false},
     };
 }
 
 std::vector<SaverInfo> CapnProtoFormatLoader::getSaverInfo() const {
     return {
-            {"capnp", DM_DataType::Line, "CapnProto binary line data",
-             getBinaryLineSaverSchema()},
+            {.format = "capnp",
+             .data_type = DM_DataType::Line,
+             .description = "CapnProto binary line data",
+             .schema = getBinaryLineSaverSchema(),
+             .file_filter = "CapnProto Files (*.capnp *.bin);;All Files (*)",
+             .is_directory = false},
     };
 }
 

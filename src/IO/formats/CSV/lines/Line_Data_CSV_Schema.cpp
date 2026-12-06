@@ -4,6 +4,7 @@
  */
 #include "Line_Data_CSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "Line_Data_CSV.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
@@ -17,11 +18,11 @@ ParameterSchema getCSVSingleFileLineLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns in each row";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         auto & coord_delim = requireField(schema, "coordinate_delimiter");
         coord_delim.tooltip = "Separator between values inside the X and Y coordinate lists";
-        coord_delim.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(coord_delim);
 
         requireField(schema, "has_header").tooltip =
                 "Whether the first row is a header line to skip when parsing";
@@ -48,7 +49,7 @@ ParameterSchema getCSVMultiFileLineLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating the X and Y columns in each file";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         auto & x_column = requireField(schema, "x_column");
         x_column.tooltip = "0-based column index for X coordinates";
@@ -80,9 +81,13 @@ ParameterSchema getCSVSingleFileLineSaverSchema() {
     return extractParameterSchema<CSVSingleFileLineSaverOptions>([](ParameterSchema & schema) {
         requireField(schema, "filename").tooltip = "Output filename (combined with parent_dir)";
         requireField(schema, "parent_dir").tooltip = "Directory in which to create the output file";
-        requireField(schema, "delimiter").tooltip =
-                "Delimiter between coordinate values within X/Y lists";
-        requireField(schema, "line_delim").tooltip = "Line delimiter (newline character)";
+        auto & delimiter = requireField(schema, "delimiter");
+        delimiter.tooltip = "Delimiter between coordinate values within X/Y lists";
+        csv_schema::annotateColumnDelimiter(delimiter);
+
+        auto & line_delim = requireField(schema, "line_delim");
+        line_delim.tooltip = "Line delimiter (newline character)";
+        csv_schema::annotateLineDelimiter(line_delim);
         requireField(schema, "save_header").tooltip =
                 "Whether to write a header row as the first line";
         requireField(schema, "header").tooltip = "Header text to write when save_header is true";
@@ -101,8 +106,13 @@ ParameterSchema getCSVMultiFileLineSaverSchema() {
     return extractParameterSchema<CSVMultiFileLineSaverOptions>([](ParameterSchema & schema) {
         requireField(schema, "parent_dir").tooltip =
                 "Directory where per-frame CSV files will be saved";
-        requireField(schema, "delimiter").tooltip = "Delimiter between X and Y columns";
-        requireField(schema, "line_delim").tooltip = "Line delimiter (newline character)";
+        auto & delimiter = requireField(schema, "delimiter");
+        delimiter.tooltip = "Delimiter between X and Y columns";
+        csv_schema::annotateColumnDelimiter(delimiter);
+
+        auto & line_delim = requireField(schema, "line_delim");
+        line_delim.tooltip = "Line delimiter (newline character)";
+        csv_schema::annotateLineDelimiter(line_delim);
         requireField(schema, "save_header").tooltip =
                 "Whether to include a header row in each CSV file";
         requireField(schema, "header").tooltip = "Header text for each file when save_header is true";

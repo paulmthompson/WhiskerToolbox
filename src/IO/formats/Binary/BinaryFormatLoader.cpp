@@ -152,13 +152,29 @@ std::string BinaryFormatLoader::getLoaderName() const {
 }
 
 std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
+    static std::string const kBinaryFilter = "Binary Files (*.bin *.dat *.raw);;All Files (*)";
     return {
-            {"binary", DM_DataType::Analog, "Binary multi-channel analog time series", true,
-             getBinaryAnalogLoaderSchema()},
-            {"binary", DM_DataType::DigitalEvent, "Binary packed digital events", false,
-             getBinaryEventLoaderSchema()},
-            {"binary", DM_DataType::DigitalInterval, "Binary packed digital intervals", false,
-             getBinaryIntervalLoaderSchema()},
+            {.format = "binary",
+             .data_type = DM_DataType::Analog,
+             .description = "Binary multi-channel analog time series",
+             .supports_batch = true,
+             .schema = getBinaryAnalogLoaderSchema(),
+             .file_filter = kBinaryFilter,
+             .is_directory = false},
+            {.format = "binary",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "Binary packed digital events",
+             .supports_batch = false,
+             .schema = getBinaryEventLoaderSchema(),
+             .file_filter = kBinaryFilter,
+             .is_directory = false},
+            {.format = "binary",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "Binary packed digital intervals",
+             .supports_batch = false,
+             .schema = getBinaryIntervalLoaderSchema(),
+             .file_filter = kBinaryFilter,
+             .is_directory = false},
     };
 }
 

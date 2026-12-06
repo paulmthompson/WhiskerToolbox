@@ -962,3 +962,155 @@ TEST_CASE("AutoParamWidget omits top-level is_hidden fields from layout but pres
     CHECK(widget.findChildren<QLineEdit *>().isEmpty());
     CHECK(widget.findChildren<QCheckBox *>().isEmpty());
 }
+
+// ============================================================================
+// Tests: allowed_value_labels (display label vs. serialized raw value)
+// ============================================================================
+
+namespace test_labels {
+
+struct DelimVariantOpt {
+    std::string sep = "\t";
+};
+
+using LabelVariant = rfl::TaggedUnion<"kind", DelimVariantOpt>;
+
+struct DelimParams {
+    std::string delimiter = "\t";
+    std::string line_delim = "\n";
+    std::string partial = "b";
+    std::string nullable;
+    LabelVariant variant = DelimVariantOpt{};
+};
+
+ParameterSchema getDelimSchema() {
+    return parameter_schema::detail::extractParameterSchema<DelimParams>([](ParameterSchema & s) {
+        if (auto * f = s.field("delimiter")) {
+            f->allowed_values = {",", "\t", " "};
+            f->allowed_value_labels = {"Comma (,)", "Tab (\\t)", "Space"};
+        }
+        if (auto * f = s.field("line_delim")) {
+            f->allowed_values = {"\n", "\r\n", "\r"};
+            f->allowed_value_labels = {"LF (\\n)", "CRLF (\\r\\n)", "CR (\\r)"};
+        }
+        if (auto * f = s.field("partial")) {
+            f->allowed_values = {"a", "b", "c"};
+            // Fewer labels than values, with an empty entry to verify fallback
+            f->allowed_value_labels = {"Alpha", ""};
+        }
+        if (auto * f = s.field("nullable")) {
+            f->include_none_sentinel = true;
+            f->allowed_values = {"\t", " "};
+            f->allowed_value_labels = {"Tab (\\t)", "Space"};
+        }
+        if (auto * v = s.field("variant")) {
+            for (auto & alt: v->variant_alternatives) {
+                if (alt.tag == "DelimVariantOpt" && alt.schema) {
+                    if (auto * sep = alt.schema->field("sep")) {
+                        sep->allowed_values = {",", "\t", "\r\n"};
+                        sep->allowed_value_labels = {"Comma (,)", "Tab (\\t)", "CRLF (\\r\\n)"};
+                    }
+                }
+            }
+        }
+    });
+}
+
+}// namespace test_labels
+
+TEST_CASE("AutoParamWidget displays allowed_value_labels while serializing raw allowed_values",
+          "[auto_param_widget][allowed_value_labels]") {
+    auto const schema = test_labels::getDelimSchema();
+
+    AutoParamWidget widget;
+    widget.setSchema(schema);
+
+    // Locate combo boxes by their display labels
+    auto const combos = widget.findChildren<QComboBox *>();
+    QComboBox * delim_combo = nullptr;
+    QComboBox * line_combo = nullptr;
+    QComboBox * partial_combo = nullptr;
+    QComboBox * nullable_combo = nullptr;
+    QComboBox * variant_sep_combo = nullptr;
+
+    for (auto * c: combos) {
+        if (c->findText(QStringLiteral("Comma (,)")) >= 0 &&
+            c->findText(QStringLiteral("Space")) >= 0) {
+            delim_combo = c;
+        } else if (c->findText(QStringLiteral("LF (\\n)")) >= 0) {
+            line_combo = c;
+        } else if (c->findText(QStringLiteral("Alpha")) >= 0) {
+            partial_combo = c;
+        } else if (c->findText(QStringLiteral("(None)")) >= 0) {
+            nullable_combo = c;
+        } else if (c->findText(QStringLiteral("Comma (,)")) >= 0 &&
+                   c->findText(QStringLiteral("CRLF (\\r\\n)")) >= 0) {
+            variant_sep_combo = c;
+        }
+    }
+
+    REQUIRE(delim_combo != nullptr);
+    REQUIRE(line_combo != nullptr);
+    REQUIRE(partial_combo != nullptr);
+    REQUIRE(nullable_combo != nullptr);
+    REQUIRE(variant_sep_combo != nullptr);
+
+    // Defaults should select the right human-readable labels
+    CHECK(delim_combo->currentText() == QStringLiteral("Tab (\\t)"));
+    CHECK(line_combo->currentText() == QStringLiteral("LF (\\n)"));
+    CHECK(nullable_combo->currentText() == QStringLiteral("(None)"));
+    CHECK(variant_sep_combo->currentText() == QStringLiteral("Tab (\\t)"));
+
+    // Partial / empty labels fall back to raw values
+    CHECK(partial_combo->itemText(0) == QStringLiteral("Alpha"));
+    CHECK(partial_combo->itemText(1) == QStringLiteral("b"));
+    CHECK(partial_combo->itemText(2) == QStringLiteral("c"));
+    CHECK(partial_combo->currentText() == QStringLiteral("b"));
+
+    // Default toJson() must emit the raw values, never the display labels
+    auto const default_json = widget.toJson();
+    CAPTURE(default_json);
+    auto parsed_default = rfl::json::read<test_labels::DelimParams>(default_json);
+    REQUIRE(static_cast<bool>(parsed_default));
+    CHECK(parsed_default.value().delimiter == "\t");
+    CHECK(parsed_default.value().line_delim == "\n");
+    CHECK(parsed_default.value().partial == "b");
+    CHECK(parsed_default.value().nullable.empty());
+    auto const * v_default =
+            rfl::get_if<test_labels::DelimVariantOpt>(&parsed_default.value().variant.variant());
+    REQUIRE(v_default != nullptr);
+    CHECK(v_default->sep == "\t");
+
+    // User selects by label index -> toJson() emits raw values
+    delim_combo->setCurrentIndex(delim_combo->findText(QStringLiteral("Space")));
+    line_combo->setCurrentIndex(line_combo->findText(QStringLiteral("CRLF (\\r\\n)")));
+    nullable_combo->setCurrentIndex(nullable_combo->findText(QStringLiteral("Tab (\\t)")));
+    variant_sep_combo->setCurrentIndex(variant_sep_combo->findText(QStringLiteral("CRLF (\\r\\n)")));
+
+    auto const edited_json = widget.toJson();
+    CAPTURE(edited_json);
+    auto parsed_edited = rfl::json::read<test_labels::DelimParams>(edited_json);
+    REQUIRE(static_cast<bool>(parsed_edited));
+    CHECK(parsed_edited.value().delimiter == " ");
+    CHECK(parsed_edited.value().line_delim == "\r\n");
+    CHECK(parsed_edited.value().nullable == "\t");
+    auto const * v_edited =
+            rfl::get_if<test_labels::DelimVariantOpt>(&parsed_edited.value().variant.variant());
+    REQUIRE(v_edited != nullptr);
+    CHECK(v_edited->sep == "\r\n");
+
+    // fromJson() with raw values selects the corresponding labeled items
+    test_labels::DelimParams target;
+    target.delimiter = ",";
+    target.line_delim = "\r";
+    target.partial = "a";
+    target.nullable = "";
+    target.variant = test_labels::DelimVariantOpt{.sep = ","};
+
+    REQUIRE(widget.fromJson(rfl::json::write(target)));
+    CHECK(delim_combo->currentText() == QStringLiteral("Comma (,)"));
+    CHECK(line_combo->currentText() == QStringLiteral("CR (\\r)"));
+    CHECK(partial_combo->currentText() == QStringLiteral("Alpha"));
+    CHECK(nullable_combo->currentText() == QStringLiteral("(None)"));
+    CHECK(variant_sep_combo->currentText() == QStringLiteral("Comma (,)"));
+}

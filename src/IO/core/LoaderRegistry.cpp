@@ -164,18 +164,22 @@ bool LoaderRegistry::isBatchLoadingSupported(std::string const & format, DM_Data
 std::vector<std::string> LoaderRegistry::getSupportedFormats(DM_DataType dataType) const {
     std::vector<std::string> formats;
 
-    // This is a simplified implementation - in practice you might want to query each loader
-    // for its supported formats to avoid hardcoding
-    for (auto const & loader: m_loaders) {
-        // For now, we'll need to check common formats
-        // A more sophisticated approach would have loaders expose their supported formats
-        std::vector<std::string> const common_formats = {"csv", "capnp", "binary", "hdf5", "json", "image"};
+    auto addUnique = [&formats](std::string const & format) {
+        if (!format.empty() &&
+            std::ranges::find(formats, format) == formats.end()) {
+            formats.push_back(format);
+        }
+    };
 
-        for (auto const & format: common_formats) {
-            if (loader->supportsFormat(format, dataType)) {
-                if (std::find(formats.begin(), formats.end(), format) == formats.end()) {
-                    formats.push_back(format);
-                }
+    for (auto const & loader: m_loaders) {
+        for (auto const & info: loader->getLoaderInfo()) {
+            if (info.data_type == dataType || loader->supportsFormat(info.format, dataType)) {
+                addUnique(info.format);
+            }
+        }
+        for (auto const & info: loader->getSaverInfo()) {
+            if (info.data_type == dataType || loader->supportsFormat(info.format, dataType)) {
+                addUnique(info.format);
             }
         }
     }

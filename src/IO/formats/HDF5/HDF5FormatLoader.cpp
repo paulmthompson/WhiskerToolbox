@@ -52,8 +52,13 @@ bool HDF5FormatLoader::supportsFormat(std::string const & format, DM_DataType da
 
 std::vector<LoaderInfo> HDF5FormatLoader::getLoaderInfo() const {
     return {
-            {"hdf5", DM_DataType::Mask, "HDF5 ragged mask data", false,
-             getHDF5MaskLoaderSchema()},
+            {.format = "hdf5",
+             .data_type = DM_DataType::Mask,
+             .description = "HDF5 ragged mask data",
+             .supports_batch = false,
+             .schema = getHDF5MaskLoaderSchema(),
+             .file_filter = "HDF5 Files (*.h5 *.hdf5);;All Files (*)",
+             .is_directory = false},
     };
 }
 

@@ -4,6 +4,7 @@
  */
 #include "Digital_Event_Series_CSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "Digital_Event_Series_CSV.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 
@@ -17,7 +18,7 @@ ParameterSchema getCSVEventLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         requireField(schema, "has_header").tooltip =
                 "Whether the first row is a header line to skip when parsing";
@@ -44,7 +45,7 @@ ParameterSchema getCSVEventMultiFileLoaderSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Character separating columns within each file";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
         requireField(schema, "has_header").tooltip =
                 "Whether each file's first row is a header line to skip";
@@ -68,9 +69,13 @@ ParameterSchema getCSVEventSaverSchema() {
     return extractParameterSchema<CSVEventSaverOptions>([](ParameterSchema & schema) {
         requireField(schema, "filename").tooltip = "Output filename (combined with parent_dir)";
         requireField(schema, "parent_dir").tooltip = "Directory in which to create the output file";
-        requireField(schema, "delimiter").tooltip =
-                "Delimiter between columns (if multiple columns)";
-        requireField(schema, "line_delim").tooltip = "Line delimiter (newline character)";
+        auto & delimiter = requireField(schema, "delimiter");
+        delimiter.tooltip = "Delimiter between columns (if multiple columns)";
+        csv_schema::annotateColumnDelimiter(delimiter);
+
+        auto & line_delim = requireField(schema, "line_delim");
+        line_delim.tooltip = "Line delimiter (newline character)";
+        csv_schema::annotateLineDelimiter(line_delim);
         requireField(schema, "save_header").tooltip =
                 "Whether to write a header row as the first line";
         requireField(schema, "header").tooltip = "Header text to write when save_header is true";

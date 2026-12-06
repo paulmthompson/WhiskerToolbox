@@ -75,15 +75,24 @@ std::string OpenCVFormatLoader::getLoaderName() const {
 
 std::vector<LoaderInfo> OpenCVFormatLoader::getLoaderInfo() const {
     return {
-            {"image", DM_DataType::Mask, "OpenCV binary image masks (one file per frame)", false,
-             getImageMaskLoaderSchema()},
+            {.format = "image",
+             .data_type = DM_DataType::Mask,
+             .description = "OpenCV binary image masks (one file per frame)",
+             .supports_batch = false,
+             .schema = getImageMaskLoaderSchema(),
+             .file_filter = {},
+             .is_directory = true},
     };
 }
 
 std::vector<SaverInfo> OpenCVFormatLoader::getSaverInfo() const {
     return {
-            {"image", DM_DataType::Mask, "OpenCV binary image masks (one file per frame)",
-             getImageMaskSaverSchema()},
+            {.format = "image",
+             .data_type = DM_DataType::Mask,
+             .description = "OpenCV binary image masks (one file per frame)",
+             .schema = getImageMaskSaverSchema(),
+             .file_filter = {},
+             .is_directory = true},
     };
 }
 

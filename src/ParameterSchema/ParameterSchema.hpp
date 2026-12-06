@@ -67,6 +67,10 @@ struct ParameterFieldDescriptor {
 
     // For enum-like string fields (e.g., {"positive", "negative", "absolute"})
     std::vector<std::string> allowed_values;
+    /// Optional human-readable display labels parallel to allowed_values.
+    /// When entry i is present and non-empty, UI widgets display allowed_value_labels[i]
+    /// while serializing allowed_values[i] (useful for "\t", "\n", "\r\n", " ").
+    std::vector<std::string> allowed_value_labels;
 
     // Default value as JSON string for type-erased storage
     std::optional<std::string> default_value_json;

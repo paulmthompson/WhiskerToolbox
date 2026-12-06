@@ -4,6 +4,7 @@
  */
 #include "Point_Data_CSV_Schema.hpp"
 
+#include "../common/CSVDelimiterSchema.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "Point_Data_CSV.hpp"
 
@@ -30,7 +31,7 @@ ParameterSchema getCSVPointLoaderSchema() {
         auto & column_delim = requireField(schema, "column_delim");
         column_delim.tooltip =
                 "Column separator; only the first character is used if the string is non-empty";
-        column_delim.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(column_delim);
 
         requireField(schema, "nan_handling").tooltip =
                 "Whether to skip rows with NaN coordinates (Skip) or preserve them (Include)";
@@ -82,9 +83,11 @@ ParameterSchema getCSVPointSaverSchema() {
 
         auto & delimiter = requireField(schema, "delimiter");
         delimiter.tooltip = "Delimiter between frame, x, and y columns";
-        delimiter.allowed_values = {",", "\t", ";", "|", " "};
+        csv_schema::annotateColumnDelimiter(delimiter);
 
-        requireField(schema, "line_delim").tooltip = "Line delimiter (newline character)";
+        auto & line_delim = requireField(schema, "line_delim");
+        line_delim.tooltip = "Line delimiter (newline character)";
+        csv_schema::annotateLineDelimiter(line_delim);
         requireField(schema, "save_header").tooltip =
                 "Whether to write a header row as the first line";
         requireField(schema, "header").tooltip = "Header text to write when save_header is true";

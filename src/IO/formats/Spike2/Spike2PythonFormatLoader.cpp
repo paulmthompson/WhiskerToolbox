@@ -226,11 +226,30 @@ std::string Spike2PythonFormatLoader::getLoaderName() const {
 }
 
 std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
+    static std::string const kSpike2Filter = "Spike2 Files (*.smr *.smrx);;All Files (*)";
     auto schema = getSpike2SonPyLoaderSchema();
     return std::vector<LoaderInfo>{
-            {kSpike2Format, DM_DataType::Analog, "Spike2 waveform/realwave channels via SonPy", true, schema},
-            {kSpike2Format, DM_DataType::DigitalEvent, "Spike2 event channels via SonPy", true, schema},
-            {kSpike2Format, DM_DataType::DigitalInterval, "Spike2 level channels via SonPy", true, schema},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::Analog,
+             .description = "Spike2 waveform/realwave channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "Spike2 event channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "Spike2 level channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
     };
 }
 

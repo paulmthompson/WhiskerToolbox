@@ -163,6 +163,8 @@ TEST_CASE("Spike2PythonFormatLoader schemas are annotated", "[io][spike2]") {
         for (auto const & info: infos) {
             CHECK(info.format == "spike2");
             CHECK(info.supports_batch);
+            CHECK_FALSE(info.is_directory);
+            CHECK(info.file_filter.find("*.smr") != std::string::npos);
             REQUIRE(info.schema.fields.size() == 4);
             for (auto const & field: info.schema.fields) {
                 INFO("Checking tooltip for field: " << field.name);
