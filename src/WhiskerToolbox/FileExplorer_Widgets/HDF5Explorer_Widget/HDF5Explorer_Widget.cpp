@@ -357,8 +357,7 @@ void HDF5Explorer_Widget::_updateInfoPanel(HDF5ObjectInfo const & info) {
         text = tr("<b>Group:</b> %1<br>"
                   "<b>Path:</b> %2<br>"
                   "<b>Attributes:</b> %3")
-               .arg(info.name)
-               .arg(info.full_path)
+               .arg(info.name, info.full_path)
                .arg(info.num_attributes);
     } else {
         QString dims_str = info.dimensions.isEmpty() ? 
@@ -368,10 +367,7 @@ void HDF5Explorer_Widget::_updateInfoPanel(HDF5ObjectInfo const & info) {
                   "<b>Type:</b> %3<br>"
                   "<b>Dimensions:</b> %4<br>"
                   "<b>Attributes:</b> %5")
-               .arg(info.name)
-               .arg(info.full_path)
-               .arg(info.data_type)
-               .arg(dims_str)
+               .arg(info.name, info.full_path, info.data_type, dims_str)
                .arg(info.num_attributes);
     }
     
@@ -420,16 +416,14 @@ bool HDF5Explorer_Widget::_populateTree(QString const & file_path) {
         
     } catch (H5::FileIException const & e) {
         QString msg = tr("Failed to open HDF5 file: %1\n%2")
-                      .arg(file_path)
-                      .arg(QString::fromStdString(e.getDetailMsg()));
+                      .arg(file_path, QString::fromStdString(e.getDetailMsg()));
         emit errorOccurred(msg);
         QMessageBox::warning(this, tr("HDF5 Error"), msg);
         return false;
         
     } catch (H5::Exception const & e) {
         QString msg = tr("HDF5 error while reading file: %1\n%2")
-                      .arg(file_path)
-                      .arg(QString::fromStdString(e.getDetailMsg()));
+                      .arg(file_path, QString::fromStdString(e.getDetailMsg()));
         emit errorOccurred(msg);
         QMessageBox::warning(this, tr("HDF5 Error"), msg);
         return false;

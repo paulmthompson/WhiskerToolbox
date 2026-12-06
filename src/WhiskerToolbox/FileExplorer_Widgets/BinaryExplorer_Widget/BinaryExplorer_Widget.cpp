@@ -178,18 +178,17 @@ void BinaryExplorer_Widget::_updateInfoPanel(BinaryFileInfo const & info) {
         "<b>Display Columns:</b> %10"
         "%11%12"
     )
-    .arg(fi.fileName())
-    .arg(file_size_str)
-    .arg(info.data_size > 0 ? QString::number(_preview_model->parseConfig().header_size) : "0")
-    .arg(data_type_str)
+    .arg(fi.fileName(),
+         file_size_str,
+         info.data_size > 0 ? QString::number(_preview_model->parseConfig().header_size) : QStringLiteral("0"),
+         data_type_str)
     .arg(info.item_size)
     .arg(byte_order_str)
     .arg(_preview_model->parseConfig().num_channels)
     .arg(info.total_elements)
     .arg(info.total_rows)
     .arg(info.display_columns)
-    .arg(bitwise_str)
-    .arg(remainder_str);
+    .arg(bitwise_str, remainder_str);
 
     ui->infoLabel->setText(text);
 }

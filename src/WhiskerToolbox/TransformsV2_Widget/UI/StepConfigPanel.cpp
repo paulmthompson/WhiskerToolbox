@@ -164,8 +164,8 @@ void StepConfigPanel::setupMultiInputSection(MultiInputStepContext const & multi
 
     QString const primary_text =
             tr("Primary input: %1 (%2)")
-                    .arg(QString::fromStdString(multi_input.primary_input_key))
-                    .arg(QString::fromStdString(multi_input.primary_input_type_name));
+                    .arg(QString::fromStdString(multi_input.primary_input_key),
+                         QString::fromStdString(multi_input.primary_input_type_name));
     _primary_input_label->setText(primary_text);
 
     _secondary_input_label->setText(

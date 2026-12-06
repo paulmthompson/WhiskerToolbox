@@ -657,7 +657,7 @@ void order_whiskers_by_position(
     std::vector<int> assigned_ids(whiskers.size(), -1);
 
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
-        for (auto [prev_key, prev_whisker]: previous_whiskers) {
+        for (auto const & [prev_key, prev_whisker]: previous_whiskers) {
             if (matched_previous[prev_key]) continue;
 
             float const similarity = whisker::fast_discrete_frechet_matrix(

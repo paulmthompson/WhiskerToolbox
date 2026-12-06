@@ -584,11 +584,6 @@ QImage Export_Video_Widget::_generateTitleFrame(int width, int height, QString c
     painter.setFont(font);
     painter.setPen(Qt::white);
 
-    // Calculate text positioning for center alignment
-    QFontMetrics const font_metrics(font);
-    //QRect text_rect = font_metrics.boundingRect(QRect(0, 0, width, height),
-    //                                            Qt::AlignCenter | Qt::TextWordWrap, text);
-
     // Draw the text centered
     painter.drawText(QRect(0, 0, width, height),
                      Qt::AlignCenter | Qt::TextWordWrap, text);

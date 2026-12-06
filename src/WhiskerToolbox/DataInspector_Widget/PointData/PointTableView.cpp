@@ -259,7 +259,7 @@ void PointTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
         }
 
         QAction * group_action = menu->addAction(group_name);
-        connect(group_action, &QAction::triggered, [this, group_id]() {
+        connect(group_action, &QAction::triggered, this, [this, group_id]() {
             emit movePointsToGroupRequested(group_id);
         });
     }

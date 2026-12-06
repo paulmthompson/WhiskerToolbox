@@ -53,7 +53,6 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QTimer>
-#include <QtConcurrent>
 
 #include <algorithm>
 #include <fstream>
@@ -1055,8 +1054,9 @@ int TableDesignerWidget::exportTableByGroups(TableView * view, QString const & d
         // Create filename for this group
         QString group_name = QString::fromStdString(group_desc.name);
         // Sanitize group name for filename (replace invalid characters)
-        group_name = group_name.replace(QRegularExpression("[^a-zA-Z0-9_\\-]"), "_");
-        QString filename = QString("%1/%2_%3.csv").arg(directory).arg(base_name).arg(group_name);
+        static QRegularExpression const invalid_chars(QStringLiteral("[^a-zA-Z0-9_\\-]"));
+        group_name = group_name.replace(invalid_chars, QStringLiteral("_"));
+        QString filename = QString("%1/%2_%3.csv").arg(directory, base_name, group_name);
 
         // Export this group to file
         try {
@@ -2198,22 +2198,22 @@ void TableDesignerWidget::setJsonTemplateFromCurrentState() {
 
         QString entry = QString(
                                 "{\n  \"name\": \"%1\",\n  \"description\": \"%2\",\n  \"data_source\": \"%3\",\n  \"computer\": \"%4\"%5\n}")
-                                .arg(QString::fromStdString(c.name))
-                                .arg(QString::fromStdString(c.description))
-                                .arg(ds)
-                                .arg(QString::fromStdString(c.computerName))
-                                .arg(c.parameters.empty() ? QString() : QString(",\n  \"parameters\": {}"));
+                                .arg(QString::fromStdString(c.name),
+                                     QString::fromStdString(c.description),
+                                     ds,
+                                     QString::fromStdString(c.computerName),
+                                     c.parameters.empty() ? QString() : QString(",\n  \"parameters\": {}"));
         column_entries << entry;
     }
 
     QString table_name = _table_info_widget ? _table_info_widget->getName() : _current_table_id;
     QString json = QString(
                            "{\n  \"tables\": [\n    {\n      \"table_id\": \"%1\",\n      \"name\": \"%2\",\n      \"row_selector\": { \"type\": \"%3\", \"source\": \"%4\" },\n      \"columns\": [\n%5\n      ]\n    }\n  ]\n}")
-                           .arg(_current_table_id)
-                           .arg(table_name)
-                           .arg(row_type)
-                           .arg(row_source_name)
-                           .arg(column_entries.join(",\n"));
+                           .arg(_current_table_id,
+                                table_name,
+                                row_type,
+                                row_source_name,
+                                column_entries.join(",\n"));
 
     _table_json_widget->setJsonText(json);
 }

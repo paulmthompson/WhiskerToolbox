@@ -209,7 +209,7 @@ void Feature_Table_Widget::_addFeatureEnabled(std::string const & key, int row, 
     // DON'T call _updateRowAppearance here - will be called after sorting in populateTable
 
     // Connect the state change signal
-    connect(checkboxItem, &QCheckBox::stateChanged, [this, key](int state) {
+    connect(checkboxItem, &QCheckBox::stateChanged, this, [this, key](int state) {
         bool const isEnabled = (state == Qt::Checked);
 
         if (isEnabled) {

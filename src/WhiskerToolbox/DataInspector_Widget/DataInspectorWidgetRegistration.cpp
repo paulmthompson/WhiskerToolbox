@@ -176,7 +176,7 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows double-clicking on table cells to navigate to the corresponding frame
                                 if (reg && dm) {
                                     QObject::connect(view, &DataInspectorViewWidget::frameSelected,
-                                                     [reg, dm](TimePosition const & position) {
+                                                     reg, [reg, dm](TimePosition const & position) {
                                                          if (!position.isValid()) {
                                                              return;
                                                          }

@@ -215,15 +215,14 @@ void CsvExplorer_Widget::_updateInfoPanel(CsvFileInfo const & info) {
         "<b>Quote Character:</b> %8<br>"
         "<b>Trim Whitespace:</b> %9"
     )
-    .arg(fi.fileName())
-    .arg(file_size_str)
+    .arg(fi.fileName(), file_size_str)
     .arg(info.total_lines)
     .arg(info.data_rows)
     .arg(info.detected_columns)
-    .arg(delim_display)
-    .arg(header_info)
-    .arg(cfg.quote_char.isEmpty() ? tr("(none)") : cfg.quote_char)
-    .arg(cfg.trim_whitespace ? tr("Yes") : tr("No"));
+    .arg(delim_display,
+         header_info,
+         cfg.quote_char.isEmpty() ? tr("(none)") : cfg.quote_char,
+         cfg.trim_whitespace ? tr("Yes") : tr("No"));
 
     ui->infoLabel->setText(text);
 }

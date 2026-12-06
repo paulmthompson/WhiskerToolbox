@@ -57,12 +57,12 @@ void registerTypes(EditorRegistry * registry,
 
                                 // Connect widget's requestTimeChange signal to EditorRegistry
                                 // This allows the widget to request time changes during video export
-                                QObject::connect(widget, &Export_Video_Widget::requestTimeChange,
-                                                 [reg](TimePosition position) {
-                                                     if (reg) {
+                                if (reg) {
+                                    QObject::connect(widget, &Export_Video_Widget::requestTimeChange,
+                                                     reg, [reg](TimePosition position) {
                                                          reg->setCurrentTime(position);
-                                                     }
-                                                 });
+                                                     });
+                                }
 
                                 // Set explicit minimum size constraints
                                 widget->setMinimumSize(400, 600);

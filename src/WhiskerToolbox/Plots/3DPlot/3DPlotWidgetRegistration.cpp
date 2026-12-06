@@ -99,7 +99,7 @@ void registerTypes(EditorRegistry * registry,
                                // This allows the 3D plot to navigate to a specific time position
                                if (reg) {
                                    QObject::connect(view, &ThreeDPlotWidget::timePositionSelected,
-                                                    [reg](TimePosition position) {
+                                                    reg, [reg](TimePosition position) {
                                                         // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                         reg->setCurrentTime(position);
                                                     });

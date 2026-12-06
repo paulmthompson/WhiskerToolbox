@@ -82,7 +82,7 @@ void registerTypes(EditorRegistry * registry,
 
                                 if (reg) {
                                     QObject::connect(view, &LinePlotWidget::timePositionSelected,
-                                                     [reg](TimePosition position) {
+                                                     reg, [reg](TimePosition position) {
                                                          reg->setCurrentTime(position);
                                                      });
                                 }

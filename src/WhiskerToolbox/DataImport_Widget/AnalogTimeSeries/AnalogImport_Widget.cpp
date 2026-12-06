@@ -141,8 +141,8 @@ void AnalogImport_Widget::_handleBinaryLoadRequested(BinaryAnalogLoaderOptions c
                                      tr("Loaded %1 channels with %2 total samples from '%3'%4")
                                              .arg(result.channels.size())
                                              .arg(total_samples)
-                                             .arg(QString::fromStdString(analog_key))
-                                             .arg(result.tensor ? tr(" (tensor-backed)") : QString()));
+                                             .arg(QString::fromStdString(analog_key),
+                                                  result.tensor ? tr(" (tensor-backed)") : QString()));
 
             // Emit for the first channel (or a representative)
             emit importCompleted(QString::fromStdString(analog_key + "_ch0"), "AnalogTimeSeries");

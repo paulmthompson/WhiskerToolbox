@@ -193,7 +193,7 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows the scatter plot to navigate to a specific time position
                                 if (reg) {
                                     QObject::connect(view, &ScatterPlotWidget::timePositionSelected,
-                                                     [reg](TimePosition const & position) {
+                                                     reg, [reg](TimePosition const & position) {
                                                          // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                          reg->setCurrentTime(position);
                                                      });

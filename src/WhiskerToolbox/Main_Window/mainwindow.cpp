@@ -464,8 +464,10 @@ void MainWindow::_createActions() {
         _recent_workspaces_menu = new QMenu(QStringLiteral("Recent Workspaces"), file_menu);
         // Insert after the Open Workspace action
         auto * after_action = ui->actionLoad_Layout;
-        file_menu->insertMenu(file_menu->actions().indexOf(after_action) < file_menu->actions().size() - 1
-                                      ? file_menu->actions()[file_menu->actions().indexOf(after_action) + 1]
+        auto const file_actions = file_menu->actions();
+        auto const after_idx = file_actions.indexOf(after_action);
+        file_menu->insertMenu((after_idx >= 0 && after_idx + 1 < file_actions.size())
+                                      ? file_actions.at(after_idx + 1)
                                       : nullptr,
                               _recent_workspaces_menu);
 

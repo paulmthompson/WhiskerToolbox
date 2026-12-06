@@ -151,14 +151,9 @@ void NpyExplorer_Widget::_updateInfoPanel(NpyFileInfo const & info) {
         "<b>Memory Layout:</b> %7<br>"
         "<b>File Size:</b> %8"
     )
-    .arg(QFileInfo(_current_file_path).fileName())
-    .arg(type_str)
-    .arg(info.dtype_str)
-    .arg(shape_str)
+    .arg(QFileInfo(_current_file_path).fileName(), type_str, info.dtype_str, shape_str)
     .arg(info.total_elements)
-    .arg(byte_order_str)
-    .arg(layout_str)
-    .arg(file_size_str);
+    .arg(byte_order_str, layout_str, file_size_str);
 
     ui->infoLabel->setText(text);
 }
