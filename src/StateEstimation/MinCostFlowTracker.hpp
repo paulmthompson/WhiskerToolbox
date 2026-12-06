@@ -375,9 +375,7 @@ private:
             return {};
         }
         int const start_meta_index = pos_opt->start_meta_index;
-        size_t const start_member_index = pos_opt->start_member_index;
         int const end_meta_index = pos_opt->end_meta_index;
-        size_t const end_member_index = pos_opt->end_member_index;
 
         int const num_meta = static_cast<int>(meta_nodes_trimmed.size());
         int const source_node = num_meta;
@@ -1020,7 +1018,6 @@ private:
                         // Check if this chain was ambiguous but N-scan failed
                         if (ambiguous_chain_indices.count(chain_idx) > 0) {
                             auto & chain = active_chains[chain_idx];
-                            auto & node = meta_nodes[chain.meta_node_idx];
 
                             // N-scan failed - terminate chain
                             // Finalize chain into a meta-node upon termination
@@ -1318,12 +1315,10 @@ private:
         // Check condition 2: multiple chains compete for same candidate
         for (size_t cand_idx = 0; cand_idx < num_candidates; ++cand_idx) {
             int count_below_threshold = 0;
-            size_t competing_chain = 0;
             for (size_t chain_idx = 0; chain_idx < num_chains; ++chain_idx) {
                 if (cost_matrix(static_cast<Eigen::Index>(chain_idx),
                                 static_cast<Eigen::Index>(cand_idx)) < threshold) {
                     ++count_below_threshold;
-                    competing_chain = chain_idx;
                 }
             }
             if (count_below_threshold >= 2) {

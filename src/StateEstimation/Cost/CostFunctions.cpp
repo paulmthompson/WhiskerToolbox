@@ -67,11 +67,6 @@ CostFunction createMahalanobisCostFunction(Eigen::MatrixXd const & H,
             // Throttle logging to once per second to avoid spam
             if (failure_count == 0 ||
                 std::chrono::duration_cast<std::chrono::seconds>(now - last_log_time).count() >= 1) {
-
-                double condition_number = svd.singularValues()(0) /
-                                          (svd.singularValues()(svd.singularValues().size() - 1) + kTinyDenomEps);
-                double determinant = innovation_covariance.determinant();
-
                 last_log_time = now;
                 failure_count = 0;
             }
