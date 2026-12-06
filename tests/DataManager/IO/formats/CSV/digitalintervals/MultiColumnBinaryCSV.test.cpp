@@ -166,9 +166,10 @@ TEST_CASE("MultiColumnBinaryCSV - TimeFrame options defaults", "[DataManager][Di
 }
 
 TEST_CASE("MultiColumnBinaryCSV - Schema annotations", "[DataManager][DigitalInterval][MultiColumnBinary]") {
-    SECTION("Loader options schema") {
+    SECTION("Loader format schema") {
         auto const schema = getMultiColumnBinaryCSVLoaderSchema();
-        REQUIRE(schema.fields.size() == 7);
+        REQUIRE(schema.fields.size() == 6);
+        CHECK(schema.field("filepath") == nullptr);
         for (auto const & field: schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -179,9 +180,10 @@ TEST_CASE("MultiColumnBinaryCSV - Schema annotations", "[DataManager][DigitalInt
         CHECK(delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
     }
 
-    SECTION("TimeFrame options schema") {
+    SECTION("TimeFrame format schema") {
         auto const schema = getMultiColumnBinaryCSVTimeFrameSchema();
-        REQUIRE(schema.fields.size() == 5);
+        REQUIRE(schema.fields.size() == 4);
+        CHECK(schema.field("filepath") == nullptr);
         for (auto const & field: schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());

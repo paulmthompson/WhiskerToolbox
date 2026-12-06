@@ -6,6 +6,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/core/LoaderInfo.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
@@ -14,7 +15,9 @@
 #include "IO/formats/CSV/lines/Line_Data_CSV_Schema.hpp"
 #include "IO/formats/Numpy/NumpyFormatLoader.hpp"
 #include "IO/formats/Numpy/tensordata/Tensor_Data_numpy_Schema.hpp"
+#include "Lines/Line_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #ifdef ENABLE_CAPNPROTO
 #include "IO/formats/CapnProto/CapnProtoFormatLoader.hpp"
@@ -29,6 +32,7 @@
 #endif
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -439,16 +443,18 @@ TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVIntervalLoaderOptions via getLoaderInfo") {
+    SECTION("CSVIntervalLoadFormat and MultiColumnBinaryCSV via getLoaderInfo") {
         auto interval_loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
-        REQUIRE(interval_loaders.size() == 1);
+        REQUIRE(interval_loaders.size() == 2);
 
         auto const & info = interval_loaders[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::DigitalInterval);
         CHECK(info.supports_batch);
+        CHECK_FALSE(info.is_directory);
 
-        REQUIRE(info.schema.fields.size() == 5);
+        REQUIRE(info.schema.fields.size() == 4);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -465,16 +471,36 @@ TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
         auto const * end_col = info.schema.field("end_column");
         REQUIRE(end_col != nullptr);
         CHECK(end_col->min_value == std::optional<double>{0.0});
+
+        auto const & bin_info = interval_loaders[1];
+        CHECK(bin_info.format == "csv_binary_state");
+        CHECK(bin_info.data_type == DM_DataType::DigitalInterval);
+        CHECK(bin_info.supports_batch);
+        REQUIRE(bin_info.schema.fields.size() == 6);
+        CHECK(bin_info.schema.field("filepath") == nullptr);
+        for (auto const & field: bin_info.schema.fields) {
+            INFO("Checking tooltip for binary_state field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
+
+        auto time_loaders = registry.getSupportedLoadFormats(DM_DataType::Time);
+        REQUIRE(time_loaders.size() == 1);
+        CHECK(time_loaders[0].format == "csv_binary_state");
+        REQUIRE(time_loaders[0].schema.fields.size() == 4);
+        CHECK(time_loaders[0].schema.field("filepath") == nullptr);
     }
 
-    SECTION("CSVIntervalSaverOptions via getSaverInfo") {
+    SECTION("CSVIntervalSaveFormat via getSaverInfo") {
         auto interval_savers = registry.getSupportedSaveFormats(DM_DataType::DigitalInterval);
         REQUIRE(interval_savers.size() == 1);
 
         auto const & info = interval_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::DigitalInterval);
-        REQUIRE(info.schema.fields.size() == 6);
+        REQUIRE(info.schema.fields.size() == 4);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
 
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
@@ -488,16 +514,18 @@ TEST_CASE("CSVLoader Line loader and saver schemas are annotated",
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<CSVLoader>());
 
-    SECTION("CSVSingleFileLineLoaderOptions via getLoaderInfo") {
+    SECTION("CSVSingleFileLineLoadFormat and CSVMultiFileLineLoadFormat via getLoaderInfo") {
         auto line_loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
-        REQUIRE(line_loaders.size() == 1);
+        REQUIRE(line_loaders.size() == 2);
 
         auto const & info = line_loaders[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Line);
         CHECK_FALSE(info.supports_batch);
+        CHECK_FALSE(info.is_directory);
 
-        REQUIRE(info.schema.fields.size() == 7);
+        REQUIRE(info.schema.fields.size() == 6);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -511,35 +539,52 @@ TEST_CASE("CSVLoader Line loader and saver schemas are annotated",
         auto const * delimiter = info.schema.field("delimiter");
         REQUIRE(delimiter != nullptr);
         CHECK_FALSE(delimiter->is_optional);
+
+        auto const & multi_info = line_loaders[1];
+        CHECK(multi_info.format == "csv_multi");
+        CHECK(multi_info.data_type == DM_DataType::Line);
+        CHECK(multi_info.is_directory);
+        CHECK(multi_info.file_filter.empty());
+        REQUIRE(multi_info.schema.fields.size() == 7);
+        CHECK(multi_info.schema.field("parent_dir") == nullptr);
+        for (auto const & field: multi_info.schema.fields) {
+            INFO("Checking tooltip for multi-file line loader field: " << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+        }
     }
 
-    SECTION("CSVSingleFileLineSaverOptions via getSaverInfo") {
+    SECTION("CSVSingleFileLineSaveFormat and CSVMultiFileLineSaveFormat via getSaverInfo") {
         auto line_savers = registry.getSupportedSaveFormats(DM_DataType::Line);
-        REQUIRE(line_savers.size() == 1);
+        REQUIRE(line_savers.size() == 2);
 
         auto const & info = line_savers[0];
         CHECK(info.format == "csv");
         CHECK(info.data_type == DM_DataType::Line);
-        REQUIRE(info.schema.fields.size() == 7);
+        CHECK_FALSE(info.is_directory);
+        REQUIRE(info.schema.fields.size() == 5);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("parent_dir") == nullptr);
+        CHECK(info.schema.field("has_header") != nullptr);
 
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
-    }
 
-    SECTION("CSVMultiFileLineLoaderOptions and CSVMultiFileLineSaverOptions schemas") {
-        auto const multi_load = getCSVMultiFileLineLoaderSchema();
-        REQUIRE(multi_load.fields.size() == 8);
-        for (auto const & field: multi_load.fields) {
-            INFO("Checking tooltip for field: " << field.name);
-            CHECK_FALSE(field.tooltip.empty());
-        }
-
-        auto const multi_save = getCSVMultiFileLineSaverSchema();
-        REQUIRE(multi_save.fields.size() == 8);
-        for (auto const & field: multi_save.fields) {
-            INFO("Checking tooltip for field: " << field.name);
+        auto const & multi_info = line_savers[1];
+        CHECK(multi_info.format == "csv_multi");
+        CHECK(multi_info.data_type == DM_DataType::Line);
+        CHECK(multi_info.is_directory);
+        CHECK(multi_info.file_filter.empty());
+        REQUIRE(multi_info.schema.fields.size() == 7);
+        CHECK(multi_info.schema.field("parent_dir") == nullptr);
+        CHECK(multi_info.schema.field("has_header") != nullptr);
+        auto const * pad = multi_info.schema.field("frame_id_padding");
+        REQUIRE(pad != nullptr);
+        CHECK(pad->min_value == std::optional<double>{1.0});
+        CHECK(pad->max_value == std::optional<double>{10.0});
+        for (auto const & field: multi_info.schema.fields) {
+            INFO("Checking tooltip for multi-file line saver field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
     }
@@ -1156,6 +1201,190 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
                             .success);
         CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalEvent, csv_path,
                                      nlohmann::json{{"delimiter", ""}})
+                            .success);
+    }
+
+    SECTION("CSVInterval round-trip, start/end columns, legacy keys, csv_binary_state, and validation") {
+        auto const csv_path = (tmp_dir / "pilot_intervals.csv").string();
+        std::vector<TimeFrameInterval> const intervals = {
+                {TimeFrameIndex{10}, TimeFrameIndex{25}},
+                {TimeFrameIndex{50}, TimeFrameIndex{75}},
+                {TimeFrameIndex{100}, TimeFrameIndex{150}},
+        };
+        DigitalIntervalSeries const series(intervals);
+
+        nlohmann::json const save_cfg = {
+                {"delimiter", "\t"},
+                {"line_delim", "\r\n"},
+                {"has_header", true},
+                {"header", "Start\tEnd"},
+        };
+        REQUIRE(registry.trySave("csv", DM_DataType::DigitalInterval, csv_path, save_cfg, &series)
+                        .success);
+
+        nlohmann::json const load_cfg = {
+                {"delimiter", "\t"},
+                {"has_header", true},
+                {"start_column", 0},
+                {"end_column", 1},
+        };
+        auto const load_res =
+                registry.tryLoad("csv", DM_DataType::DigitalInterval, csv_path, load_cfg);
+        REQUIRE(load_res.success);
+        auto loaded = std::get<std::shared_ptr<DigitalIntervalSeries>>(load_res.data);
+        REQUIRE(loaded != nullptr);
+        REQUIRE(loaded->size() == 3);
+        for (std::size_t i = 0; i < intervals.size(); ++i) {
+            CHECK(loaded->getStoredInterval(i).start == intervals[i].start);
+            CHECK(loaded->getStoredInterval(i).end == intervals[i].end);
+        }
+
+        // Non-default start_column/end_column work directly via CSVIntervalLoadFormat (fixes legacy bug)
+        auto const custom_cols_path = (tmp_dir / "custom_cols_intervals.csv").string();
+        {
+            std::ofstream f(custom_cols_path);
+            f << "Meta,End,Start\r\nx,25,10\r\ny,75,50\r\n";
+        }
+        auto const custom_res = registry.tryLoad(
+                "csv", DM_DataType::DigitalInterval, custom_cols_path,
+                nlohmann::json{{"delimiter", ","},
+                               {"has_header", true},
+                               {"start_column", 2},
+                               {"end_column", 1}});
+        REQUIRE(custom_res.success);
+        auto custom_loaded = std::get<std::shared_ptr<DigitalIntervalSeries>>(custom_res.data);
+        REQUIRE(custom_loaded != nullptr);
+        REQUIRE(custom_loaded->size() == 2);
+        CHECK(custom_loaded->getStoredInterval(0).start == TimeFrameIndex{10});
+        CHECK(custom_loaded->getStoredInterval(0).end == TimeFrameIndex{25});
+
+        // Legacy "save_header" / "skip_header" compatibility
+        auto const legacy_path = (tmp_dir / "legacy_intervals.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::DigitalInterval, legacy_path,
+                                 nlohmann::json{{"save_header", false}}, &series)
+                        .success);
+        auto const legacy_load = registry.tryLoad(
+                "csv", DM_DataType::DigitalInterval, legacy_path,
+                nlohmann::json{{"skip_header", false}});
+        REQUIRE(legacy_load.success);
+        CHECK(std::get<std::shared_ptr<DigitalIntervalSeries>>(legacy_load.data)->size() == 3);
+
+        // Validation catches negative column index and empty delimiter
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalInterval, csv_path,
+                                     nlohmann::json{{"start_column", -1}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalInterval, csv_path,
+                                     nlohmann::json{{"delimiter", ""}})
+                            .success);
+
+        // Multi-column binary-state DigitalInterval and TimeFrame via format "csv_binary_state"
+        auto const bin_path = (tmp_dir / "binary_state.tsv").string();
+        {
+            std::ofstream f(bin_path);
+            f << "preamble\n";
+            f << "Time\tch0\tch1\n";
+            f << "0.0\t0.0\t1.0\n";
+            f << "1.0\t1.0\t1.0\n";
+            f << "2.0\t1.0\t0.0\n";
+            f << "3.0\t0.0\t0.0\n";
+        }
+        auto const bin_res = registry.tryLoad(
+                "csv_binary_state", DM_DataType::DigitalInterval, bin_path,
+                nlohmann::json{{"header_lines_to_skip", 1},
+                               {"time_column", 0},
+                               {"data_column", 1},
+                               {"delimiter", "\t"},
+                               {"binary_threshold", 0.5}});
+        REQUIRE(bin_res.success);
+        auto bin_loaded = std::get<std::shared_ptr<DigitalIntervalSeries>>(bin_res.data);
+        REQUIRE(bin_loaded != nullptr);
+        REQUIRE(bin_loaded->size() == 1);
+        CHECK(bin_loaded->getStoredInterval(0).start == TimeFrameIndex{1});
+        CHECK(bin_loaded->getStoredInterval(0).end == TimeFrameIndex{2});
+
+        auto const tf_res = registry.tryLoad(
+                "csv_binary_state", DM_DataType::Time, bin_path,
+                nlohmann::json{{"header_lines_to_skip", 1},
+                               {"time_column", 0},
+                               {"delimiter", "\t"},
+                               {"sampling_rate", 10.0}});
+        REQUIRE(tf_res.success);
+        auto tf_loaded = std::get<std::shared_ptr<TimeFrame>>(tf_res.data);
+        REQUIRE(tf_loaded != nullptr);
+        CHECK(tf_loaded->getTotalFrameCount() == 4);
+    }
+
+    SECTION("CSVLine single-file and csv_multi directory round-trip and validation") {
+        std::map<TimeFrameIndex, std::vector<Line2D>> input;
+        input[TimeFrameIndex{0}].push_back(Line2D{{1.5f, 2.5f}, {3.5f, 4.5f}});
+        input[TimeFrameIndex{12}].push_back(Line2D{{10.0f, 20.0f}, {30.0f, 40.0f}});
+        LineData const line_data(input);
+
+        // Single-file save & load with path-free JSON
+        auto const single_path = (tmp_dir / "pilot_lines.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::Line, single_path,
+                                 nlohmann::json{{"delimiter", ";"},
+                                                {"line_delim", "\r\n"},
+                                                {"has_header", true},
+                                                {"header", "Frame,X,Y"},
+                                                {"precision", 2}},
+                                 &line_data)
+                        .success);
+
+        auto const single_res = registry.tryLoad(
+                "csv", DM_DataType::Line, single_path,
+                nlohmann::json{{"delimiter", ","},
+                               {"coordinate_delimiter", ";"},
+                               {"has_header", true},
+                               {"width", 640},
+                               {"height", 480}});
+        REQUIRE(single_res.success);
+        auto single_loaded = std::get<std::shared_ptr<LineData>>(single_res.data);
+        REQUIRE(single_loaded != nullptr);
+        CHECK(single_loaded->getImageSize().width == 640);
+        CHECK(single_loaded->getImageSize().height == 480);
+        CHECK(single_loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
+        CHECK(single_loaded->getAtTime(TimeFrameIndex{12}).size() == 1);
+
+        // Multi-file save & load via "csv_multi" with pure path-free JSON (uses filepath directly as dir)
+        auto const multi_dir = (tmp_dir / "pilot_lines_multi").string();
+        REQUIRE(registry.trySave("csv_multi", DM_DataType::Line, multi_dir,
+                                 nlohmann::json{{"delimiter", "\t"},
+                                                {"line_delim", "\r\n"},
+                                                {"has_header", true},
+                                                {"header", "X\tY"},
+                                                {"precision", 2},
+                                                {"frame_id_padding", 6},
+                                                {"overwrite_existing", true}},
+                                 &line_data)
+                        .success);
+        CHECK(std::filesystem::exists(std::filesystem::path(multi_dir) / "000000.csv"));
+        CHECK(std::filesystem::exists(std::filesystem::path(multi_dir) / "000012.csv"));
+
+        auto const multi_res = registry.tryLoad(
+                "csv_multi", DM_DataType::Line, multi_dir,
+                nlohmann::json{{"delimiter", "\t"},
+                               {"x_column", 0},
+                               {"y_column", 1},
+                               {"has_header", true}});
+        REQUIRE(multi_res.success);
+        auto multi_loaded = std::get<std::shared_ptr<LineData>>(multi_res.data);
+        REQUIRE(multi_loaded != nullptr);
+        CHECK(multi_loaded->getAtTime(TimeFrameIndex{0}).size() == 1);
+        CHECK(multi_loaded->getAtTime(TimeFrameIndex{12}).size() == 1);
+
+        // Validation checks
+        CHECK_FALSE(registry.tryLoad("csv", DM_DataType::Line, single_path,
+                                     nlohmann::json{{"height", 0}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("csv_multi", DM_DataType::Line, multi_dir,
+                                     nlohmann::json{{"x_column", -1}})
+                            .success);
+        CHECK_FALSE(registry.trySave("csv_multi", DM_DataType::Line, multi_dir,
+                                     nlohmann::json{{"frame_id_padding", 0}}, &line_data)
+                            .success);
+        CHECK_FALSE(registry.trySave("csv", DM_DataType::Line, single_path,
+                                     nlohmann::json{{"precision", 99}}, &line_data)
                             .success);
     }
 

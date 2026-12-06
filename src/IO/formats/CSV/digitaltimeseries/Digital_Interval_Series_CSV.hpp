@@ -3,6 +3,7 @@
 
 #include "datamanagerio_export.h"
 
+#include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <string>
@@ -13,26 +14,59 @@ class DigitalIntervalSeries;
 DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load_digital_series_from_csv(std::string const & filename, char delimiter = ' ');
 
 /**
+ * @brief Path-free format options for loading DigitalIntervalSeries from a CSV file.
+ *
+ * The CSV should have at least two columns: start and end indices for each interval.
+ */
+struct CSVIntervalLoadFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};///< Character separating columns
+    bool has_header = false;                         ///< Whether the first row is a header line to skip
+    parameter_schema::NonNegativeInt start_column{0};///< 0-based column index for interval start values
+    parameter_schema::NonNegativeInt end_column{1};  ///< 0-based column index for interval end values
+};
+
+/**
+ * @brief Path-free format options for saving DigitalIntervalSeries to a CSV file.
+ */
+struct CSVIntervalSaveFormat {
+    parameter_schema::ColumnDelimiter delimiter{","};///< Delimiter between start and end columns
+    parameter_schema::LineDelimiter line_delim{"\n"};///< Line ending delimiter
+    bool has_header = true;                          ///< Whether to write a header row as the first line
+    std::string header = "Start,End";                ///< Header text to write when has_header is true
+};
+
+/**
+ * @brief Load digital interval series data from a CSV file using path-free format options.
+ *
+ * @param filepath Path to the CSV file
+ * @param format   Format options (delimiter, header, start/end columns)
+ * @return Vector of TimeFrameInterval objects loaded from the CSV file
+ */
+DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(
+        std::string const & filepath,
+        CSVIntervalLoadFormat const & format = {});
+
+/**
+ * @brief Save DigitalIntervalSeries to a CSV file using path-free format options.
+ *
+ * Uses atomic writes: data is written to a temporary file and then
+ * renamed over the target to prevent corruption on crash.
+ *
+ * @param filepath      Destination CSV file path.
+ * @param interval_data Non-null pointer to the DigitalIntervalSeries to save (non-owning, caller retains ownership).
+ * @param format        Format options (delimiters, header).
+ * @return true on success, false on I/O error.
+ *
+ * @pre interval_data must not be null.
+ */
+DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
+                               DigitalIntervalSeries const * interval_data,
+                               CSVIntervalSaveFormat const & format = {});
+
+/**
  * @struct CSVIntervalLoaderOptions
  *
- * @brief Options for loading DigitalIntervalSeries data from a CSV file.
- * 
- * The CSV should have two columns: Start and End for each interval.
- *
- * @var CSVIntervalLoaderOptions::filepath
- * The path to the CSV file to load.
- *
- * @var CSVIntervalLoaderOptions::delimiter
- * The delimiter used between columns. Defaults to ",".
- *
- * @var CSVIntervalLoaderOptions::has_header
- * Whether the file has a header row that should be skipped. Defaults to false.
- *
- * @var CSVIntervalLoaderOptions::start_column
- * The column index (0-based) for the start time values. Defaults to 0.
- *
- * @var CSVIntervalLoaderOptions::end_column
- * The column index (0-based) for the end time values. Defaults to 1.
+ * @brief Legacy options for loading DigitalIntervalSeries data from a CSV file (bundles filepath).
  */
 struct CSVIntervalLoaderOptions {
     std::string filepath;
@@ -43,37 +77,14 @@ struct CSVIntervalLoaderOptions {
 };
 
 /**
- * @brief Load digital interval series data from CSV using specified options
- *
- * @param options Configuration options for loading
- * @return Vector of Interval objects loaded from the CSV file
+ * @brief Load digital interval series data from CSV (legacy adapter forwarding to load(filepath, CSVIntervalLoadFormat))
  */
 DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(CSVIntervalLoaderOptions const & options);
 
 /**
  * @struct CSVIntervalSaverOptions
  *
- * @brief Options for saving DigitalIntervalSeries data to a CSV file.
- * 
- * The CSV will typically have two columns: Start and End for each interval.
- *
- * @var CSVIntervalSaverOptions::filename
- * The name of the file to save the data to (e.g., "intervals.csv").
- *
- * @var CSVIntervalSaverOptions::parent_dir
- * The directory where the file will be saved. Defaults to ".".
- *
- * @var CSVIntervalSaverOptions::delimiter
- * The delimiter to use between columns. Defaults to ",".
- *
- * @var CSVIntervalSaverOptions::line_delim
- * The line delimiter to use. Defaults to "\n".
- *
- * @var CSVIntervalSaverOptions::save_header
- * Whether to save a header row. Defaults to true.
- *
- * @var CSVIntervalSaverOptions::header
- * The header string to use if save_header is true. Defaults to "Start,End".
+ * @brief Legacy options for saving DigitalIntervalSeries data to a CSV file (bundles filename/parent_dir).
  */
 struct CSVIntervalSaverOptions {
     std::string filename = "intervals_output.csv";
@@ -84,17 +95,8 @@ struct CSVIntervalSaverOptions {
     std::string header = "Start,End";
 };
 
-
 /**
- * @brief Save DigitalIntervalSeries to a CSV file.
- *
- * Uses atomic writes: data is written to a temporary file and then
- * renamed over the target to prevent corruption on crash.
- *
- * @param interval_data Non-null pointer to the DigitalIntervalSeries to save.
- * @param opts          Saver options (directory, filename, delimiters, header).
- * @return true on success, false on I/O error.
- *
+ * @brief Save DigitalIntervalSeries to a CSV file (legacy adapter forwarding to save(filepath, interval_data, CSVIntervalSaveFormat))
  * @pre interval_data must not be null.
  */
 DATAMANAGERIO_EXPORT bool save(DigitalIntervalSeries const * interval_data,

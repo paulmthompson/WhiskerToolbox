@@ -8,6 +8,7 @@
 #include "digitaltimeseries/Digital_Interval_Series_CSV.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/MultiColumnBinaryCSV.hpp"
+#include "digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/ImageSize.hpp"
@@ -19,6 +20,7 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "lines/Line_Data_CSV.hpp"
 #include "lines/Line_Data_CSV_Schema.hpp"
 #include "mask/Mask_Data_CSV.hpp"
@@ -88,11 +90,19 @@ LoadResult CSVLoader::load(std::string const & filepath,
         case DM_DataType::DigitalInterval: {
             // Check for binary_state layout
             std::string const csv_layout = config.value("csv_layout", "intervals");
-            if (csv_layout == "binary_state") {
+            std::string const format = config.value("format", "csv");
+            bool const has_binary_state_keys =
+                    config.is_object() &&
+                    (config.contains("header_lines_to_skip") ||
+                     config.contains("binary_threshold") ||
+                     config.contains("data_column"));
+            if (csv_layout == "binary_state" || format == "csv_binary_state" || has_binary_state_keys) {
                 return loadDigitalIntervalBinaryState(filepath, config);
             }
             return loadDigitalIntervalCSV(filepath, config);
         }
+        case DM_DataType::Time:
+            return loadTimeFrameBinaryStateCSV(filepath, config);
         case DM_DataType::Tensor:
             return loadTensorDataCSV(filepath, config);
         default:
@@ -118,8 +128,15 @@ bool CSVLoader::supportsFormat(std::string const & format, DM_DataType dataType)
         return true;
     }
 
-    // Support csv_multi directory format for DigitalEvent
-    if (format == "csv_multi" && dataType == DM_DataType::DigitalEvent) {
+    // Support csv_multi directory format for DigitalEvent and Line
+    if (format == "csv_multi" &&
+        (dataType == DM_DataType::DigitalEvent || dataType == DM_DataType::Line)) {
+        return true;
+    }
+
+    // Support csv_binary_state format for DigitalInterval and Time
+    if (format == "csv_binary_state" &&
+        (dataType == DM_DataType::DigitalInterval || dataType == DM_DataType::Time)) {
         return true;
     }
 
@@ -130,6 +147,10 @@ bool CSVLoader::supportsBatchLoading(std::string const & format,
                                      DM_DataType dataType) const {
     if (format == "csv_multi") {
         return dataType == DM_DataType::DigitalEvent;
+    }
+
+    if (format == "csv_binary_state") {
+        return dataType == DM_DataType::DigitalInterval;
     }
 
     if (format != "csv" && format != "dlc_csv") {
@@ -152,11 +173,12 @@ BatchLoadResult CSVLoader::loadBatch(std::string const & filepath,
         case DM_DataType::DigitalEvent:
             return loadDigitalEventCSVBatch(filepath, config);
         case DM_DataType::DigitalInterval: {
-            // Check for binary_state layout with all_columns
+            // Check for binary_state layout with all_columns (or explicit csv_binary_state format)
             std::string const csv_layout = config.value("csv_layout", "intervals");
+            std::string const format = config.value("format", "csv");
             bool const all_columns = config.value("all_columns", false);
 
-            if (csv_layout == "binary_state" && all_columns) {
+            if ((csv_layout == "binary_state" && all_columns) || format == "csv_binary_state") {
                 return loadDigitalIntervalBinaryStateBatch(filepath, config);
             }
             // Fall through to single load
@@ -233,80 +255,57 @@ std::string CSVLoader::getLoaderName() const {
 LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
                                       nlohmann::json const & config) {
     try {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         std::vector<std::pair<TimeFrameIndex, Line2D>> line_map;
+        std::optional<int> opt_width;
+        std::optional<int> opt_height;
 
-        if (config.contains("multi_file") && config["multi_file"] == true) {
-            // Multi-file CSV loading
-            CSVMultiFileLineLoaderOptions opts;
-            opts.parent_dir = filepath;
-
-            if (config.contains("delimiter")) {
-                opts.delimiter = config["delimiter"];
-            }
-            if (config.contains("x_column")) {
-                opts.x_column = config["x_column"];
-            }
-            if (config.contains("y_column")) {
-                opts.y_column = config["y_column"];
-            }
-            if (config.contains("has_header")) {
-                opts.has_header = config["has_header"];
-            }
-            if (config.contains("height")) {
-                opts.height = config["height"].get<int>();
-            }
-            if (config.contains("width")) {
-                opts.width = config["width"].get<int>();
+        bool const is_multi_file = obj.value("multi_file", false) ||
+                                   obj.value("format", "") == "csv_multi" ||
+                                   std::filesystem::is_directory(filepath);
+        if (is_multi_file) {
+            auto fmt_result = parseJson<CSVMultiFileLineLoadFormat>(obj);
+            if (!fmt_result) {
+                auto const err = fmt_result.error();
+                return LoadResult("CSVMultiFileLineLoader parsing failed: " +
+                                  std::string(err ? err->what() : "unknown error"));
             }
 
-            if (auto err = ::validate(opts)) {
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
                 return LoadResult("CSVMultiFileLineLoader validation failed: " + *err);
             }
 
-            line_map = ::load(opts);
+            if (fmt.width.has_value()) opt_width = fmt.width->value;
+            if (fmt.height.has_value()) opt_height = fmt.height->value;
+            line_map = ::load(filepath, fmt);
         } else {
-            // Single-file CSV loading
-            CSVSingleFileLineLoaderOptions opts;
-            opts.filepath = filepath;
-
-            if (config.contains("delimiter")) {
-                opts.delimiter = config["delimiter"];
-            }
-            if (config.contains("coordinate_delimiter")) {
-                opts.coordinate_delimiter = config["coordinate_delimiter"];
-            }
-            if (config.contains("has_header")) {
-                opts.has_header = config["has_header"];
-            }
-            if (config.contains("header_identifier")) {
-                opts.header_identifier = config["header_identifier"];
-            }
-            if (config.contains("height")) {
-                opts.height = config["height"].get<int>();
-            }
-            if (config.contains("width")) {
-                opts.width = config["width"].get<int>();
+            auto fmt_result = parseJson<CSVSingleFileLineLoadFormat>(obj);
+            if (!fmt_result) {
+                auto const err = fmt_result.error();
+                return LoadResult("CSVSingleFileLineLoader parsing failed: " +
+                                  std::string(err ? err->what() : "unknown error"));
             }
 
-            if (auto err = ::validate(opts)) {
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
                 return LoadResult("CSVSingleFileLineLoader validation failed: " + *err);
             }
 
-            line_map = ::load(opts);
+            if (fmt.width.has_value()) opt_width = fmt.width->value;
+            if (fmt.height.has_value()) opt_height = fmt.height->value;
+            line_map = ::load(filepath, fmt);
         }
 
         // Create LineData directly using the range constructor
         auto line_data = std::make_shared<LineData>(std::move(line_map));
 
-        // Apply image size if specified in config
-        // Check new-style height/width fields first, fall back to legacy image_width/image_height
-        if (config.contains("height") && config.contains("width")) {
-            int const width = config["width"];
-            int const height = config["height"];
-            line_data->setImageSize(ImageSize{width, height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
+        if (opt_width.has_value() && opt_height.has_value()) {
+            line_data->setImageSize(ImageSize{*opt_width, *opt_height});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             line_data->setImageSize(ImageSize{width, height});
         }
 
@@ -322,45 +321,55 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
                                       void const * data) {
     try {
         auto const * line_data = static_cast<LineData const *>(data);
+        nlohmann::json const normalized = normalizeSaveConfig(config);
 
-        std::string const save_type = config.value("save_type", "single");
+        bool const has_explicit_save_type = normalized.contains("save_type");
+        std::string const save_type = normalized.value("save_type", "single");
+        bool const is_multi =
+                (save_type == "multi") ||
+                (!has_explicit_save_type &&
+                 (normalized.value("format", "") == "csv_multi" ||
+                  normalized.contains("frame_id_padding") ||
+                  normalized.contains("overwrite_existing") ||
+                  std::filesystem::is_directory(filepath)));
 
-        if (save_type == "single") {
-            CSVSingleFileLineSaverOptions save_opts;
-
-            std::filesystem::path const path(filepath);
-            save_opts.parent_dir = path.parent_path().string();
-            save_opts.filename = path.filename().string();
-
-            if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-            if (config.contains("filename")) save_opts.filename = config["filename"];
-            if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-            if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-            if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-            if (config.contains("header")) save_opts.header = config["header"];
-            if (config.contains("precision")) save_opts.precision = config["precision"];
-
-            bool const ok = ::save(line_data, save_opts);
-            if (!ok) {
-                return LoadResult("CSV line save failed: I/O error writing file");
+        if (is_multi) {
+            auto fmt_result = parseJson<CSVMultiFileLineSaveFormat>(normalized);
+            if (!fmt_result) {
+                auto const err = fmt_result.error();
+                return LoadResult("CSV multi-file line save parsing failed: " +
+                                  std::string(err ? err->what() : "unknown error"));
             }
 
-        } else if (save_type == "multi") {
-            CSVMultiFileLineSaverOptions save_opts;
-            save_opts.parent_dir = config.value("parent_dir", ".");
-            if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-            if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-            if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-            if (config.contains("header")) save_opts.header = config["header"];
-            if (config.contains("precision")) save_opts.precision = config["precision"];
-            if (config.contains("frame_id_padding")) save_opts.frame_id_padding = config["frame_id_padding"];
-            if (config.contains("overwrite_existing")) save_opts.overwrite_existing = config["overwrite_existing"];
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSV multi-file line save validation failed: " + *err);
+            }
 
-            bool const ok = ::save(line_data, save_opts);
+            std::string const target_dir =
+                    normalized.contains("parent_dir") ? normalized["parent_dir"].get<std::string>() : filepath;
+            bool const ok = ::save(target_dir, line_data, fmt);
             if (!ok) {
                 return LoadResult("CSV multi-file line save failed: I/O error writing files");
             }
+        } else if (save_type == "single") {
+            auto fmt_result = parseJson<CSVSingleFileLineSaveFormat>(normalized);
+            if (!fmt_result) {
+                auto const err = fmt_result.error();
+                return LoadResult("CSV line save parsing failed: " +
+                                  std::string(err ? err->what() : "unknown error"));
+            }
 
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSV line save validation failed: " + *err);
+            }
+
+            std::string const target_path = resolveLegacySavePath(filepath, config);
+            bool const ok = ::save(target_path, line_data, fmt);
+            if (!ok) {
+                return LoadResult("CSV line save failed: I/O error writing file");
+            }
         } else {
             return LoadResult("Unsupported CSV save_type: " + save_type);
         }
@@ -790,23 +799,34 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalIntervalCSV(std::string const & filepath,
                                              nlohmann::json const & config) {
     try {
-        auto opts = Loader::CSVPairColumnOptions{.filename = filepath};
-
-        if (config.contains("skip_header")) {
-            opts.skip_header = config["skip_header"];
-        } else {
-            opts.skip_header = true;
+        if (!std::filesystem::exists(filepath)) {
+            return LoadResult("CSV digital interval loading failed: file not found: " + filepath);
         }
 
-        if (config.contains("delimiter")) {
-            opts.col_delimiter = config["delimiter"];
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        // Legacy compatibility for CSVPairColumnOptions JSON keys
+        if (obj.contains("skip_header") && !obj.contains("has_header")) {
+            obj["has_header"] = obj["skip_header"];
+        }
+        if (obj.value("flip_column_order", false) &&
+            !obj.contains("start_column") && !obj.contains("end_column")) {
+            obj["start_column"] = 1;
+            obj["end_column"] = 0;
         }
 
-        if (config.contains("flip_column_order")) {
-            opts.flip_column_order = config["flip_column_order"];
+        auto fmt_result = parseJson<CSVIntervalLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV digital interval parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
         }
 
-        auto intervals = Loader::loadPairColumnCSV(opts);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital interval validation failed: " + *err);
+        }
+
+        auto intervals = ::load(filepath, fmt);
 
         std::cout << "CSVLoader: Loaded " << intervals.size()
                   << " intervals from " << filepath << std::endl;
@@ -824,20 +844,20 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
     try {
         auto const * interval_data = static_cast<DigitalIntervalSeries const *>(data);
 
-        CSVIntervalSaverOptions save_opts;
+        auto fmt_result = parseJson<CSVIntervalSaveFormat>(normalizeSaveConfig(config));
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("CSV digital interval save parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital interval save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(interval_data, save_opts);
+        std::string const target_path = resolveLegacySavePath(filepath, config);
+        bool const ok = ::save(target_path, interval_data, fmt);
 
         LoadResult result;
         result.success = ok;
@@ -852,41 +872,67 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
 }
 
 // ============================================================================
-// DigitalIntervalSeries Binary State Layout Loading
+// DigitalIntervalSeries & TimeFrame Binary State Layout Loading
 // ============================================================================
 
 LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepath,
                                                      nlohmann::json const & config) {
     try {
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
-
-        auto opts_result = parseJson<MultiColumnBinaryCSVLoaderOptions>(config_with_filepath);
-        if (!opts_result) {
-            auto const err = opts_result.error();
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<MultiColumnBinaryCSVLoadFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
             return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
                               std::string(err ? err->what() : "unknown error"));
         }
 
-        auto const & opts = opts_result.value();
-        if (auto err = ::validate(opts)) {
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
             return LoadResult("MultiColumnBinaryCSVLoader validation failed: " + *err);
         }
 
-        auto interval_series = ::load(opts);
+        auto interval_series = ::load(filepath, fmt);
 
         if (!interval_series) {
             return LoadResult("Failed to load binary state intervals from " + filepath);
         }
 
         std::cout << "CSVLoader: Loaded " << interval_series->size()
-                  << " intervals from binary state column " << opts.data_column
+                  << " intervals from binary state column " << fmt.data_column.value
                   << " in " << filepath << std::endl;
 
         return LoadResult(interval_series);
 
     } catch (std::exception const & e) {
         return LoadResult("CSV binary state interval loading failed: " + std::string(e.what()));
+    }
+}
+
+LoadResult CSVLoader::loadTimeFrameBinaryStateCSV(std::string const & filepath,
+                                                  nlohmann::json const & config) {
+    try {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<MultiColumnBinaryCSVTimeFrameFormat>(obj);
+        if (!fmt_result) {
+            auto const err = fmt_result.error();
+            return LoadResult("MultiColumnBinaryCSVTimeFrame parsing failed: " +
+                              std::string(err ? err->what() : "unknown error"));
+        }
+
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("MultiColumnBinaryCSVTimeFrame validation failed: " + *err);
+        }
+
+        auto tf = ::load(filepath, fmt);
+        if (!tf) {
+            return LoadResult("Failed to load TimeFrame from binary state CSV: " + filepath);
+        }
+
+        return LoadResult(std::move(tf));
+
+    } catch (std::exception const & e) {
+        return LoadResult("CSV binary state TimeFrame loading failed: " + std::string(e.what()));
     }
 }
 
@@ -1087,6 +1133,12 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
              .schema = getCSVSingleFileLineSaverSchema(),
              .file_filter = kCsvSaveFilter,
              .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (per-frame files in directory)",
+             .schema = getCSVMultiFileLineSaverSchema(),
+             .file_filter = "",
+             .is_directory = true},
             {.format = "csv",
              .data_type = DM_DataType::Tensor,
              .description = "CSV tensor data (2D matrix)",
@@ -1127,6 +1179,20 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              .schema = getCSVIntervalLoaderSchema(),
              .file_filter = kCsvLoadFilter,
              .is_directory = false},
+            {.format = "csv_binary_state",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "CSV multi-column binary state intervals",
+             .supports_batch = true,
+             .schema = getMultiColumnBinaryCSVLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv_binary_state",
+             .data_type = DM_DataType::Time,
+             .description = "CSV multi-column binary state TimeFrame",
+             .supports_batch = false,
+             .schema = getMultiColumnBinaryCSVTimeFrameSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
             {.format = "csv",
              .data_type = DM_DataType::Line,
              .description = "CSV line data (single file)",
@@ -1134,6 +1200,13 @@ std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
              .schema = getCSVSingleFileLineLoaderSchema(),
              .file_filter = kCsvLoadFilter,
              .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (per-frame files in directory)",
+             .supports_batch = false,
+             .schema = getCSVMultiFileLineLoaderSchema(),
+             .file_filter = "",
+             .is_directory = true},
             {.format = "csv",
              .data_type = DM_DataType::Mask,
              .description = "CSV mask RLE data",

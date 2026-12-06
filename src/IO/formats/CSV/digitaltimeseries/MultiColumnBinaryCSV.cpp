@@ -166,17 +166,18 @@ std::optional<std::string> validate(MultiColumnBinaryCSVTimeFrameOptions const &
     return std::nullopt;
 }
 
-std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions const & opts) {
-    std::ifstream file(opts.filepath);
+std::shared_ptr<DigitalIntervalSeries> load(std::string const & filepath,
+                                            MultiColumnBinaryCSVLoadFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "Error: Cannot open file: " << opts.filepath << std::endl;
+        std::cerr << "Error: Cannot open file: " << filepath << std::endl;
         return nullptr;
     }
 
-    int const header_lines = opts.header_lines_to_skip;
-    int const data_col = opts.data_column;
-    std::string const & delimiter = opts.delimiter;
-    double const threshold = opts.binary_threshold;
+    int const header_lines = format.header_lines_to_skip.value;
+    int const data_col = format.data_column.value;
+    std::string const & delimiter = format.delimiter.value;
+    double const threshold = format.binary_threshold;
 
     std::string line;
 
@@ -236,18 +237,29 @@ std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions co
     return std::make_shared<DigitalIntervalSeries>(intervals);
 }
 
+std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions const & opts) {
+    MultiColumnBinaryCSVLoadFormat fmt;
+    fmt.header_lines_to_skip = opts.header_lines_to_skip;
+    fmt.time_column = opts.time_column;
+    fmt.data_column = opts.data_column;
+    fmt.delimiter = opts.delimiter;
+    fmt.sampling_rate = opts.sampling_rate;
+    fmt.binary_threshold = opts.binary_threshold;
+    return load(opts.filepath, fmt);
+}
 
-std::shared_ptr<TimeFrame> load(MultiColumnBinaryCSVTimeFrameOptions const & opts) {
-    std::ifstream file(opts.filepath);
+std::shared_ptr<TimeFrame> load(std::string const & filepath,
+                                MultiColumnBinaryCSVTimeFrameFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "Error: Cannot open file: " << opts.filepath << std::endl;
+        std::cerr << "Error: Cannot open file: " << filepath << std::endl;
         return nullptr;
     }
 
-    int const header_lines = opts.header_lines_to_skip;
-    int const time_col = opts.time_column;
-    std::string const & delimiter = opts.delimiter;
-    double const sampling_rate = opts.sampling_rate;
+    int const header_lines = format.header_lines_to_skip.value;
+    int const time_col = format.time_column.value;
+    std::string const & delimiter = format.delimiter.value;
+    double const sampling_rate = format.sampling_rate.value;
 
     std::string line;
 
@@ -308,4 +320,13 @@ std::shared_ptr<TimeFrame> load(MultiColumnBinaryCSVTimeFrameOptions const & opt
     }
 
     return std::make_shared<TimeFrame>(time_values);
+}
+
+std::shared_ptr<TimeFrame> load(MultiColumnBinaryCSVTimeFrameOptions const & opts) {
+    MultiColumnBinaryCSVTimeFrameFormat fmt;
+    fmt.header_lines_to_skip = opts.header_lines_to_skip;
+    fmt.time_column = opts.time_column;
+    fmt.delimiter = opts.delimiter;
+    fmt.sampling_rate = opts.sampling_rate;
+    return load(opts.filepath, fmt);
 }

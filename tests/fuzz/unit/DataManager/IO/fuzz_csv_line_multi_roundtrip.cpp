@@ -118,7 +118,7 @@ void FuzzCsvLineMultiRoundTrip(
 
     auto const loaded = load(load_opts);
     std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
-    for (auto const & [t, l] : loaded) {
+    for (auto const & [t, l]: loaded) {
         loaded_map[t].push_back(l);
     }
 
@@ -162,5 +162,119 @@ FUZZ_TEST(CsvLineMultiRoundTripFuzz, FuzzCsvLineMultiRoundTrip)
                 fuzztest::VectorOf(fuzztest::InRange(-1e4F, 1e4F)).WithMinSize(1).WithMaxSize(1000),
                 fuzztest::VectorOf(fuzztest::InRange(-1e4F, 1e4F)).WithMinSize(1).WithMaxSize(1000),
                 fuzztest::InRange(1, 20));
+
+/**
+ * @brief Fuzz test exercising the path-free CSVMultiFileLineSaveFormat / CSVMultiFileLineLoadFormat API
+ *        across fuzzed delimiters, line endings, header flags, padding, and precision.
+ */
+void FuzzCsvLineMultiFormatRoundTrip(
+        std::vector<int> const & frame_indices,
+        std::vector<float> const & x_coords,
+        std::vector<float> const & y_coords,
+        int points_per_line,
+        std::string const & delimiter,
+        std::string const & line_delim,
+        bool has_header,
+        int frame_id_padding,
+        int precision) {
+    if (frame_indices.empty() || x_coords.empty() || y_coords.empty()) {
+        return;
+    }
+
+    points_per_line = std::clamp(points_per_line, 1, 20);
+    for (auto const & x: x_coords) {
+        if (!std::isfinite(x)) return;
+    }
+    for (auto const & y: y_coords) {
+        if (!std::isfinite(y)) return;
+    }
+
+    auto const coord_count = std::min(x_coords.size(), y_coords.size());
+    auto const num_lines = std::min(frame_indices.size(), coord_count / static_cast<size_t>(points_per_line));
+    if (num_lines == 0) {
+        return;
+    }
+
+    std::map<TimeFrameIndex, std::vector<Line2D>> input_map;
+    for (size_t i = 0; i < num_lines; ++i) {
+        int const frame = std::abs(frame_indices[i]);
+        auto const key = TimeFrameIndex(frame);
+        if (input_map.count(key) > 0) {
+            continue;
+        }
+        std::vector<Point2D<float>> points;
+        points.reserve(static_cast<size_t>(points_per_line));
+        for (int p = 0; p < points_per_line; ++p) {
+            size_t const idx = i * static_cast<size_t>(points_per_line) + static_cast<size_t>(p);
+            points.emplace_back(x_coords[idx], y_coords[idx]);
+        }
+        input_map[key].emplace_back(std::move(points));
+    }
+    if (input_map.empty()) {
+        return;
+    }
+
+    LineData const line_data(input_map);
+    auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_line_multi_fmt";
+    std::filesystem::remove_all(temp_dir);
+    std::filesystem::create_directories(temp_dir);
+
+    CSVMultiFileLineSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.line_delim = line_delim;
+    save_fmt.has_header = has_header;
+    save_fmt.header = "X" + delimiter + "Y";
+    save_fmt.precision = precision;
+    save_fmt.frame_id_padding = frame_id_padding;
+    save_fmt.overwrite_existing = true;
+
+    ASSERT_TRUE(save(temp_dir.string(), &line_data, save_fmt));
+
+    CSVMultiFileLineLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter;
+    load_fmt.x_column = 0;
+    load_fmt.y_column = 1;
+    load_fmt.has_header = has_header;
+
+    auto const loaded = load(temp_dir.string(), load_fmt);
+    std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
+    for (auto const & [t, l]: loaded) {
+        loaded_map[t].push_back(l);
+    }
+
+    ASSERT_EQ(loaded_map.size(), input_map.size());
+    float const tolerance = std::pow(10.0F, -static_cast<float>(precision)) * 2.0F + 1e-3F;
+    for (auto const & [frame, orig_lines]: input_map) {
+        auto const it = loaded_map.find(frame);
+        ASSERT_NE(it, loaded_map.end());
+        ASSERT_EQ(it->second.size(), 1u);
+        ASSERT_EQ(it->second[0].size(), orig_lines[0].size());
+        for (size_t p = 0; p < orig_lines[0].size(); ++p) {
+            EXPECT_NEAR(it->second[0][p].x, orig_lines[0][p].x,
+                        std::max(tolerance, std::abs(orig_lines[0][p].x) * 1e-4F));
+            EXPECT_NEAR(it->second[0][p].y, orig_lines[0][p].y,
+                        std::max(tolerance, std::abs(orig_lines[0][p].y) * 1e-4F));
+        }
+    }
+
+    std::filesystem::remove_all(temp_dir);
+}
+
+FUZZ_TEST(CsvLineMultiRoundTripFuzz, FuzzCsvLineMultiFormatRoundTrip)
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 10000)).WithMinSize(1).WithMaxSize(30),
+                fuzztest::VectorOf(fuzztest::InRange(-1e4F, 1e4F)).WithMinSize(1).WithMaxSize(400),
+                fuzztest::VectorOf(fuzztest::InRange(-1e4F, 1e4F)).WithMinSize(1).WithMaxSize(400),
+                fuzztest::InRange(1, 15),
+                fuzztest::OneOf(fuzztest::Just(std::string(",")),
+                                fuzztest::Just(std::string(";")),
+                                fuzztest::Just(std::string("|")),
+                                fuzztest::Just(std::string("\t")),
+                                fuzztest::Just(std::string(" "))),
+                fuzztest::OneOf(fuzztest::Just(std::string("\n")),
+                                fuzztest::Just(std::string("\r\n"))),
+                fuzztest::Arbitrary<bool>(),
+                fuzztest::InRange(5, 10),
+                fuzztest::InRange(3, 6));
 
 }// namespace

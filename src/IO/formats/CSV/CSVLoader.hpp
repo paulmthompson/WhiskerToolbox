@@ -160,6 +160,12 @@ private:
                                              nlohmann::json const & config);
 
     /**
+     * @brief Load TimeFrame from multi-column binary-state CSV
+     */
+    static LoadResult loadTimeFrameBinaryStateCSV(std::string const & filepath,
+                                                  nlohmann::json const & config);
+
+    /**
      * @brief Load DigitalIntervalSeries from binary state CSV layout
      * 
      * Parses a single data column where rows represent time points and

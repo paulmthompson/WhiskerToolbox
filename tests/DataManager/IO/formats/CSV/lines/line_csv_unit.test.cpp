@@ -34,13 +34,13 @@ void verifyLineMatch(Line2D const & expected, Line2D const & actual, float toler
 
 std::map<TimeFrameIndex, std::vector<Line2D>> to_map(std::vector<std::pair<TimeFrameIndex, Line2D>> const & vec) {
     std::map<TimeFrameIndex, std::vector<Line2D>> m;
-    for (auto const & [t, l] : vec) {
+    for (auto const & [t, l]: vec) {
         m[t].push_back(l);
     }
     return m;
 }
 
-} // namespace
+}// namespace
 
 TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CSV][IO][unit]") {
 
@@ -257,6 +257,56 @@ TEST_CASE("DM - IO - LineData CSV Unit - Multi file round-trip", "[LineData][CSV
         auto loaded = to_map(load(load_opts));
         REQUIRE(loaded.size() == 1);
         verifyLineMatch(input[TimeFrameIndex(7)][0], loaded[TimeFrameIndex(7)][0]);
+    }
+
+    SECTION("Path-free Format structs single-file and multi-file CRLF round-trip") {
+        std::filesystem::remove_all(test_dir);
+        std::filesystem::create_directories(test_dir);
+
+        std::map<TimeFrameIndex, std::vector<Line2D>> input;
+        input[TimeFrameIndex(4)].push_back(Line2D{{2.25f, 3.75f}, {4.5f, 5.5f}});
+        input[TimeFrameIndex(19)].push_back(Line2D{{-1.0f, 9.0f}, {0.5f, -2.5f}});
+        LineData const line_data(input);
+
+        // Single-file Format round-trip
+        auto const single_path = (test_dir / "fmt_single.csv").string();
+        CSVSingleFileLineSaveFormat single_save;
+        single_save.delimiter = ";";
+        single_save.line_delim = "\r\n";
+        single_save.has_header = true;
+        single_save.precision = 3;
+        REQUIRE(save(single_path, &line_data, single_save));
+
+        CSVSingleFileLineLoadFormat single_load;
+        single_load.delimiter = ",";
+        single_load.coordinate_delimiter = ";";
+        single_load.has_header = true;
+        auto single_loaded = to_map(load(single_path, single_load));
+        REQUIRE(single_loaded.size() == 2);
+        verifyLineMatch(input[TimeFrameIndex(4)][0], single_loaded[TimeFrameIndex(4)][0]);
+        verifyLineMatch(input[TimeFrameIndex(19)][0], single_loaded[TimeFrameIndex(19)][0]);
+
+        // Multi-file Format round-trip
+        auto const multi_dir = (test_dir / "fmt_multi").string();
+        CSVMultiFileLineSaveFormat multi_save;
+        multi_save.delimiter = "\t";
+        multi_save.line_delim = "\r\n";
+        multi_save.has_header = true;
+        multi_save.header = "X\tY";
+        multi_save.precision = 3;
+        multi_save.frame_id_padding = 6;
+        multi_save.overwrite_existing = true;
+        REQUIRE(save(multi_dir, &line_data, multi_save));
+
+        CSVMultiFileLineLoadFormat multi_load;
+        multi_load.delimiter = "\t";
+        multi_load.x_column = 0;
+        multi_load.y_column = 1;
+        multi_load.has_header = true;
+        auto multi_loaded = to_map(load(multi_dir, multi_load));
+        REQUIRE(multi_loaded.size() == 2);
+        verifyLineMatch(input[TimeFrameIndex(4)][0], multi_loaded[TimeFrameIndex(4)][0]);
+        verifyLineMatch(input[TimeFrameIndex(19)][0], multi_loaded[TimeFrameIndex(19)][0]);
     }
 
     // Cleanup

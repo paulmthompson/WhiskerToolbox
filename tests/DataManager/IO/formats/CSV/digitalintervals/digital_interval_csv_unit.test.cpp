@@ -421,4 +421,26 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
 
         verifyIntervalDataEquality(*loaded_data);
     }
+
+    SECTION("Round-trip with path-free Format structs and CRLF") {
+        auto const fmt_path = (test_dir / "roundtrip_format_crlf.csv").string();
+
+        CSVIntervalSaveFormat save_fmt;
+        save_fmt.delimiter = ";";
+        save_fmt.line_delim = "\r\n";
+        save_fmt.has_header = true;
+        save_fmt.header = "Start;End";
+
+        REQUIRE(save(fmt_path, original_interval_data.get(), save_fmt));
+
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ";";
+        load_fmt.has_header = true;
+        load_fmt.start_column = 0;
+        load_fmt.end_column = 1;
+
+        auto const loaded_intervals = load(fmt_path, load_fmt);
+        auto const loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
+        verifyIntervalDataEquality(*loaded_data);
+    }
 }

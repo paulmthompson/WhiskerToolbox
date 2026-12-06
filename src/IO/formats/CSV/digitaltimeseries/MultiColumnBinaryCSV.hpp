@@ -8,6 +8,7 @@
 #include "datamanagerio_export.h"
 
 #include "IO/core/LoaderOptionsConcepts.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <memory>
@@ -19,23 +20,46 @@ class DigitalIntervalSeries;
 class TimeFrame;
 
 /**
- * @brief Plain options struct for loading multi-column binary event data from CSV-like files.
+ * @brief Path-free format options for loading DigitalIntervalSeries from multi-column binary-state CSV files.
  *
- * This loader handles files with the following format:
- * - Multiple header lines (date, time, blank lines) that can be skipped
- * - A column header row with column names
- * - Data rows with a time column and multiple binary event columns (0/1 values)
- *
- * Example file format:
- * @code
- * 11/28/2025
- * 10:23:25 AM
- *
- *
- * Time    v0    v1    v2    v3    y0    y1    y2    y3
- * 0.000000    1.000000    0.000000    0.000000    0.000000
- * 0.000071    1.000000    0.000000    0.000000    0.000000
- * @endcode
+ * Handles files with preamble header lines, a column header row, a time column,
+ * and one or more binary (0/1) data columns converted into on/off intervals.
+ */
+struct MultiColumnBinaryCSVLoadFormat {
+    parameter_schema::NonNegativeInt header_lines_to_skip{5};///< Lines to skip before column headers
+    parameter_schema::NonNegativeInt time_column{0};         ///< 0-based column index for time values
+    parameter_schema::NonNegativeInt data_column{1};         ///< 0-based column index for binary data
+    parameter_schema::ColumnDelimiter delimiter{"\t"};       ///< Delimiter between columns
+    parameter_schema::NonNegativeDouble sampling_rate{0.0};  ///< Sampling rate in Hz (0 uses row indices)
+    double binary_threshold = 0.5;                           ///< Values >= threshold are treated as on
+};
+
+/**
+ * @brief Path-free format options for loading TimeFrame from multi-column binary-state CSV files.
+ */
+struct MultiColumnBinaryCSVTimeFrameFormat {
+    parameter_schema::NonNegativeInt header_lines_to_skip{5};///< Lines to skip before column headers
+    parameter_schema::NonNegativeInt time_column{0};         ///< 0-based column index for time values
+    parameter_schema::ColumnDelimiter delimiter{"\t"};       ///< Delimiter between columns
+    parameter_schema::NonNegativeDouble sampling_rate{1.0};  ///< Sampling rate in Hz
+};
+
+/**
+ * @brief Load digital interval series from a multi-column binary CSV file using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> load(
+        std::string const & filepath,
+        MultiColumnBinaryCSVLoadFormat const & format = {});
+
+/**
+ * @brief Load TimeFrame from a multi-column binary CSV file using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::shared_ptr<TimeFrame> load(
+        std::string const & filepath,
+        MultiColumnBinaryCSVTimeFrameFormat const & format = {});
+
+/**
+ * @brief Legacy options struct for loading multi-column binary event data (bundles filepath).
  */
 struct MultiColumnBinaryCSVLoaderOptions {
     /// Path to the CSV file (required)
