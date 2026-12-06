@@ -343,9 +343,9 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
     try {
         auto opts_result = parseJson<CSVPointLoaderOptions>(config);
 
-        if (auto const err = opts_result.error()) {
+        if (!opts_result) {
             return LoadResult("CSVPointLoader parsing failed: " +
-                              std::string(err->what()));
+                              std::string(opts_result.error().what()));
         }
 
         auto opts = opts_result.value();
@@ -387,9 +387,9 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
 
         auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
 
-        if (auto const err = opts_result.error()) {
+        if (!opts_result) {
             return LoadResult("DLCPointLoader parsing failed: " +
-                              std::string(err->what()));
+                              std::string(opts_result.error().what()));
         }
 
         auto const & opts = opts_result.value();
@@ -449,9 +449,9 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
 
         auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
 
-        if (auto const err = opts_result.error()) {
+        if (!opts_result) {
             return BatchLoadResult::error("DLCPointLoader parsing failed: " +
-                                          std::string(err->what()));
+                                          std::string(opts_result.error().what()));
         }
 
         auto const & opts = opts_result.value();
@@ -527,9 +527,9 @@ LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
     try {
         auto opts_result = parseJson<CSVAnalogLoaderOptions>(config);
 
-        if (auto const err = opts_result.error()) {
+        if (!opts_result) {
             return LoadResult("CSVAnalogLoader parsing failed: " +
-                              std::string(err->what()));
+                              std::string(opts_result.error().what()));
         }
 
         auto opts = opts_result.value();
@@ -823,9 +823,8 @@ LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepat
 
         auto opts_result = parseJson<MultiColumnBinaryCSVLoaderOptions>(config_with_filepath);
         if (!opts_result) {
-            auto const err = opts_result.error();
             return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(opts_result.error().what()));
         }
 
         auto const & opts = opts_result.value();

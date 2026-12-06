@@ -44,12 +44,12 @@ rfl::Result<PipelineStep> loadStepFromDescriptor(PipelineStepDescriptor const & 
     auto const * element_metadata = registry.getMetadata(descriptor.transform_name);
     auto const * container_metadata = registry.getContainerMetadata(descriptor.transform_name);
     if (!element_metadata && !container_metadata) {
-        return rfl::Error("Transform '" + descriptor.transform_name + "' not found in registry");
+        return rfl::error("Transform '" + descriptor.transform_name + "' not found in registry");
     }
 
     // Check if step is disabled
     if (descriptor.enabled.has_value() && !descriptor.enabled.value()) {
-        return rfl::Error("Step '" + descriptor.step_id + "' is disabled");
+        return rfl::error("Step '" + descriptor.step_id + "' is disabled");
     }
 
     // Load parameters if provided, otherwise use default-constructed params
@@ -61,7 +61,7 @@ rfl::Result<PipelineStep> loadStepFromDescriptor(PipelineStepDescriptor const & 
         // Use registry to deserialize parameters based on transform metadata
         auto params_any = loadParametersForTransform(descriptor.transform_name, json_str);
         if (!params_any.has_value()) {
-            return rfl::Error("Failed to load parameters for transform '" +
+            return rfl::error("Failed to load parameters for transform '" +
                               descriptor.transform_name + "' in step '" +
                               descriptor.step_id + "'. Check that parameters match the expected type and validation rules.");
         }
@@ -70,7 +70,7 @@ rfl::Result<PipelineStep> loadStepFromDescriptor(PipelineStepDescriptor const & 
         try {
             step = createPipelineStepFromRegistry(registry, descriptor.transform_name, params_any);
         } catch (std::exception const & e) {
-            return rfl::Error("Failed to create pipeline step for transform '" +
+            return rfl::error("Failed to create pipeline step for transform '" +
                               descriptor.transform_name + "': " + e.what());
         }
     } else {
@@ -82,7 +82,7 @@ rfl::Result<PipelineStep> loadStepFromDescriptor(PipelineStepDescriptor const & 
             try {
                 step = createPipelineStepFromRegistry(registry, descriptor.transform_name, params_any);
             } catch (std::exception const & e) {
-                return rfl::Error("Failed to create pipeline step with default params for transform '" +
+                return rfl::error("Failed to create pipeline step with default params for transform '" +
                                   descriptor.transform_name + "': " + e.what());
             }
         }
@@ -107,7 +107,7 @@ rfl::Result<ReductionStep> loadPreReductionFromDescriptor(
     // Validate reduction exists
     auto const * metadata = registry.getMetadata(descriptor.reduction_name);
     if (!metadata) {
-        return rfl::Error("Range reduction '" + descriptor.reduction_name + "' not found in registry");
+        return rfl::error("Range reduction '" + descriptor.reduction_name + "' not found in registry");
     }
 
     // Create the ReductionStep
@@ -128,7 +128,7 @@ rfl::Result<ReductionStep> loadPreReductionFromDescriptor(
         // Use registry to deserialize parameters based on reduction metadata
         auto params_any = registry.deserializeParameters(descriptor.reduction_name, json_str);
         if (!params_any.has_value()) {
-            return rfl::Error("Failed to load parameters for reduction '" +
+            return rfl::error("Failed to load parameters for reduction '" +
                               descriptor.reduction_name + "'. Check that parameters match the expected type.");
         }
         reduction.params = std::move(params_any);
@@ -154,7 +154,7 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
     // Validate reduction exists
     auto const * metadata = registry.getMetadata(descriptor.reduction_name);
     if (!metadata) {
-        return rfl::Error("Range reduction '" + descriptor.reduction_name + "' not found in registry");
+        return rfl::error("Range reduction '" + descriptor.reduction_name + "' not found in registry");
     }
 
     // Load parameters if provided
@@ -165,7 +165,7 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
         // Use registry to deserialize parameters based on reduction metadata
         auto params_any = registry.deserializeParameters(descriptor.reduction_name, json_str);
         if (!params_any.has_value()) {
-            return rfl::Error("Failed to load parameters for reduction '" +
+            return rfl::error("Failed to load parameters for reduction '" +
                               descriptor.reduction_name + "'. Check that parameters match the expected type.");
         }
 
@@ -181,16 +181,16 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
 rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str) {
     // Parse JSON into descriptor
     auto descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
-    if (auto const err = descriptor_result.error()) {
-        return rfl::Error("Failed to parse pipeline JSON: " +
-                          std::string(err->what()));
+    if (!descriptor_result) {
+        return rfl::error("Failed to parse pipeline JSON: " +
+                          std::string(descriptor_result.error().what()));
     }
 
     auto const & descriptor = descriptor_result.value();
 
     // Validate we have at least one step (or a range reduction with no steps for simple reductions)
     if (descriptor.steps.empty() && !descriptor.range_reduction.has_value()) {
-        return rfl::Error("Pipeline must have at least one step or a range reduction");
+        return rfl::error("Pipeline must have at least one step or a range reduction");
     }
 
     // Create empty pipeline
@@ -202,10 +202,10 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
             auto const & reduction_desc = descriptor.pre_reductions.value()[i];
 
             auto reduction_result = loadPreReductionFromDescriptor(reduction_desc);
-            if (auto const err = reduction_result.error()) {
-                return rfl::Error("Failed to load pre-reduction " + std::to_string(i) +
+            if (!reduction_result) {
+                return rfl::error("Failed to load pre-reduction " + std::to_string(i) +
                                   " ('" + reduction_desc.reduction_name + "'): " +
-                                  std::string(err->what()));
+                                  std::string(reduction_result.error().what()));
             }
 
             // Add pre-reduction to pipeline
@@ -218,10 +218,10 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
         auto const & step_desc = descriptor.steps[i];
 
         auto step_result = loadStepFromDescriptor(step_desc);
-        if (auto const err = step_result.error()) {
-            return rfl::Error("Failed to load step " + std::to_string(i) +
+        if (!step_result) {
+            return rfl::error("Failed to load step " + std::to_string(i) +
                               " ('" + step_desc.step_id + "'): " +
-                              std::string(err->what()));
+                              std::string(step_result.error().what()));
         }
 
         // Add step to pipeline
@@ -231,9 +231,9 @@ rfl::Result<TransformPipeline> loadPipelineFromJson(std::string const & json_str
     // Load range reduction if present
     if (descriptor.range_reduction.has_value()) {
         auto reduction_result = loadRangeReductionFromDescriptor(descriptor.range_reduction.value());
-        if (auto const err = reduction_result.error()) {
-            return rfl::Error("Failed to load range reduction: " +
-                              std::string(err->what()));
+        if (!reduction_result) {
+            return rfl::error("Failed to load range reduction: " +
+                              std::string(reduction_result.error().what()));
         }
 
         auto const & [name, params] = reduction_result.value();
@@ -247,7 +247,7 @@ rfl::Result<TransformPipeline> loadPipelineFromFile(std::string const & filepath
     try {
         std::ifstream file(filepath);
         if (!file.is_open()) {
-            return rfl::Error("Failed to open file: " + filepath);
+            return rfl::error("Failed to open file: " + filepath);
         }
 
         std::string const json_str((std::istreambuf_iterator<char>(file)),
@@ -255,7 +255,7 @@ rfl::Result<TransformPipeline> loadPipelineFromFile(std::string const & filepath
 
         return loadPipelineFromJson(json_str);
     } catch (std::exception const & e) {
-        return rfl::Error("Exception reading file: " + std::string(e.what()));
+        return rfl::error("Exception reading file: " + std::string(e.what()));
     }
 }
 
@@ -268,17 +268,17 @@ rfl::Result<rfl::Nothing> savePipelineToFile(std::string const & filepath,
     try {
         std::ofstream file(filepath);
         if (!file.is_open()) {
-            return rfl::Error("Failed to open file for writing: " + filepath);
+            return rfl::error("Failed to open file for writing: " + filepath);
         }
 
         file << savePipelineToJson(descriptor);
         if (!file.good()) {
-            return rfl::Error("Failed to write pipeline file: " + filepath);
+            return rfl::error("Failed to write pipeline file: " + filepath);
         }
 
         return rfl::Result<rfl::Nothing>(rfl::Nothing{});
     } catch (std::exception const & e) {
-        return rfl::Error("Exception writing file: " + std::string(e.what()));
+        return rfl::error("Exception writing file: " + std::string(e.what()));
     }
 }
 
@@ -286,21 +286,21 @@ rfl::Result<PipelineDescriptor> loadPipelineDescriptorFromJsonFile(std::string c
     try {
         std::ifstream file(filepath);
         if (!file.is_open()) {
-            return rfl::Error("Failed to open file: " + filepath);
+            return rfl::error("Failed to open file: " + filepath);
         }
 
         std::string const json_str((std::istreambuf_iterator<char>(file)),
                                    std::istreambuf_iterator<char>());
 
         auto const descriptor_result = rfl::json::read<PipelineDescriptor>(json_str);
-        if (auto const err = descriptor_result.error()) {
-            return rfl::Error("Failed to parse pipeline JSON: " +
-                              std::string(err->what()));
+        if (!descriptor_result) {
+            return rfl::error("Failed to parse pipeline JSON: " +
+                              std::string(descriptor_result.error().what()));
         }
 
         return rfl::Result<PipelineDescriptor>(descriptor_result.value());
     } catch (std::exception const & e) {
-        return rfl::Error("Exception reading file: " + std::string(e.what()));
+        return rfl::error("Exception reading file: " + std::string(e.what()));
     }
 }
 

@@ -127,10 +127,10 @@ Params applyBindings(
     std::string modified_json = json_obj.dump();
     auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(modified_json);
 
-    if (auto const err = result.error()) {
+    if (!result) {
         throw std::runtime_error(
             "Failed to deserialize parameters after binding: " +
-            std::string(err->what()));
+            std::string(result.error().what()));
     }
 
     return result.value();

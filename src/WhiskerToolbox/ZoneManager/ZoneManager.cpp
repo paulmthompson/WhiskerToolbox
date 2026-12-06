@@ -415,8 +415,8 @@ bool ZoneManager::applyConfig(ZoneConfig::ZoneLayoutConfig const & config) {
 
 QString ZoneManager::loadConfigFromFile(QString const & file_path) {
     auto result = ZoneConfig::loadFromFile(file_path.toStdString());
-    if (auto const err = result.error()) {
-        QString const error_msg = QString::fromStdString(err->what());
+    if (!result) {
+        QString const error_msg = QString::fromStdString(result.error().what());
         emit configLoadError(error_msg);
         return error_msg;
     }

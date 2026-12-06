@@ -1457,7 +1457,7 @@ TEST_CASE("AutoParamWidget handles TaggedUnion variant fields",
         double sx_val = 0.0;
         if (auto const * sx_d = std::get_if<double>(&sx.value().get())) {
             sx_val = *sx_d;
-        } else if (auto const * sx_i = std::get_if<int>(&sx.value().get())) {
+        } else if (auto const * sx_i = std::get_if<int64_t>(&sx.value().get())) {
             sx_val = static_cast<double>(*sx_i);
         }
         CHECK_THAT(sx_val, Catch::Matchers::WithinAbs(50.0, 0.1));

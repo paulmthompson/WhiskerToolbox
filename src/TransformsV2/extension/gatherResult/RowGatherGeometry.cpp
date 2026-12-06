@@ -42,8 +42,8 @@ namespace {
  * @return Human-readable error text.
  * @post Returns "unknown error" when no error object is available.
  */
-[[nodiscard]] std::string errorMessage(auto const & error) {
-    return error ? std::string(error->what()) : std::string("unknown error");
+[[nodiscard]] std::string errorMessage(rfl::Error const & error) {
+    return error.what();
 }
 
 /**

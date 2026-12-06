@@ -386,6 +386,6 @@ TEST_CASE("AnalogDifference loadPipelineFromJson",
     })";
 
     auto pipeline_result = loadPipelineFromJson(json);
-    INFO("Error: " << (pipeline_result ? "" : pipeline_result.error()->what()));
+    INFO("Error: " << (pipeline_result ? "" : pipeline_result.error().what()));
     REQUIRE(pipeline_result);
 }

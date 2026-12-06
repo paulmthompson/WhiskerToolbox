@@ -171,7 +171,7 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
                 auto const & val = def_result.value().get();
                 if (auto const * d = std::get_if<double>(&val)) {
                     spin->setValue(*d);
-                } else if (auto const * i = std::get_if<int>(&val)) {
+                } else if (auto const * i = std::get_if<int64_t>(&val)) {
                     spin->setValue(static_cast<double>(*i));
                 }
             }
@@ -204,8 +204,8 @@ void AutoParamWidget::buildFieldRow(ParameterFieldDescriptor const & desc,
             auto def_result = rfl::json::read<rfl::Generic>(desc.default_value_json.value());
             if (def_result) {
                 auto const & val = def_result.value().get();
-                if (auto const * i = std::get_if<int>(&val)) {
-                    spin->setValue(*i);
+                if (auto const * i = std::get_if<int64_t>(&val)) {
+                    spin->setValue(static_cast<int>(*i));
                 } else if (auto const * d = std::get_if<double>(&val)) {
                     spin->setValue(static_cast<int>(*d));
                 }
@@ -482,7 +482,7 @@ void AutoParamWidget::buildVectorFieldRow(ParameterFieldDescriptor const & desc,
                             parts.append(QString::fromStdString(*s));
                         } else if (auto const * d = std::get_if<double>(&elem.get())) {
                             parts.append(QString::number(*d));
-                        } else if (auto const * i = std::get_if<int>(&elem.get())) {
+                        } else if (auto const * i = std::get_if<int64_t>(&elem.get())) {
                             parts.append(QString::number(*i));
                         }
                     }
@@ -577,7 +577,7 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
                         auto const & val = def_result.value().get();
                         if (auto const * d = std::get_if<double>(&val)) {
                             spin->setValue(*d);
-                        } else if (auto const * ii = std::get_if<int>(&val)) {
+                        } else if (auto const * ii = std::get_if<int64_t>(&val)) {
                             spin->setValue(static_cast<double>(*ii));
                         }
                     }
@@ -594,8 +594,8 @@ void AutoParamWidget::buildVariantRow(ParameterFieldDescriptor const & desc,
                     auto def_result = rfl::json::read<rfl::Generic>(sub_desc.default_value_json.value());
                     if (def_result) {
                         auto const & val = def_result.value().get();
-                        if (auto const * ii = std::get_if<int>(&val)) {
-                            spin->setValue(*ii);
+                        if (auto const * ii = std::get_if<int64_t>(&val)) {
+                            spin->setValue(static_cast<int>(*ii));
                         } else if (auto const * d = std::get_if<double>(&val)) {
                             spin->setValue(static_cast<int>(*d));
                         }
@@ -804,12 +804,12 @@ void AutoParamWidget::variantSubRowsFromJson(FieldRow & row, std::string const &
         if (sub.double_spin) {
             if (auto const * num = std::get_if<double>(&value)) {
                 sub.double_spin->setValue(*num);
-            } else if (auto const * inum = std::get_if<int>(&value)) {
+            } else if (auto const * inum = std::get_if<int64_t>(&value)) {
                 sub.double_spin->setValue(static_cast<double>(*inum));
             }
         } else if (sub.int_spin) {
-            if (auto const * num = std::get_if<int>(&value)) {
-                sub.int_spin->setValue(*num);
+            if (auto const * num = std::get_if<int64_t>(&value)) {
+                sub.int_spin->setValue(static_cast<int>(*num));
             } else if (auto const * dnum = std::get_if<double>(&value)) {
                 sub.int_spin->setValue(static_cast<int>(*dnum));
             }
@@ -995,7 +995,7 @@ bool AutoParamWidget::fromJson(std::string const & json) {
                         parts.append(QString::fromStdString(*s));
                     } else if (auto const * d = std::get_if<double>(&elem.get())) {
                         parts.append(QString::number(*d));
-                    } else if (auto const * i_val = std::get_if<int>(&elem.get())) {
+                    } else if (auto const * i_val = std::get_if<int64_t>(&elem.get())) {
                         parts.append(QString::number(*i_val));
                     }
                 }
@@ -1004,12 +1004,12 @@ bool AutoParamWidget::fromJson(std::string const & json) {
         } else if (row.double_spin) {
             if (auto const * num = std::get_if<double>(&value)) {
                 row.double_spin->setValue(*num);
-            } else if (auto const * inum = std::get_if<int>(&value)) {
+            } else if (auto const * inum = std::get_if<int64_t>(&value)) {
                 row.double_spin->setValue(static_cast<double>(*inum));
             }
         } else if (row.int_spin) {
-            if (auto const * num = std::get_if<int>(&value)) {
-                row.int_spin->setValue(*num);
+            if (auto const * num = std::get_if<int64_t>(&value)) {
+                row.int_spin->setValue(static_cast<int>(*num));
             } else if (auto const * dnum = std::get_if<double>(&value)) {
                 row.int_spin->setValue(static_cast<int>(*dnum));
             }

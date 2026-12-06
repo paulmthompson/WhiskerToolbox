@@ -30,7 +30,7 @@ rfl::Result<T> parseJson(nlohmann::json const & json) {
         std::string json_str = json.dump();
         return rfl::json::read<T, rfl::DefaultIfMissing>(json_str);
     } catch (std::exception const & e) {
-        return rfl::Error(std::string("JSON parse error: ") + e.what());
+        return rfl::error(std::string("JSON parse error: ") + e.what());
     }
 }
 
@@ -101,7 +101,7 @@ std::optional<T> tryParseWithErrors(nlohmann::json const & json,
 
     if (!result) {
         std::string prefix = context_name.empty() ? "" : context_name + ": ";
-        std::cerr << prefix << "Failed to parse JSON: " << result.error()->what() << "\n";
+        std::cerr << prefix << "Failed to parse JSON: " << result.error().what() << "\n";
         return std::nullopt;
     }
 

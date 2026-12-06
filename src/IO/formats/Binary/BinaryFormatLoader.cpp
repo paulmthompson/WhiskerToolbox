@@ -172,9 +172,9 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
         // Try reflected version with validation first
         auto opts_result = parseJson<BinaryAnalogLoaderOptions>(config_with_filepath);
 
-        if (auto const err = opts_result.error()) {
+        if (!opts_result) {
             return BatchLoadResult::error("BinaryAnalogLoader parsing failed: " +
-                                          std::string(err->what()));
+                                          std::string(opts_result.error().what()));
         }
 
         // Successfully parsed with reflect-cpp, validate range/enum constraints
@@ -227,9 +227,8 @@ LoadResult BinaryFormatLoader::loadDigitalEvent(std::string const & filepath,
         auto opts_result = rfl::json::read<BinaryEventLoaderOptions, rfl::DefaultIfMissing>(
                 config_with_filepath.dump());
         if (!opts_result) {
-            auto const err = opts_result.error();
             return {"BinaryEventLoader parsing failed: " +
-                    std::string(err ? err->what() : "unknown error")};
+                    std::string(opts_result.error().what())};
         }
 
         auto const & opts = opts_result.value();
@@ -258,9 +257,8 @@ LoadResult BinaryFormatLoader::loadDigitalInterval(std::string const & filepath,
         auto opts_result = rfl::json::read<BinaryIntervalLoaderOptions, rfl::DefaultIfMissing>(
                 config_with_filepath.dump());
         if (!opts_result) {
-            auto const err = opts_result.error();
             return {"BinaryIntervalLoader parsing failed: " +
-                    std::string(err ? err->what() : "unknown error")};
+                    std::string(opts_result.error().what())};
         }
 
         auto const & opts = opts_result.value();

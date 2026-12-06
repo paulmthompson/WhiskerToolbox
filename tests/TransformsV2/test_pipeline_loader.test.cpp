@@ -106,7 +106,7 @@ TEST_CASE("loadStepFromDescriptor rejects unknown transform", "[pipeline][step][
     
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(!result);
-    REQUIRE(std::string(result.error()->what()).find("not found") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
 }
 
 TEST_CASE("loadStepFromDescriptor rejects invalid parameters", "[pipeline][step][error]") {
@@ -133,7 +133,7 @@ TEST_CASE("loadStepFromDescriptor skips disabled steps", "[pipeline][step]") {
     
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(!result);
-    REQUIRE(std::string(result.error()->what()).find("disabled") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("disabled") != std::string::npos);
 }
 
 // ============================================================================
@@ -224,7 +224,7 @@ TEST_CASE("loadPipelineFromJson rejects empty pipeline", "[pipeline][json][error
     
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
-    REQUIRE(std::string(result.error()->what()).find("at least one step") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("at least one step") != std::string::npos);
 }
 
 TEST_CASE("loadPipelineFromJson rejects malformed JSON", "[pipeline][json][error]") {
@@ -253,7 +253,7 @@ TEST_CASE("loadPipelineFromJson rejects pipeline with invalid step", "[pipeline]
     
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
-    REQUIRE(std::string(result.error()->what()).find("not found") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
 }
 
 TEST_CASE("loadPipelineFromJson rejects pipeline with invalid parameters", "[pipeline][json][error]") {
@@ -297,7 +297,7 @@ TEST_CASE("loadPipelineFromJson handles optional fields", "[pipeline][json]") {
 TEST_CASE("loadPipelineFromFile handles missing file", "[pipeline][file][error]") {
     auto result = loadPipelineFromFile("/nonexistent/path/pipeline.json");
     REQUIRE(!result);
-    REQUIRE(std::string(result.error()->what()).find("open") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("open") != std::string::npos);
 }
 
 // ============================================================================
@@ -427,7 +427,7 @@ TEST_CASE("loadPipelineFromJson rejects unknown range reduction", "[pipeline][js
 
     auto result = loadPipelineFromJson(json);
     REQUIRE_FALSE(result);
-    REQUIRE(std::string(result.error()->what()).find("not found") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
 }
 
 TEST_CASE("loadRangeReductionFromDescriptor loads stateless reduction", "[pipeline][range_reduction]") {
@@ -467,7 +467,7 @@ TEST_CASE("loadRangeReductionFromDescriptor rejects unknown reduction", "[pipeli
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
     REQUIRE_FALSE(result);
-    REQUIRE(std::string(result.error()->what()).find("not found") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
 }
 
 TEST_CASE("RangeReductionStepDescriptor can be serialized to JSON", "[pipeline][json][range_reduction]") {
@@ -555,5 +555,5 @@ TEST_CASE("Pipeline with no steps and no range reduction is rejected", "[pipelin
 
     auto result = loadPipelineFromJson(json);
     REQUIRE_FALSE(result);
-    REQUIRE(std::string(result.error()->what()).find("at least one step or a range reduction") != std::string::npos);
+    REQUIRE(std::string(result.error().what()).find("at least one step or a range reduction") != std::string::npos);
 }

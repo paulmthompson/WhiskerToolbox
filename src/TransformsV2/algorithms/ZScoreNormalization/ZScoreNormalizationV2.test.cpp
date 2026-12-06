@@ -60,7 +60,7 @@ TEST_CASE("ZScoreNormalizationV2 - Parameter Deserialization", "[transforms][zsc
         INFO("Parameter JSON load succeeded");
         INFO("clamp_outliers: " << direct_result.value().clamp_outliers);
     } else {
-        FAIL("Parameter JSON load FAILED: " << direct_result.error()->what());
+        FAIL("Parameter JSON load FAILED: " << direct_result.error().what());
     }
     REQUIRE(direct_result);
 
@@ -229,7 +229,7 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
 
         auto pipeline = loadPipelineFromJson(json_pipeline);
         if (!pipeline) {
-            FAIL("Pipeline loading failed: " << pipeline.error()->what());
+            FAIL("Pipeline loading failed: " << pipeline.error().what());
         }
         REQUIRE(pipeline);  // rfl::Result is truthy on success
 
@@ -284,7 +284,7 @@ TEST_CASE("ZScoreNormalizationV2 - JSON Pipeline Loading", "[transforms][zscore]
 
         auto pipeline = loadPipelineFromJson(json_pipeline);
         if (!pipeline) {
-            FAIL("Pipeline loading failed: " << pipeline.error()->what());
+            FAIL("Pipeline loading failed: " << pipeline.error().what());
         }
         REQUIRE(pipeline);  // rfl::Result is truthy on success
 
