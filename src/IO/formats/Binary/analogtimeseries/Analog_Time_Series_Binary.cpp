@@ -164,6 +164,7 @@ std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions co
             size_t const num_samples = temp_storage.size();
 
             std::vector<TimeFrameIndex> time_vector;
+            time_vector.reserve(num_samples);
             for (size_t i = 0; i < num_samples; ++i) {
                 time_vector.emplace_back(static_cast<int64_t>(i));
             }

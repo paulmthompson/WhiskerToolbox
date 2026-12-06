@@ -1236,6 +1236,7 @@ private:
             // Compute statistics on meta-node lengths
             if (!meta_nodes.empty()) {
                 std::vector<int> lengths;
+                lengths.reserve(meta_nodes.size());
                 for (auto const & mn: meta_nodes) {
                     lengths.push_back(static_cast<int>(mn.members.size()));
                 }

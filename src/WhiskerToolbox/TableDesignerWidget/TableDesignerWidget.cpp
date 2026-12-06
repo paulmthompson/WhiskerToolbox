@@ -1630,7 +1630,11 @@ std::unique_ptr<IRowSelector> TableDesignerWidget::createRowSelector(QString con
 
             // Use timestamps to select all rows
             std::vector<TimeFrameIndex> timestamps;
-            for (int64_t i = 0; i < timeframe->getTotalFrameCount(); ++i) {
+            auto const total_frames = timeframe->getTotalFrameCount();
+            if (total_frames > 0) {
+                timestamps.reserve(static_cast<size_t>(total_frames));
+            }
+            for (int64_t i = 0; i < total_frames; ++i) {
                 timestamps.push_back(TimeFrameIndex(i));
             }
             return std::make_unique<TimestampSelector>(std::move(timestamps), timeframe);

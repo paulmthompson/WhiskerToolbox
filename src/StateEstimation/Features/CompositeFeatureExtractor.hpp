@@ -192,6 +192,7 @@ public:
      */
     std::unique_ptr<IFeatureExtractor<DataType>> clone() const override {
         std::vector<std::unique_ptr<IFeatureExtractor<DataType>>> cloned_extractors;
+        cloned_extractors.reserve(extractors_.size());
         for (auto const& extractor : extractors_) {
             cloned_extractors.push_back(extractor->clone());
         }
@@ -244,6 +245,7 @@ public:
      */
     std::vector<FeatureMetadata> getChildMetadata() const {
         std::vector<FeatureMetadata> metadata_list;
+        metadata_list.reserve(extractors_.size());
         for (auto const& extractor : extractors_) {
             metadata_list.push_back(extractor->getMetadata());
         }
