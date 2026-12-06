@@ -13,6 +13,7 @@
 #include <qcheckbox.h>
 
 #include <iostream>
+#include <utility>
 
 namespace {
 
@@ -281,7 +282,7 @@ int Feature_Table_Widget::_findRowByFeatureName(QString const & featureName) {
 void Feature_Table_Widget::_updateAllRowAppearances() {
     // Only apply graying out if the Enabled column is present
     bool hasEnabledColumn = false;
-    for (auto const & _column: _columns) {
+    for (auto const & _column: std::as_const(_columns)) {
         if (_column == "Enabled") {
             hasEnabledColumn = true;
             break;

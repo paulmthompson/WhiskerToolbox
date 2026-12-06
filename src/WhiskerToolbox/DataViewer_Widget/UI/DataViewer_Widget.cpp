@@ -1044,7 +1044,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
 
     auto const & options = _state->seriesOptions();
-    for (auto const & qkey: options.keys<AnalogSeriesOptionsData>()) {
+    auto const analog_keys = options.keys<AnalogSeriesOptionsData>();
+    for (auto const & qkey: analog_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<AnalogSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1055,7 +1056,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
         add_lane_series(makeAnalogProfileEntry(key, *opts), lane_id, lane_order, true);
     }
 
-    for (auto const & qkey: options.keys<DigitalIntervalSeriesOptionsData>()) {
+    auto const interval_keys = options.keys<DigitalIntervalSeriesOptionsData>();
+    for (auto const & qkey: interval_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalIntervalSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1073,7 +1075,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
     std::vector<DeferredEventLane> deferred_event_lanes;
 
-    for (auto const & qkey: options.keys<DigitalEventSeriesOptionsData>()) {
+    auto const event_keys = options.keys<DigitalEventSeriesOptionsData>();
+    for (auto const & qkey: event_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalEventSeriesOptionsData>(qkey);
         if (opts == nullptr) {

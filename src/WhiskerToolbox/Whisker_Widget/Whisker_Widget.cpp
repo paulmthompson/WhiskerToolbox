@@ -36,6 +36,10 @@ whisker::Line2D & convert_to_whisker_Line2D(Line2D & line) {
     return reinterpret_cast<whisker::Line2D &>(line);
 }
 
+whisker::Line2D const & convert_to_whisker_Line2D(Line2D const & line) {
+    return reinterpret_cast<whisker::Line2D const &>(line);
+}
+
 std::vector<whisker::Line2D> & convert_to_whisker_Line2D(std::vector<Line2D> & lines) {
     return reinterpret_cast<std::vector<whisker::Line2D> &>(lines);
 }

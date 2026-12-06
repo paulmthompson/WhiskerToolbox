@@ -13,6 +13,7 @@
 #include <QTemporaryFile>
 
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
@@ -109,7 +110,7 @@ std::vector<DataInfo> loadDataFromJsonContentAndBroadcast(
     QJsonArray jsonArray = jsonDoc.array();
     QJsonArray modifiedArray;
 
-    for (QJsonValue const & value : jsonArray) {
+    for (QJsonValue const & value : std::as_const(jsonArray)) {
         QJsonObject item = value.toObject();
 
         // If the filepath is relative, make it absolute using the base folder

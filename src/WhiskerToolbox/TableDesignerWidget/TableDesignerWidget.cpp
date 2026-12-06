@@ -61,6 +61,7 @@
 #include <regex>
 #include <tuple>
 #include <typeindex>
+#include <utility>
 #include <vector>
 
 TableDesignerWidget::TableDesignerWidget(std::shared_ptr<DataManager> data_manager, QWidget * parent)
@@ -811,9 +812,10 @@ void TableDesignerWidget::onApplyTransform() {
 
 std::vector<std::string> TableDesignerWidget::parseCommaSeparatedList(QString const & text) const {
     std::vector<std::string> out;
-    for (QString s: text.split(",", Qt::SkipEmptyParts)) {
-        s = s.trimmed();
-        if (!s.isEmpty()) out.push_back(s.toStdString());
+    auto const parts = text.split(",", Qt::SkipEmptyParts);
+    for (QString const & part: parts) {
+        QString const trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) out.push_back(trimmed.toStdString());
     }
     return out;
 }
@@ -1238,7 +1240,7 @@ void TableDesignerWidget::refreshRowDataSourceCombo() {
     auto data_sources = getAvailableDataSources();
     qDebug() << "refreshRowDataSourceCombo: Found" << data_sources.size() << "data sources:" << data_sources;
 
-    for (QString const & source: data_sources) {
+    for (QString const & source: std::as_const(data_sources)) {
         // Only include valid row sources in this combo
         if (source.startsWith("TimeFrame: ") || source.startsWith("Events: ") || source.startsWith("Intervals: ")) {
             ui->row_data_source_combo->addItem(source);
@@ -1845,7 +1847,7 @@ void TableDesignerWidget::rebuildPreviewNow() {
     if (!desiredOrder.isEmpty()) {
         std::vector<ColumnInfo> reordered;
         reordered.reserve(column_infos.size());
-        for (auto const & name: desiredOrder) {
+        for (auto const & name: std::as_const(desiredOrder)) {
             auto it = std::find_if(column_infos.begin(), column_infos.end(), [&](ColumnInfo const & ci) { return QString::fromStdString(ci.name) == name; });
             if (it != column_infos.end()) {
                 reordered.push_back(*it);
@@ -1959,7 +1961,7 @@ void TableDesignerWidget::refreshComputersTree() {
         std::map<std::string, QStringList> groups;
 
         // First pass: group data sources by their extracted group name
-        for (QString const & data_source: data_sources) {
+        for (QString const & data_source: std::as_const(data_sources)) {
             std::string group_name = extractGroupName(data_source);
             groups[group_name].append(data_source);
         }
@@ -2087,7 +2089,7 @@ void TableDesignerWidget::refreshComputersTree() {
         }
     } else {
         // Individual mode - create tree structure: Data Source -> Computers (original behavior)
-        for (QString const & data_source: data_sources) {
+        for (QString const & data_source: std::as_const(data_sources)) {
             auto * data_source_item = new QTreeWidgetItem(ui->computers_tree);
             data_source_item->setText(0, data_source);
             data_source_item->setFlags(Qt::ItemIsEnabled);
@@ -2330,7 +2332,7 @@ void TableDesignerWidget::applyJsonTemplateToUI(QString const & jsonText) {
         auto * tree = ui->computers_tree;
         // Avoid recursive preview rebuilds while we toggle many items
         bool prevBlocked = tree->blockSignals(true);
-        for (auto const & cval: cols) {
+        for (auto const & cval: std::as_const(cols)) {
             if (!cval.isObject()) continue;
             auto cobj = cval.toObject();
             QString data_source = cobj.value("data_source").toString();
@@ -2526,7 +2528,7 @@ std::vector<ColumnInfo> TableDesignerWidget::getEnabledColumnInfos() const {
 
                 if (is_group_computer) {
                     // This is a group computer - create columns for all members
-                    QStringList group_members = data_source.split("||");
+                    QStringList const group_members = data_source.split("||");
 
                     for (QString const & member: group_members) {
                         // Generate individual column name (e.g., "spike_1_Mean", "spike_2_Mean")

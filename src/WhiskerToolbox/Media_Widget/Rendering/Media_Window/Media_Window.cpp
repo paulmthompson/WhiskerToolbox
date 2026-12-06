@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 
@@ -164,10 +165,10 @@ void Media_Window::addLineDataToScene(std::string const & line_key) {
 }
 
 void Media_Window::_clearLines() {
-    for (auto pathItem: _line_paths) {
+    for (auto pathItem: std::as_const(_line_paths)) {
         removeItem(pathItem);
     }
-    for (auto pathItem: _line_paths) {
+    for (auto pathItem: std::as_const(_line_paths)) {
         delete pathItem;
     }
     _line_paths.clear();
@@ -202,33 +203,33 @@ void Media_Window::addMaskDataToScene(std::string const & mask_key) {
 }
 
 void Media_Window::_clearMasks() {
-    for (auto maskItem: _masks) {
+    for (auto maskItem: std::as_const(_masks)) {
         removeItem(maskItem);
     }
 
-    for (auto maskItem: _masks) {
+    for (auto maskItem: std::as_const(_masks)) {
         delete maskItem;
     }
     _masks.clear();
 }
 
 void Media_Window::_clearMaskBoundingBoxes() {
-    for (auto boundingBoxItem: _mask_bounding_boxes) {
+    for (auto boundingBoxItem: std::as_const(_mask_bounding_boxes)) {
         removeItem(boundingBoxItem);
     }
 
-    for (auto boundingBoxItem: _mask_bounding_boxes) {
+    for (auto boundingBoxItem: std::as_const(_mask_bounding_boxes)) {
         delete boundingBoxItem;
     }
     _mask_bounding_boxes.clear();
 }
 
 void Media_Window::_clearMaskOutlines() {
-    for (auto outlineItem: _mask_outlines) {
+    for (auto outlineItem: std::as_const(_mask_outlines)) {
         removeItem(outlineItem);
     }
 
-    for (auto outlineItem: _mask_outlines) {
+    for (auto outlineItem: std::as_const(_mask_outlines)) {
         delete outlineItem;
     }
     _mask_outlines.clear();
@@ -267,10 +268,10 @@ void Media_Window::_clearPoints() {
         std::cout << "CLEARING POINTS - Count before: " << _points.size() << std::endl;
     }
 
-    for (auto pathItem: _points) {
+    for (auto pathItem: std::as_const(_points)) {
         removeItem(pathItem);
     }
-    for (auto pathItem: _points) {
+    for (auto pathItem: std::as_const(_points)) {
         delete pathItem;
     }
     _points.clear();
@@ -318,11 +319,11 @@ void Media_Window::removeDigitalIntervalSeries(std::string const & key) {
 }
 
 void Media_Window::_clearIntervals() {
-    for (auto item: _intervals) {
+    for (auto item: std::as_const(_intervals)) {
         removeItem(item);
     }
 
-    for (auto item: _intervals) {
+    for (auto item: std::as_const(_intervals)) {
         delete item;
     }
     _intervals.clear();
@@ -357,11 +358,11 @@ void Media_Window::removeTensorDataFromScene(std::string const & tensor_key) {
 }
 
 void Media_Window::_clearTensors() {
-    for (auto item: _tensors) {
+    for (auto item: std::as_const(_tensors)) {
         removeItem(item);
     }
 
-    for (auto item: _tensors) {
+    for (auto item: std::as_const(_tensors)) {
         delete item;
     }
     _tensors.clear();
@@ -501,10 +502,10 @@ void Media_Window::_plotTextOverlays() {
 }
 
 void Media_Window::_clearTextOverlays() {
-    for (auto text_item: _text_items) {
+    for (auto text_item: std::as_const(_text_items)) {
         removeItem(text_item);
     }
-    for (auto text_item: _text_items) {
+    for (auto text_item: std::as_const(_text_items)) {
         delete text_item;
     }
     _text_items.clear();
@@ -517,7 +518,8 @@ void Media_Window::LoadFrame(TimePosition const & position) {
     }
 
     // Get MediaData using the media keys from state
-    for (auto const & media_key: _media_widget_state->displayOptions().keys<MediaDisplayOptions>()) {
+    auto const media_keys = _media_widget_state->displayOptions().keys<MediaDisplayOptions>();
+    for (auto const & media_key: media_keys) {
         auto const * media_config = _media_widget_state->displayOptions().get<MediaDisplayOptions>(
                 media_key);
         if (!media_config || !media_config->is_visible()) {
@@ -689,7 +691,8 @@ void Media_Window::_plotMediaData() {
 
     int total_visible_media = 0;
     std::string active_media_key;
-    for (auto const & media_key: _media_widget_state->displayOptions().keys<MediaDisplayOptions>()) {
+    auto const media_keys = _media_widget_state->displayOptions().keys<MediaDisplayOptions>();
+    for (auto const & media_key: media_keys) {
         auto const * media_config = _media_widget_state->displayOptions().get<MediaDisplayOptions>(
                 media_key);
         if (!media_config || !media_config->is_visible()) continue;
@@ -818,7 +821,8 @@ void Media_Window::_plotMediaData() {
     // Check if any masks are in transparency mode (from state registry)
     bool has_transparency_mask = false;
     if (_media_widget_state) {
-        for (auto const & mask_key_q: _media_widget_state->displayOptions().keys<MaskDisplayOptions>()) {
+        auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
+        for (auto const & mask_key_q: mask_keys) {
             auto const * mask_config = _media_widget_state->displayOptions().get<MaskDisplayOptions>(mask_key_q);
             if (mask_config && mask_config->is_visible() && mask_config->use_as_transparency) {
                 has_transparency_mask = true;
@@ -851,7 +855,8 @@ QImage Media_Window::_combineMultipleMedia() {
 
     // Loop through configs and get the largest image size
     std::vector<ImageSize> media_sizes;
-    for (auto const & media_key: _media_widget_state->displayOptions().keys<MediaDisplayOptions>()) {
+    auto const media_keys = _media_widget_state->displayOptions().keys<MediaDisplayOptions>();
+    for (auto const & media_key: media_keys) {
         auto const * media_config = _media_widget_state->displayOptions().get<MediaDisplayOptions>(
                 media_key);
         if (!media_config || !media_config->is_visible()) continue;
@@ -876,7 +881,7 @@ QImage Media_Window::_combineMultipleMedia() {
     QImage combined_image(width, height, QImage::Format_RGBA8888);
     combined_image.fill(qRgba(0, 0, 0, 255));// Start with black background
 
-    for (auto const & media_key: _media_widget_state->displayOptions().keys<MediaDisplayOptions>()) {
+    for (auto const & media_key: media_keys) {
         auto const * media_config = _media_widget_state->displayOptions().get<MediaDisplayOptions>(media_key);
         if (!media_config || !media_config->is_visible()) continue;
 
@@ -1213,7 +1218,8 @@ void Media_Window::resolveCanvasCoordinateSystem() {
     }
 
     // Priority 2: Active media
-    for (auto const & config_key: _media_widget_state->displayOptions().keys<MediaDisplayOptions>()) {
+    auto const media_keys = _media_widget_state->displayOptions().keys<MediaDisplayOptions>();
+    for (auto const & config_key: media_keys) {
         auto const * config = _media_widget_state->displayOptions().get<MediaDisplayOptions>(config_key);
         if (config && config->is_visible()) {
             std::string const media_key = config_key.toStdString();
@@ -1231,7 +1237,8 @@ void Media_Window::resolveCanvasCoordinateSystem() {
 
     // Priority 3: First data object with defined ImageSize
     // Check masks
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<MaskDisplayOptions>()) {
+    auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
+    for (auto const & key_q: mask_keys) {
         auto const * cfg = _media_widget_state->displayOptions().get<MaskDisplayOptions>(key_q);
         if (cfg && cfg->is_visible()) {
             auto data = _data_manager->getData<MaskData>(key_q.toStdString());
@@ -1246,7 +1253,8 @@ void Media_Window::resolveCanvasCoordinateSystem() {
         }
     }
     // Check lines
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<LineDisplayOptions>()) {
+    auto const line_keys = _media_widget_state->displayOptions().keys<LineDisplayOptions>();
+    for (auto const & key_q: line_keys) {
         auto const * cfg = _media_widget_state->displayOptions().get<LineDisplayOptions>(key_q);
         if (cfg && cfg->is_visible()) {
             auto data = _data_manager->getData<LineData>(key_q.toStdString());
@@ -1261,7 +1269,8 @@ void Media_Window::resolveCanvasCoordinateSystem() {
         }
     }
     // Check points
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<PointDisplayOptions>()) {
+    auto const point_keys = _media_widget_state->displayOptions().keys<PointDisplayOptions>();
+    for (auto const & key_q: point_keys) {
         auto const * cfg = _media_widget_state->displayOptions().get<PointDisplayOptions>(key_q);
         if (cfg && cfg->is_visible()) {
             auto data = _data_manager->getData<PointData>(key_q.toStdString());
@@ -1294,7 +1303,8 @@ void Media_Window::_plotLineData() {
     TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
 
     // Iterate over line options from state registry
-    for (auto const & line_key_q: _media_widget_state->displayOptions().keys<LineDisplayOptions>()) {
+    auto const line_keys = _media_widget_state->displayOptions().keys<LineDisplayOptions>();
+    for (auto const & line_key_q: line_keys) {
         auto const * line_config = _media_widget_state->displayOptions().get<LineDisplayOptions>(line_key_q);
         if (!line_config || !line_config->is_visible()) continue;
 
@@ -1450,7 +1460,8 @@ void Media_Window::_plotMaskData() {
     TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
 
     // Iterate over mask options from state registry
-    for (auto const & mask_key_q: _media_widget_state->displayOptions().keys<MaskDisplayOptions>()) {
+    auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
+    for (auto const & mask_key_q: mask_keys) {
         auto const * mask_config = _media_widget_state->displayOptions().get<MaskDisplayOptions>(mask_key_q);
         if (!mask_config || !mask_config->is_visible()) continue;
 
@@ -1619,7 +1630,8 @@ QImage Media_Window::_applyTransparencyMasks(QImage const & media_image) {
     int const total_mask_points = 0;
 
     // Process all transparency masks from state registry
-    for (auto const & mask_key_q: _media_widget_state->displayOptions().keys<MaskDisplayOptions>()) {
+    auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
+    for (auto const & mask_key_q: mask_keys) {
         auto const * mask_config = _media_widget_state->displayOptions().get<MaskDisplayOptions>(mask_key_q);
         if (!mask_config || !mask_config->is_visible() || !mask_config->use_as_transparency) {
             continue;
@@ -1688,7 +1700,8 @@ void Media_Window::_plotPointData() {
     TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
 
     // Iterate over point options from state registry
-    for (auto const & point_key_q: _media_widget_state->displayOptions().keys<PointDisplayOptions>()) {
+    auto const point_keys = _media_widget_state->displayOptions().keys<PointDisplayOptions>();
+    for (auto const & point_key_q: point_keys) {
         auto const * point_config = _media_widget_state->displayOptions().get<PointDisplayOptions>(point_key_q);
         if (!point_config || !point_config->is_visible()) continue;
 
@@ -1839,7 +1852,8 @@ void Media_Window::_plotDigitalIntervalSeries() {
     auto video_timeframe = current_position.time_frame;
 
     // Iterate over interval options from state registry
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<DigitalIntervalDisplayOptions>()) {
+    auto const interval_keys = _media_widget_state->displayOptions().keys<DigitalIntervalDisplayOptions>();
+    for (auto const & key_q: interval_keys) {
         auto const * interval_config = _media_widget_state->displayOptions().get<DigitalIntervalDisplayOptions>(key_q);
         if (!interval_config || !interval_config->is_visible()) continue;
 
@@ -1937,7 +1951,8 @@ void Media_Window::_plotDigitalIntervalBorders() {
     }
 
     // Iterate over interval options from state registry
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<DigitalIntervalDisplayOptions>()) {
+    auto const interval_keys = _media_widget_state->displayOptions().keys<DigitalIntervalDisplayOptions>();
+    for (auto const & key_q: interval_keys) {
         auto const * interval_config = _media_widget_state->displayOptions().get<DigitalIntervalDisplayOptions>(key_q);
         if (!interval_config || !interval_config->is_visible()) continue;
 
@@ -1993,7 +2008,8 @@ void Media_Window::_plotTensorData() {
     }
 
     // Iterate over tensor options from state registry
-    for (auto const & key_q: _media_widget_state->displayOptions().keys<TensorDisplayOptions>()) {
+    auto const tensor_keys = _media_widget_state->displayOptions().keys<TensorDisplayOptions>();
+    for (auto const & key_q: tensor_keys) {
         auto const * tensor_config = _media_widget_state->displayOptions().get<TensorDisplayOptions>(key_q);
         if (!tensor_config || !tensor_config->is_visible()) continue;
 
@@ -2461,7 +2477,8 @@ std::optional<MediaSelectionHit> Media_Window::findBestEntityAtPosition(
 
     std::optional<MediaSelectionHit> best_hit;
 
-    for (QString const & key_q: _media_widget_state->displayOptions().keys<LineDisplayOptions>()) {
+    auto const line_keys = _media_widget_state->displayOptions().keys<LineDisplayOptions>();
+    for (QString const & key_q: line_keys) {
         auto const * config = _media_widget_state->displayOptions().get<LineDisplayOptions>(key_q);
         if (!config || !config->is_visible()) {
             continue;
@@ -2479,7 +2496,8 @@ std::optional<MediaSelectionHit> Media_Window::findBestEntityAtPosition(
         }
     }
 
-    for (QString const & key_q: _media_widget_state->displayOptions().keys<PointDisplayOptions>()) {
+    auto const point_keys = _media_widget_state->displayOptions().keys<PointDisplayOptions>();
+    for (QString const & key_q: point_keys) {
         auto const * config = _media_widget_state->displayOptions().get<PointDisplayOptions>(key_q);
         if (!config || !config->is_visible()) {
             continue;
@@ -2497,7 +2515,8 @@ std::optional<MediaSelectionHit> Media_Window::findBestEntityAtPosition(
         }
     }
 
-    for (QString const & key_q: _media_widget_state->displayOptions().keys<MaskDisplayOptions>()) {
+    auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
+    for (QString const & key_q: mask_keys) {
         auto const * config = _media_widget_state->displayOptions().get<MaskDisplayOptions>(key_q);
         if (!config || !config->is_visible()) {
             continue;

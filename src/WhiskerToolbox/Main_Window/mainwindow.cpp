@@ -770,7 +770,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent * event) {
 }
 
 void MainWindow::dropEvent(QDropEvent * event) {
-    auto urls = event->mimeData()->urls();
+    auto const urls = event->mimeData()->urls();
     if (urls.isEmpty()) return;
 
     for (QUrl const & url: urls) {
@@ -1073,7 +1073,8 @@ std::shared_ptr<EditorState> MainWindow::openEditor(QString const & type_id) {
                 EditorLib::EditorInstanceId const instance_id(state->getInstanceId());
 
                 // Search all dock widgets for one containing this state's widget
-                for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                for (auto * dock: dock_widgets) {
                     // Check if this dock's widget matches
                     if (dock && dock->widget()) {
                         // Show and raise the existing dock
@@ -1484,7 +1485,8 @@ void MainWindow::_closeDynamicEditors() {
     // because closing can modify the dock manager's internal map.
     std::vector<ads::CDockWidget *> to_close;
 
-    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+    for (auto * dock: dock_widgets) {
         if (!dock || !dock->widget()) {
             continue;
         }
@@ -1576,7 +1578,8 @@ void MainWindow::_restoreZoneLayout(StateManagement::WorkspaceData const & data)
             // code now uses a fixed name like "builtin_group_manager").
             // Simply calling toggleView(true) would open them as floating
             // windows, so we re-dock them into their proper zones instead.
-            for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+            auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+            for (auto * dock: dock_widgets) {
                 if (!dock || dock->features().testFlag(ads::CDockWidget::DockWidgetClosable)) {
                     continue;
                 }
@@ -1644,7 +1647,8 @@ void MainWindow::_connectProvenanceTracking() {
 
                 // Find the dock widget for this instance and connect signals
                 if (type_id.toString() == QStringLiteral("DataTransformWidget")) {
-                    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                    for (auto * dock: dock_widgets) {
                         if (auto * dtw = dynamic_cast<DataTransform_Widget *>(dock->widget())) {
                             connect(dtw, &DataTransform_Widget::pipelineExecuted,
                                     this, &MainWindow::_onPipelineExecuted,
@@ -1652,7 +1656,8 @@ void MainWindow::_connectProvenanceTracking() {
                         }
                     }
                 } else if (type_id.toString() == QStringLiteral("TableDesignerWidget")) {
-                    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                    for (auto * dock: dock_widgets) {
                         if (auto * tdw = dynamic_cast<TableDesignerWidget *>(dock->widget())) {
                             connect(tdw, &TableDesignerWidget::tableCreated,
                                     this, &MainWindow::_onTableCreated,

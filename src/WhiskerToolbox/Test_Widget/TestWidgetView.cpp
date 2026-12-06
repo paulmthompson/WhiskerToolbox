@@ -9,6 +9,7 @@
 #include <QFont>
 
 #include <cmath>
+#include <utility>
 
 TestWidgetView::TestWidgetView(std::shared_ptr<TestWidgetState> state,
                                QWidget * parent)
@@ -114,7 +115,7 @@ void TestWidgetView::updateGrid() {
     }
     
     // Remove existing grid items
-    for (auto * item : _grid_items) {
+    for (auto * item : std::as_const(_grid_items)) {
         _scene->removeItem(item);
         delete item;
     }
@@ -147,7 +148,7 @@ void TestWidgetView::updateCrosshair() {
     }
     
     // Remove existing crosshair items
-    for (auto * item : _crosshair_items) {
+    for (auto * item : std::as_const(_crosshair_items)) {
         _scene->removeItem(item);
         delete item;
     }
@@ -231,7 +232,7 @@ void TestWidgetView::onEnableAnimationChanged(bool enable) {
 
 void TestWidgetView::onHighlightColorChanged(QColor const & color) {
     // Update crosshair color
-    for (auto * item : _crosshair_items) {
+    for (auto * item : std::as_const(_crosshair_items)) {
         if (auto * line = dynamic_cast<QGraphicsLineItem *>(item)) {
             QPen pen = line->pen();
             pen.setColor(color);

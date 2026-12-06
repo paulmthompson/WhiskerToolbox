@@ -689,7 +689,8 @@ void PythonEditorWidget::_buildRecentFilesMenu() {
 
 void PythonEditorWidget::dragEnterEvent(QDragEnterEvent * event) {
     if (event->mimeData()->hasUrls()) {
-        for (auto const & url : event->mimeData()->urls()) {
+        auto const urls = event->mimeData()->urls();
+        for (auto const & url : urls) {
             if (url.isLocalFile() && url.toLocalFile().endsWith(QStringLiteral(".py"))) {
                 event->acceptProposedAction();
                 return;
@@ -713,7 +714,8 @@ void PythonEditorWidget::dropEvent(QDropEvent * event) {
         return;
     }
 
-    for (auto const & url : event->mimeData()->urls()) {
+    auto const urls = event->mimeData()->urls();
+    for (auto const & url : urls) {
         if (url.isLocalFile() && url.toLocalFile().endsWith(QStringLiteral(".py"))) {
             openFilePath(url.toLocalFile());
             event->acceptProposedAction();
