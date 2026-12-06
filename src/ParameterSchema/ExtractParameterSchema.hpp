@@ -37,6 +37,16 @@ namespace parameter_schema::detail {
 // Compile-Time Type Traits
 // ============================================================================
 
+/// Detect std::optional<T> at compile time.
+template<typename T>
+struct is_std_optional : std::false_type {};
+
+template<typename T>
+struct is_std_optional<std::optional<T>> : std::true_type {};
+
+template<typename T>
+inline constexpr bool is_std_optional_v = is_std_optional<T>::value;
+
 /// Unwrap std::optional<T> to T; identity for non-optional types.
 template<typename T>
 struct unwrap_optional {
@@ -50,6 +60,24 @@ struct unwrap_optional<std::optional<T>> {
 
 template<typename T>
 using unwrap_optional_t = typename unwrap_optional<T>::type;
+
+/// Concept for strong field types that describe their own ParameterFieldDescriptor metadata.
+template<typename T>
+concept SelfDescribingFieldType = requires(ParameterFieldDescriptor & desc) {
+    T::describeField(desc);
+};
+
+/// Concept for field types that provide non-throwing runtime validation.
+template<typename T>
+concept ValidatableFieldType = requires(T const & v) {
+    { v.isValid() } -> std::convertible_to<bool>;
+};
+
+/// Concept for validatable field types that also format a descriptive error message.
+template<typename T>
+concept HasValidationError = ValidatableFieldType<T> && requires(T const & v, std::string_view name) {
+    { v.validationError(name) } -> std::convertible_to<std::string>;
+};
 
 /// Detect std::vector<T> at compile time.
 template<typename T>
@@ -224,7 +252,11 @@ ParameterSchema extractSchemaImpl() {
         using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
         using InnerType = unwrap_optional_t<RawFieldType>;
 
-        if constexpr (is_tagged_union_v<InnerType>) {
+        if constexpr (SelfDescribingFieldType<InnerType>) {
+            if (field_idx < schema.fields.size()) {
+                InnerType::describeField(schema.fields[field_idx]);
+            }
+        } else if constexpr (is_tagged_union_v<InnerType>) {
             if (field_idx < schema.fields.size()) {
                 processTaggedUnion(
                         static_cast<InnerType const *>(nullptr),
@@ -322,6 +354,52 @@ template<typename Params, typename Annotator>
 template<typename Params>
 [[nodiscard]] ParameterSchema extractParameterSchema(NoUIHintsTag /*tag*/) {
     return extractRawParameterSchema<Params>();
+}
+
+/**
+ * @brief Validate all fields in a reflectable parameter struct that satisfy ValidatableFieldType.
+ *
+ * Walks `rfl::to_view(obj)` and checks `isValid()` on every validatable field (including
+ * engaged `std::optional<T>` fields). Returns the first validation error message, or
+ * `std::nullopt` if every field is valid.
+ *
+ * @tparam Params Reflectable struct type
+ * @param obj Instance to validate
+ * @return Error message on first invalid field, or std::nullopt when valid
+ */
+template<typename Params>
+[[nodiscard]] std::optional<std::string> validateFields(Params const & obj) {
+    std::optional<std::string> first_error;
+    auto view = rfl::to_view(obj);
+    view.apply([&](auto const & field) {
+        if (first_error.has_value()) {
+            return;
+        }
+        using PtrType = std::remove_cvref_t<decltype(field.value())>;
+        using RawFieldType = std::remove_cv_t<std::remove_pointer_t<PtrType>>;
+
+        auto checkValue = [&](auto const & val) {
+            using ValType = std::remove_cvref_t<decltype(val)>;
+            if constexpr (ValidatableFieldType<ValType>) {
+                if (!val.isValid()) {
+                    if constexpr (HasValidationError<ValType>) {
+                        first_error = val.validationError(field.name());
+                    } else {
+                        first_error = std::string(field.name()) + " has an invalid value";
+                    }
+                }
+            }
+        };
+
+        if constexpr (is_std_optional_v<RawFieldType>) {
+            if (field.value()->has_value()) {
+                checkValue(field.value()->value());
+            }
+        } else {
+            checkValue(*field.value());
+        }
+    });
+    return first_error;
 }
 
 }// namespace parameter_schema::detail

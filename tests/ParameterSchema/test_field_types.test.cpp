@@ -1,0 +1,243 @@
+/**
+ * @file test_field_types.test.cpp
+ * @brief Unit tests for ParameterSchema/FieldTypes.hpp, SelfDescribingFieldType, and validateFields.
+ */
+
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <limits>
+#include <optional>
+#include <string>
+
+namespace {
+
+struct AllFieldTypesParams {
+    parameter_schema::ColumnDelimiter delimiter{","};
+    parameter_schema::LineDelimiter line_delim{"\n"};
+    parameter_schema::NonNegativeInt time_column{0};
+    parameter_schema::PositiveInt width{640};
+    parameter_schema::BoundedInt<0, 15> precision{2};
+    parameter_schema::NonNegativeDouble sampling_rate{30000.0};
+    parameter_schema::NonNegativeFloat likelihood{0.5f};
+    std::optional<parameter_schema::PositiveInt> opt_height;
+};
+
+}// namespace
+
+TEST_CASE("FieldTypes serialize as flat JSON primitives via ReflectionType",
+          "[parameter_schema][field_types]") {
+    AllFieldTypesParams input;
+    input.delimiter = "\t";
+    input.line_delim = "\r\n";
+    input.time_column = 3;
+    input.width = 1280;
+    input.precision = 6;
+    input.sampling_rate = 1000.5;
+    input.likelihood = 0.75f;
+    input.opt_height = parameter_schema::PositiveInt{720};
+
+    auto const json = rfl::json::write(input);
+    CAPTURE(json);
+
+    // Must be flat JSON primitives, not {"value": ...} wrapper objects
+    CHECK(json.find("\"value\"") == std::string::npos);
+    CHECK(json.find(R"("delimiter":"\t")") != std::string::npos);
+    CHECK(json.find(R"("line_delim":"\r\n")") != std::string::npos);
+    CHECK(json.find(R"("time_column":3)") != std::string::npos);
+    CHECK(json.find(R"("width":1280)") != std::string::npos);
+    CHECK(json.find(R"("precision":6)") != std::string::npos);
+    CHECK(json.find(R"("opt_height":720)") != std::string::npos);
+
+    auto const parsed = rfl::json::read<AllFieldTypesParams>(json);
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().delimiter == "\t");
+    CHECK(parsed.value().line_delim == "\r\n");
+    CHECK(parsed.value().time_column == 3);
+    CHECK(parsed.value().width == 1280);
+    CHECK(parsed.value().precision == 6);
+    CHECK_THAT(parsed.value().sampling_rate.value, Catch::Matchers::WithinAbs(1000.5, 1e-9));
+    CHECK_THAT(static_cast<double>(parsed.value().likelihood.value),
+               Catch::Matchers::WithinAbs(0.75, 1e-6));
+    REQUIRE(parsed.value().opt_height.has_value());
+    CHECK(parsed.value().opt_height.value_or(parameter_schema::PositiveInt{1}) == 720);
+}
+
+TEST_CASE("FieldTypes deserialize with rfl::DefaultIfMissing using safe defaults",
+          "[parameter_schema][field_types]") {
+    auto const parsed = rfl::json::read<AllFieldTypesParams, rfl::DefaultIfMissing>("{}");
+    REQUIRE(static_cast<bool>(parsed));
+    CHECK(parsed.value().delimiter == ",");
+    CHECK(parsed.value().line_delim == "\n");
+    CHECK(parsed.value().time_column == 0);
+    CHECK(parsed.value().width == 640);
+    CHECK(parsed.value().precision == 2);
+    CHECK_THAT(parsed.value().sampling_rate.value, Catch::Matchers::WithinAbs(30000.0, 1e-9));
+    CHECK_THAT(static_cast<double>(parsed.value().likelihood.value),
+               Catch::Matchers::WithinAbs(0.5, 1e-6));
+    CHECK_FALSE(parsed.value().opt_height.has_value());
+}
+
+TEST_CASE("FieldTypes isValid checks bounds without throwing on invalid construction",
+          "[parameter_schema][field_types]") {
+    SECTION("ColumnDelimiter") {
+        CHECK(parameter_schema::ColumnDelimiter{","}.isValid());
+        CHECK(parameter_schema::ColumnDelimiter{"\t"}.isValid());
+        CHECK(parameter_schema::ColumnDelimiter{";"}.isValid());
+        CHECK(parameter_schema::ColumnDelimiter{"|"}.isValid());
+        CHECK(parameter_schema::ColumnDelimiter{" "}.isValid());
+        CHECK_FALSE(parameter_schema::ColumnDelimiter{""}.isValid());
+        CHECK_FALSE(parameter_schema::ColumnDelimiter{static_cast<char const *>(nullptr)}.isValid());
+        CHECK_FALSE(parameter_schema::ColumnDelimiter{"abc"}.isValid());
+    }
+
+    SECTION("LineDelimiter") {
+        CHECK(parameter_schema::LineDelimiter{"\n"}.isValid());
+        CHECK(parameter_schema::LineDelimiter{"\r\n"}.isValid());
+        CHECK(parameter_schema::LineDelimiter{"\r"}.isValid());
+        CHECK_FALSE(parameter_schema::LineDelimiter{""}.isValid());
+        CHECK_FALSE(parameter_schema::LineDelimiter{"\t"}.isValid());
+    }
+
+    SECTION("NonNegativeInt and PositiveInt") {
+        CHECK(parameter_schema::NonNegativeInt{}.isValid());
+        CHECK(parameter_schema::NonNegativeInt{0}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeInt{-1}.isValid());
+
+        CHECK(parameter_schema::PositiveInt{}.value == 1);
+        CHECK(parameter_schema::PositiveInt{}.isValid());
+        CHECK_FALSE(parameter_schema::PositiveInt{0}.isValid());
+        CHECK_FALSE(parameter_schema::PositiveInt{-5}.isValid());
+    }
+
+    SECTION("BoundedInt") {
+        parameter_schema::BoundedInt<0, 15> const def{};
+        CHECK(def.value == 0);
+        CHECK(def.isValid());
+        CHECK(parameter_schema::BoundedInt<0, 15>{15}.isValid());
+        CHECK_FALSE(parameter_schema::BoundedInt<0, 15>{-1}.isValid());
+        CHECK_FALSE(parameter_schema::BoundedInt<0, 15>{16}.isValid());
+    }
+
+    SECTION("NonNegativeDouble and NonNegativeFloat") {
+        CHECK(parameter_schema::NonNegativeDouble{0.0}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeDouble{-0.001}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeDouble{std::numeric_limits<double>::quiet_NaN()}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeDouble{std::numeric_limits<double>::infinity()}.isValid());
+
+        CHECK(parameter_schema::NonNegativeFloat{0.0f}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeFloat{-0.1f}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeFloat{std::numeric_limits<float>::quiet_NaN()}.isValid());
+        CHECK_FALSE(parameter_schema::NonNegativeFloat{std::numeric_limits<float>::infinity()}.isValid());
+    }
+}
+
+TEST_CASE("validateFields catches invalid required and engaged optional fields",
+          "[parameter_schema][field_types]") {
+    using parameter_schema::detail::validateFields;
+
+    AllFieldTypesParams const valid_params;
+    CHECK_FALSE(validateFields(valid_params).has_value());
+
+    {
+        auto bad = valid_params;
+        bad.delimiter = "invalid";
+        auto const err = validateFields(bad);
+        REQUIRE(err.has_value());
+        CHECK(err.value_or("").find("delimiter") != std::string::npos);
+    }
+
+    {
+        auto bad = valid_params;
+        bad.precision = 99;
+        auto const err = validateFields(bad);
+        REQUIRE(err.has_value());
+        CHECK(err.value_or("").find("precision") != std::string::npos);
+    }
+
+    {
+        auto bad = valid_params;
+        bad.opt_height = parameter_schema::PositiveInt{0};
+        auto const err = validateFields(bad);
+        REQUIRE(err.has_value());
+        CHECK(err.value_or("").find("opt_height") != std::string::npos);
+    }
+}
+
+TEST_CASE("extractRawParameterSchema automatically populates metadata from FieldTypes",
+          "[parameter_schema][field_types]") {
+    auto const schema =
+            parameter_schema::detail::extractRawParameterSchema<AllFieldTypesParams>();
+
+    REQUIRE(schema.fields.size() == 8);
+
+    auto const * delim = schema.field("delimiter");
+    REQUIRE(delim != nullptr);
+    CHECK(delim->type_name == "std::string");
+    CHECK(delim->allowed_values == std::vector<std::string>{",", "\t", ";", "|", " "});
+    CHECK(delim->allowed_value_labels ==
+          std::vector<std::string>{"Comma (,)", "Tab (\\t)", "Semicolon (;)", "Pipe (|)", "Space"});
+    CHECK(delim->default_value_json == std::optional<std::string>{R"(",")"});
+
+    auto const * line_delim = schema.field("line_delim");
+    REQUIRE(line_delim != nullptr);
+    CHECK(line_delim->type_name == "std::string");
+    CHECK(line_delim->allowed_values == std::vector<std::string>{"\n", "\r\n", "\r"});
+    CHECK(line_delim->allowed_value_labels ==
+          std::vector<std::string>{"LF (\\n)", "CRLF (\\r\\n)", "CR (\\r)"});
+
+    auto const * time_col = schema.field("time_column");
+    REQUIRE(time_col != nullptr);
+    CHECK(time_col->type_name == "int");
+    CHECK(time_col->min_value == std::optional<double>{0.0});
+    CHECK_FALSE(time_col->max_value.has_value());
+    CHECK(time_col->default_value_json == std::optional<std::string>{"0"});
+
+    auto const * width = schema.field("width");
+    REQUIRE(width != nullptr);
+    CHECK(width->type_name == "int");
+    CHECK(width->min_value == std::optional<double>{1.0});
+    CHECK(width->default_value_json == std::optional<std::string>{"640"});
+
+    auto const * precision = schema.field("precision");
+    REQUIRE(precision != nullptr);
+    CHECK(precision->type_name == "int");
+    CHECK(precision->min_value == std::optional<double>{0.0});
+    CHECK(precision->max_value == std::optional<double>{15.0});
+    CHECK(precision->default_value_json == std::optional<std::string>{"2"});
+
+    auto const * rate = schema.field("sampling_rate");
+    REQUIRE(rate != nullptr);
+    CHECK(rate->type_name == "double");
+    CHECK(rate->min_value == std::optional<double>{0.0});
+
+    auto const * likelihood = schema.field("likelihood");
+    REQUIRE(likelihood != nullptr);
+    CHECK(likelihood->type_name == "float");
+    CHECK(likelihood->min_value == std::optional<double>{0.0});
+
+    auto const * opt_height = schema.field("opt_height");
+    REQUIRE(opt_height != nullptr);
+    CHECK(opt_height->is_optional);
+    CHECK(opt_height->type_name == "int");
+    CHECK(opt_height->min_value == std::optional<double>{1.0});
+}
+
+TEST_CASE("Explicit annotator can layer tooltips or overrides on top of SelfDescribingFieldType",
+          "[parameter_schema][field_types]") {
+    auto const schema = parameter_schema::detail::extractParameterSchema<AllFieldTypesParams>(
+            [](ParameterSchema & s) {
+                auto & precision = parameter_schema::detail::requireField(s, "precision");
+                precision.tooltip = "Decimal places";
+                precision.max_value = 6.0;
+            });
+
+    auto const * precision = schema.field("precision");
+    REQUIRE(precision != nullptr);
+    CHECK(precision->tooltip == "Decimal places");
+    CHECK(precision->min_value == std::optional<double>{0.0});
+    CHECK(precision->max_value == std::optional<double>{6.0});
+}
