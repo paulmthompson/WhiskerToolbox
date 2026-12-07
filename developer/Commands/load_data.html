@@ -83,9 +83,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -412,12 +412,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="parameters" class="level2">
 <h2 class="anchored" data-anchor-id="parameters">Parameters</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> LoadDataParams <span class="op">{</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string data_key<span class="op">;</span>                       <span class="co">// Key to store in DataManager</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="dt">data_type</span><span class="op">;</span>                      <span class="co">// e.g., "PointData", "LineData"</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>                       <span class="co">// Input file path</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string format<span class="op">;</span>                         <span class="co">// e.g., "csv", "capnproto"</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string data_key<span class="op">;</span>                       <span class="co">// Key to store in DataManager (or TimeKey for TimeFrame)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="dt">data_type</span><span class="op">;</span>                      <span class="co">// e.g., "PointData", "LineData", "TimeFrame"</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>                       <span class="co">// Input file or directory path</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string format<span class="op">;</span>                         <span class="co">// e.g., "csv", "capnproto", "binary"</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;</span> format_options<span class="op">;</span> <span class="co">// Format-specific options (optional)</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> time_key<span class="op">;</span>        <span class="co">// Target TimeKey in DataManager (defaults to "time")</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">bool</span><span class="op">&gt;</span> overwrite<span class="op">;</span>              <span class="co">// Overwrite existing TimeFrame when data_type == "TimeFrame" (default: true)</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 35%">
@@ -432,23 +434,31 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><code>data_key</code></td>
-<td>Key under which the loaded data will be stored in <code>DataManager</code></td>
+<td>Key under which the loaded data will be stored in <code>DataManager</code> (for batch loads, acts as prefix for <code>&lt;data_key&gt;_&lt;name&gt;</code> / <code>&lt;data_key&gt;_tensor</code>; for <code>"TimeFrame"</code>, becomes the <code>TimeKey</code>)</td>
 </tr>
 <tr class="even">
 <td><code>data_type</code></td>
-<td>Data type string — one of <code>"PointData"</code>, <code>"LineData"</code>, <code>"MaskData"</code>, <code>"AnalogTimeSeries"</code>, <code>"DigitalEventSeries"</code>, <code>"DigitalIntervalSeries"</code>, <code>"TensorData"</code></td>
+<td>Data type string — one of <code>"PointData"</code>, <code>"LineData"</code>, <code>"MaskData"</code>, <code>"AnalogTimeSeries"</code>, <code>"DigitalEventSeries"</code>, <code>"DigitalIntervalSeries"</code>, <code>"TensorData"</code>, <code>"TimeFrame"</code></td>
 </tr>
 <tr class="odd">
 <td><code>filepath</code></td>
-<td>Path to the input file to load</td>
+<td>Path to the input file or directory to load</td>
 </tr>
 <tr class="even">
 <td><code>format</code></td>
-<td>Format identifier matching a registered <code>IFormatLoader</code> (e.g., <code>"csv"</code>, <code>"capnproto"</code>)</td>
+<td>Format identifier matching a registered <code>IFormatLoader</code> (e.g., <code>"csv"</code>, <code>"capnproto"</code>, <code>"binary"</code>, <code>"hdf5"</code>)</td>
 </tr>
 <tr class="odd">
 <td><code>format_options</code></td>
 <td>Optional JSON object with format-specific loader options</td>
+</tr>
+<tr class="even">
+<td><code>time_key</code></td>
+<td>Optional <code>TimeKey</code> name associating the loaded data with a <code>TimeFrame</code> in <code>DataManager</code> (defaults to <code>"time"</code>; ignored when <code>data_type</code> is <code>"TimeFrame"</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>overwrite</code></td>
+<td>Optional overwrite flag for <code>"TimeFrame"</code> registration via <code>DataManager::setTime()</code> (defaults to <code>true</code>)</td>
 </tr>
 </tbody>
 </table>
@@ -468,18 +478,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="undo" class="level2">
 <h2 class="anchored" data-anchor-id="undo">Undo</h2>
-<p>Undoable. <code>undo()</code> calls <code>DataManager::deleteData(data_key)</code> to remove the loaded data.</p>
+<p>Undoable.</p>
+<ul>
+<li>For standard single or batch data objects, <code>undo()</code> deletes every key registered during <code>execute()</code> via <code>DataManager::deleteData()</code>.</li>
+<li>For <code>data_type == "TimeFrame"</code>, <code>undo()</code> restores the previously registered <code>TimeFrame</code> (if one existed) or calls <code>DataManager::removeTime()</code>.</li>
+</ul>
 </section>
 <section id="execution-flow" class="level2">
 <h2 class="anchored" data-anchor-id="execution-flow">Execution Flow</h2>
 <ol type="1">
-<li>Map <code>data_type</code> string to <code>DM_DataType</code> enum via an internal lookup.</li>
-<li>Convert <code>format_options</code> (if present) from <code>rfl::Generic</code> to <code>nlohmann::json</code>.</li>
-<li>Dispatch through <code>LoaderRegistry::getInstance().tryLoad()</code>.</li>
-<li>Convert the <code>LoadedDataVariant</code> in the result to a <code>DataTypeVariant</code>.</li>
-<li>Store in <code>DataManager</code> under <code>data_key</code> via <code>setData()</code>.</li>
-<li>Record source lineage with <code>FileOrigin</code> metadata on the session <code>LineageRegistry</code>.</li>
-<li>Return <code>CommandResult::ok({data_key})</code> on success with the data key as an affected key.</li>
+<li>Map <code>data_type</code> string to <code>DM_DataType</code> enum via an internal lookup (including <code>"TimeFrame"</code> → <code>DM_DataType::Time</code>).</li>
+<li>Convert <code>format_options</code> (if present) from <code>rfl::Generic</code> to <code>nlohmann::json</code> (defaulting to an empty JSON object <code>{}</code>).</li>
+<li>If <code>LoaderRegistry::isBatchLoadingSupported()</code> is true for <code>(format, io_type)</code> (and <code>io_type != DM_DataType::Time</code>), dispatch through <code>tryLoadBatch()</code>:
+<ul>
+<li>A single non-<code>"__tensor__"</code> result is stored directly under <code>data_key</code>.</li>
+<li>Multi-item batches store <code>"__tensor__"</code> as <code>&lt;data_key&gt;_tensor</code> (recording <code>FileOrigin</code> with type <code>"TensorData"</code>) and named items as <code>&lt;data_key&gt;_&lt;name&gt;</code>.</li>
+</ul></li>
+<li>Otherwise dispatch through <code>LoaderRegistry::getInstance().tryLoad()</code>:
+<ul>
+<li>For <code>DM_DataType::Time</code>, register via <code>DataManager::setTime(TimeKey(data_key), tf, overwrite)</code>.</li>
+<li>For all other data types, convert <code>LoadedDataVariant</code> to <code>DataTypeVariant</code> and store under <code>data_key</code> with <code>TimeKey(time_key.value_or("time"))</code>.</li>
+</ul></li>
+<li>Record source lineage with <code>FileOrigin</code> metadata on the session <code>LineageRegistry</code> for each stored data key.</li>
+<li>Return <code>CommandResult::ok(affected_keys)</code> with all created keys.</li>
 </ol>
 <p>The recorded <code>FileOrigin</code> stores the resolved path, format, data type, and serialized command parameters. Data inspector save handlers use this metadata to default a matching save format back to the original load file.</p>
 </section>

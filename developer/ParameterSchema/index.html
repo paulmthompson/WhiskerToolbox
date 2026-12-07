@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1526,8 +1526,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat" id="toc-migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat" class="nav-link" data-scroll-target="#migration-tracker-legacy-parameteruihintst-0-arg-extractparameterschemat">Migration Tracker: Legacy <code>ParameterUIHints&lt;T&gt;</code> &amp; 0-Arg <code>extractParameterSchema&lt;T&gt;()</code></a>
   <ul class="collapse">
   <li><a href="#completed" id="toc-completed" class="nav-link" data-scroll-target="#completed">Completed</a></li>
-  <li><a href="#known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" id="toc-known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" class="nav-link" data-scroll-target="#known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback">Known Buggy <code>.cpp</code>-Only Specializations (High Priority — ODR / Silent Fallback)</a></li>
-  <li><a href="#legacy-callers-by-module" id="toc-legacy-callers-by-module" class="nav-link" data-scroll-target="#legacy-callers-by-module">Legacy Callers by Module</a></li>
+  <li><a href="#migration-status" id="toc-migration-status" class="nav-link" data-scroll-target="#migration-status">Migration Status</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1629,81 +1628,96 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>For enum-like string fields; auto-populated for <code>enum class</code> fields</td>
 </tr>
 <tr class="odd">
+<td><code>allowed_value_labels</code></td>
+<td><code>std::vector&lt;std::string&gt;</code></td>
+<td>Optional human-readable display labels parallel to <code>allowed_values</code> (e.g., <code>"Tab (\\t)"</code> for <code>"\t"</code>); <code>AutoParamWidget</code> displays the label and serializes the raw value</td>
+</tr>
+<tr class="even">
 <td><code>default_value_json</code></td>
 <td><code>std::optional&lt;std::string&gt;</code></td>
 <td>Default value as JSON string</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>tooltip</code></td>
 <td><code>std::string</code></td>
 <td>UI hint (from <code>ParameterUIHints</code>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>group</code></td>
 <td><code>std::string</code></td>
 <td>Grouping label for the UI</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>is_advanced</code></td>
 <td><code>bool</code></td>
 <td>Collapsed by default in the UI</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>is_hidden</code></td>
 <td><code>bool</code></td>
 <td>Omit the form row in AutoParamWidget but still serialize the field (hidden widgets keep default state)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>is_optional</code></td>
 <td><code>bool</code></td>
 <td>True for <code>std::optional&lt;T&gt;</code> fields</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>is_bound</code></td>
 <td><code>bool</code></td>
 <td>True if typically populated from a value store</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>dynamic_combo</code></td>
 <td><code>bool</code></td>
 <td>If true, create QComboBox even with empty <code>allowed_values</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>include_none_sentinel</code></td>
 <td><code>bool</code></td>
 <td>If true, prepend “(None)” sentinel to combo (maps to <code>""</code> in JSON)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>path_field_kind</code></td>
 <td><code>PathFieldKind</code></td>
-<td><code>None</code>, <code>FilePath</code>, or <code>DirectoryPath</code> for browse-enabled path fields</td>
+<td><code>None</code>, <code>FilePath</code>, <code>SaveFilePath</code>, or <code>DirectoryPath</code> for browse-enabled path fields</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>file_dialog_id</code></td>
 <td><code>std::string</code></td>
 <td>AppFileDialog session id when <code>path_field_kind != None</code></td>
 </tr>
+<tr class="odd">
+<td><code>file_filter</code></td>
+<td><code>std::string</code></td>
+<td>Optional Qt file dialog filter (e.g., <code>"CSV Files (*.csv);;All Files (*)"</code>)</td>
+</tr>
 <tr class="even">
+<td><code>nested_schema</code></td>
+<td><code>NestedSchemaPtr</code></td>
+<td>Recursive sub-schema for plain nested reflectable structs (<code>type_name == "struct"</code>)</td>
+</tr>
+<tr class="odd">
 <td><code>is_vector</code></td>
 <td><code>bool</code></td>
 <td>True for <code>std::vector&lt;T&gt;</code> fields</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>vector_element_type</code></td>
 <td><code>std::string</code></td>
 <td>Element type for vector fields (e.g.&nbsp;<code>"std::string"</code>, <code>"int"</code>, <code>"float"</code>, <code>"double"</code>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>is_variant</code></td>
 <td><code>bool</code></td>
 <td>True for <code>rfl::TaggedUnion</code> fields</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>variant_discriminator</code></td>
 <td><code>std::string</code></td>
 <td>Tag field name (e.g.&nbsp;<code>"model"</code>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>variant_alternatives</code></td>
 <td><code>std::vector&lt;VariantAlternative&gt;</code></td>
 <td>One entry per union alternative</td>
@@ -1989,55 +2003,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><label><input type="checkbox" checked=""><code>CSVPointLoaderOptions</code>, <code>DLCPointLoaderOptions</code>, &amp; <code>CSVPointSaverOptions</code> — plain structs in <code>Point_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Point_Data_CSV_Schema.hpp/.cpp</code>.</label></li>
 <li><label><input type="checkbox" checked=""><code>CSVTensorLoaderOptions</code> &amp; <code>CSVTensorSaverOptions</code> — plain structs in <code>Tensor_Data_CSV.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Tensor_Data_CSV_Schema.hpp/.cpp</code> (<code>CSVLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>).</label></li>
 <li><label><input type="checkbox" checked=""><code>BinaryLineLoaderOptions</code> &amp; <code>BinaryLineSaverOptions</code> — plain structs in <code>Line_Data_Binary.hpp</code> (now free of <code>ParameterSchema</code>) with colocated <code>Line_Data_Binary_Schema.hpp/.cpp</code> (<code>CapnProtoFormatLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>).</label></li>
+<li><label><input type="checkbox" checked=""><code>HDF5MaskLoaderOptions</code> — plain struct in <code>Mask_Data_HDF5.hpp</code> (now free of <code>ParameterSchema</code>) with colocated <code>Mask_Data_HDF5_Schema.hpp/.cpp</code> wired into <code>HDF5FormatLoader::getLoaderInfo()</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>NpyTensorLoaderOptions</code> &amp; <code>NpyTensorSaverOptions</code> — plain structs in <code>Tensor_Data_numpy.hpp</code> (now free of <code>ParameterSchema</code>) with colocated <code>Tensor_Data_numpy_Schema.hpp/.cpp</code> wired into <code>NumpyFormatLoader::getLoaderInfo()</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>ImageMaskLoaderOptions</code> &amp; <code>ImageMaskSaverOptions</code> — plain structs in <code>Mask_Data_Image.hpp</code> (now free of <code>ParameterSchema</code>) with colocated <code>Mask_Data_Image_Schema.hpp/.cpp</code> (<code>OpenCVFormatLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>).</label></li>
+<li><label><input type="checkbox" checked=""><code>Spike2ProcessingOptions</code> &amp; <code>Spike2SonPyLoaderOptions</code> — plain structs in <code>Spike2PythonFormatLoader.hpp</code> (now free of <code>ParameterSchema</code> and <code>rfl</code>) with colocated <code>Spike2PythonFormatLoader_Schema.hpp/.cpp</code> (<code>Spike2PythonFormatLoader.cpp</code> is now 100% migrated and free of <code>ExtractParameterSchema.hpp</code>). <strong><code>src/IO</code> is 100% migrated!</strong></label></li>
+<li><label><input type="checkbox" checked=""><code>TransformsV2</code> <code>ElementRegistry.hpp</code> + all 7 annotated algorithms (<code>AnalogDifference</code>, <code>TensorCAR</code>, <code>TensorCentralDifference</code>, <code>TensorTemporalNeighbors</code>, <code>TensorWhitening</code>, <code>SpikeWaveformExtraction</code>, <code>SwindaleEventDetection</code>) — migrated to explicit <code>annotate_schema</code> callbacks on <code>TransformMetadata</code>/<code>ContainerTransformMetadata</code> (fixing all 5 previously silently-ignored <code>.cpp</code>-only specializations and removing <code>ParameterUIHints</code> from all <code>TransformsV2</code> algorithm headers/sources).</label></li>
+<li><label><input type="checkbox" checked=""><code>Commands</code> (<code>CommandRegistry.hpp</code>, <code>CommandUIHints.hpp</code>, <code>register_core_commands.cpp</code>, <code>RunTransformsV2PipelineUIHints.hpp</code>, <code>RunTransformsV2PipelineAtTimeUIHints.hpp</code>, <code>register_transformsv2_commands.cpp</code>) — migrated <code>registerTypedCommand</code> to accept an explicit <code>annotate_schema</code> callback (defaulting to <code>NoUIHints</code>) and replaced all 10 <code>ParameterUIHints&lt;T&gt;</code> specializations with explicit <code>annotate*Schema()</code> functions.</label></li>
+<li><label><input type="checkbox" checked=""><code>DataSynthesizer</code> (<code>Registration.hpp</code>) — migrated both <code>RegisterGenerator</code> constructors to accept an optional explicit <code>annotate_schema</code> callback (defaulting to <code>NoUIHints</code>).</label></li>
+<li><label><input type="checkbox" checked=""><code>MediaProcessingPipeline</code> (<code>ProcessingStepRegistry.hpp/.cpp</code>, <code>ProcessingOptionsSchema.hpp</code>) &amp; <code>MediaProcessing_Widget.cpp</code> — migrated <code>RegisterStep</code> to accept an optional explicit <code>annotate_schema</code> callback, replaced all 8 <code>ParameterUIHints&lt;T&gt;</code> specializations with explicit <code>annotate*Schema()</code> functions, and updated all 3 direct calls in <code>MediaProcessing_Widget.cpp</code>.</label></li>
+<li><label><input type="checkbox" checked=""><code>DeepLearning</code> (<code>RegisterModelConfiguration.hpp</code>, <code>RegisterPostEncoderModule.hpp</code>, <code>GeneralEncoderParamSchemas.hpp</code>, <code>PostEncoderParamSchemas.hpp</code>, <code>EncoderParamSchemas.hpp</code>, <code>DecoderParamSchemas.hpp</code>, <code>BindingParamSchemas.hpp/.cpp</code>) &amp; <code>DeepLearning_Widget</code> (<code>DynamicInputSlotWidget.cpp</code>, <code>MemorySlotWidget.cpp</code>, <code>OutputSlotWidget.cpp</code>) — migrated all registries, tagged-union form factories (including nested variant alternative annotations), and widget callers. <strong>All production callers across the codebase are now 100% migrated!</strong></label></li>
 </ul>
 </section>
-<section id="known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback" class="level3">
-<h3 class="anchored" data-anchor-id="known-buggy-.cpp-only-specializations-high-priority-odr-silent-fallback">Known Buggy <code>.cpp</code>-Only Specializations (High Priority — ODR / Silent Fallback)</h3>
-<p>These define <code>ParameterUIHints&lt;T&gt;</code> only inside the algorithm <code>.cpp</code>, while <code>extractParameterSchema&lt;T&gt;()</code> is instantiated in <code>src/TransformsV2/core/RegisteredTransforms.cpp</code>, so the hints are never visible at instantiation time:</p>
-<ul class="task-list">
-<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.cpp</code> (<code>AnalogDifferenceParams</code>)</label></li>
-<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorWhitening/TensorWhitening.cpp</code> (<code>TensorWhiteningParams</code>)</label></li>
-<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.cpp</code> (<code>TensorCentralDifferenceParams</code>)</label></li>
-<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp</code> (<code>TensorTemporalNeighborParams</code>)</label></li>
-<li><label><input type="checkbox"><code>src/TransformsV2/algorithms/TensorCAR/TensorCAR.cpp</code> (<code>TensorCARParams</code>)</label></li>
-</ul>
-</section>
-<section id="legacy-callers-by-module" class="level3">
-<h3 class="anchored" data-anchor-id="legacy-callers-by-module">Legacy Callers by Module</h3>
-<section id="srcio-format-loaders-savers" class="level4">
-<h4 class="anchored" data-anchor-id="srcio-format-loaders-savers"><code>src/IO</code> (Format Loaders &amp; Savers)</h4>
-<ul class="task-list">
-<li><label><input type="checkbox"><code>src/IO/formats/OpenCV/OpenCVFormatLoader.cpp</code> + <code>formats/OpenCV/maskdata/Mask_Data_Image.hpp</code> (<code>ImageMaskLoaderOptions</code>, <code>ImageMaskSaverOptions</code>)</label></li>
-<li><label><input type="checkbox"><code>src/IO/formats/Spike2/Spike2PythonFormatLoader.cpp</code> + <code>formats/Spike2/Spike2PythonFormatLoader.hpp</code> (<code>Spike2ProcessingOptions</code>, <code>Spike2SonPyLoaderOptions</code>)</label></li>
-<li><label><input type="checkbox"><code>src/IO/formats/Numpy/tensordata/Tensor_Data_numpy.hpp</code> (<code>NpyTensorLoaderOptions</code>, <code>NpyTensorSaverOptions</code>)</label></li>
-<li><label><input type="checkbox"><code>src/IO/formats/HDF5/maskdata/Mask_Data_HDF5.hpp</code> (<code>HDF5MaskLoaderOptions</code>)</label></li>
-</ul>
-</section>
-<section id="registries" class="level4">
-<h4 class="anchored" data-anchor-id="registries">Registries</h4>
-<ul class="task-list">
-<li><label><input type="checkbox"><code>src/TransformsV2/core/ElementRegistry.hpp</code> (lines 955, 1050) + inline hints in <code>SpikeWaveformExtraction.hpp</code>, <code>SwindaleEventDetection.hpp</code> (plus the 5 <code>.cpp</code> files above)</label></li>
-<li><label><input type="checkbox"><code>src/Commands/Core/CommandRegistry.hpp</code> (line 155) + <code>src/Commands/CommandUIHints.hpp</code>, <code>src/TransformsV2/Commands/RunTransformsV2PipelineUIHints.hpp</code>, <code>src/TransformsV2/Commands/RunTransformsV2PipelineAtTimeUIHints.hpp</code></label></li>
-<li><label><input type="checkbox"><code>src/DataSynthesizer/Registration.hpp</code> (lines 79, 106)</label></li>
-<li><label><input type="checkbox"><code>src/MediaProcessingPipeline/ProcessingStepRegistry.hpp</code> (line 60) + <code>src/MediaProcessingPipeline/ProcessingOptionsSchema.hpp</code></label></li>
-<li><label><input type="checkbox"><code>src/DeepLearning/registry/RegisterModelConfiguration.hpp</code> (line 81) + <code>GeneralEncoderParamSchemas.hpp</code></label></li>
-<li><label><input type="checkbox"><code>src/DeepLearning/post_encoder/RegisterPostEncoderModule.hpp</code> (line 69) + <code>PostEncoderParamSchemas.hpp</code></label></li>
-</ul>
-</section>
-<section id="direct-widget-callers" class="level4">
-<h4 class="anchored" data-anchor-id="direct-widget-callers">Direct Widget Callers</h4>
-<ul class="task-list">
-<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/MemorySlotWidget.cpp</code> (<code>StaticFrameSourceForm</code>, <code>RecurrentFrameSourceForm</code>)</label></li>
-<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/OutputSlotWidget.cpp</code> (<code>OutputBindingForm</code>)</label></li>
-<li><label><input type="checkbox"><code>src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.cpp</code> (<code>DynamicInputBindingForm</code>)</label>
-<ul>
-<li>Hints in <code>BindingParamSchemas.hpp/.cpp</code>, <code>EncoderParamSchemas.hpp</code>, <code>DecoderParamSchemas.hpp</code></li>
-</ul></li>
-<li><label><input type="checkbox"><code>src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaProcessing_Widget/MediaProcessing_Widget.cpp</code> (<code>MagicEraserParams</code>, <code>ColormapOptions</code>, <code>MedianOptions</code>)</label></li>
-</ul>
+<section id="migration-status" class="level3">
+<h3 class="anchored" data-anchor-id="migration-status">Migration Status</h3>
+<p><strong>Complete!</strong> All <code>ParameterUIHints&lt;T&gt;</code> specializations and 0-argument <code>extractParameterSchema&lt;T&gt;()</code> callers across <code>src/</code> and <code>tests/</code> have been migrated, and both <code>ParameterUIHints&lt;T&gt;</code> and the legacy 0-argument <code>extractParameterSchema&lt;T&gt;()</code> have been removed from <code>ParameterSchema.hpp</code> and <code>ExtractParameterSchema.hpp</code>.</p>
 
 
-</section>
 </section>
 </section>
 

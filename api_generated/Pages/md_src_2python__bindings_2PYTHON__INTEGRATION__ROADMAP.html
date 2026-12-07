@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1479,7 +1479,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <p><strong>Key design decisions:</strong></p>
 <ol type="1">
-<li><strong>pybind11 before Qt includes</strong> — Python’s <code>object.h</code> has a <code>[slots](/api_generated/Files/TensorImport__Widget_8cpp.md#define-slots)</code> member that conflicts with Qt’s <code>#define [slots](/api_generated/Files/TensorImport__Widget_8cpp.md#define-slots)</code> macro. All <code>.cpp</code> files include PythonBridge/PythonEngine headers before any Qt headers.</li>
+<li><strong>pybind11 before Qt includes</strong> — Python’s <code>object.h</code> has a <code>[slots](/api_generated/Files/ColumnConfigDialog_8cpp.md#define-slots)</code> member that conflicts with Qt’s <code>#define [slots](/api_generated/Files/ColumnConfigDialog_8cpp.md#define-slots)</code> macro. All <code>.cpp</code> files include PythonBridge/PythonEngine headers before any Qt headers.</li>
 <li><strong><code>create_editor_custom</code> registration</strong> — Uses the custom factory pattern (like <a href="../../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a>) rather than separate <code>create_view</code>/<code>create_properties</code> to allow cross-wiring between view and properties widgets.</li>
 <li><strong>Engine+Bridge ownership</strong> — <code>[PythonViewWidget](/api_generated/Classes/classPythonViewWidget.md)</code> owns both <code>[PythonEngine](/api_generated/Classes/classPythonEngine.md)</code> and <code>[PythonBridge](/api_generated/Classes/classPythonBridge.md)</code> as <code>unique_ptr</code> members. Bridge is destroyed before Engine (bridge holds reference to engine). Properties panel receives a raw pointer to the shared bridge.</li>
 <li><strong>Programmatic UI</strong> — All UI is built in code (no <code>.ui</code> files) for better control over dark-themed styling and dynamic layout.</li>
@@ -2140,7 +2140,7 @@ Phase 6 (Venv)              █████████████████�
 Phase 7 (Advanced)          ░░░░░░░░░░░░░░░░░░░░  ongoing   ← NEXT</code></pre>
 <p>Phases 1–3 can be developed and tested without any Qt UI (pure C++ + pybind11). Phase 4 builds the UI on top of the working engine (now complete). Phases 5–7 are incremental enhancements. Phase 7 items are independent and can be tackled as-needed.</p>
 <hr>
-<p>Updated on 2026-12-07 at 16:02:07 +0000</p>
+<p>Updated on 2026-12-07 at 18:21:46 +0000</p>
 
 
 </section>

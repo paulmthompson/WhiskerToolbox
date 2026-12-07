@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -957,7 +957,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../user_guide/export/provenance_save_defaults.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Saving Back to Loaded Files</span></a>
+ <span class="menu-text">Exporting Data &amp; Saving Back to Loaded Files</span></a>
   </div>
 </li>
       </ul>
@@ -1064,31 +1064,32 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Neuralyzer supports loading diverse data types commonly used in systems neuroscience experiments. This section covers all data import methods and formats.</p>
 <p>Data can be loaded through:</p>
 <ol type="1">
-<li><strong>Data Import Widget</strong> - Unified interface for importing all data types via <strong>Modules → Data Import</strong></li>
-<li><strong>JSON configuration files</strong> - Reproducible, scriptable data loading for batch workflows</li>
+<li><strong>Data Import Widget</strong> - Unified, schema-driven interface for importing <code>TimeFrame</code> clocks and all standard data types via <strong>File → Import Data</strong></li>
+<li><strong>Command Sequence &amp; JSON files</strong> - Reproducible, portable JSON workflows recorded from the GUI via <strong>Modules → Command Log</strong> or written manually (see <a href="../../user_guide/data_loading/command_recording_replay.html">Recording &amp; Replaying Data Sessions</a> and <a href="../../user_guide/data_loading/JSON_loading.html">JSON Loading</a>)</li>
 </ol>
 </section>
 <section id="using-the-data-import-widget" class="level2">
 <h2 class="anchored" data-anchor-id="using-the-data-import-widget">Using the Data Import Widget</h2>
-<p>The <strong>Data Import Widget</strong> provides a unified interface for loading all supported data types. Access it via <strong>Modules → Data Import</strong> from the main menu.</p>
+<p>The <strong>Data Import Widget</strong> provides a unified interface for loading <code>TimeFrame</code> clocks and all supported data types. Access it via <strong>File → Import Data</strong> from the main menu.</p>
 <section id="features" class="level3">
 <h3 class="anchored" data-anchor-id="features">Features</h3>
 <ul>
-<li><strong>Type Selection</strong>: Choose the data type you want to import (Lines, Masks, Points, Analog, Events, Intervals, Tensors)</li>
-<li><strong>Format Selection</strong>: Each data type supports multiple file formats (CSV, HDF5, Binary, LMDB, etc.)</li>
-<li><strong>Preview</strong>: Many loaders show a preview of the data before importing</li>
-<li><strong>Scaling Options</strong>: Apply coordinate scaling for spatial data types</li>
-<li><strong>State Persistence</strong>: The widget remembers your last used directory and format preferences</li>
+<li><strong>Type Selection</strong>: Choose <code>Time Frame</code>, <code>Analog Time Series</code>, <code>Digital Event Series</code>, <code>Digital Interval Series</code>, <code>Line Data</code>, <code>Mask Data</code>, <code>Point Data</code>, or <code>Tensor Data</code></li>
+<li><strong>Time Frame Clock Selection</strong>: Associate imported data with any loaded <code>TimeFrame</code> clock (kept automatically synchronized as new clocks are loaded)</li>
+<li><strong>Format Selection</strong>: Dynamically lists all registered formats for the selected type (CSV, Multi-File CSV, Binary, HDF5, CapnProto, OpenCV images, NumPy, Spike2, etc.) with auto-generated format options</li>
+<li><strong>Scaling Options</strong>: Apply coordinate scaling for spatial data types (<code>Points</code>, <code>Lines</code>, <code>Masks</code>) via a recorded <code>ChangeImageSize</code> command</li>
+<li><strong>Automatic Command Recording</strong>: Every import and scaling action is recorded in <strong>Modules → Command Log</strong> so your session can be saved and replayed</li>
 </ul>
 </section>
 <section id="workflow" class="level3">
 <h3 class="anchored" data-anchor-id="workflow">Workflow</h3>
 <ol type="1">
-<li>Open the widget via <strong>Modules → Data Import</strong></li>
-<li>Select your data type from the dropdown</li>
-<li>Choose the appropriate file format</li>
-<li>Configure format-specific options (columns, datasets, scaling)</li>
-<li>Click “Import” to load the data into the DataManager</li>
+<li>Open the widget via <strong>File → Import Data</strong></li>
+<li>Select your data type from the dropdown (import a <strong>Time Frame</strong> first if your signals use a custom clock)</li>
+<li>Enter a <strong>Data Key</strong>, select the target <strong>Time Frame</strong> (for non-TimeFrame data), and choose the <strong>Format</strong></li>
+<li>Click <strong>Browse…</strong> to select the input file or directory and configure format-specific options</li>
+<li>Optionally enable coordinate scaling for spatial types (<code>Points</code>, <code>Lines</code>, <code>Masks</code>)</li>
+<li>Click <strong>Load Data</strong> to import into the DataManager</li>
 </ol>
 <div class="callout callout-style-default callout-tip callout-titled">
 <div class="callout-header d-flex align-content-center">

@@ -83,9 +83,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -375,6 +375,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#simple-sequence" id="toc-simple-sequence" class="nav-link" data-scroll-target="#simple-sequence">Simple Sequence</a></li>
   </ul></li>
+  <li><a href="#portable-path-helpers" id="toc-portable-path-helpers" class="nav-link" data-scroll-target="#portable-path-helpers">Portable Path Helpers</a></li>
   <li><a href="#tests" id="toc-tests" class="nav-link" data-scroll-target="#tests">Tests</a></li>
   <li><a href="#see-also" id="toc-see-also" class="nav-link" data-scroll-target="#see-also">See Also</a></li>
   </ul>
@@ -504,6 +505,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Static variable <code>whisker</code> is resolved from <code>variables</code>. Runtime variables <code>start_frame</code> and <code>end_frame</code> come from <code>CommandContext::runtime_variables</code> (e.g., populated by the triage session).</p>
 </section>
+</section>
+<section id="portable-path-helpers" class="level2">
+<h2 class="anchored" data-anchor-id="portable-path-helpers">Portable Path Helpers</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>CommandSequenceDescriptor resolveSequenceRelativePaths<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    CommandSequenceDescriptor <span class="at">const</span> <span class="op">&amp;</span> seq<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> base_dir<span class="op">);</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>CommandSequenceDescriptor relativizeSequencePaths<span class="op">(</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    CommandSequenceDescriptor <span class="at">const</span> <span class="op">&amp;</span> seq<span class="op">,</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> base_dir<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Individual commands (<code>LoadData</code>, <code>SaveData</code>) and format loaders/savers always take concrete file/directory paths and never know about <code>base_dir</code>. Portability is handled exclusively at the sequence boundary:</p>
+<ul>
+<li><strong><code>resolveSequenceRelativePaths(seq, base_dir)</code></strong> rewrites relative <code>LoadData.filepath</code> and <code>SaveData.path</code> values (including nested <code>ForEachKey</code> sub-commands) against <code>base_dir</code> (typically the parent directory of the loaded <code>.json</code> file). Used by <code>MainWindow::_loadJSONFromFile()</code>, <code>CommandLogWidget</code>, and <code>JsonPipelineRunner</code>.</li>
+<li><strong><code>relativizeSequencePaths(seq, base_dir)</code></strong> converts absolute paths that lie inside <code>base_dir</code> into portable relative paths (leaving external paths untouched). Used by <code>CommandLogWidget</code> when exporting recorded sessions via <strong>Save JSON…</strong>.</li>
+<li>Both helpers leave strings containing <code>${...}</code> template placeholders untouched so variable-templated sequences continue to work via <code>seq.variables</code> / <code>ctx.runtime_variables</code>.</li>
+</ul>
 </section>
 <section id="tests" class="level2">
 <h2 class="anchored" data-anchor-id="tests">Tests</h2>

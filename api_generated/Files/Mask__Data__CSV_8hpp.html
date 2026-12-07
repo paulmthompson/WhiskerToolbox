@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -366,11 +366,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
   <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
-  <li><a href="#function-validate" id="toc-function-validate" class="nav-link" data-scroll-target="#function-validate">function validate</a></li>
   <li><a href="#function-encode_mask_rle" id="toc-function-encode_mask_rle" class="nav-link" data-scroll-target="#function-encode_mask_rle">function encode_mask_rle</a></li>
   <li><a href="#function-decode_mask_rle" id="toc-function-decode_mask_rle" class="nav-link" data-scroll-target="#function-decode_mask_rle">function decode_mask_rle</a></li>
-  <li><a href="#function-load-1" id="toc-function-load-1" class="nav-link" data-scroll-target="#function-load-1">function load</a></li>
-  <li><a href="#function-save-1" id="toc-function-save-1" class="nav-link" data-scroll-target="#function-save-1">function save</a></li>
   </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
@@ -421,14 +418,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structCSVMaskRLESaveFormat.html">CSVMaskRLESaveFormat</a></strong> <br>Path-free format options for saving <a href="">MaskData</a> to a CSV file using Run-Length Encoding.</td>
 </tr>
-<tr class="odd">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a></strong> <br>Legacy options struct for loading <a href="">MaskData</a> from a CSV file using RLE (bundles filepath).</td>
-</tr>
-<tr class="even">
-<td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVMaskRLESaverOptions.html">CSVMaskRLESaverOptions</a></strong> <br>Options for saving <a href="">MaskData</a> to a single CSV file using Run-Length Encoding.</td>
-</tr>
 </tbody>
 </table>
 </section>
@@ -451,24 +440,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> const * mask_data, <a href="../../api_generated/Classes/structCSVMaskRLESaveFormat.html">CSVMaskRLESaveFormat</a> const &amp; format ={})<br>Save <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to a CSV file with RLE encoding using path-free format options.</td>
 </tr>
 <tr class="odd">
-<td>DATAMANAGERIO_EXPORT std::optional&lt; std::string &gt;</td>
-<td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-validate">validate</a></strong>(<a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a> const &amp; opts)<br>Validate constraints on <a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a>.</td>
-</tr>
-<tr class="even">
 <td>DATAMANAGERIO_EXPORT std::string</td>
 <td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-encode-mask-rle">encode_mask_rle</a></strong>(<a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> const &amp; mask, std::string const &amp; rle_delimiter =“,”)<br>Encode a <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> into RLE triplets string.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>DATAMANAGERIO_EXPORT <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a></td>
 <td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-decode-mask-rle">decode_mask_rle</a></strong>(std::string const &amp; rle_str, std::string const &amp; rle_delimiter =“,”)<br>Decode an RLE triplets string into a <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a>.</td>
-</tr>
-<tr class="even">
-<td>DATAMANAGERIO_EXPORT std::map&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, std::vector&lt; <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a> const &amp; opts)<br>Load <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> from a single CSV file with RLE encoding.</td>
-</tr>
-<tr class="odd">
-<td>DATAMANAGERIO_EXPORT bool</td>
-<td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8hpp.html#function-save">save</a></strong>(<a href="../../api_generated/Classes/classMaskData.html">MaskData</a> const * mask_data, <a href="../../api_generated/Classes/structCSVMaskRLESaverOptions.html">CSVMaskRLESaverOptions</a> const &amp; opts)<br>Save <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to a single CSV file with RLE encoding.</td>
 </tr>
 </tbody>
 </table>
@@ -500,20 +477,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Save <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to a CSV file with RLE encoding using path-free format options.</p>
 <p><strong>Precondition</strong>: mask_data must not be null.</p>
 </section>
-<section id="function-validate" class="level3">
-<h3 class="anchored" data-anchor-id="function-validate">function validate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validate<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    CSVMaskRLELoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Validate constraints on <a href="../../api_generated/Classes/structCSVMaskRLELoaderOptions.html">CSVMaskRLELoaderOptions</a>.</p>
-<p><strong>Return</strong>: Error message if invalid, or std::nullopt if valid.</p>
-</section>
 <section id="function-encode_mask_rle" class="level3">
 <h3 class="anchored" data-anchor-id="function-encode_mask_rle">function encode_mask_rle</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>string encode_mask_rle<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    Mask2D <span class="at">const</span> <span class="op">&amp;</span> mask<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span><span class="st">","</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>string encode_mask_rle<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    Mask2D <span class="at">const</span> <span class="op">&amp;</span> mask<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span><span class="st">","</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Encode a <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> into RLE triplets string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -525,10 +494,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-decode_mask_rle" class="level3">
 <h3 class="anchored" data-anchor-id="function-decode_mask_rle">function decode_mask_rle</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT Mask2D decode_mask_rle<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_str<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span><span class="st">","</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT Mask2D decode_mask_rle<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_str<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span><span class="st">","</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Decode an RLE triplets string into a <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -538,115 +507,57 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: Decoded <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a></p>
 <p>Parses a string of (y, x_start, length) triplets and expands each run into individual mask pixels.</p>
 </section>
-<section id="function-load-1" class="level3">
-<h3 class="anchored" data-anchor-id="function-load-1">function load</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> Mask2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    CSVMaskRLELoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Load <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> from a single CSV file with RLE encoding.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>opts</strong> Options controlling the load behavior</li>
-</ul>
-<p><strong>Return</strong>: A map of timestamps to vectors of <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> objects</p>
-</section>
-<section id="function-save-1" class="level3">
-<h3 class="anchored" data-anchor-id="function-save-1">function save</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    MaskData <span class="at">const</span> <span class="op">*</span> mask_data<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    CSVMaskRLESaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Save <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to a single CSV file with RLE encoding.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>mask_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to save.</li>
-<li><strong>opts</strong> Saver options (directory, filename, delimiters, header).</li>
-</ul>
-<p><strong>Return</strong>: true on success, false on I/O error.</p>
-<p><strong>Precondition</strong>: mask_data must not be null.</p>
-<p>Uses atomic writes: data is written to a temporary file and then renamed over the target to prevent corruption on crash.</p>
-</section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef MASK_DATA_CSV_HPP</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MASK_DATA_CSV_HPP</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/masks.hpp"</span></span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderOptionsConcepts.hpp"</span></span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/FieldTypes.hpp"</span></span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;map&gt;</span></span>
-<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
-<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> MaskData<span class="op">;</span></span>
-<span id="cb8-18"><a href="#cb8-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-19"><a href="#cb8-19" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLELoadFormat <span class="op">{</span></span>
-<span id="cb8-20"><a href="#cb8-20" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span>    </span>
-<span id="cb8-21"><a href="#cb8-21" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter rle_delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
-<span id="cb8-22"><a href="#cb8-22" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                              </span>
-<span id="cb8-23"><a href="#cb8-23" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header_identifier <span class="op">=</span> <span class="st">"Frame"</span><span class="op">;</span>             </span>
-<span id="cb8-24"><a href="#cb8-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>parameter_schema<span class="op">::</span>PositiveInt<span class="op">&gt;</span> height<span class="op">;</span> </span>
-<span id="cb8-25"><a href="#cb8-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>parameter_schema<span class="op">::</span>PositiveInt<span class="op">&gt;</span> width<span class="op">;</span>  </span>
-<span id="cb8-26"><a href="#cb8-26" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-27"><a href="#cb8-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-28"><a href="#cb8-28" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLESaveFormat <span class="op">{</span></span>
-<span id="cb8-29"><a href="#cb8-29" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span>    </span>
-<span id="cb8-30"><a href="#cb8-30" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter rle_delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
-<span id="cb8-31"><a href="#cb8-31" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                              </span>
-<span id="cb8-32"><a href="#cb8-32" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Frame,RLE"</span><span class="op">;</span>                    </span>
-<span id="cb8-33"><a href="#cb8-33" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-34"><a href="#cb8-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-35"><a href="#cb8-35" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>map<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>Mask2D<span class="op">&gt;&gt;</span> load<span class="op">(</span></span>
-<span id="cb8-36"><a href="#cb8-36" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb8-37"><a href="#cb8-37" aria-hidden="true" tabindex="-1"></a>        CSVMaskRLELoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
-<span id="cb8-38"><a href="#cb8-38" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-39"><a href="#cb8-39" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb8-40"><a href="#cb8-40" aria-hidden="true" tabindex="-1"></a>                               MaskData <span class="at">const</span> <span class="op">*</span> mask_data<span class="op">,</span></span>
-<span id="cb8-41"><a href="#cb8-41" aria-hidden="true" tabindex="-1"></a>                               CSVMaskRLESaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
-<span id="cb8-42"><a href="#cb8-42" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-43"><a href="#cb8-43" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLELoaderOptions <span class="op">{</span></span>
-<span id="cb8-44"><a href="#cb8-44" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>                   </span>
-<span id="cb8-45"><a href="#cb8-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>            </span>
-<span id="cb8-46"><a href="#cb8-46" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>        </span>
-<span id="cb8-47"><a href="#cb8-47" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                 </span>
-<span id="cb8-48"><a href="#cb8-48" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header_identifier <span class="op">=</span> <span class="st">"Frame"</span><span class="op">;</span></span>
-<span id="cb8-49"><a href="#cb8-49" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> height<span class="op">;</span>              </span>
-<span id="cb8-50"><a href="#cb8-50" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;</span> width<span class="op">;</span>               </span>
-<span id="cb8-51"><a href="#cb8-51" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-52"><a href="#cb8-52" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-53"><a href="#cb8-53" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time validation that CSVMaskRLELoaderOptions conforms to loader requirements</span></span>
-<span id="cb8-54"><a href="#cb8-54" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span>Neuralyzer<span class="op">::</span>ValidLoaderOptions<span class="op">&lt;</span>CSVMaskRLELoaderOptions<span class="op">&gt;,</span></span>
-<span id="cb8-55"><a href="#cb8-55" aria-hidden="true" tabindex="-1"></a>              <span class="st">"CSVMaskRLELoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields"</span><span class="op">);</span></span>
-<span id="cb8-56"><a href="#cb8-56" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-57"><a href="#cb8-57" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">(</span>CSVMaskRLELoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb8-58"><a href="#cb8-58" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-59"><a href="#cb8-59" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLESaverOptions <span class="op">{</span></span>
-<span id="cb8-60"><a href="#cb8-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename<span class="op">;</span>            </span>
-<span id="cb8-61"><a href="#cb8-61" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span>    </span>
-<span id="cb8-62"><a href="#cb8-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>     </span>
-<span id="cb8-63"><a href="#cb8-63" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span> </span>
-<span id="cb8-64"><a href="#cb8-64" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>         </span>
-<span id="cb8-65"><a href="#cb8-65" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Frame,RLE"</span><span class="op">;</span></span>
-<span id="cb8-66"><a href="#cb8-66" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb8-67"><a href="#cb8-67" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-68"><a href="#cb8-68" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>string encode_mask_rle<span class="op">(</span>Mask2D <span class="at">const</span> <span class="op">&amp;</span> mask<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
-<span id="cb8-69"><a href="#cb8-69" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-70"><a href="#cb8-70" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT Mask2D decode_mask_rle<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_str<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
-<span id="cb8-71"><a href="#cb8-71" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-72"><a href="#cb8-72" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>map<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>Mask2D<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVMaskRLELoaderOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb8-73"><a href="#cb8-73" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-74"><a href="#cb8-74" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>MaskData <span class="at">const</span> <span class="op">*</span> mask_data<span class="op">,</span> CSVMaskRLESaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb8-75"><a href="#cb8-75" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-76"><a href="#cb8-76" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// MASK_DATA_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef MASK_DATA_CSV_HPP</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MASK_DATA_CSV_HPP</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/masks.hpp"</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/FieldTypes.hpp"</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;map&gt;</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> MaskData<span class="op">;</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLELoadFormat <span class="op">{</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span>    </span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter rle_delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                              </span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header_identifier <span class="op">=</span> <span class="st">"Frame"</span><span class="op">;</span>             </span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>parameter_schema<span class="op">::</span>PositiveInt<span class="op">&gt;</span> height<span class="op">;</span> </span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>parameter_schema<span class="op">::</span>PositiveInt<span class="op">&gt;</span> width<span class="op">;</span>  </span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVMaskRLESaveFormat <span class="op">{</span></span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span>    </span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter rle_delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                              </span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Frame,RLE"</span><span class="op">;</span>                    </span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>map<span class="op">&lt;</span>TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>Mask2D<span class="op">&gt;&gt;</span> load<span class="op">(</span></span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>        CSVMaskRLELoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>                               MaskData <span class="at">const</span> <span class="op">*</span> mask_data<span class="op">,</span></span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>                               CSVMaskRLESaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>string encode_mask_rle<span class="op">(</span>Mask2D <span class="at">const</span> <span class="op">&amp;</span> mask<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
+<span id="cb5-43"><a href="#cb5-43" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT Mask2D decode_mask_rle<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_str<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> rle_delimiter <span class="op">=</span> <span class="st">","</span><span class="op">);</span></span>
+<span id="cb5-45"><a href="#cb5-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-46"><a href="#cb5-46" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// MASK_DATA_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-07 at 16:02:06 +0000</p>
+<p>Updated on 2026-12-07 at 18:21:43 +0000</p>
 
 
 </section>

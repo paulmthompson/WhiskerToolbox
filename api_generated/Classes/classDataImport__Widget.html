@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -377,6 +377,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-dataimport_widget-1" id="toc-function-dataimport_widget-1" class="nav-link" data-scroll-target="#function-dataimport_widget-1">function ~DataImport_Widget</a></li>
   <li><a href="#function-ondatafocuschanged" id="toc-function-ondatafocuschanged" class="nav-link" data-scroll-target="#function-ondatafocuschanged">function onDataFocusChanged</a></li>
   <li><a href="#function-state" id="toc-function-state" class="nav-link" data-scroll-target="#function-state">function state</a></li>
+  <li><a href="#function-setcommandrecorder" id="toc-function-setcommandrecorder" class="nav-link" data-scroll-target="#function-setcommandrecorder">function setCommandRecorder</a></li>
+  <li><a href="#function-currentgenericwidget" id="toc-function-currentgenericwidget" class="nav-link" data-scroll-target="#function-currentgenericwidget">function currentGenericWidget</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -439,7 +441,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#function-dataimport-widget">DataImport_Widget</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataImportWidgetState.html">DataImportWidgetState</a> &gt; state, std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager, <a href="../../api_generated/Classes/classSelectionContext.html">SelectionContext</a> * selection_context, QWidget * parent =[nullptr])<br>Construct the <a href="../../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a>.</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#function-dataimport-widget">DataImport_Widget</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataImportWidgetState.html">DataImportWidgetState</a> &gt; state, std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager, <a href="../../api_generated/Classes/classSelectionContext.html">SelectionContext</a> * selection_context, QWidget * parent =[nullptr], <a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">commands::CommandRecorder</a> * recorder =[nullptr])<br>Construct the <a href="../../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a>.</td>
 </tr>
 <tr class="even">
 <td></td>
@@ -452,6 +454,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataImportWidgetState.html">DataImportWidgetState</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#function-state">state</a></strong>() const<br>Get the state object.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#function-setcommandrecorder">setCommandRecorder</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">commands::CommandRecorder</a> * recorder)<br>Update the CommandRecorder passed to <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> instances.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> *</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#function-currentgenericwidget">currentGenericWidget</a></strong>() const<br>Access the currently active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>, if one is shown.</td>
 </tr>
 </tbody>
 </table>
@@ -538,8 +548,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">,</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataManager <span class="op">&gt;</span> data_manager<span class="op">,</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    SelectionContext <span class="op">*</span> selection_context<span class="op">,</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Construct the <a href="../../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -573,8 +584,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the state object.</p>
 <p><strong>Return</strong>: Shared pointer to state</p>
+</section>
+<section id="function-setcommandrecorder" class="level3">
+<h3 class="anchored" data-anchor-id="function-setcommandrecorder">function setCommandRecorder</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setCommandRecorder<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Update the CommandRecorder passed to <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> instances.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>recorder</strong> Non-owning pointer to CommandRecorder (may be nullptr)</li>
+</ul>
+</section>
+<section id="function-currentgenericwidget" class="level3">
+<h3 class="anchored" data-anchor-id="function-currentgenericwidget">function currentGenericWidget</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>GenericDataImport_Widget <span class="op">*</span> currentGenericWidget<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Access the currently active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>, if one is shown.</p>
+<p><strong>Return</strong>: Non-owning pointer to the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>, or nullptr</p>
 <hr>
-<p>Updated on 2026-12-07 at 16:02:04 +0000</p>
+<p>Updated on 2026-12-07 at 18:21:40 +0000</p>
 
 
 </section>

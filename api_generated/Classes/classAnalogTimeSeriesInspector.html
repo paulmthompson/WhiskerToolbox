@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -367,6 +367,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-analogtimeseriesinspector" id="toc-function-analogtimeseriesinspector" class="nav-link" data-scroll-target="#function-analogtimeseriesinspector">function AnalogTimeSeriesInspector</a></li>
   <li><a href="#function-analogtimeseriesinspector-1" id="toc-function-analogtimeseriesinspector-1" class="nav-link" data-scroll-target="#function-analogtimeseriesinspector-1">function ~AnalogTimeSeriesInspector</a></li>
   <li><a href="#function-setactivekey" id="toc-function-setactivekey" class="nav-link" data-scroll-target="#function-setactivekey">function setActiveKey</a></li>
+  <li><a href="#function-setcommandrecorder" id="toc-function-setcommandrecorder" class="nav-link" data-scroll-target="#function-setcommandrecorder">function setCommandRecorder</a></li>
   <li><a href="#function-removecallbacks" id="toc-function-removecallbacks" class="nav-link" data-scroll-target="#function-removecallbacks">function removeCallbacks</a></li>
   <li><a href="#function-updateview" id="toc-function-updateview" class="nav-link" data-scroll-target="#function-updateview">function updateView</a></li>
   <li><a href="#function-getdatatype" id="toc-function-getdatatype" class="nav-link" data-scroll-target="#function-getdatatype">function getDataType</a></li>
@@ -430,25 +431,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>virtual void</td>
-<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-removecallbacks">removeCallbacks</a></strong>() override<br>Remove all callbacks from the currently active data.</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-setcommandrecorder">setCommandRecorder</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">commands::CommandRecorder</a> * recorder) override<br>Set the CommandRecorder for recording command executions.</td>
 </tr>
 <tr class="odd">
 <td>virtual void</td>
-<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-updateview">updateView</a></strong>() override<br>Update the view to reflect current data state.</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-removecallbacks">removeCallbacks</a></strong>() override<br>Remove all callbacks from the currently active data.</td>
 </tr>
 <tr class="even">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-updateview">updateView</a></strong>() override<br>Update the view to reflect current data state.</td>
+</tr>
+<tr class="odd">
 <td>virtual <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a></td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-getdatatype">getDataType</a></strong>() const override<br>Get the data type this inspector handles.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>virtual QString</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-gettypename">getTypeName</a></strong>() const override<br>Get a human-readable name for this inspector type.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>virtual bool</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-supportsexport">supportsExport</a></strong>() const override<br>Check if this inspector supports export functionality.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>virtual bool</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeriesInspector.html#function-supportsgroupfiltering">supportsGroupFiltering</a></strong>() const override<br>Check if this inspector supports group filtering.</td>
 </tr>
@@ -503,13 +508,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classBaseInspector.html#function-setcommandrecorder">setCommandRecorder</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">commands::CommandRecorder</a> * recorder)<br>Set the CommandRecorder for recording command executions.</td>
-</tr>
-<tr class="odd">
-<td>void</td>
 <td><strong><a href="../../api_generated/Classes/classBaseInspector.html#function-setstate">setState</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> &gt; state)<br>Set the <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> for time position access.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classBaseInspector.html#function-state">state</a></strong>() const<br>Get the <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a>.</td>
 </tr>
@@ -623,37 +624,49 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Update the view to show the new data</li>
 </ol>
 </section>
+<section id="function-setcommandrecorder" class="level3">
+<h3 class="anchored" data-anchor-id="function-setcommandrecorder">function setCommandRecorder</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> setCommandRecorder<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Set the CommandRecorder for recording command executions.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>recorder</strong> Non-owning pointer to the CommandRecorder (can be nullptr)</li>
+</ul>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classBaseInspector.html#function-setcommandrecorder">BaseInspector::setCommandRecorder</a></p>
+</section>
 <section id="function-removecallbacks" class="level3">
 <h3 class="anchored" data-anchor-id="function-removecallbacks">function removeCallbacks</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> removeCallbacks<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> removeCallbacks<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove all callbacks from the currently active data.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-removecallbacks">IDataInspector::removeCallbacks</a></p>
 <p>Called when the inspector is being destroyed or when switching to a different data key. Must clean up any registered observers.</p>
 </section>
 <section id="function-updateview" class="level3">
 <h3 class="anchored" data-anchor-id="function-updateview">function updateView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> updateView<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> updateView<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update the view to reflect current data state.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-updateview">IDataInspector::updateView</a></p>
 <p>Called when the underlying data has changed. Should refresh all UI elements (tables, labels, etc.) to show current data.</p>
 </section>
 <section id="function-getdatatype" class="level3">
 <h3 class="anchored" data-anchor-id="function-getdatatype">function getDataType</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> DM_DataType getDataType<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> DM_DataType getDataType<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the data type this inspector handles.</p>
 <p><strong>Return</strong>: The <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> enum value</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-getdatatype">IDataInspector::getDataType</a></p>
 </section>
 <section id="function-gettypename" class="level3">
 <h3 class="anchored" data-anchor-id="function-gettypename">function getTypeName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="ex">QString</span> getTypeName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="ex">QString</span> getTypeName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a human-readable name for this inspector type.</p>
 <p><strong>Return</strong>: Display name (e.g., “Point”, “Line”, “Mask”)</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-gettypename">IDataInspector::getTypeName</a></p>
 </section>
 <section id="function-supportsexport" class="level3">
 <h3 class="anchored" data-anchor-id="function-supportsexport">function supportsExport</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">bool</span> supportsExport<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">bool</span> supportsExport<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this inspector supports export functionality.</p>
 <p><strong>Return</strong>: true if export is supported, false otherwise</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-supportsexport">IDataInspector::supportsExport</a></p>
@@ -661,13 +674,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-supportsgroupfiltering" class="level3">
 <h3 class="anchored" data-anchor-id="function-supportsgroupfiltering">function supportsGroupFiltering</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">bool</span> supportsGroupFiltering<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">bool</span> supportsGroupFiltering<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this inspector supports group filtering.</p>
 <p><strong>Return</strong>: true if group filtering is supported, false otherwise</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataInspector.html#function-supportsgroupfiltering">IDataInspector::supportsGroupFiltering</a></p>
 <p>Default returns false. Override in inspectors that work with groups.</p>
 <hr>
-<p>Updated on 2026-12-07 at 16:02:04 +0000</p>
+<p>Updated on 2026-12-07 at 18:21:40 +0000</p>
 
 
 </section>
