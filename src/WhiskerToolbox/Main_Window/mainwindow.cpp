@@ -1062,7 +1062,7 @@ void MainWindow::_registerEditorTypes() {
 
     TriageSessionWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder(), _keymap_manager);
 
-    DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
+    DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
 
     TestWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 

@@ -1,84 +1,79 @@
 #include "DataImportWidgetRegistration.hpp"
 
-#include "DataImport_Widget.hpp"
 #include "DataImportWidgetState.hpp"
-#include "EditorState/EditorRegistry.hpp"
+#include "DataImport_Widget.hpp"
 #include "DataManager/DataManager.hpp"
+#include "EditorState/EditorRegistry.hpp"
 
 #include <iostream>
 
 namespace DataImportWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
-                   std::shared_ptr<DataManager> data_manager) {
-    
+                   std::shared_ptr<DataManager> const & data_manager,
+                   commands::CommandRecorder * recorder) {
+
     if (!registry) {
         std::cerr << "DataImportWidgetModule::registerTypes: registry is null" << std::endl;
         return;
     }
 
     // Capture dependencies for lambdas
-    auto const & dm = data_manager;
+    auto * cr = recorder;
 
-    registry->registerType({
-        .type_id = QStringLiteral("DataImportWidget"),
-        .display_name = QStringLiteral("Data Import"),
-        .icon_path = QString{},  // TODO: Add import icon
-        .menu_path = QStringLiteral("View/Tools"),
-        
-        // Zone placement: DataImport_Widget is a properties panel in the right zone
-        // It responds to data focus changes via passive awareness pattern
-        .preferred_zone = Zone::Right,    // Main widget goes to right zone
-        .properties_zone = Zone::Right,   // No separate properties
-        .prefers_split = false,
-        .properties_as_tab = true,        // Add as tab in the zone
-        .auto_raise_properties = false,   // Don't auto-raise (user controls visibility)
-        
-        .allow_multiple = false,          // Single instance only
+    registry->registerType({.type_id = QStringLiteral("DataImportWidget"),
+                            .display_name = QStringLiteral("Data Import"),
+                            .icon_path = QString{},// TODO: Add import icon
+                            .menu_path = QStringLiteral("View/Tools"),
 
-        // State factory - creates the shared state object
-        .create_state = []() {
-            return std::make_shared<DataImportWidgetState>();
-        },
+                            // Zone placement: DataImport_Widget is a properties panel in the right zone
+                            // It responds to data focus changes via passive awareness pattern
+                            .preferred_zone = Zone::Right, // Main widget goes to right zone
+                            .properties_zone = Zone::Right,// No separate properties
+                            .prefers_split = false,
+                            .properties_as_tab = true,     // Add as tab in the zone
+                            .auto_raise_properties = false,// Don't auto-raise (user controls visibility)
 
-        // View factory - nullptr because we use create_editor_custom
-        // (DataImport_Widget needs EditorRegistry for SelectionContext access)
-        .create_view = nullptr,
+                            .allow_multiple = false,// Single instance only
 
-        // Properties factory - nullptr since this widget has no separate properties
-        .create_properties = nullptr,
+                            // State factory - creates the shared state object
+                            .create_state = []() { return std::make_shared<DataImportWidgetState>(); },
 
-        // Custom editor creation for EditorRegistry access
-        // DataImport_Widget needs EditorRegistry to access SelectionContext
-        .create_editor_custom = [dm](EditorRegistry * reg) 
-            -> EditorRegistry::EditorInstance 
-        {
-            // Create the shared state
-            auto state = std::make_shared<DataImportWidgetState>();
+                            // View factory - nullptr because we use create_editor_custom
+                            // (DataImport_Widget needs EditorRegistry for SelectionContext access)
+                            .create_view = nullptr,
 
-            // Get SelectionContext from the registry
-            auto * selection_context = reg->selectionContext();
+                            // Properties factory - nullptr since this widget has no separate properties
+                            .create_properties = nullptr,
 
-            // Create the widget with state, DataManager, and SelectionContext
-            auto * widget = new DataImport_Widget(state, dm, selection_context, nullptr);
+                            // Custom editor creation for EditorRegistry access
+                            // DataImport_Widget needs EditorRegistry to access SelectionContext
+                            .create_editor_custom = [data_manager, cr](EditorRegistry * reg)
+                                    -> EditorRegistry::EditorInstance {
+                                // Create the shared state
+                                auto state = std::make_shared<DataImportWidgetState>();
 
-            // Set size constraints suitable for right zone
-            // DataImport_Widget needs enough space for file dialogs and options
-            widget->setMinimumSize(300, 400);
-            widget->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
+                                // Get SelectionContext from the registry
+                                auto * selection_context = reg->selectionContext();
 
-            // Register the state
-            reg->registerState(state);
+                                // Create the widget with state, DataManager, SelectionContext, and CommandRecorder
+                                auto * widget = new DataImport_Widget(state, data_manager, selection_context, nullptr, cr);
 
-            // DataImport_Widget is a single widget (no view/properties split)
-            // It goes into the "view" slot since that's what gets placed in preferred_zone
-            return EditorRegistry::EditorInstance{
-                .state = state,
-                .view = widget,
-                .properties = nullptr
-            };
-        }
-    });
+                                // Set size constraints suitable for right zone
+                                // DataImport_Widget needs enough space for file dialogs and options
+                                widget->setMinimumSize(300, 400);
+                                widget->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
+
+                                // Register the state
+                                reg->registerState(state);
+
+                                // DataImport_Widget is a single widget (no view/properties split)
+                                // It goes into the "view" slot since that's what gets placed in preferred_zone
+                                return EditorRegistry::EditorInstance{
+                                        .state = state,
+                                        .view = widget,
+                                        .properties = nullptr};
+                            }});
 }
 
-}  // namespace DataImportWidgetModule
+}// namespace DataImportWidgetModule

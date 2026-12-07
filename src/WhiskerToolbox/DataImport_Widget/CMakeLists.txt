@@ -24,6 +24,8 @@ set(DATA_IMPORT_WIDGET_SOURCES
     DataImport_Widget.cpp
     DataImport_Widget.hpp
     DataImport_Widget.ui
+    GenericDataImport_Widget.cpp
+    GenericDataImport_Widget.hpp
     DataImportTypeRegistry.cpp
     DataImportTypeRegistry.hpp
     DataImportWidgetRegistration.cpp
@@ -114,6 +116,8 @@ target_link_libraries(DataImport_Widget
         Scaling_Widget
         reflectcpp::reflectcpp
     PRIVATE
+        AutoParamWidget
+        Commands
         DataManagerNumpy  # For TensorImport numpy loading
         WhiskerToolbox::StateManagement
         DataManagerIO #Loader registry

@@ -54,6 +54,10 @@
 class DataManager;
 class EditorRegistry;
 
+namespace commands {
+class CommandRecorder;
+}// namespace commands
+
 namespace DataImportWidgetModule {
 
 /**
@@ -69,10 +73,12 @@ namespace DataImportWidgetModule {
  * 
  * @param registry The EditorRegistry to register types with
  * @param data_manager Shared DataManager for widget construction
+ * @param recorder Optional non-owning CommandRecorder for recording import commands
  */
 void registerTypes(EditorRegistry * registry,
-                   std::shared_ptr<DataManager> data_manager);
+                   std::shared_ptr<DataManager> const & data_manager,
+                   commands::CommandRecorder * recorder = nullptr);
 
-}  // namespace DataImportWidgetModule
+}// namespace DataImportWidgetModule
 
-#endif  // DATA_IMPORT_WIDGET_REGISTRATION_HPP
+#endif// DATA_IMPORT_WIDGET_REGISTRATION_HPP

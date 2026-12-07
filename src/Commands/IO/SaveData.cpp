@@ -92,6 +92,12 @@ CommandResult SaveData::execute(CommandContext const & ctx) {
             return CommandResult::error("Failed to parse format_options as JSON");
         }
     }
+    if (!config.is_object()) {
+        config = nlohmann::json::object();
+    }
+    if (!config.contains("format")) {
+        config["format"] = _params.format;
+    }
 
     // Dispatch through the registry
     auto & registry = LoaderRegistry::getInstance();
