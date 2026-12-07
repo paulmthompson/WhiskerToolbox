@@ -192,6 +192,9 @@ TEST_CASE("decimatePolyLineBatchMinMax allocates O(buckets) bytes independent of
 
     // Output depends on bucket_count, not input vertex count (10x more input must NOT allocate ~10x bytes).
     CHECK(bytes_ratio <= 2.0);
+    // Tight absolute ceiling for 512 buckets (at most 2*512+2 vertices * 8 bytes ~ 8 KB + bucket scratch):
+    // catches constant-factor regressions where both 10k and 100k allocate bloated intermediates.
+    CHECK(large.bytes_allocated < 32'768);
 }
 
 // =============================================================================
@@ -306,4 +309,75 @@ TEST_CASE("QuadTree::insert distributed 2D points scales O(N) in bytes",
     INFO("bytes_ratio=" << bytes_ratio);
 
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+// =============================================================================
+// 5. Zero-Allocation Steady-State Plotting & Spatial Query Contracts
+// =============================================================================
+
+TEST_CASE("Steady-state plotting mappers and spatial queries perform zero heap allocations",
+          "[contracts][zero-alloc][CorePlotting][SpatialIndex]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    SECTION("QuadTree::queryPointers with reusable scratch buffer") {
+        constexpr std::size_t kPoints = 4000;
+        BoundingBox const bounds(0.0f, 0.0f, 1000.0f, 1000.0f);
+        QuadTree<EntityId> tree(bounds);
+
+        std::vector<std::pair<float, float>> coords;
+        coords.reserve(kPoints);
+        std::mt19937 rng(42);
+        std::uniform_real_distribution<float> dist(1.0f, 999.0f);
+        for (std::size_t i = 0; i < kPoints; ++i) {
+            float const x = dist(rng);
+            float const y = dist(rng);
+            coords.emplace_back(x, y);
+            tree.insert(x, y, EntityId{static_cast<std::uint64_t>(i + 1)});
+        }
+
+        // Pre-allocate scratch output buffer once outside the hot query loop.
+        std::vector<QuadTreePoint<EntityId> const *> hits;
+        hits.reserve(256);
+
+        auto const stats = measureAllocations([&] {
+            std::size_t total_hits = 0;
+            for (std::size_t i = 0; i < 1000; ++i) {
+                hits.clear();
+                auto const [x, y] = coords[i];
+                tree.queryPointers(BoundingBox(x - 2.0f, y - 2.0f, x + 2.0f, y + 2.0f), hits);
+                total_hits += hits.size();
+            }
+            return total_hits;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count == 0);
+    }
+
+    SECTION("TimeSeriesMapper::mapEvents lazy range traversal") {
+        constexpr std::size_t kEvents = 5000;
+        EntityRegistry registry;
+        auto tf = makeIdentityTimeFrame(kEvents + 16);
+        DigitalEventSeries events;
+        events.setTimeFrame(tf);
+        events.setIdentityContext("bench_events", &registry);
+        for (std::size_t i = 0; i < kEvents; ++i) {
+            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+        }
+
+        CorePlotting::SeriesLayout const layout("events", CorePlotting::LayoutTransform(0.0f, 1.0f), 0);
+
+        auto const stats = measureAllocations([&] {
+            float x_sum = 0.0f;
+            for (auto const & elem: CorePlotting::TimeSeriesMapper::mapEvents(events, layout, *tf)) {
+                x_sum += elem.x;
+            }
+            return x_sum;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count == 0);
+    }
 }

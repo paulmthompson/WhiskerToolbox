@@ -29,7 +29,11 @@ The suite under `benchmark/` is split into two complementary layers:
 ### Layer 1: Deterministic Allocation & Transfer Contracts (`benchmark/contracts/`)
 - Built into `benchmark_contracts` (Catch2, registered with CTest) linking `benchmark/common/AllocationHooks.cpp`.
 - Uses `wt_benchmark::ScopedAllocationCounter` (thread-local `operator new` hook, automatically disabled under AddressSanitizer) and `wt_benchmark::CountedValue` (copy/move counter, works everywhere).
-- Contains **zero wall-clock assertions**, so results are 100% deterministic across hardware and CI runners. Catches quadratic reallocation bugs (e.g. `vector::reserve(size() + count)`), Rule-of-Zero deep copies, and per-item allocation explosions.
+- Contains **zero wall-clock assertions**, so results are 100% deterministic across hardware and CI runners.
+- Enforces three complementary kinds of deterministic contracts:
+  1. **Asymptotic scaling ratios ($N \to 10N$):** Catches quadratic reallocation bugs (e.g. `vector::reserve(size() + count)`).
+  2. **Zero-allocation steady-state contracts (`alloc_count == 0`):** Locks down hot read/query/lazy-range paths (`AnalogTimeSeries::getAnalogTimeSeries`, `OwningRaggedStorage::getTimeRange`, `PointData::getAtTime`, `QuadTree::queryPointers`, `TimeSeriesMapper::mapEvents`) so they never accidentally introduce per-call heap allocations.
+  3. **Per-element & fixed-output byte ceilings:** Catches constant-factor memory regressions (such as an accidental 2× full-buffer copy or `double` intermediate) that ratio-only checks miss — e.g. `BinaryAnalog::load` ($\le 10\text{ B/sample}$), `AnalogTimeSeries` move-construction ($< 4\text{ KB}$), `GatherResult` views ($< 2\text{ KB/trial}$), and `decimatePolyLineBatchMinMax` ($< 32\text{ KB}$ for 512 buckets).
 
 ### Layer 2: Fast Asymptotic Scaling Benchmarks (`benchmark/scaling/`)
 - Built into `benchmark_scaling` using Google Benchmark (`v1.9.4` via `FetchContent`).

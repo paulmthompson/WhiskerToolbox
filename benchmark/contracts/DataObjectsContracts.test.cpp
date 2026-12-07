@@ -385,3 +385,172 @@ TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
 
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
 }
+
+// =============================================================================
+// 6. Zero-Allocation Steady-State Read / Query Contracts
+// =============================================================================
+
+TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
+          "[contracts][zero-alloc][DataObjects]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+
+    SECTION("AnalogTimeSeries::getAnalogTimeSeries span traversal") {
+        std::vector<float> samples(kEntries, 1.5f);
+        AnalogTimeSeries const ats(std::move(samples), kEntries);
+
+        auto const stats = measureAllocations([&] {
+            float sum = 0.0f;
+            for (float const v: ats.getAnalogTimeSeries()) {
+                sum += v;
+            }
+            return sum;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count == 0);
+    }
+
+    SECTION("OwningRaggedStorage::getTimeRange repeated lookups") {
+        OwningRaggedStorage<Point2D<float>> storage;
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            storage.append(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    Point2D<float>{static_cast<float>(i), 0.0f},
+                    EntityId{static_cast<std::uint64_t>(i + 1)});
+        }
+
+        auto const stats = measureAllocations([&] {
+            std::size_t total = 0;
+            for (std::size_t i = 0; i < kEntries; ++i) {
+                auto const [start, end] = storage.getTimeRange(TimeFrameIndex{static_cast<std::int64_t>(i)});
+                total += (end - start);
+            }
+            return total;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count == 0);
+    }
+
+    SECTION("PointData::getAtTime lazy view iteration") {
+        EntityRegistry registry;
+        PointData points;
+        points.setIdentityContext("bench_points", &registry);
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            points.addAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    Point2D<float>{static_cast<float>(i), 1.0f},
+                    NotifyObservers::No);
+        }
+
+        auto const stats = measureAllocations([&] {
+            float acc = 0.0f;
+            for (std::size_t i = 0; i < kEntries; ++i) {
+                for (auto const & pt: points.getAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+                    acc += pt.x;
+                }
+            }
+            return acc;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count == 0);
+    }
+}
+
+// =============================================================================
+// 7. DataObject Construction, Views, and Cross-Object Transfer Contracts
+// =============================================================================
+
+TEST_CASE("LineData bulk move-construction moves Line2D payloads without deep-copying points",
+          "[contracts][DataObjects][move]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    // 200 lines * 100 points * 8 bytes = 160 KB of inner Point2D<float> buffers.
+    // Moving the vector into LineData should only allocate RaggedStorage metadata,
+    // NOT reallocate 160 KB of Point2D buffers.
+    constexpr std::size_t kLines = 200;
+    constexpr std::size_t kPointsPerLine = 100;
+
+    std::vector<std::pair<TimeFrameIndex, Line2D>> raw_lines;
+    raw_lines.reserve(kLines);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        raw_lines.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)));
+    }
+
+    auto const stats = measureAllocations([&] {
+        return LineData(std::move(raw_lines));
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (160 KB+ if Line2D payloads are deep-copied)");
+    // Metadata for 200 entries is ~25 KB; copying all 200 Line2D buffers pushes bytes > 180 KB.
+    CHECK(stats.bytes_allocated < 80'000);
+}
+
+TEST_CASE("AnalogTimeSeries::createView allocates O(1) bytes without copying samples",
+          "[contracts][DataObjects][view]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kSamples = 100'000;// 400 KB of float data
+    std::vector<float> samples(kSamples, 1.0f);
+    auto source = std::make_shared<AnalogTimeSeries>(std::move(samples), kSamples);
+
+    auto const stats = measureAllocations([&] {
+        return AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (320 KB+ if slice is copied)");
+    CHECK(stats.bytes_allocated < 4096);
+}
+
+TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copying points",
+          "[contracts][DataObjects][move]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    // 500 lines * 100 points * 8 bytes = 400 KB of inner Point2D<float> buffers.
+    constexpr std::size_t kTotalLines = 1000;
+    constexpr std::size_t kMoveCount = 500;
+    constexpr std::size_t kPointsPerLine = 100;
+
+    EntityRegistry registry;
+    LineData source;
+    source.setIdentityContext("source_lines", &registry);
+    LineData target;
+    target.setIdentityContext("target_lines", &registry);
+
+    std::unordered_set<EntityId> to_move;
+    to_move.reserve(kMoveCount);
+    for (std::size_t i = 0; i < kTotalLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        source.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)), NotifyObservers::No);
+    }
+    std::size_t seen = 0;
+    for (auto const & [t, entry]: source.elements()) {
+        (void) t;
+        if (seen++ < kMoveCount) {
+            to_move.insert(entry.entity_id);
+        }
+    }
+
+    auto const stats = measureAllocations([&] {
+        return source.moveByEntityIds(target, to_move, NotifyObservers::No);
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (400-800 KB+ if Line2D payloads are deep-copied once or twice)");
+    // Moving pointers + metadata should stay well under 200 KB (double-copying 400 KB exceeds 800 KB).
+    CHECK(stats.bytes_allocated < 200'000);
+}

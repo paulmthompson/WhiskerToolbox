@@ -68,3 +68,41 @@ Always attach a real `EntityRegistry` so benchmarks reflect actual `DataManager`
 - **Options to explore:**
   1. Increase `MAX_DEPTH` (e.g. `12`–`16`) or make it configurable per `QuadTree` instance.
   2. Use `KdTree` / `RTree` (median splits never degenerate on 1D lines) or sorted-X binary search for 1D time-series event tracks.
+
+### 6. `RaggedTimeSeries(R &&)` Deep-Copies Instead of Moving From Rvalue Containers
+
+- **Location:** `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp` (lines 147–160, called e.g. by `CSVLoader::loadLineDataCSV`)
+- **Current behavior:**
+  ```cpp
+  for (auto && [time, data]: time_data_pairs) {
+      if constexpr (std::is_rvalue_reference_v<decltype(data)>) {
+          addAtTime(time, std::forward<decltype(data)>(data), NotifyObservers::No);
+      } else {
+          addAtTime(time, data, NotifyObservers::No);
+      }
+  }
+  ```
+  Even when `time_data_pairs` is an rvalue `std::vector<std::pair<TimeFrameIndex, Line2D>> &&`, `std::vector::begin()` yields an **lvalue** `pair &`, so `std::is_rvalue_reference_v<decltype(data)>` is always `false`. Every `Line2D` / `Mask2D` inner vector is deep-copied instead of moved.
+- **Proposed fix:** Check `if constexpr (!std::is_lvalue_reference_v<R> && !std::is_const_v<std::remove_reference_t<decltype(data)>>)` and pass `std::move(data)` (for owning rvalue containers), or accept `std::views::as_rvalue`.
+
+### 7. `Analog_Time_Series_CSV::load` Missing `std::move` & Per-Row `std::stringstream` Allocations
+
+- **Location:** `src/IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp` (lines 63–100)
+- **Current behavior:**
+  1. Allocates a fresh `std::stringstream ss(line)` and `std::vector<std::string> row` on **every CSV row** (~3+ heap allocations per row).
+  2. Line 100 calls `std::make_shared<AnalogTimeSeries>(data_values, time_values)` **without `std::move`**, deep-copying both vectors (12 B/sample wasted at the end of every CSV load).
+- **Proposed fix:** `std::move(data_values), std::move(time_values)` on line 100, and replace per-row `std::stringstream` + `std::vector<std::string>` with `std::string_view` splitting + `std::from_chars` (0 heap allocations per row). Same `std::stringstream` pattern appears across `Point_Data_CSV.cpp`, `Digital_Event_Series_CSV.cpp`, `Digital_Interval_Series_CSV.cpp`, and `Tensor_Data_CSV.cpp`.
+
+### 8. Triple-Container Bounce in `CSVLoader` → `DataObject` Construction
+
+- **Locations:**
+  - `src/IO/formats/CSV/points/Point_Data_CSV.cpp` + `src/IO/formats/CSV/CSVLoader.cpp` (`loadPointDataCSV`)
+  - `src/IO/formats/CSV/mask/Mask_Data_CSV.cpp` + `src/IO/formats/CSV/CSVLoader.cpp` (`loadMaskDataCSV`)
+- **Current behavior:** `Point_Data_CSV::load` reads into a `std::vector`, copies every point into a `std::map<TimeFrameIndex, Point2D<float>>` (1 heap tree node per point), passes that `std::map` into `PointData(point_map)` (building a second `_time_ranges` map + flat vectors), and then `DataManager::setData` runs `rebuildAllEntityIds()`. `Mask_Data_CSV::load` similarly returns `std::map<TimeFrameIndex, std::vector<Mask2D>>`, allocating a map node + inner vector per frame before `MaskData` copies every `Mask2D`.
+- **Proposed fix:** Return flat `std::vector<std::pair<TimeFrameIndex, T>>` directly from CSV loaders and move-construct `PointData` / `MaskData` from it (once #6 is fixed).
+
+### 9. `RaggedTimeSeries::moveByEntityIds` Deep-Copies Payloads Twice
+
+- **Location:** `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp` (lines 523–548)
+- **Current behavior:** Copies every matching `TData` (`Line2D` / `Mask2D`) out of `_storage.getData(i)` into an unreserved temporary `to_move` vector, then passes `to_move` by lvalue reference to `target._appendPreservedEntries(to_move, ...)` which copies every `TData` a **second** time before erasing from source.
+- **Proposed fix:** Pre-reserve `to_move`, move `TData` out of owning storage (since those indices are immediately erased via `removeByEntityIds`), and accept `to_move` by rvalue / move elements inside `_appendPreservedEntries`.

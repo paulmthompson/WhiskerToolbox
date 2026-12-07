@@ -14,10 +14,12 @@
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "IO/formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "IO/formats/CSV/CSVLoader.hpp"
 #include "IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp"
 #include "IO/formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp"
 #include "IO/formats/CSV/digitaltimeseries/Digital_Interval_Series_CSV.hpp"
@@ -111,9 +113,12 @@ TEST_CASE("IO Binary AnalogTimeSeries::load allocates O(N) bytes",
             static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
     INFO("N=10k  -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
     INFO("N=100k -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
-    INFO("bytes_ratio=" << bytes_ratio);
+    INFO("bytes_ratio=" << bytes_ratio << ", bytes_per_sample=" << (static_cast<double>(large.bytes_allocated) / 100'000.0));
 
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    // Theoretical minimum is ~6 bytes/sample (2 B int16 read buffer + 4 B float output).
+    // Capping at 10 bytes/sample catches accidental extra full-size vector copies or double intermediates.
+    CHECK(large.bytes_allocated <= 100'000 * 10);
 }
 
 // =============================================================================
@@ -158,10 +163,18 @@ TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
     INFO("save: small=" << save_small.bytes_allocated << ", large=" << save_large.bytes_allocated
                         << ", ratio=" << save_ratio);
     INFO("load: small=" << load_small.bytes_allocated << ", large=" << load_large.bytes_allocated
-                        << ", ratio=" << load_ratio);
+                        << ", ratio=" << load_ratio
+                        << ", large_allocs=" << load_large.alloc_count
+                        << " (" << (static_cast<double>(load_large.alloc_count) / 5000.0) << " allocs/row, "
+                        << (static_cast<double>(load_large.bytes_allocated) / 5000.0) << " bytes/row)");
 
     CHECK(save_ratio <= kMaxLinearBytesRatio);
     CHECK(load_ratio <= kMaxLinearBytesRatio);
+    // Tight constant-factor budget for 5000 two-column CSV rows:
+    // Avoids per-row std::stringstream + std::vector<std::string> allocations and
+    // catches missing std::move when constructing AnalogTimeSeries.
+    CHECK(load_large.alloc_count <= 200);
+    CHECK(load_large.bytes_allocated <= 5000 * 36);
 }
 
 // =============================================================================
@@ -381,4 +394,57 @@ TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N
             static_cast<double>(load_iv_l.bytes_allocated) / static_cast<double>(load_iv_s.bytes_allocated);
     INFO("interval load_ratio=" << iv_ratio);
     CHECK(iv_ratio <= kMaxLinearBytesRatio);
+}
+
+// =============================================================================
+// 6. End-to-End CSVLoader -> DataObject -> DataManager::setData Handoff
+// =============================================================================
+
+TEST_CASE("End-to-end CSVLoader::load + DataManager::setData PointData allocation budget",
+          "[contracts][IO][DataManager]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    constexpr std::size_t kRows = 5000;
+    auto const filepath = tmp.file("e2e_points_5000.csv");
+
+    {
+        EntityRegistry reg;
+        PointData points;
+        points.setIdentityContext("seed", &reg);
+        for (std::size_t i = 0; i < kRows; ++i) {
+            points.addAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    Point2D<float>{static_cast<float>(i) * 0.5f, static_cast<float>(i) * 0.25f},
+                    NotifyObservers::No);
+        }
+        CSVPointSaveFormat save_fmt{};
+        save_fmt.has_header = false;
+        REQUIRE(save(filepath, &points, save_fmt));
+    }
+
+    CSVLoader const loader;
+    nlohmann::json const config = {{"delimiter", ","}};
+
+    DataManager dm;
+    auto const stats = measureAllocations([&] {
+        auto result = loader.load(filepath, DM_DataType::Points, config);
+        REQUIRE(result.success);
+        auto ptr = std::get<std::shared_ptr<PointData>>(result.data);
+        dm.setData("loaded_points", std::move(ptr), TimeKey("time"));
+        return dm.getData<PointData>("loaded_points")->getTotalEntryCount();
+    });
+
+    double const allocs_per_point = static_cast<double>(stats.alloc_count) / static_cast<double>(kRows);
+    double const bytes_per_point = static_cast<double>(stats.bytes_allocated) / static_cast<double>(kRows);
+    INFO("N=" << kRows << " -> allocs=" << stats.alloc_count << " (" << allocs_per_point
+              << " allocs/point), bytes=" << stats.bytes_allocated << " (" << bytes_per_point
+              << " bytes/point)");
+
+    // Ideal path (flat vector parse + move into PointData + EntityRegistry registration)
+    // should need ~3-4 allocs/point (time_ranges node + entity_to_index node + registry entry).
+    // Current path bounces vector -> std::map -> PointData + per-row stringstream + rebuildAllEntityIds.
+    CHECK(allocs_per_point <= 4.5);
 }

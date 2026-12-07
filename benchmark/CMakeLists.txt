@@ -40,6 +40,7 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
         TimeFrame
         Entity
         NEURALYZER_GEOMETRY
+        DataManager
         DataManagerIO
         GatherResult
         CorePlotting

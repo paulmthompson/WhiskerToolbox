@@ -6,7 +6,10 @@ Enabled via `-DENABLE_BENCHMARK=ON`. Designed to run locally in **under 10 secon
 
 ### 1. Deterministic Allocation & Transfer Contracts (`benchmark_contracts`)
 - **Framework:** Catch2 + thread-local `operator new` hook (`common/AllocationCounter.hpp`) + `CountedValue`.
-- **Zero timing noise** — asserts exact heap allocation counts, total bytes allocated, and element copy/move counts across $N \to 10N$ steps (and zero-copy move contracts).
+- **Zero timing noise** — enforces three kinds of deterministic invariants:
+  - **Scaling ratios ($N \to 10N$):** Catches $O(N) \to O(N^2)$ reallocation and element-transfer bugs.
+  - **Zero-allocation contracts (`alloc_count == 0`):** Guarantees steady-state hot read/query/lazy-view paths never touch the heap.
+  - **Per-element & fixed-output byte budgets:** Catches constant-factor memory bloat (e.g. accidental 2× buffer copies) that ratio checks miss.
 - **Run via CTest:**
   ```bash
   cmake --build --preset my-clang-release --target benchmark_contracts
