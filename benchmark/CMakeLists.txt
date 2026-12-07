@@ -24,6 +24,7 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
     add_executable(benchmark_contracts
         common/AllocationHooks.cpp
         contracts/DataObjectsContracts.test.cpp
+        contracts/PlottingContracts.test.cpp
     )
 
     target_link_libraries(benchmark_contracts PRIVATE
@@ -38,6 +39,9 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
         TimeFrame
         Entity
         NEURALYZER_GEOMETRY
+        GatherResult
+        CorePlotting
+        SpatialIndex
     )
 
     target_include_directories(benchmark_contracts PRIVATE
@@ -59,6 +63,7 @@ endif()
 
 add_executable(benchmark_scaling
     scaling/DataObjectsScaling.benchmark.cpp
+    scaling/PlottingScaling.benchmark.cpp
 )
 
 target_link_libraries(benchmark_scaling PRIVATE
@@ -73,6 +78,9 @@ target_link_libraries(benchmark_scaling PRIVATE
     TimeFrame
     Entity
     NEURALYZER_GEOMETRY
+    GatherResult
+    CorePlotting
+    SpatialIndex
 )
 
 target_include_directories(benchmark_scaling PRIVATE

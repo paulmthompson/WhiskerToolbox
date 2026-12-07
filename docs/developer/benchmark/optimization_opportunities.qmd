@@ -59,3 +59,12 @@ Always attach a real `EntityRegistry` so benchmarks reflect actual `DataManager`
 - **Location:** `src/Observer/Observer_Data.cpp` (`ObserverData::notifyObservers`)
 - **Finding:** `BM_ObserverData_NotifyFanOut` scales cleanly as $O(N)$ (`234.69 N`, 2.5% RMS), but the constant factor (~235 ns per empty callback) is dominated by copying the entire `std::map<CallbackID, std::function<void()>>` (allocating $N$ tree nodes on every notification for re-entrancy safety).
 - **Proposed optimization:** Store observers in a flat `std::vector<std::pair<CallbackID, std::function<void()>>>` — still $O(N)$, still copy-safe for re-entrancy, with 1 contiguous snapshot allocation instead of $N$ tree-node allocations (~5–10× lower constant factor).
+
+### 5. `QuadTree` 1D Degeneracy at `MAX_DEPTH = 8` (Event Traces / Dense Raster Rows)
+
+- **Location:** `src/SpatialIndex/QuadTree.hpp` (`MAX_DEPTH = 8`, `MAX_POINTS_PER_NODE = 16`)
+- **Finding:** Accidentally discovered when a 1D-collinear point generator caused `BM_QuadTree_RangeQuery` to degrade from $O(N \log N)$ to **$O(N^2)$** once $N > 4{,}096$.
+- **Why it matters for real plots:** In `SceneBuilder::addGlyphs()` for a single event trace (or dense raster row), all events lie on a 1D horizontal line ($y = \text{const}$). At `MAX_DEPTH = 8`, a 1D line only intersects $2^8 = 256$ leaf cells, so any single trace with $> 256 \times 16 = 4{,}096$ events overflows `MAX_DEPTH` and turns hit-test queries linear in the leaf bucket size ($O(N / 256)$ per query).
+- **Options to explore:**
+  1. Increase `MAX_DEPTH` (e.g. `12`–`16`) or make it configurable per `QuadTree` instance.
+  2. Use `KdTree` / `RTree` (median splits never degenerate on 1D lines) or sorted-X binary search for 1D time-series event tracks.

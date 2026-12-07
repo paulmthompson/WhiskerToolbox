@@ -42,6 +42,15 @@ BENCHMARK_CEILINGS: dict[str, str] = {
     "BM_DigitalEvent_AddMonotonic": "NlgN",
     "BM_DigitalInterval_AddMonotonic": "NlgN",
     "BM_PointData_AddMonotonic": "NlgN",
+    # Phase 3: GatherResult, CorePlotting, and SpatialIndex hot paths
+    "BM_GatherResult_EventsByTrials": "NlgN",
+    "BM_GatherResult_AnalogByTrials": "NlgN",
+    "BM_DecimatePolyLine_MinMax": "N",
+    "BM_LineBatch_BuildFromLineData": "N",
+    "BM_LineBatch_CpuIntersect": "N",
+    "BM_SceneBuilder_AddGlyphsAndBuild": "NlgN",
+    "BM_QuadTree_Insert": "NlgN",
+    "BM_QuadTree_RangeQuery": "NlgN",
 }
 
 
