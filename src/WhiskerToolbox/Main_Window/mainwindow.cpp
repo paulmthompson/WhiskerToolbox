@@ -79,8 +79,15 @@
 #include "StateManagement/WorkspaceManager.hpp"
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/register_core_commands.hpp"
+
+#include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
+
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DeepLearning/register_deeplearning_commands.hpp"
 #include "KeymapSystem/KeyAction.hpp"
@@ -88,6 +95,7 @@
 #include "TransformsV2/io/PipelineLibrary.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "utils/DataLoadUtils.hpp"
+#include <fstream>
 
 #include <QCloseEvent>
 #include <QComboBox>
@@ -578,6 +586,23 @@ void MainWindow::Load_Images() {
 }
 
 void MainWindow::_loadJSONFromFile(QString const & filename) {
+    // Check whether this JSON file contains a CommandSequenceDescriptor ("commands" array)
+    std::filesystem::path const json_path(filename.toStdString());
+    nlohmann::json root_json;
+    bool has_commands = false;
+    bool has_legacy_data = true;
+    {
+        std::ifstream ifs(json_path);
+        if (ifs.is_open()) {
+            root_json = nlohmann::json::parse(ifs, nullptr, false);
+            if (!root_json.is_discarded() && root_json.is_object() &&
+                root_json.contains("commands") && root_json["commands"].is_array()) {
+                has_commands = true;
+                has_legacy_data = root_json.contains("data") || root_json.contains("transformations");
+            }
+        }
+    }
+
     // Create progress dialog without cancel button
     QProgressDialog progress("Preparing to load data...", nullptr, 0, 100, this);
     progress.setWindowModality(Qt::WindowModal);
@@ -589,33 +614,71 @@ void MainWindow::_loadJSONFromFile(QString const & filename) {
     // Force the dialog to appear before loading starts
     QCoreApplication::processEvents();
 
-    // Create progress callback
-    auto progress_callback = [&progress](int current, int total, std::string const & message) -> bool {
-        // Update progress bar
-        if (total > 0) {
-            int const percent = (current * 100) / total;
-            progress.setValue(percent);
-        }
+    std::vector<DataInfo> data_info;
+    if (has_legacy_data) {
+        // Create progress callback
+        auto progress_callback = [&progress](int current, int total, std::string const & message) -> bool {
+            // Update progress bar
+            if (total > 0) {
+                int const percent = (current * 100) / total;
+                progress.setValue(percent);
+            }
 
-        // Update label text
-        progress.setLabelText(QString::fromStdString(message));
+            // Update label text
+            progress.setLabelText(QString::fromStdString(message));
 
-        // Process events to keep UI responsive
+            // Process events to keep UI responsive
+            QCoreApplication::processEvents();
+
+            // Always return true since we removed cancel functionality
+            return true;
+        };
+
+        // Load data with progress tracking using the utility function
+        // This will:
+        // 1. Load data into DataManager (triggers DataManager observers)
+        // 2. Emit EditorRegistry::applyDataDisplayConfig (for UI configuration)
+        data_info = loadDataAndBroadcastConfig(
+                _data_manager.get(),
+                _editor_registry.get(),
+                filename.toStdString(),
+                progress_callback);
+    }
+
+    if (has_commands) {
+        progress.setLabelText(QStringLiteral("Executing command sequence..."));
         QCoreApplication::processEvents();
 
-        // Always return true since we removed cancel functionality
-        return true;
-    };
+        auto parsed_seq = rfl::json::read<commands::CommandSequenceDescriptor>(root_json.dump());
+        if (!parsed_seq) {
+            progress.setValue(100);
+            QMessageBox::warning(
+                    this,
+                    QStringLiteral("Load JSON"),
+                    QStringLiteral("Failed to parse command sequence JSON:\n%1")
+                            .arg(QString::fromStdString(parsed_seq.error().what())));
+            return;
+        }
 
-    // Load data with progress tracking using the utility function
-    // This will:
-    // 1. Load data into DataManager (triggers DataManager observers)
-    // 2. Emit EditorRegistry::applyDataDisplayConfig (for UI configuration)
-    auto data_info = loadDataAndBroadcastConfig(
-            _data_manager.get(),
-            _editor_registry.get(),
-            filename.toStdString(),
-            progress_callback);
+        auto const resolved_seq = commands::resolveSequenceRelativePaths(
+                parsed_seq.value(), json_path.parent_path());
+
+        commands::register_core_commands();
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        ctx.recorder = commandRecorder();
+
+        auto const seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
+        if (!seq_result.result.success) {
+            progress.setValue(100);
+            QMessageBox::warning(
+                    this,
+                    QStringLiteral("Load JSON"),
+                    QStringLiteral("Command sequence failed:\n%1")
+                            .arg(QString::fromStdString(seq_result.result.error_message)));
+            return;
+        }
+    }
 
     // Set to 100% when complete
     progress.setValue(100);
@@ -1053,7 +1116,7 @@ void MainWindow::_registerEditorTypes() {
 
     DataSynthesizerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
 
-    CommandLogWidgetModule::registerTypes(_editor_registry.get(), commandRecorder());
+    CommandLogWidgetModule::registerTypes(_editor_registry.get(), commandRecorder(), _data_manager);
 
     KeybindingEditorModule::registerTypes(_editor_registry.get(), _keymap_manager);
 

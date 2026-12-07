@@ -11,6 +11,7 @@
 #include "DataManager/DataManagerTypes.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 
@@ -83,7 +84,7 @@ CommandResult SaveData::execute(CommandContext const & ctx) {
     }
 
     // Build nlohmann::json config from format_options
-    nlohmann::json config;
+    nlohmann::json config = nlohmann::json::object();
     if (_params.format_options) {
         auto const json_str = rfl::json::write(*_params.format_options);
         config = nlohmann::json::parse(json_str, nullptr, false);
@@ -94,7 +95,11 @@ CommandResult SaveData::execute(CommandContext const & ctx) {
 
     // Dispatch through the registry
     auto & registry = LoaderRegistry::getInstance();
-    if (!registry.isFormatSupported(_params.format, io_type)) {
+    auto const supported_savers = registry.getSupportedSaveFormats(io_type);
+    bool const has_declared_saver = std::ranges::any_of(
+            supported_savers,
+            [this](SaverInfo const & info) { return info.format == _params.format; });
+    if (!has_declared_saver && !registry.isFormatSupported(_params.format, io_type)) {
         return CommandResult::error(
                 "No registered saver supports format '" + _params.format +
                 "' for data type " + std::to_string(static_cast<int>(io_type)));

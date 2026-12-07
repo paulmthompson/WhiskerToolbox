@@ -69,6 +69,14 @@ set(IO_CORE_SOURCES
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.cpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.hpp
     formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary_Schema.cpp
+    formats/Binary/timeframe/Time_Frame_Binary.hpp
+    formats/Binary/timeframe/Time_Frame_Binary.cpp
+    formats/Binary/timeframe/Time_Frame_Binary_Schema.hpp
+    formats/Binary/timeframe/Time_Frame_Binary_Schema.cpp
+    formats/Filename/FilenameTimeFrameLoader.hpp
+    formats/Filename/FilenameTimeFrameLoader.cpp
+    formats/Filename/Filename_Time_Frame_Schema.hpp
+    formats/Filename/Filename_Time_Frame_Schema.cpp
     formats/CSV/mask/Mask_Data_CSV.hpp
     formats/CSV/mask/Mask_Data_CSV.cpp
     formats/CSV/mask/Mask_Data_CSV_Schema.hpp

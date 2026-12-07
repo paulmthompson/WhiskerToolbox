@@ -303,7 +303,8 @@ bool tryBatchLoadFromRegistry(
         DM_DataType data_type,
         nlohmann::json const & item,
         std::string const & name,
-        TimeKey const & registration_time_key) {
+        TimeKey const & registration_time_key,
+        std::vector<std::string> * loaded_keys = nullptr) {
 
     if (!item.contains("format")) {
         return false;
@@ -383,10 +384,16 @@ bool tryBatchLoadFromRegistry(
                     auto tensor_data = std::get<std::shared_ptr<TensorData>>(result.data);
                     dm->setData<TensorData>(name, tensor_data, registration_time_key);
                     recordLoadedFileSource(dm, name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(name);
+                    }
                 } else if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(result.data)) {
                     auto analog_data = std::get<std::shared_ptr<AnalogTimeSeries>>(result.data);
                     dm->setData<AnalogTimeSeries>(channel_name, analog_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -395,6 +402,9 @@ bool tryBatchLoadFromRegistry(
                     auto event_data = std::get<std::shared_ptr<DigitalEventSeries>>(result.data);
                     dm->setData<DigitalEventSeries>(channel_name, event_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -403,6 +413,9 @@ bool tryBatchLoadFromRegistry(
                     auto point_data = std::get<std::shared_ptr<PointData>>(result.data);
                     dm->setData<PointData>(channel_name, point_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -411,6 +424,9 @@ bool tryBatchLoadFromRegistry(
                     auto interval_data = std::get<std::shared_ptr<DigitalIntervalSeries>>(result.data);
                     dm->setData<DigitalIntervalSeries>(channel_name, interval_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -1508,6 +1524,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
         }
 
         std::string const & file_path = file_exists.value();
+        std::vector<std::string> batch_loaded_keys;
 
         switch (data_type) {
             case DM_DataType::Video: {
@@ -1595,7 +1612,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                 // Use batch loading for multi-channel binary files
                 // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all channels with batch loader
                 }
 
@@ -1613,7 +1630,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                 // Use batch loading for multi-series CSV files
                 // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all series with batch loader
                 }
 
@@ -1630,7 +1647,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
             case DM_DataType::DigitalInterval: {
 
                 // Try batch loading first for multi-column binary_state CSV files
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all series with batch loader
                 }
 
@@ -1781,10 +1798,19 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
         }
         if (item.contains("clock") && item["clock"].is_string()) {
             std::string const clock_str = item["clock"].get<std::string>();
-            bool const skip_base_key = item.contains("format") && item["format"] == "dlc_csv";
-            if (!skip_base_key && dm->getTimeKey(name) != TimeKey(clock_str)) {
-                std::cout << "Deferring clock binding for " << name << " to " << clock_str << std::endl;
-                clock_mappings[name] = clock_str;
+            if (!batch_loaded_keys.empty()) {
+                for (auto const & loaded_key: batch_loaded_keys) {
+                    if (dm->getTimeKey(loaded_key) != TimeKey(clock_str)) {
+                        std::cout << "Deferring clock binding for " << loaded_key << " to " << clock_str << std::endl;
+                        clock_mappings[loaded_key] = clock_str;
+                    }
+                }
+            } else {
+                bool const skip_base_key = item.contains("format") && item["format"] == "dlc_csv";
+                if (!skip_base_key && dm->getTimeKey(name) != TimeKey(clock_str)) {
+                    std::cout << "Deferring clock binding for " << name << " to " << clock_str << std::endl;
+                    clock_mappings[name] = clock_str;
+                }
             }
         }
 

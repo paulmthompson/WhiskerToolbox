@@ -101,15 +101,39 @@ inline void annotateUpsampleTimeFrameSchema(ParameterSchema & schema) {
 inline void annotateLoadDataSchema(ParameterSchema & schema) {
     using parameter_schema::detail::requireField;
 
-    requireField(schema, "data_key").tooltip = "Key to store the loaded data under in DataManager";
+    requireField(schema, "data_key").tooltip = "Key (or prefix for batch loads) to store the loaded data under in DataManager";
     requireField(schema, "data_type").tooltip =
-            "Data type to load (e.g. \"PointData\", \"LineData\", \"MaskData\")";
-    requireField(schema, "filepath").tooltip = "Path to the input file to load";
-    requireField(schema, "format").tooltip = "Input format (e.g. \"csv\", \"capnproto\")";
+            "Data type to load (e.g. \"PointData\", \"LineData\", \"MaskData\", \"TimeFrame\")";
+    requireField(schema, "filepath").tooltip = "Path to the input file or directory to load";
+    requireField(schema, "format").tooltip = "Input format (e.g. \"csv\", \"binary\", \"filename\")";
 
     auto & format_options = requireField(schema, "format_options");
     format_options.tooltip = "Format-specific loader options (optional)";
     format_options.is_advanced = true;
+
+    auto & time_key = requireField(schema, "time_key");
+    time_key.tooltip = "Target TimeFrame key in DataManager (defaults to \"time\"; unused for TimeFrame)";
+    time_key.is_advanced = true;
+
+    auto & overwrite = requireField(schema, "overwrite");
+    overwrite.tooltip = "Allow overwriting an existing TimeFrame key (defaults to true)";
+    overwrite.is_advanced = true;
+}
+
+inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip = "Key of the PointData, LineData, or MaskData object";
+    requireField(schema, "width").tooltip = "Target image width in pixels (> 0)";
+    requireField(schema, "height").tooltip = "Target image height in pixels (> 0)";
+
+    auto & orig_w = requireField(schema, "original_width");
+    orig_w.tooltip = "Optional source image width set prior to rescaling";
+    orig_w.is_advanced = true;
+
+    auto & orig_h = requireField(schema, "original_height");
+    orig_h.tooltip = "Optional source image height set prior to rescaling";
+    orig_h.is_advanced = true;
 }
 
 }// namespace commands

@@ -1,5 +1,6 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core)
 find_package(reflectcpp CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(CommandLog_Widget STATIC
     Core/CommandLogStateData.hpp
@@ -18,6 +19,8 @@ target_link_libraries(CommandLog_Widget
         Qt6::Widgets
         Qt6::Core
         Commands
+        DataManager
+        nlohmann_json::nlohmann_json
         reflectcpp::reflectcpp
 )
 

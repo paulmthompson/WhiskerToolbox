@@ -320,3 +320,48 @@ TEST_CASE("JsonPipelineRunner reports normalize errors",
     REQUIRE(result.m_failed_phase == Neuralyzer::DataManagerPipeline::JsonPipelinePhase::Normalize);
     REQUIRE_FALSE(result.m_error_message.empty());
 }
+
+TEST_CASE("JsonPipelineRunner resolves relative LoadData and SaveData paths in commands JSON",
+          "[DataManager][JsonPipelineRunner][commands]") {
+    TempPipelineDirectory const temp_dir;
+
+    auto const input_csv = temp_dir.path() / "pts.csv";
+    {
+        std::ofstream ofs(input_csv);
+        ofs << "0 1.0 2.0\n";
+        ofs << "5 3.0 4.0\n";
+    }
+
+    auto const pipeline_json_path = temp_dir.path() / "commands_only.json";
+    {
+        nlohmann::json const pipeline = {
+                {"name", "commands_relative_replay"},
+                {"commands",
+                 nlohmann::json::array({
+                         {{"command_name", "LoadData"},
+                          {"parameters",
+                           {{"data_key", "pts"},
+                            {"data_type", "PointData"},
+                            {"filepath", "pts.csv"},
+                            {"format", "csv"}}}},
+                         {{"command_name", "SaveData"},
+                          {"parameters",
+                           {{"data_key", "pts"},
+                            {"format", "csv"},
+                            {"path", "pts_out.csv"}}}},
+                 })}};
+        std::ofstream ofs(pipeline_json_path);
+        ofs << pipeline.dump(2);
+    }
+
+    DataManager data_manager;
+    auto const result = Neuralyzer::DataManagerPipeline::runJsonPipelineFile(
+            data_manager,
+            pipeline_json_path.string());
+
+    INFO(result.m_error_message);
+    REQUIRE(result.m_success);
+    REQUIRE(data_manager.getData<PointData>("pts") != nullptr);
+    CHECK(data_manager.getData<PointData>("pts")->getTimeCount() == 2);
+    CHECK(std::filesystem::exists(temp_dir.path() / "pts_out.csv"));
+}
