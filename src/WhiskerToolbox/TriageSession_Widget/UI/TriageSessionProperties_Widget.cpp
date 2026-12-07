@@ -380,7 +380,7 @@ void TriageSessionProperties_Widget::_onPipelineTextChanged() {
 
     if (_state) {
         _syncing_from_editor = true;
-        _state->setSequenceSlotJson(_selected_slot_index, json_str);
+        _state->setSequenceSlotJson(_selected_slot_index, std::move(json_str));
         _syncing_from_editor = false;
     }
 

@@ -54,7 +54,7 @@ bool TimeScrollBarState::fromJson(std::string const & json) {
         }
         auto result = rfl::json::read<TimeScrollBarStateData>(j.dump());
         if (result) {
-            _data = result.value();
+            _data = std::move(result.value());
             if (!std::isfinite(_data.target_fps)) {
                 _data.target_fps = 25.F;
             }

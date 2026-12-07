@@ -32,7 +32,7 @@ std::string PythonWidgetState::toJson() const {
 bool PythonWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<PythonWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         if (!_data.instance_id.empty()) {
             setInstanceId(QString::fromStdString(_data.instance_id));
         }
@@ -79,7 +79,7 @@ void PythonWidgetState::setFontSize(int size) {
 std::vector<QString> PythonWidgetState::commandHistory() const {
     std::vector<QString> result;
     result.reserve(_data.command_history.size());
-    for (auto const & cmd : _data.command_history) {
+    for (auto const & cmd: _data.command_history) {
         result.push_back(QString::fromStdString(cmd));
     }
     return result;
@@ -100,7 +100,7 @@ void PythonWidgetState::setCommandHistory(std::vector<QString> const & history) 
 std::vector<QString> PythonWidgetState::recentScripts() const {
     std::vector<QString> result;
     result.reserve(_data.recent_scripts.size());
-    for (auto const & path : _data.recent_scripts) {
+    for (auto const & path: _data.recent_scripts) {
         result.push_back(QString::fromStdString(path));
     }
     return result;
@@ -112,8 +112,8 @@ void PythonWidgetState::addRecentScript(QString const & path) {
     // Remove if already present (move to front)
     auto & scripts = _data.recent_scripts;
     scripts.erase(
-        std::remove(scripts.begin(), scripts.end(), path_std),
-        scripts.end());
+            std::remove(scripts.begin(), scripts.end(), path_std),
+            scripts.end());
 
     // Insert at front, keep max 10
     scripts.insert(scripts.begin(), path_std);

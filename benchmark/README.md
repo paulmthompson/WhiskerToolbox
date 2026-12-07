@@ -1,63 +1,31 @@
-# WhiskerToolbox Benchmarking
+# WhiskerToolbox Performance & Complexity Regression Suite
 
-Local performance stress binaries and heaptrack regression checks. Not part of `ctest`.
+Enabled via `-DENABLE_BENCHMARK=ON`. Designed to run locally in **under 10 seconds** and catch accidental $O(N) \to O(N^2)$ memory, copy, and CPU regressions without fragile absolute wall-clock thresholds.
 
-## Regression guard (pass / fail)
+## Two Complementary Layers
 
-Requires `HEAPTRACK_EXECUTABLE` in `CMakeUserPresets.json` and a working OpenGL display.
+### 1. Deterministic Allocation & Transfer Contracts (`benchmark_contracts`)
+- **Framework:** Catch2 + thread-local `operator new` hook (`common/AllocationCounter.hpp`) + `CountedValue`.
+- **Zero timing noise** — asserts exact heap allocation counts, total bytes allocated, and element copy/move counts across $N \to 10N$ steps (and zero-copy move contracts).
+- **Run via CTest:**
+  ```bash
+  cmake --build --preset my-clang-release --target benchmark_contracts
+  ctest --preset my-clang-release -R "benchmark_contracts" --output-on-failure -V
+  ```
 
-```bash
-cmake --preset my-clang-release
-cmake --build --preset my-clang-release
+### 2. Fast Asymptotic Scaling Benchmarks (`benchmark_scaling`)
+- **Framework:** Google Benchmark (`->Complexity()`) + `check_complexity.py`.
+- Sweeps $N \in [64, 16384]$ (`RangeMultiplier(4)`) with `--benchmark_min_time=0.05s` and verifies every benchmark's fitted Big-O class stays within its allowed ceiling (catches CPU-only $O(N^2)$ regressions that do not allocate memory, including expensive per-insert `assert()` checks).
+- **Build & verify in one step:**
+  ```bash
+  cmake --build --preset my-clang-release --target run_complexity_benchmarks
+  ```
+- **Or run directly with console output:**
+  ```bash
+  ./out/build/Clang/Release/benchmark/benchmark_scaling --benchmark_min_time=0.05s
+  ```
 
-# Once per machine:
-cmake --build --preset my-clang-release --target record_benchmark_baselines
+## Adding a New Target
 
-# After code changes:
-cmake --build --preset my-clang-release --target check_benchmark_regressions
-```
-
-- Exit **0** — heaptrack `temporary allocations` (and `allocations`) within baseline tolerance
-- Exit **1** — regression printed with numbers
-
-Baselines are stored in `benchmark-baselines-local/` (gitignored). Same machine only.
-
-## ScatterPlot view stress
-
-`benchmark_ScatterPlotView` runs a fixed pan/zoom loop on `ScatterPlotOpenGLWidget`
-with synthetic analog data (10k points, 50 pan/zoom iterations by default).
-
-```bash
-./out/build/Clang/Release/benchmark/benchmark_ScatterPlotView
-./out/build/Clang/Release/benchmark/benchmark_ScatterPlotView 10000 50
-```
-
-## DataViewer allocation probes
-
-`benchmark_DataViewerView` runs small horizontal-scroll probes on `OpenGLWidget`
-(1–2 channels, 1000-sample window). Three named scenarios are recorded under
-`benchmark-baselines-local/benchmark_DataViewerView_*.heaptrack.txt`:
-
-```bash
-./out/build/Clang/Release/benchmark/benchmark_DataViewerView 1 10000 1000 0 1   # 1ch-init
-./out/build/Clang/Release/benchmark/benchmark_DataViewerView 1 10000 1000 1 1   # 1ch-scroll1
-./out/build/Clang/Release/benchmark/benchmark_DataViewerView 2 10000 1000 1 1   # 2ch-scroll1
-```
-
-See `docs/developer/benchmark/dataviewer_view_benchmark.qmd` for theoretical expectations.
-
-## Optional Google Benchmark JSON
-
-`run_benchmarks` runs Google Benchmark targets only (stress executables are excluded).
-
-## Adding another regression stress binary
-
-1. Add `MyViewInteraction.benchmark.cpp` with a `main()` stress loop
-2. Register with `add_selective_benchmark(... STRESS_ONLY ...)`
-3. `record_benchmark_baselines` / `check_benchmark_regressions` pick it up automatically
-
-## CMake options
-
-```bash
-cmake --preset my-clang-release -DBENCHMARK_SCATTERPLOTVIEW=OFF
-```
+1. **Allocation / copy contract:** Add a `TEST_CASE` under `benchmark/contracts/` using `wt_benchmark::measureAllocations` or `wt_benchmark::CountedValue`.
+2. **Time scaling contract:** Add a `BENCHMARK(...)` under `benchmark/scaling/` using `->RangeMultiplier(4)->Range(64, 16384)->Complexity()` and `state.SetComplexityN(n)`. If the expected ceiling is tighter than `NlgN` (e.g. `N`), register it in `BENCHMARK_CEILINGS` inside `benchmark/check_complexity.py`.

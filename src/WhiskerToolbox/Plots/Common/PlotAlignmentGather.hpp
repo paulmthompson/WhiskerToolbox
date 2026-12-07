@@ -96,7 +96,7 @@ template<typename T>
         return GatherResult<T>{};
     }
 
-    return gather(source, prepared.windows, prepared.alignment_points);
+    return gather(std::move(source), std::move(prepared.windows), std::move(prepared.alignment_points));
 }
 
 
@@ -136,7 +136,7 @@ template<typename T>
         return GatherResult<T>{};
     }
 
-    return gather(source, prepared.windows, prepared.alignment_points);
+    return gather(std::move(source), std::move(prepared.windows), std::move(prepared.alignment_points));
 }
 
 /**
@@ -180,7 +180,7 @@ template<typename T>
         return GatherResult<T>{};
     }
 
-    return gather(source, prepared.windows, prepared.alignment_points);
+    return gather(std::move(source), std::move(prepared.windows), std::move(prepared.alignment_points));
 }
 
 // =============================================================================
@@ -236,7 +236,7 @@ template<typename T>
         return GatherResult<T>{};
     }
 
-    return gather(source, prepared.windows, prepared.alignment_points);
+    return gather(std::move(source), std::move(prepared.windows), std::move(prepared.alignment_points));
 }
 
 /**

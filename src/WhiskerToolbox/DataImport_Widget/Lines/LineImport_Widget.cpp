@@ -85,7 +85,7 @@ void LineImport_Widget::_handleSingleHDF5LoadRequested() {
     _loadSingleHDF5LineFile(filename.toStdString());
 }
 
-void LineImport_Widget::_handleMultiHDF5LoadRequested(QString pattern) {
+void LineImport_Widget::_handleMultiHDF5LoadRequested(QString const & pattern) {
     QString const dir_name = AppFileDialog::getExistingDirectory(
             this,
             QStringLiteral("import_hdf5_dir"),
@@ -205,7 +205,7 @@ void LineImport_Widget::_loadSingleHDF5LineFile(std::string const & filename, st
     }
 }
 
-void LineImport_Widget::_handleSingleCSVLoadRequested(QString format, nlohmann::json config) {
+void LineImport_Widget::_handleSingleCSVLoadRequested(QString const & format, nlohmann::json const & config) {
     try {
         // Use LoaderRegistry for CSV loading
         LoaderRegistry & registry = LoaderRegistry::getInstance();
@@ -283,7 +283,7 @@ void LineImport_Widget::_handleSingleCSVLoadRequested(QString format, nlohmann::
     }
 }
 
-void LineImport_Widget::_handleMultiCSVLoadRequested(QString format, nlohmann::json config) {
+void LineImport_Widget::_handleMultiCSVLoadRequested(QString const & format, nlohmann::json const & config) {
     try {
         // Use LoaderRegistry for CSV loading
         LoaderRegistry & registry = LoaderRegistry::getInstance();
@@ -361,7 +361,7 @@ void LineImport_Widget::_handleMultiCSVLoadRequested(QString format, nlohmann::j
     }
 }
 
-void LineImport_Widget::_handleBinaryLoadRequested(QString filepath) {
+void LineImport_Widget::_handleBinaryLoadRequested(QString const & filepath) {
     if (filepath.isNull() || filepath.isEmpty()) {
         return;
     }

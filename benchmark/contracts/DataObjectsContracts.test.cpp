@@ -1,0 +1,372 @@
+/**
+ * @file DataObjectsContracts.test.cpp
+ * @brief Strictly deterministic allocation and element-transfer complexity contracts for core DataObjects.
+ *
+ * These Catch2 tests contain ZERO wall-clock timing assertions so they never
+ * flake on shared CI runners or heterogeneous developer hardware. They lock
+ * down:
+ *  - Geometric vector growth (O(log N) allocations, O(N) total bytes)
+ *  - Linear element transfers (O(N) moves/copies on append & bulk removal)
+ *  - Zero-copy move construction of AnalogTimeSeries (Rule-of-Zero guard)
+ */
+
+#include "common/AllocationCounter.hpp"
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/storage/RaggedAnalogStorage.hpp"
+#include "CoreGeometry/lines.hpp"
+#include "CoreGeometry/masks.hpp"
+#include "CoreGeometry/points.hpp"
+#include "DigitalTimeSeries/storage/OwningDigitalEventStorage.hpp"
+#include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
+#include "Entity/EntityTypes.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "RaggedTimeSeries/RaggedStorage.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <unordered_set>
+#include <vector>
+
+using wt_benchmark::CountedValue;
+using wt_benchmark::kAllocationCountingSupported;
+using wt_benchmark::measureAllocations;
+
+namespace {
+
+// For a 10x input step:
+//   O(N)     -> ~10x
+//   O(N lgN) -> ~12-14x
+//   O(N^2)   -> ~100x
+constexpr std::size_t kSmallN = 500;
+constexpr std::size_t kLargeN = 5000;
+constexpr double kMaxLinearBytesRatio = 16.0;
+constexpr double kMaxLinearTransferRatio = 16.0;
+
+}// namespace
+
+// =============================================================================
+// 1. OwningRaggedAnalogStorage
+// =============================================================================
+
+TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) bytes",
+          "[contracts][RaggedAnalogStorage]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_append = [](std::size_t n) {
+        OwningRaggedAnalogStorage storage;
+        for (std::size_t i = 0; i < n; ++i) {
+            storage.append(TimeFrameIndex{static_cast<std::int64_t>(i)}, static_cast<float>(i));
+        }
+        return storage;
+    };
+
+    auto const small = measureAllocations([&] { return run_append(kSmallN); });
+    auto const large = measureAllocations([&] { return run_append(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    double const allocs_ratio =
+            static_cast<double>(large.alloc_count) / static_cast<double>(small.alloc_count);
+
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio << ", allocs_ratio=" << allocs_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(allocs_ratio <= kMaxLinearBytesRatio);
+}
+
+TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) allocations",
+          "[contracts][RaggedAnalogStorage]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_same_time = [](std::size_t n) {
+        OwningRaggedAnalogStorage storage;
+        TimeFrameIndex const t{0};
+        for (std::size_t i = 0; i < n; ++i) {
+            storage.append(t, static_cast<float>(i));
+        }
+        return storage;
+    };
+
+    auto const small = measureAllocations([&] { return run_same_time(kSmallN); });
+    auto const large = measureAllocations([&] { return run_same_time(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    // 2 vectors * ~14 geometric doublings + 1 map node << 100 allocations at N=5000.
+    CHECK(large.alloc_count <= 100);
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+// =============================================================================
+// 2. OwningRaggedStorage<CountedValue>
+// =============================================================================
+
+TEST_CASE("OwningRaggedStorage::append monotonic times scales O(N) in transfers and bytes",
+          "[contracts][RaggedStorage]") {
+    auto run_append = [](std::size_t n) {
+        OwningRaggedStorage<CountedValue> storage;
+        for (std::size_t i = 0; i < n; ++i) {
+            storage.append(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    CountedValue{static_cast<std::int64_t>(i)},
+                    EntityId{static_cast<std::uint64_t>(i + 1)});
+        }
+        return storage;
+    };
+
+    CountedValue::resetCounts();
+    {
+        auto s = run_append(kSmallN);
+        (void) s;
+    }
+    auto const transfers_small = CountedValue::totalTransfers();
+
+    CountedValue::resetCounts();
+    {
+        auto s = run_append(kLargeN);
+        (void) s;
+    }
+    auto const transfers_large = CountedValue::totalTransfers();
+
+    double const transfer_ratio =
+            static_cast<double>(transfers_large) / static_cast<double>(transfers_small);
+    INFO("transfers_small=" << transfers_small << ", transfers_large=" << transfers_large
+                            << ", ratio=" << transfer_ratio);
+    CHECK(transfer_ratio <= kMaxLinearTransferRatio);
+
+    if constexpr (kAllocationCountingSupported) {
+        auto const small = measureAllocations([&] { return run_append(kSmallN); });
+        auto const large = measureAllocations([&] { return run_append(kLargeN); });
+
+        double const bytes_ratio =
+                static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+        INFO("bytes_small=" << small.bytes_allocated << ", bytes_large=" << large.bytes_allocated
+                            << ", ratio=" << bytes_ratio);
+        CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    }
+}
+
+TEST_CASE("OwningRaggedStorage::removeByEntityIds bulk removal scales O(N) in transfers",
+          "[contracts][RaggedStorage]") {
+    auto run_bulk_remove = [](std::size_t n) {
+        OwningRaggedStorage<CountedValue> storage;
+        std::unordered_set<EntityId> to_remove;
+        to_remove.reserve(n / 2);
+        for (std::size_t i = 0; i < n; ++i) {
+            EntityId const eid{static_cast<std::uint64_t>(i + 1)};
+            storage.append(TimeFrameIndex{static_cast<std::int64_t>(i)}, CountedValue{static_cast<std::int64_t>(i)}, eid);
+            if ((i % 2) == 0) {
+                to_remove.insert(eid);
+            }
+        }
+
+        CountedValue::resetCounts();
+        auto const removed = storage.removeByEntityIds(to_remove);
+        REQUIRE(removed == to_remove.size());
+        return CountedValue::totalTransfers();
+    };
+
+    auto const transfers_small = run_bulk_remove(kSmallN);
+    auto const transfers_large = run_bulk_remove(kLargeN);
+    double const ratio = static_cast<double>(transfers_large) / static_cast<double>(transfers_small);
+
+    INFO("transfers_small=" << transfers_small << ", transfers_large=" << transfers_large
+                            << ", ratio=" << ratio);
+    CHECK(ratio <= kMaxLinearTransferRatio);
+}
+
+// =============================================================================
+// 3. OwningDigitalEventStorage & OwningDigitalIntervalStorage
+// =============================================================================
+
+TEST_CASE("OwningDigitalEventStorage::addEvent monotonic times allocates O(N) bytes",
+          "[contracts][DigitalEventStorage]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_add = [](std::size_t n) {
+        OwningDigitalEventStorage storage;
+        for (std::size_t i = 0; i < n; ++i) {
+            storage.addEvent(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    EntityId{static_cast<std::uint64_t>(i + 1)});
+        }
+        return storage;
+    };
+
+    auto const small = measureAllocations([&] { return run_add(kSmallN); });
+    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+TEST_CASE("OwningDigitalIntervalStorage::addInterval monotonic times allocates O(N) bytes",
+          "[contracts][DigitalIntervalStorage]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_add = [](std::size_t n) {
+        OwningDigitalIntervalStorage storage;
+        for (std::size_t i = 0; i < n; ++i) {
+            auto const start = static_cast<std::int64_t>(i * 10);
+            storage.addInterval(
+                    TimeFrameInterval{TimeFrameIndex{start}, TimeFrameIndex{start + 5}},
+                    EntityId{static_cast<std::uint64_t>(i + 1)});
+        }
+        return storage;
+    };
+
+    auto const small = measureAllocations([&] { return run_add(kSmallN); });
+    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+// =============================================================================
+// 4. AnalogTimeSeries zero-copy move construction (Rule-of-Zero guard)
+// =============================================================================
+
+TEST_CASE("AnalogTimeSeries move construction transfers vector without copying samples",
+          "[contracts][AnalogTimeSeries]") {
+    constexpr std::size_t kSamples = 100'000;// 400 KB of float data
+    std::vector<float> samples(kSamples, 1.0f);
+    float const * const original_data_ptr = samples.data();
+
+    wt_benchmark::ScopedAllocationCounter counter;
+    AnalogTimeSeries ats(std::move(samples), kSamples);
+    auto const stats = counter.stop();
+
+    // Pointer identity holds on every platform/sanitizer (including ASan).
+    CHECK(ats.getAnalogTimeSeries().data() == original_data_ptr);
+
+    if constexpr (kAllocationCountingSupported) {
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                       << " (400 KB if deep-copied)");
+        // Only O(1) storage-wrapper metadata should be allocated — never the 400 KB sample buffer.
+        CHECK(stats.bytes_allocated < 4096);
+    }
+}
+
+// =============================================================================
+// 5. Public RaggedTimeSeries APIs (PointData, LineData, MaskData)
+// =============================================================================
+
+TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
+          "[contracts][PointData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_add = [](std::size_t n) {
+        PointData points;
+        for (std::size_t i = 0; i < n; ++i) {
+            points.addAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    Point2D<float>{static_cast<float>(i), static_cast<float>(i) * 0.5f},
+                    NotifyObservers::No);
+        }
+        return points;
+    };
+
+    auto const small = measureAllocations([&] { return run_add(kSmallN); });
+    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
+          "[contracts][LineData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_add = [](std::size_t n) {
+        LineData lines;
+        for (std::size_t i = 0; i < n; ++i) {
+            Line2D line({Point2D<float>{0.0f, 0.0f}, Point2D<float>{1.0f, 1.0f}});
+            lines.addAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    std::move(line),
+                    NotifyObservers::No);
+        }
+        return lines;
+    };
+
+    auto const small = measureAllocations([&] { return run_add(kSmallN); });
+    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}
+
+TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
+          "[contracts][MaskData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    auto run_add = [](std::size_t n) {
+        MaskData masks;
+        for (std::size_t i = 0; i < n; ++i) {
+            Mask2D mask({Point2D<uint32_t>{1, 2}, Point2D<uint32_t>{3, 4}});
+            masks.addAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    std::move(mask),
+                    NotifyObservers::No);
+        }
+        return masks;
+    };
+
+    auto const small = measureAllocations([&] { return run_add(kSmallN); });
+    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+}

@@ -25,8 +25,8 @@
  * - **LMDB**: Lightning Memory-Mapped Database format (placeholder)
  */
 
-#include <QWidget>
 #include <QString>
+#include <QWidget>
 
 #include "nlohmann/json.hpp"
 
@@ -77,7 +77,7 @@ private:
      * @param line_suffix Optional suffix to append to line key
      */
     void _loadSingleHDF5LineFile(std::string const & filename, std::string const & line_suffix = "");
-    
+
     /**
      * @brief Load line data from multiple HDF5 files matching a pattern
      * @param directory_path Directory containing HDF5 files
@@ -97,37 +97,37 @@ private slots:
      * @param index New selected index
      */
     void _onLoaderTypeChanged(int index);
-    
+
     /**
      * @brief Handle single HDF5 load request from sub-widget
      */
     void _handleSingleHDF5LoadRequested();
-    
+
     /**
      * @brief Handle multi HDF5 load request from sub-widget
      * @param pattern Filename pattern for matching
      */
-    void _handleMultiHDF5LoadRequested(QString pattern);
+    void _handleMultiHDF5LoadRequested(QString const & pattern);
 
     /**
      * @brief Handle single CSV file load request from sub-widget
      * @param format Format string
      * @param config JSON configuration for loading
      */
-    void _handleSingleCSVLoadRequested(QString format, nlohmann::json config);
+    void _handleSingleCSVLoadRequested(QString const & format, nlohmann::json const & config);
 
     /**
      * @brief Handle multi CSV file load request from sub-widget
      * @param format Format string
      * @param config JSON configuration for loading
      */
-    void _handleMultiCSVLoadRequested(QString format, nlohmann::json config);
+    void _handleMultiCSVLoadRequested(QString const & format, nlohmann::json const & config);
 
     /**
      * @brief Handle binary file load request from sub-widget
      * @param filepath Path to the binary file
      */
-    void _handleBinaryLoadRequested(QString filepath);
+    void _handleBinaryLoadRequested(QString const & filepath);
 };
 
-#endif // LINE_IMPORT_WIDGET_HPP
+#endif// LINE_IMPORT_WIDGET_HPP

@@ -23,8 +23,8 @@
  * - **Image**: Directory of binary images representing frame-by-frame masks
  */
 
-#include <QWidget>
 #include <QString>
+#include <QWidget>
 
 #include "nlohmann/json.hpp"
 
@@ -75,7 +75,7 @@ private:
      * @param mask_suffix Optional suffix to append to mask key
      */
     void _loadSingleHDF5MaskFile(std::string const & filename, std::string const & mask_suffix = "");
-    
+
     /**
      * @brief Load mask data from multiple HDF5 files matching a pattern
      * @param directory_path Directory containing HDF5 files
@@ -89,24 +89,24 @@ private slots:
      * @param index New selected index
      */
     void _onLoaderTypeChanged(int index);
-    
+
     /**
      * @brief Handle single HDF5 load request from sub-widget
      */
     void _handleSingleHDF5LoadRequested();
-    
+
     /**
      * @brief Handle multi HDF5 load request from sub-widget
      * @param pattern Filename pattern for matching
      */
-    void _handleMultiHDF5LoadRequested(QString pattern);
-    
+    void _handleMultiHDF5LoadRequested(QString const & pattern);
+
     /**
      * @brief Handle image mask load request from sub-widget
      * @param format Format string
      * @param config JSON configuration for loading
      */
-    void _handleImageMaskLoadRequested(QString format, nlohmann::json config);
+    void _handleImageMaskLoadRequested(QString const & format, nlohmann::json config);
 };
 
-#endif // MASK_IMPORT_WIDGET_HPP
+#endif// MASK_IMPORT_WIDGET_HPP

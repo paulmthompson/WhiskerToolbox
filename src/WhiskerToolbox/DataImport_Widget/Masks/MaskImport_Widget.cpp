@@ -76,7 +76,7 @@ void MaskImport_Widget::_handleSingleHDF5LoadRequested() {
     _loadSingleHDF5MaskFile(filename.toStdString());
 }
 
-void MaskImport_Widget::_handleMultiHDF5LoadRequested(QString pattern) {
+void MaskImport_Widget::_handleMultiHDF5LoadRequested(QString const & pattern) {
     QString const dir_name = AppFileDialog::getExistingDirectory(
             this,
             QStringLiteral("import_hdf5_dir"),
@@ -189,7 +189,7 @@ void MaskImport_Widget::_loadSingleHDF5MaskFile(std::string const & filename, st
     }
 }
 
-void MaskImport_Widget::_handleImageMaskLoadRequested(QString format, nlohmann::json config) {
+void MaskImport_Widget::_handleImageMaskLoadRequested(QString const & format, nlohmann::json config) {
     auto mask_key = ui->data_name_text->text().toStdString();
     if (mask_key.empty()) {
         mask_key = "mask";

@@ -63,7 +63,7 @@ std::string MediaWidgetState::toJson() const {
 bool MediaWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<MediaWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {

@@ -2052,8 +2052,6 @@ DataViewerDiagnostics OpenGLWidget::getDiagnostics() const {
     float const effective_y_min = eff.y_min;
     float const effective_y_max = eff.y_max;
 
-    auto const & layouts = _cache_state.layout_response.layouts;
-
     // Helper: populate a LaneDiagnostic from a layout entry
     auto makeLane = [&](CorePlotting::SeriesLayout const & layout,
                         std::string const & type_str) -> LaneDiagnostic {

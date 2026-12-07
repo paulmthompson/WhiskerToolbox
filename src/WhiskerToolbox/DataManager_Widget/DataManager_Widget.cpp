@@ -265,7 +265,6 @@ void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
             break;
         }
         case DM_DataType::Analog: {
-            int const stacked_widget_index = 5;
             break;
         }
         case DM_DataType::DigitalInterval: {
@@ -276,7 +275,6 @@ void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
             break;
         }
         case DM_DataType::Tensor: {
-            int const stacked_widget_index = 8;
             break;
         }
         case DM_DataType::Unknown: {

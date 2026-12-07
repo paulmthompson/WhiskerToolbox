@@ -3,153 +3,76 @@ title: "Profiling and Performance"
 format: html
 ---
 
-This document describes the local benchmarking infrastructure for Neuralyzer, including how to create benchmarks, run them outside the normal test suite, and analyze performance using profiling tools.
+This document describes the Performance & Complexity Regression Suite (`ENABLE_BENCHMARK=ON`) for WhiskerToolbox, designed to catch accidental $O(N) \to O(N^2)$ memory, copy, and CPU regressions in under 10 seconds locally without fragile absolute wall-clock thresholds.
 
 ## Quick Start
 
 ``` bash
-# Configure and build the local benchmark preset
-cmake --preset my-clang-release
-cmake --build --preset my-clang-release
+# Configure with benchmarks enabled (already ON in my-clang-release)
+cmake --preset my-clang-release -DENABLE_BENCHMARK=ON
 
-# Heaptrack regression guard (pass/fail, not CTest)
-cmake --build --preset my-clang-release --target record_benchmark_baselines
-cmake --build --preset my-clang-release --target check_benchmark_regressions
+# Layer 1: Deterministic allocation & copy contracts (Catch2 / CTest, < 1s)
+cmake --build --preset my-clang-release --target benchmark_contracts
+ctest --preset my-clang-release -R "benchmark_contracts" --output-on-failure -V
 
-# Optional: Google Benchmark JSON (stress executables are excluded)
-cmake --build --preset my-clang-release --target run_benchmarks
+# Layer 2: Fast asymptotic scaling benchmarks + Big-O verification (< 10s)
+cmake --build --preset my-clang-release --target run_complexity_benchmarks
 
-# Manual ScatterPlot stress run
-./out/build/Clang/Release/benchmark/benchmark_ScatterPlotView
-
-# Manual DataViewer allocation probe (defaults: 1ch, scroll-by-1)
-./out/build/Clang/Release/benchmark/benchmark_DataViewerView
+# Or run the Google Benchmark binary directly for console inspection
+./out/build/Clang/Release/benchmark/benchmark_scaling --benchmark_min_time=0.05s
 ```
-
-Benchmarks are intentionally not registered as CTest tests. A normal command such as `ctest --preset my-clang-release` runs correctness tests only.
 
 ## Architecture
 
-### CMake Infrastructure
+The suite under `benchmark/` is split into two complementary layers:
 
-The benchmarking system is built on `cmake/BenchmarkUtils.cmake`, which provides:
+### Layer 1: Deterministic Allocation & Transfer Contracts (`benchmark/contracts/`)
+- Built into `benchmark_contracts` (Catch2, registered with CTest) linking `benchmark/common/AllocationHooks.cpp`.
+- Uses `wt_benchmark::ScopedAllocationCounter` (thread-local `operator new` hook, automatically disabled under AddressSanitizer) and `wt_benchmark::CountedValue` (copy/move counter, works everywhere).
+- Contains **zero wall-clock assertions**, so results are 100% deterministic across hardware and CI runners. Catches quadratic reallocation bugs (e.g. `vector::reserve(size() + count)`), Rule-of-Zero deep copies, and per-item allocation explosions.
 
--   `add_selective_benchmark()` - Create individual benchmark executables and register them with the local benchmark runner
--   `configure_benchmark_for_profiling()` - Add profiling tool support
--   `add_benchmark_suite_target()` - Create the `run_benchmarks` target that runs enabled benchmarks and writes JSON results
--   `print_benchmark_summary()` - Display configuration summary
+### Layer 2: Fast Asymptotic Scaling Benchmarks (`benchmark/scaling/`)
+- Built into `benchmark_scaling` using Google Benchmark (`v1.9.4` via `FetchContent`).
+- Every benchmark sweeps `RangeMultiplier(4)->Range(64, 16384)->Complexity()` and calls `state.SetComplexityN(n)`.
+- `benchmark/check_complexity.py` parses `--benchmark_out=scaling_results.json` and verifies each benchmark's fitted Big-O class stays within its allowed ceiling (default `NlgN`), catching CPU-only $O(N^2)$ regressions such as expensive per-insert `assert()` scans.
 
-Each benchmark can be individually enabled/disabled via CMake options:
+## Creating New Contracts & Scaling Benchmarks
 
-``` bash
-# Disable a specific benchmark
-cmake --preset my-clang-release -DBENCHMARK_SCATTERPLOTVIEW=OFF
-
-# Only build specific benchmarks
-cmake --preset my-clang-release -DBENCHMARK_SCATTERPLOT=ON -DBENCHMARK_OTHER=OFF
-```
-
-### Test Data Fixtures
-
-`benchmark/fixtures/BenchmarkFixtures.hpp` provides fixtures for generating realistic test data:
-
--   `MaskDataFixture` - Generate MaskData with configurable properties
--   `LineDataFixture` - Generate LineData for curve/line benchmarks
--   `PointDataFixture` - Generate PointData for point-based benchmarks
-
-Presets are available for common scenarios: - `Presets::SmallMaskData()` - Quick iteration (10 frames) - `Presets::MediumMaskData()` - Realistic testing (100 frames) - `Presets::LargeMaskData()` - Stress testing (1000 frames) - `Presets::SparseMaskData()` - Few masks, large time gaps - `Presets::DenseMaskData()` - Many small masks per frame
-
-Example usage:
+### 1. Add an Allocation / Copy Contract (`benchmark/contracts/`)
 
 ``` cpp
-#include "fixtures/BenchmarkFixtures.hpp"
+#include "common/AllocationCounter.hpp"
+#include <catch2/catch_test_macros.hpp>
 
-BENCHMARK_F(MyBenchmark, TestCase)(benchmark::State& state) {
-    auto fixture = MaskDataFixture(Presets::MediumMaskData());
-    auto mask_data = fixture.generate();
-    
-    for (auto _ : state) {
-        // Benchmark code here
+TEST_CASE("MyContainer::append scales O(N) in bytes", "[contracts][MyContainer]") {
+    if constexpr (!wt_benchmark::kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
     }
+    auto const small = wt_benchmark::measureAllocations([&] { return build(500); });
+    auto const large = wt_benchmark::measureAllocations([&] { return build(5000); });
+    double const ratio = static_cast<double>(large.bytes_allocated) /
+                         static_cast<double>(small.bytes_allocated);
+    CHECK(ratio <= 16.0);
 }
 ```
 
-## Creating New Benchmarks
-
-### 1. Create Benchmark Source File
-
-Create `benchmark/MyFeature.benchmark.cpp`:
+### 2. Add a Google Benchmark Scaling Check (`benchmark/scaling/`)
 
 ``` cpp
-#include "fixtures/BenchmarkFixtures.hpp"
 #include <benchmark/benchmark.h>
 
-// Simple function benchmark
-static void BM_MyFunction(benchmark::State& state) {
-    // Setup
-    auto data = setupTestData();
-    
+static void BM_MyOperation(benchmark::State & state) {
+    auto const n = state.range(0);
     for (auto _ : state) {
-        auto result = myFunction(data);
+        auto result = runOperation(n);
         benchmark::DoNotOptimize(result);
     }
+    state.SetComplexityN(n);
 }
-BENCHMARK(BM_MyFunction);
-
-// Fixture-based benchmark
-class MyFeatureBenchmark : public benchmark::Fixture {
-public:
-    void SetUp(benchmark::State const& state) override {
-        // Generate test data once
-        test_data_ = generateData();
-    }
-    
-protected:
-    std::shared_ptr<DataType> test_data_;
-};
-
-BENCHMARK_F(MyFeatureBenchmark, TestCase)(benchmark::State& state) {
-    for (auto _ : state) {
-        auto result = process(test_data_);
-        benchmark::DoNotOptimize(result);
-    }
-}
-
-BENCHMARK_MAIN();
+BENCHMARK(BM_MyOperation)->RangeMultiplier(4)->Range(64, 16384)->Complexity();
 ```
 
-### 2. Register in CMake
-
-Add to `benchmark/CMakeLists.txt`:
-
-``` cmake
-add_selective_benchmark(
-    NAME MyFeature
-    SOURCES 
-        MyFeature.benchmark.cpp
-    LINK_LIBRARIES 
-        DataManager
-        MyFeatureLib
-    DEFAULT ON
-)
-
-# Optional: Enable profiling support
-if(TARGET benchmark_MyFeature)
-    configure_benchmark_for_profiling(
-        TARGET benchmark_MyFeature
-        ENABLE_PERF ON
-        ENABLE_HEAPTRACK ON
-        GENERATE_ASM ON
-    )
-endif()
-```
-
-### 3. Build and Run
-
-``` bash
-cmake --build --preset linux-clang-release
-./out/build/Clang/Release/benchmark/benchmark_MyFeature
-```
+Register the new `.cpp` in `benchmark/CMakeLists.txt` (and add an entry to `BENCHMARK_CEILINGS` in `benchmark/check_complexity.py` if the contract is tighter than `NlgN`, e.g. `N`).
 
 ## Google Benchmark Features
 

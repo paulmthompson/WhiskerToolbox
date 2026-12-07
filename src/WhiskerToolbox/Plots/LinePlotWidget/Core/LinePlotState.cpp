@@ -311,7 +311,7 @@ std::string LinePlotState::toJson() const {
 bool LinePlotState::fromJson(std::string const & json) {
     auto result = rfl::json::read<LinePlotStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {

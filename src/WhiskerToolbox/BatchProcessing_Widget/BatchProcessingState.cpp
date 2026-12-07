@@ -37,7 +37,7 @@ std::string BatchProcessingState::toJson() const {
 bool BatchProcessingState::fromJson(std::string const & json) {
     auto result = rfl::json::read<BatchProcessingStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         setInstanceId(QString::fromStdString(_data.instance_id));
         emit stateChanged();
         return true;

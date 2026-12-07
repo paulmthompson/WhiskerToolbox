@@ -50,7 +50,7 @@ std::string TriageSessionState::toJson() const {
 
 bool TriageSessionState::fromJson(std::string const & json) {
     if (auto result = rfl::json::read<TriageSessionStateData>(json); result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Backward compatibility: migrate legacy single-pipeline payload into slot 1
         // only when slot payloads are absent/empty in the serialized state.

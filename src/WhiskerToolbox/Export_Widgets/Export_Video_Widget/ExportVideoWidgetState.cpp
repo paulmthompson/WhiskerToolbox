@@ -36,7 +36,7 @@ bool ExportVideoWidgetState::fromJson(std::string const & json) {
     try {
         auto result = rfl::json::read<ExportVideoWidgetStateData>(json);
         if (result) {
-            _data = result.value();
+            _data = std::move(result.value());
             // Restore instance ID from serialized data
             if (!_data.instance_id.empty()) {
                 setInstanceId(QString::fromStdString(_data.instance_id));

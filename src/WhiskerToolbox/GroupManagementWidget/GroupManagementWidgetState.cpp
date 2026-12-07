@@ -28,7 +28,7 @@ std::string GroupManagementWidgetState::toJson() const {
 bool GroupManagementWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<GroupManagementWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {

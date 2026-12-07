@@ -247,7 +247,7 @@ std::string DataViewerState::toJson() const {
 bool DataViewerState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataViewerStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         normalizeAllLaneOverrides(_data);
 
         // Restore instance ID from serialized data

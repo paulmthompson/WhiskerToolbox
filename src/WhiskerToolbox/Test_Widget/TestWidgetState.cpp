@@ -4,8 +4,8 @@
 
 TestWidgetState::TestWidgetState(std::shared_ptr<DataManager> data_manager,
                                  QObject * parent)
-    : EditorState(parent)
-    , _data_manager(std::move(data_manager)) {
+    : EditorState(parent),
+      _data_manager(std::move(data_manager)) {
     // Initialize the instance_id in data from the base class
     _data.instance_id = getInstanceId().toStdString();
 }
@@ -32,7 +32,7 @@ std::string TestWidgetState::toJson() const {
 bool TestWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<TestWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {
@@ -48,7 +48,7 @@ bool TestWidgetState::fromJson(std::string const & json) {
         emit zoomLevelChanged(_data.zoom_level);
         emit gridSpacingChanged(_data.grid_spacing);
         emit labelTextChanged(QString::fromStdString(_data.label_text));
-        
+
         return true;
     }
     return false;
@@ -108,7 +108,7 @@ void TestWidgetState::setHighlightColor(QString const & hexColor) {
 void TestWidgetState::setZoomLevel(double zoom) {
     // Clamp to valid range
     zoom = std::clamp(zoom, 0.1, 5.0);
-    
+
     if (_data.zoom_level != zoom) {
         _data.zoom_level = zoom;
         markDirty();
@@ -119,7 +119,7 @@ void TestWidgetState::setZoomLevel(double zoom) {
 void TestWidgetState::setGridSpacing(int spacing) {
     // Clamp to valid range
     spacing = std::clamp(spacing, 10, 200);
-    
+
     if (_data.grid_spacing != spacing) {
         _data.grid_spacing = spacing;
         markDirty();

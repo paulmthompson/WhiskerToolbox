@@ -16,7 +16,7 @@ public:
     explicit OutputDirectoryWidget(QWidget * parent = nullptr);
     ~OutputDirectoryWidget() override;
 
-    void setDirLabel(QString const label);
+    void setDirLabel(QString const & label);
 
 signals:
     void dirChanged(QString newDir);

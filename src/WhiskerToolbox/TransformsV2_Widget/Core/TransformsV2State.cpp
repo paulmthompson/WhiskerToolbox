@@ -32,7 +32,7 @@ std::string TransformsV2State::toJson() const {
 bool TransformsV2State::fromJson(std::string const & json) {
     auto result = rfl::json::read<TransformsV2StateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         if (!_data.instance_id.empty()) {
             setInstanceId(QString::fromStdString(_data.instance_id));
         }

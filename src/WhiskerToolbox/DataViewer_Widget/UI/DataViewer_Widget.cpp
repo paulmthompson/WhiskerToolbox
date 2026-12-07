@@ -342,8 +342,7 @@ DataViewer_Widget::DataViewer_Widget(std::shared_ptr<DataManager> data_manager,
                         if (!self) {
                             return;
                         }
-                        self->cleanupDeletedData();
-                    }, Qt::QueuedConnection);
+                        self->cleanupDeletedData(); }, Qt::QueuedConnection);
                 },
                 "DataViewer_Widget");
     }
@@ -1627,11 +1626,15 @@ void DataViewer_Widget::_applyLaneLayoutProfile(LaneLayoutFile const & layout) {
     }
 
     auto clear_layout_state = [this]() {
+        // Intentional snapshot copies: clearSeriesLaneOverride / clearLaneOverride mutate
+        // the maps stored inside _state, so iterating over references would invalidate iterators.
+        // @infer-ignore PULSE_UNNECESSARY_COPY
         auto const series_overrides = _state->allSeriesLaneOverrides();
         for (auto const & [key, _]: series_overrides) {
             _state->clearSeriesLaneOverride(key);
         }
 
+        // @infer-ignore PULSE_UNNECESSARY_COPY
         auto const lane_overrides = _state->allLaneOverrides();
         for (auto const & [lane_id, _]: lane_overrides) {
             _state->clearLaneOverride(lane_id);
@@ -1959,7 +1962,9 @@ void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id
     // lane_order = (N - visual_idx) * 10
     constexpr int kLaneOrderStep = 10;
 
-    // Snapshot the current overrides map before making changes to avoid iterator invalidation.
+    // Intentional snapshot copy: keeps a stable view of the overrides map while building
+    // updates and applying them to _state below (avoiding iterator invalidation).
+    // @infer-ignore PULSE_UNNECESSARY_COPY
     auto const overrides_snapshot = _state->allSeriesLaneOverrides();
 
     struct LaneUpdate {

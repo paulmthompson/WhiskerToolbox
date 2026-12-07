@@ -34,7 +34,7 @@ std::string CommandLogState::toJson() const {
 bool CommandLogState::fromJson(std::string const & json) {
     auto result = rfl::json::read<CommandLogStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         if (!_data.instance_id.empty()) {
             setInstanceId(QString::fromStdString(_data.instance_id));
         }
