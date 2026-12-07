@@ -103,6 +103,36 @@ private:
      */
     static LoadResult loadDigitalInterval(std::string const & filepath,
                                           nlohmann::json const & config);
+
+    /**
+     * @brief Load TimeFrame from TTL edge timestamps in a packed binary file
+     */
+    static LoadResult loadTimeFrameEvents(std::string const & filepath,
+                                          nlohmann::json const & config);
+};
+
+/**
+ * @brief Format loader that derives an identity TimeFrame [0, N-1] from a binary file's word count.
+ */
+class DATAMANAGERIO_EXPORT BinaryLengthTimeFrameLoader final : public IFormatLoader {
+public:
+    BinaryLengthTimeFrameLoader() = default;
+    ~BinaryLengthTimeFrameLoader() override = default;
+
+    LoadResult load(std::string const & filepath,
+                    DM_DataType dataType,
+                    nlohmann::json const & config) const override;
+
+    LoadResult save(std::string const & filepath,
+                    DM_DataType dataType,
+                    nlohmann::json const & config,
+                    void const * data) const override;
+
+    bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
+
+    std::string getLoaderName() const override;
+
+    [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 };
 
 #endif// BINARY_FORMAT_LOADER_HPP

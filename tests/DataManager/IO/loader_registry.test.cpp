@@ -1866,3 +1866,132 @@ TEST_CASE("All registered LoaderInfo and SaverInfo schemas in LoaderRegistry are
         checkSchema(checkSchema, info.schema, "Saver[" + info.format + " / " + info.description + "]");
     }
 }
+
+TEST_CASE("Binary and Filename TimeFrame loaders work via LoaderRegistry",
+          "[LoaderRegistry][TimeFrame][Binary][Filename]") {
+    LoaderRegistry registry;
+    registerInternalLoaders(registry);
+
+    auto const tmp_dir = std::filesystem::temp_directory_path() / "whisker_timeframe_registry_test";
+    std::filesystem::remove_all(tmp_dir);
+    std::filesystem::create_directories(tmp_dir);
+
+    SECTION("Binary TTL edge TimeFrame (binary & uint16)") {
+        auto const bin_path = (tmp_dir / "ttl_clock.bin").string();
+        {
+            std::ofstream f(bin_path, std::ios::binary);
+            std::vector<char> const header(8, 0);
+            f.write(header.data(), static_cast<std::streamsize>(header.size()));
+            // Bit 1: low(0), high(1,2), low(3), high(4), low(5) -> rising at 1, 4; falling at 3, 5
+            std::vector<uint16_t> const words = {0, 2, 2, 0, 2, 0};
+            f.write(reinterpret_cast<char const *>(words.data()),
+                    static_cast<std::streamsize>(words.size() * sizeof(uint16_t)));
+        }
+
+        auto const rising = registry.tryLoad(
+                "uint16", DM_DataType::Time, bin_path,
+                nlohmann::json{{"header_size", 8}, {"channel", 1}, {"transition", "rising"}});
+        REQUIRE(rising.success);
+        auto tf = std::get<std::shared_ptr<TimeFrame>>(rising.data);
+        REQUIRE(tf != nullptr);
+        REQUIRE(tf->getTotalFrameCount() == 2);
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{0}) == ClockTicks{1});
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{1}) == ClockTicks{4});
+
+        auto const falling = registry.tryLoad(
+                "binary", DM_DataType::Time, bin_path,
+                nlohmann::json{{"header_size", 8}, {"channel", 1}, {"transition", "falling"}});
+        REQUIRE(falling.success);
+        auto tf_fall = std::get<std::shared_ptr<TimeFrame>>(falling.data);
+        REQUIRE(tf_fall != nullptr);
+        REQUIRE(tf_fall->getTotalFrameCount() == 2);
+        CHECK(tf_fall->getTimeAtIndex(TimeFrameIndex{0}) == ClockTicks{3});
+        CHECK(tf_fall->getTimeAtIndex(TimeFrameIndex{1}) == ClockTicks{5});
+
+        // Validation catches out-of-range channel and invalid transition
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::Time, bin_path,
+                                     nlohmann::json{{"channel", 16}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::Time, bin_path,
+                                     nlohmann::json{{"transition", "both"}})
+                            .success);
+    }
+
+    SECTION("Binary length identity TimeFrame (uint16_length & binary_length)") {
+        auto const bin_path = (tmp_dir / "length_clock.bin").string();
+        {
+            std::ofstream f(bin_path, std::ios::binary);
+            std::vector<char> const header(4, 0);
+            f.write(header.data(), static_cast<std::streamsize>(header.size()));
+            std::vector<uint16_t> const words = {10, 20, 30, 40, 50};
+            f.write(reinterpret_cast<char const *>(words.data()),
+                    static_cast<std::streamsize>(words.size() * sizeof(uint16_t)));
+        }
+
+        auto const res = registry.tryLoad(
+                "uint16_length", DM_DataType::Time, bin_path,
+                nlohmann::json{{"header_size", 4}});
+        REQUIRE(res.success);
+        auto tf = std::get<std::shared_ptr<TimeFrame>>(res.data);
+        REQUIRE(tf != nullptr);
+        REQUIRE(tf->getTotalFrameCount() == 5);
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{0}) == ClockTicks{0});
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{4}) == ClockTicks{4});
+
+        // Empty config defaults cleanly (0 header, 2-byte words)
+        auto const default_res = registry.tryLoad(
+                "binary_length", DM_DataType::Time, bin_path, nlohmann::json::object());
+        REQUIRE(default_res.success);
+        auto tf_def = std::get<std::shared_ptr<TimeFrame>>(default_res.data);
+        REQUIRE(tf_def != nullptr);
+        CHECK(tf_def->getTotalFrameCount() == 7);// 4 header bytes + 10 data bytes = 7 uint16s
+
+        // Validation rejects invalid data_type_bytes
+        CHECK_FALSE(registry.tryLoad("uint16_length", DM_DataType::Time, bin_path,
+                                     nlohmann::json{{"data_type_bytes", 3}})
+                            .success);
+    }
+
+    SECTION("Filename regex TimeFrame (filename)") {
+        auto const img_dir = tmp_dir / "images";
+        std::filesystem::create_directories(img_dir);
+        for (char const * name: {"frame_001.jpg", "frame_005.jpg", "frame_010.jpg", "notes.txt"}) {
+            std::ofstream f(img_dir / name);
+            f << "x";
+        }
+
+        auto const res = registry.tryLoad(
+                "filename", DM_DataType::Time, img_dir.string(),
+                nlohmann::json{{"file_extension", ".jpg"},
+                               {"regex_pattern", R"(frame_(\d+)\.jpg)"},
+                               {"mode", "found_values"},
+                               {"sort_ascending", true}});
+        REQUIRE(res.success);
+        auto tf = std::get<std::shared_ptr<TimeFrame>>(res.data);
+        REQUIRE(tf != nullptr);
+        REQUIRE(tf->getTotalFrameCount() == 3);
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{0}) == ClockTicks{1});
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{1}) == ClockTicks{5});
+        CHECK(tf->getTimeAtIndex(TimeFrameIndex{2}) == ClockTicks{10});
+
+        auto const dense = registry.tryLoad(
+                "filename", DM_DataType::Time, img_dir.string(),
+                nlohmann::json{{"file_extension", ".jpg"},
+                               {"regex_pattern", R"(frame_(\d+)\.jpg)"},
+                               {"mode", "zero_to_max"}});
+        REQUIRE(dense.success);
+        auto tf_dense = std::get<std::shared_ptr<TimeFrame>>(dense.data);
+        REQUIRE(tf_dense != nullptr);
+        CHECK(tf_dense->getTotalFrameCount() == 11);// 0..10
+
+        // Validation catches invalid mode and missing directory
+        CHECK_FALSE(registry.tryLoad("filename", DM_DataType::Time, img_dir.string(),
+                                     nlohmann::json{{"mode", "invalid_mode"}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("filename", DM_DataType::Time, (tmp_dir / "missing").string(),
+                                     nlohmann::json::object())
+                            .success);
+    }
+
+    std::filesystem::remove_all(tmp_dir);
+}
