@@ -6,16 +6,23 @@
 #include "CoreGeometry/points.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "HDF5_Load_Formats.hpp"
 #include "IO/formats/Binary/common/binary_loaders.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "common/hdf5_utilities.hpp"
 #include "hdf5_loaders.hpp"
+#include "maskdata/Mask_Data_HDF5.hpp"
+
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
 
 #include <cmath>
 #include <iostream>
 #include <numeric>
+#include <optional>
 
 std::string HDF5Loader::getFormatId() const {
     return "hdf5";
@@ -23,38 +30,34 @@ std::string HDF5Loader::getFormatId() const {
 
 namespace {
 
-bool parseBitPackedConfig(
+template<typename Format>
+std::optional<std::string> parseAndValidateFormat(
         nlohmann::json const & config,
-        std::string & data_key,
-        int & channel,
-        std::string & transition,
-        int & sweep_row) {
-    if (!config.contains("data_key")) {
-        return false;
+        Format & out,
+        char const * loader_name) {
+    nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+    auto res = rfl::json::read<Format, rfl::DefaultIfMissing>(obj.dump());
+    if (!res) {
+        auto const err = res.error();
+        return std::string(loader_name) + " parsing failed: " +
+               std::string(err ? err->what() : "unknown error");
     }
-    if (!config.contains("channel")) {
-        throw std::invalid_argument("HDF5 bit-packed loader requires 'channel' in config");
+    if (auto err = parameter_schema::detail::validateFields(res.value())) {
+        return std::string(loader_name) + " validation failed: " + *err;
     }
-    if (!config.contains("transition")) {
-        throw std::invalid_argument("HDF5 bit-packed loader requires 'transition' in config");
-    }
+    out = std::move(res.value());
+    return std::nullopt;
+}
 
-    data_key = config["data_key"].get<std::string>();
-    channel = config["channel"].get<int>();
-    transition = config["transition"].get<std::string>();
-    sweep_row = config.value("sweep_row", 0);
-
-    if (channel < 0 || channel >= 16) {
-        throw std::invalid_argument("HDF5 bit-packed loader: channel must be in range [0, 15]");
+nlohmann::json normalizeImageSizeConfig(nlohmann::json const & config) {
+    nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+    if (!obj.contains("width") && obj.contains("image_width")) {
+        obj["width"] = obj["image_width"];
     }
-    if (transition != "rising" && transition != "falling") {
-        throw std::invalid_argument("HDF5 bit-packed loader: transition must be 'rising' or 'falling'");
+    if (!obj.contains("height") && obj.contains("image_height")) {
+        obj["height"] = obj["image_height"];
     }
-    if (sweep_row < 0) {
-        throw std::invalid_argument("HDF5 bit-packed loader: sweep_row must be non-negative");
-    }
-
-    return true;
+    return obj;
 }
 
 hdf5::HDF5FlatUnsignedOptions makeFlatUnsignedOptions(
@@ -118,25 +121,15 @@ LoadResult HDF5Loader::loadMaskData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        // Extract configuration with defaults
-        std::string frame_key = "frames";
-        std::string x_key = "widths";
-        std::string y_key = "heights";
-
-        if (config.contains("frame_key")) {
-            frame_key = config["frame_key"].get<std::string>();
-        }
-        if (config.contains("x_key")) {
-            x_key = config["x_key"].get<std::string>();
-        }
-        if (config.contains("y_key")) {
-            y_key = config["y_key"].get<std::string>();
+        HDF5MaskLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(normalizeImageSizeConfig(config), fmt, "HDF5MaskLoader")) {
+            return LoadResult(*err);
         }
 
         // Load data using HDF5 utilities
-        auto frames = Loader::read_array_hdf5({file_path, frame_key});
-        auto x_coords = Loader::read_ragged_hdf5({file_path, x_key});
-        auto y_coords = Loader::read_ragged_hdf5({file_path, y_key});
+        auto frames = Loader::read_array_hdf5({file_path, fmt.frame_key});
+        auto x_coords = Loader::read_ragged_hdf5({file_path, fmt.x_key});
+        auto y_coords = Loader::read_ragged_hdf5({file_path, fmt.y_key});
 
         if (frames.empty() && x_coords.empty() && y_coords.empty()) {
             return LoadResult("No data found in HDF5 file: " + file_path);
@@ -167,11 +160,8 @@ LoadResult HDF5Loader::loadMaskData(
             }
         }
 
-        // Extract image size from config if available
-        if (config.contains("width") && config.contains("height")) {
-            auto width = config["width"].get<int>();
-            auto height = config["height"].get<int>();
-            mask_data->setImageSize(ImageSize{width, height});
+        if (fmt.width.has_value() && fmt.height.has_value()) {
+            mask_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
         }
 
         std::cout << "HDF5 mask loading complete: " << frames.size() << " frames loaded" << std::endl;
@@ -187,25 +177,15 @@ LoadResult HDF5Loader::loadLineData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        // Extract configuration with defaults
-        std::string frame_key = "frames";
-        std::string x_key = "y";// Note: x and y are swapped in the original implementation
-        std::string y_key = "x";
-
-        if (config.contains("frame_key")) {
-            frame_key = config["frame_key"].get<std::string>();
-        }
-        if (config.contains("x_key")) {
-            x_key = config["x_key"].get<std::string>();
-        }
-        if (config.contains("y_key")) {
-            y_key = config["y_key"].get<std::string>();
+        HDF5LineLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(normalizeImageSizeConfig(config), fmt, "HDF5LineLoader")) {
+            return LoadResult(*err);
         }
 
         // Load data using HDF5 utilities
-        auto frames = Loader::read_array_hdf5({file_path, frame_key});
-        auto x_coords = Loader::read_ragged_hdf5({file_path, x_key});
-        auto y_coords = Loader::read_ragged_hdf5({file_path, y_key});
+        auto frames = Loader::read_array_hdf5({file_path, fmt.frame_key});
+        auto x_coords = Loader::read_ragged_hdf5({file_path, fmt.x_key});
+        auto y_coords = Loader::read_ragged_hdf5({file_path, fmt.y_key});
 
         if (frames.empty() && x_coords.empty() && y_coords.empty()) {
             return LoadResult("No data found in HDF5 file: " + file_path);
@@ -234,11 +214,8 @@ LoadResult HDF5Loader::loadLineData(
             }
         }
 
-        // Extract image size from config if available
-        if (config.contains("image_width") && config.contains("image_height")) {
-            auto width = config["image_width"].get<int>();
-            auto height = config["image_height"].get<int>();
-            line_data->setImageSize(ImageSize{width, height});
+        if (fmt.width.has_value() && fmt.height.has_value()) {
+            line_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
         }
 
         std::cout << "HDF5 line loading complete: " << frames.size() << " frames loaded" << std::endl;
@@ -253,43 +230,34 @@ LoadResult HDF5Loader::loadLineData(
 LoadResult HDF5Loader::loadDigitalEventData(
         std::string const & file_path,
         nlohmann::json const & config) const {
-    if (config.contains("data_key")) {
+    if (config.is_object() && config.contains("data_key")) {
         return loadBitPackedDigitalEventData(file_path, config);
     }
 
     try {
-        // Extract required configuration
-        if (!config.contains("time_key")) {
-            return LoadResult("HDF5 DigitalEvent loader requires 'time_key' in config");
+        HDF5DigitalEventLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5DigitalEventLoader")) {
+            return LoadResult(*err);
         }
-        if (!config.contains("event_key")) {
+
+        if (fmt.time_key.empty()) {
+            return LoadResult("HDF5 DigitalEvent loader requires 'time_key' (or 'data_key') in config");
+        }
+        if (fmt.event_key.empty()) {
             return LoadResult("HDF5 DigitalEvent loader requires 'event_key' in config");
         }
-
-        std::string const time_key = config["time_key"].get<std::string>();
-        std::string const event_key = config["event_key"].get<std::string>();
-
-        // Scale factor: multiply timestamps by this to convert to frame indices
-        // e.g., timestamps in seconds * 30000 Hz = sample indices
-        double scale = 1.0;
-        if (config.contains("scale")) {
-            scale = config["scale"].get<double>();
-        }
-
-        // If true, divide by scale instead of multiply
-        bool scale_divide = false;
-        if (config.contains("scale_divide")) {
-            scale_divide = config["scale_divide"].get<bool>();
+        if (fmt.scale_divide && fmt.scale == 0.0) {
+            return LoadResult("HDF5 DigitalEvent loader: 'scale' must be non-zero when scale_divide is true");
         }
 
         // Load time values (float64/double)
-        auto time_values = hdf5::load_array<double>({file_path, time_key});
+        auto time_values = hdf5::load_array<double>({file_path, fmt.time_key});
 
         // Load event indicators (also as double since they're stored as float64)
-        auto event_indicators = hdf5::load_array<double>({file_path, event_key});
+        auto event_indicators = hdf5::load_array<double>({file_path, fmt.event_key});
 
         if (time_values.empty()) {
-            return LoadResult("No time data found in HDF5 file at key: " + time_key);
+            return LoadResult("No time data found in HDF5 file at key: " + fmt.time_key);
         }
 
         if (time_values.size() != event_indicators.size()) {
@@ -310,10 +278,10 @@ LoadResult HDF5Loader::loadDigitalEventData(
                 double scaled_time = time_values[i];
 
                 // Apply scaling
-                if (scale_divide) {
-                    scaled_time /= scale;
+                if (fmt.scale_divide) {
+                    scaled_time /= fmt.scale;
                 } else {
-                    scaled_time *= scale;
+                    scaled_time *= fmt.scale;
                 }
 
                 // Convert to integer frame index (round to nearest)
@@ -345,22 +313,23 @@ LoadResult HDF5Loader::loadBitPackedDigitalEventData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        std::string data_key;
-        int channel = 0;
-        std::string transition;
-        int sweep_row = 0;
-        if (!parseBitPackedConfig(config, data_key, channel, transition, sweep_row)) {
+        HDF5DigitalEventLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5DigitalEventLoader")) {
+            return LoadResult(*err);
+        }
+        if (fmt.data_key.empty()) {
             return LoadResult("HDF5 bit-packed DigitalEvent loader requires 'data_key' in config");
         }
 
         auto const samples = hdf5::load_flat_unsigned_array(
-                makeFlatUnsignedOptions(file_path, data_key, sweep_row));
+                makeFlatUnsignedOptions(file_path, fmt.data_key, fmt.sweep_row.value));
         if (samples.empty()) {
-            return LoadResult("No bit-packed digital data found in HDF5 file at key: " + data_key);
+            return LoadResult("No bit-packed digital data found in HDF5 file at key: " + fmt.data_key);
         }
 
-        auto const digital_data = Loader::extractDigitalData(samples, channel);
-        auto const events = Loader::extractEvents(digital_data, transition);
+        auto const digital_data = Loader::extractDigitalData(samples, fmt.channel.value);
+        auto const events = Loader::extractEvents(
+                digital_data, std::string(toTransitionString(fmt.transition)));
 
         auto event_series = std::make_shared<DigitalEventSeries>(events);
         std::cout << "HDF5 bit-packed DigitalEvent loading complete: " << event_series->size()
@@ -376,22 +345,23 @@ LoadResult HDF5Loader::loadBitPackedDigitalIntervalData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        std::string data_key;
-        int channel = 0;
-        std::string transition;
-        int sweep_row = 0;
-        if (!parseBitPackedConfig(config, data_key, channel, transition, sweep_row)) {
+        HDF5DigitalIntervalLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5DigitalIntervalLoader")) {
+            return LoadResult(*err);
+        }
+        if (fmt.data_key.empty()) {
             return LoadResult("HDF5 bit-packed DigitalInterval loader requires 'data_key' in config");
         }
 
         auto const samples = hdf5::load_flat_unsigned_array(
-                makeFlatUnsignedOptions(file_path, data_key, sweep_row));
+                makeFlatUnsignedOptions(file_path, fmt.data_key, fmt.sweep_row.value));
         if (samples.empty()) {
-            return LoadResult("No bit-packed digital data found in HDF5 file at key: " + data_key);
+            return LoadResult("No bit-packed digital data found in HDF5 file at key: " + fmt.data_key);
         }
 
-        auto const digital_data = Loader::extractDigitalData(samples, channel);
-        auto const interval_pairs = Loader::extractIntervals(digital_data, transition);
+        auto const digital_data = Loader::extractDigitalData(samples, fmt.channel.value);
+        auto const interval_pairs = Loader::extractIntervals(
+                digital_data, std::string(toTransitionString(fmt.transition)));
 
         auto interval_series = std::make_shared<DigitalIntervalSeries>(interval_pairs);
         std::cout << "HDF5 bit-packed DigitalInterval loading complete: " << interval_series->size()
@@ -407,25 +377,18 @@ LoadResult HDF5Loader::loadIdentityTimeFrameData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        if (!config.contains("data_key")) {
+        HDF5TimeFrameLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5TimeFrameLoader")) {
+            return LoadResult(*err);
+        }
+        if (fmt.data_key.empty()) {
             return LoadResult("HDF5 identity TimeFrame loader requires 'data_key' in config");
         }
 
-        std::string const time_layout = config.value("time_layout", "identity");
-        if (time_layout != "identity") {
-            return LoadResult("HDF5 Time loader only supports time_layout='identity'");
-        }
-
-        int const sweep_row = config.value("sweep_row", 0);
-        if (sweep_row < 0) {
-            return LoadResult("HDF5 identity TimeFrame loader: sweep_row must be non-negative");
-        }
-
-        std::string const data_key = config["data_key"].get<std::string>();
         auto const sample_count = hdf5::get_identity_sample_count(
-                makeFlatUnsignedOptions(file_path, data_key, sweep_row));
+                makeFlatUnsignedOptions(file_path, fmt.data_key, fmt.sweep_row.value));
         if (!sample_count.has_value() || *sample_count == 0) {
-            return LoadResult("Could not determine sample count for HDF5 dataset: " + data_key);
+            return LoadResult("Could not determine sample count for HDF5 dataset: " + fmt.data_key);
         }
 
         std::vector<int> times(*sample_count);
@@ -433,7 +396,7 @@ LoadResult HDF5Loader::loadIdentityTimeFrameData(
         auto timeframe = std::make_shared<TimeFrame>(times);
 
         std::cout << "HDF5 identity TimeFrame loading complete: " << times.size()
-                  << " ticks from dataset " << data_key << std::endl;
+                  << " ticks from dataset " << fmt.data_key << std::endl;
 
         return LoadResult(std::move(timeframe));
     } catch (std::exception const & e) {
@@ -445,42 +408,33 @@ LoadResult HDF5Loader::loadAnalogData(
         std::string const & file_path,
         nlohmann::json const & config) {
     try {
-        // Extract required configuration
-        if (!config.contains("time_key")) {
+        HDF5AnalogLoadFormat fmt;
+        if (auto err = parseAndValidateFormat(config, fmt, "HDF5AnalogLoader")) {
+            return LoadResult(*err);
+        }
+
+        if (fmt.time_key.empty()) {
             return LoadResult("HDF5 Analog loader requires 'time_key' in config");
         }
-        if (!config.contains("value_key")) {
+        if (fmt.value_key.empty()) {
             return LoadResult("HDF5 Analog loader requires 'value_key' in config");
         }
-
-        std::string const time_key = config["time_key"].get<std::string>();
-        std::string const value_key = config["value_key"].get<std::string>();
-
-        // Scale factor: multiply timestamps by this to convert to frame indices
-        // e.g., timestamps in seconds * 30000 Hz = sample indices
-        double scale = 1.0;
-        if (config.contains("scale")) {
-            scale = config["scale"].get<double>();
-        }
-
-        // If true, divide by scale instead of multiply
-        bool scale_divide = false;
-        if (config.contains("scale_divide")) {
-            scale_divide = config["scale_divide"].get<bool>();
+        if (fmt.scale_divide && fmt.scale == 0.0) {
+            return LoadResult("HDF5 Analog loader: 'scale' must be non-zero when scale_divide is true");
         }
 
         // Load time values (float64/double)
-        auto time_values = hdf5::load_array<double>({file_path, time_key});
+        auto time_values = hdf5::load_array<double>({file_path, fmt.time_key});
 
         // Load analog values (float64/double, will be converted to float)
-        auto analog_values = hdf5::load_array<double>({file_path, value_key});
+        auto analog_values = hdf5::load_array<double>({file_path, fmt.value_key});
 
         if (time_values.empty()) {
-            return LoadResult("No time data found in HDF5 file at key: " + time_key);
+            return LoadResult("No time data found in HDF5 file at key: " + fmt.time_key);
         }
 
         if (analog_values.empty()) {
-            return LoadResult("No analog data found in HDF5 file at key: " + value_key);
+            return LoadResult("No analog data found in HDF5 file at key: " + fmt.value_key);
         }
 
         if (time_values.size() != analog_values.size()) {
@@ -501,10 +455,10 @@ LoadResult HDF5Loader::loadAnalogData(
             double scaled_time = time_values[i];
 
             // Apply scaling
-            if (scale_divide) {
-                scaled_time /= scale;
+            if (fmt.scale_divide) {
+                scaled_time /= fmt.scale;
             } else {
-                scaled_time *= scale;
+                scaled_time *= fmt.scale;
             }
 
             // Convert to integer frame index (round to nearest)

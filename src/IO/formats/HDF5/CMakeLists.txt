@@ -12,6 +12,9 @@ set(DATAMANAGER_HDF5_SOURCES
     HDF5Loader.cpp
     HDF5FormatLoader.hpp
     HDF5FormatLoader.cpp
+    HDF5_Load_Formats.hpp
+    HDF5_Load_Formats_Schema.hpp
+    HDF5_Load_Formats_Schema.cpp
     HDF5Init.hpp
     HDF5Init.cpp
     maskdata/Mask_Data_HDF5.hpp

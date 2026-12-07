@@ -960,24 +960,95 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
 #endif
 
 #ifdef ENABLE_HDF5
-TEST_CASE("HDF5FormatLoader Mask loader schema is annotated",
+TEST_CASE("HDF5FormatLoader exposes path-free annotated schemas for all 6 data types",
           "[LoaderRegistry][HDF5FormatLoader]") {
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<HDF5FormatLoader>());
 
-    SECTION("HDF5MaskLoaderOptions via getLoaderInfo") {
-        auto mask_loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
-        REQUIRE(mask_loaders.size() == 1);
+    auto const all_hdf5 = registry.getSupportedLoadFormats();
+    REQUIRE(all_hdf5.size() == 6);
 
-        auto const & info = mask_loaders[0];
+    for (auto const & info: all_hdf5) {
+        INFO("Checking HDF5 schema for: " << info.description);
         CHECK(info.format == "hdf5");
-        CHECK(info.data_type == DM_DataType::Mask);
         CHECK_FALSE(info.supports_batch);
-        REQUIRE(info.schema.fields.size() == 4);
+        CHECK_FALSE(info.is_directory);
+        CHECK(info.file_filter.find("*.h5") != std::string::npos);
+        CHECK(info.schema.field("filename") == nullptr);
+        CHECK(info.schema.field("filepath") == nullptr);
         for (auto const & field: info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
         }
+    }
+
+    SECTION("HDF5MaskLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::Mask);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 5);
+        REQUIRE(schema.field("width") != nullptr);
+        CHECK(schema.field("width")->is_optional);
+        CHECK(schema.field("width")->min_value == std::optional<double>{1.0});
+        REQUIRE(schema.field("height") != nullptr);
+        CHECK(schema.field("height")->is_optional);
+        CHECK(schema.field("height")->min_value == std::optional<double>{1.0});
+    }
+
+    SECTION("HDF5LineLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::Line);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 5);
+        REQUIRE(schema.field("width") != nullptr);
+        CHECK(schema.field("width")->is_optional);
+        CHECK(schema.field("width")->min_value == std::optional<double>{1.0});
+    }
+
+    SECTION("HDF5DigitalEventLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalEvent);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 8);
+        auto const * ch = schema.field("channel");
+        REQUIRE(ch != nullptr);
+        CHECK(ch->min_value == std::optional<double>{0.0});
+        CHECK(ch->max_value == std::optional<double>{15.0});
+        auto const * tr = schema.field("transition");
+        REQUIRE(tr != nullptr);
+        CHECK(tr->type_name == "enum");
+        CHECK(tr->allowed_values == std::vector<std::string>{"rising", "falling"});
+        auto const * sr = schema.field("sweep_row");
+        REQUIRE(sr != nullptr);
+        CHECK(sr->min_value == std::optional<double>{0.0});
+    }
+
+    SECTION("HDF5DigitalIntervalLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::DigitalInterval);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 4);
+        auto const * tr = schema.field("transition");
+        REQUIRE(tr != nullptr);
+        CHECK(tr->type_name == "enum");
+        CHECK(tr->allowed_values == std::vector<std::string>{"rising", "falling"});
+    }
+
+    SECTION("HDF5AnalogLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::Analog);
+        REQUIRE(loaders.size() == 1);
+        REQUIRE(loaders[0].schema.fields.size() == 4);
+    }
+
+    SECTION("HDF5TimeFrameLoadFormat via getLoaderInfo") {
+        auto loaders = registry.getSupportedLoadFormats(DM_DataType::Time);
+        REQUIRE(loaders.size() == 1);
+        auto const & schema = loaders[0].schema;
+        REQUIRE(schema.fields.size() == 3);
+        auto const * tl = schema.field("time_layout");
+        REQUIRE(tl != nullptr);
+        CHECK(tl->type_name == "enum");
+        CHECK(tl->allowed_values == std::vector<std::string>{"identity"});
     }
 }
 #endif

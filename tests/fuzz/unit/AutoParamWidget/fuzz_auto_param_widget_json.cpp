@@ -236,6 +236,17 @@ FUZZ_TEST(AutoParamWidgetJsonFuzz, FuzzWidgetValuesToJsonValid)
                         .variant_text = "\n\r\t\"\\",
                         .enable_optional = true,
                         .use_combo_variant = false}},
+                // Regression seed: embedded NUL bytes in list_item, delimiter_item, and tags_csv
+                {WidgetFuzzInput{
+                        .filepath_text = "",
+                        .delimiter_item = std::string("a\0b", 3),
+                        .list_item = std::string("\006\000\000\006", 4),
+                        .tags_csv = std::string("x, \000y, z\000w", 10),
+                        .indices_csv = "0, 1",
+                        .weights_csv = "0.5",
+                        .variant_text = std::string("p\0q", 3),
+                        .enable_optional = true,
+                        .use_combo_variant = false}},
         });
 
 // ============================================================================

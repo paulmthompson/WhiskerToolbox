@@ -1,6 +1,7 @@
 #include "HDF5FormatLoader.hpp"
 
 #include "HDF5Loader.hpp"
+#include "HDF5_Load_Formats_Schema.hpp"
 #include "maskdata/Mask_Data_HDF5_Schema.hpp"
 
 #include <iostream>
@@ -51,13 +52,49 @@ bool HDF5FormatLoader::supportsFormat(std::string const & format, DM_DataType da
 }
 
 std::vector<LoaderInfo> HDF5FormatLoader::getLoaderInfo() const {
+    static std::string const kHdf5Filter = "HDF5 Files (*.h5 *.hdf5);;All Files (*)";
     return {
             {.format = "hdf5",
              .data_type = DM_DataType::Mask,
              .description = "HDF5 ragged mask data",
              .supports_batch = false,
              .schema = getHDF5MaskLoaderSchema(),
-             .file_filter = "HDF5 Files (*.h5 *.hdf5);;All Files (*)",
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::Line,
+             .description = "HDF5 ragged line data",
+             .supports_batch = false,
+             .schema = getHDF5LineLoaderSchema(),
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "HDF5 digital event series (bit-packed or parallel arrays)",
+             .supports_batch = false,
+             .schema = getHDF5DigitalEventLoaderSchema(),
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "HDF5 bit-packed digital interval series",
+             .supports_batch = false,
+             .schema = getHDF5DigitalIntervalLoaderSchema(),
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::Analog,
+             .description = "HDF5 analog time series",
+             .supports_batch = false,
+             .schema = getHDF5AnalogLoaderSchema(),
+             .file_filter = kHdf5Filter,
+             .is_directory = false},
+            {.format = "hdf5",
+             .data_type = DM_DataType::Time,
+             .description = "HDF5 identity TimeFrame from dataset shape",
+             .supports_batch = false,
+             .schema = getHDF5TimeFrameLoaderSchema(),
+             .file_filter = kHdf5Filter,
              .is_directory = false},
     };
 }

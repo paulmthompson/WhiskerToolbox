@@ -136,6 +136,16 @@ enum class CsvElementKind {
     return CsvElementKind::String;
 }
 
+[[nodiscard]] std::string_view truncateAtNul(std::string_view s) noexcept {
+    auto const nul = s.find('\0');
+    return nul == std::string_view::npos ? s : s.substr(0, nul);
+}
+
+[[nodiscard]] QString toSafeQString(std::string_view s) {
+    auto const safe = truncateAtNul(s);
+    return QString::fromUtf8(safe.data(), static_cast<qsizetype>(safe.size()));
+}
+
 [[nodiscard]] rfl::Generic::Array parseCsvToGenericArray(
         std::string_view text,
         CsvElementKind kind) {
@@ -146,7 +156,7 @@ enum class CsvElementKind {
         auto const raw_token = (comma == std::string_view::npos)
                                        ? text.substr(pos)
                                        : text.substr(pos, comma - pos);
-        auto const token = trimHorizontalWhitespace(raw_token);
+        auto const token = trimHorizontalWhitespace(truncateAtNul(raw_token));
         if (!token.empty()) {
             switch (kind) {
                 case CsvElementKind::Int:
@@ -178,10 +188,10 @@ void populateComboItems(QComboBox * combo, ParameterFieldDescriptor const & desc
     }
     for (std::size_t i = 0; i < desc.allowed_values.size(); ++i) {
         auto const & raw = desc.allowed_values[i];
-        QString const raw_qstr = QString::fromStdString(raw);
+        QString const raw_qstr = toSafeQString(raw);
         QString const label = (i < desc.allowed_value_labels.size() &&
                                !desc.allowed_value_labels[i].empty())
-                                      ? QString::fromStdString(desc.allowed_value_labels[i])
+                                      ? toSafeQString(desc.allowed_value_labels[i])
                                       : raw_qstr;
         combo->addItem(label, QVariant(raw_qstr));
     }
@@ -190,7 +200,7 @@ void populateComboItems(QComboBox * combo, ParameterFieldDescriptor const & desc
 void selectComboByRawValue(QComboBox * combo,
                            std::string const & raw_value,
                            bool include_none_sentinel) {
-    QString const raw_qstr = QString::fromStdString(raw_value);
+    QString const raw_qstr = toSafeQString(raw_value);
     int idx = combo->findData(QVariant(raw_qstr));
     if (idx < 0) {
         QString const target = (include_none_sentinel && raw_value.empty())
@@ -1046,7 +1056,8 @@ std::string AutoParamWidget::toJson() const {
             return rfl::Generic{readComboRawValue(r.combo_box, r.include_none_sentinel)};
         }
         if (r.line_edit) {
-            return rfl::Generic{r.line_edit->text().toStdString()};
+            auto const raw = r.line_edit->text().toStdString();
+            return rfl::Generic{std::string{truncateAtNul(raw)}};
         }
         return std::nullopt;
     };
@@ -1316,13 +1327,13 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
             combo->addItem(QStringLiteral("(None)"), QVariant(QString{}));
         }
         for (auto const & val: values) {
-            QString const qval = QString::fromStdString(val);
+            QString const qval = toSafeQString(val);
             combo->addItem(qval, QVariant(qval));
         }
 
         // Restore previous selection if still available
         if (previous_index >= 0) {
-            int const idx = combo->findData(QVariant(QString::fromStdString(previous_raw)));
+            int const idx = combo->findData(QVariant(toSafeQString(previous_raw)));
             if (idx >= 0) {
                 combo->setCurrentIndex(idx);
             } else if (combo->count() > 0) {
@@ -1357,14 +1368,17 @@ void AutoParamWidget::updateAllowedValues(std::string const & field_name,
         bool const is_initial = previously_checked.empty();
 
         for (auto const & val: values) {
-            auto * item = new QListWidgetItem(QString::fromStdString(val), list);
+            QString const qval = toSafeQString(val);
+            auto const normalized = qval.toStdString();
+            auto * item = new QListWidgetItem(qval, list);
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
             if (is_initial) {
                 // First population: all items checked by default
                 item->setCheckState(Qt::Checked);
             } else {
                 // Subsequent updates: preserve checked state
-                bool const was_checked = std::ranges::find(previously_checked, val) != previously_checked.end();
+                bool const was_checked =
+                        std::ranges::find(previously_checked, normalized) != previously_checked.end();
                 item->setCheckState(was_checked ? Qt::Checked : Qt::Unchecked);
             }
         }

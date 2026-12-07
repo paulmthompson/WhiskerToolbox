@@ -8,7 +8,7 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for HDF5MaskLoaderOptions.
+ * @brief Build the annotated ParameterSchema for HDF5MaskLoadFormat.
  */
 [[nodiscard]] ParameterSchema getHDF5MaskLoaderSchema();
 
