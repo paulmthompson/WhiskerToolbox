@@ -3,9 +3,9 @@
 #include "ImageTableModel.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "Media/Image_Data.hpp"
 #include "Media/Media_Data.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 
 #include <QHeaderView>
 #include <QTableView>
@@ -14,10 +14,10 @@
 #include <iostream>
 
 ImageDataView::ImageDataView(
-    std::shared_ptr<DataManager> data_manager,
-    QWidget * parent)
-    : BaseDataView(std::move(data_manager), parent)
-    , _table_model(new ImageTableModel(this)) {
+        std::shared_ptr<DataManager> data_manager,
+        QWidget * parent)
+    : BaseDataView(std::move(data_manager), parent),
+      _table_model(new ImageTableModel(this)) {
     _setupUi();
     _connectSignals();
 }
@@ -58,15 +58,15 @@ void ImageDataView::updateView() {
 
 std::vector<int> ImageDataView::getSelectedFrames() const {
     std::vector<int> frames;
-    
+
     if (!_table_view || !_table_model) {
         return frames;
     }
 
     auto const selection = _table_view->selectionModel()->selectedRows();
     frames.reserve(static_cast<size_t>(selection.size()));
-    
-    for (auto const & index : selection) {
+
+    for (auto const & index: selection) {
         int frame = _table_model->getFrameForRow(index.row());
         if (frame >= 0) {
             frames.push_back(frame);
@@ -99,8 +99,11 @@ void ImageDataView::_connectSignals() {
 
 void ImageDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<MediaData>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<MediaData>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "ImageDataView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

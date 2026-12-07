@@ -317,6 +317,9 @@ void Whisker_Widget::setKeymapManager(KeymapSystem::KeymapManager * manager) {
 void Whisker_Widget::_traceButton() {
 
     auto media = _data_manager->getData<MediaData>("media");
+    if (!media) {
+        return;
+    }
     auto const current_position = _state->current_position;
 
     if (ui->num_frames_to_trace->value() <= 1) {
@@ -397,6 +400,9 @@ void Whisker_Widget::_traceButton() {
 void Whisker_Widget::_dlTraceButton() {
 
     auto media = _data_manager->getData<MediaData>("media");
+    if (!media) {
+        return;
+    }
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
 
@@ -407,10 +413,15 @@ void Whisker_Widget::_dlAddMemoryButton() {
 
     if (!_data_manager->getData<MaskData>("SAM_output")) {
         _data_manager->setData<MaskData>("SAM_output", TimeKey("time"));
-        _data_manager->getData<MaskData>("SAM_output")->setImageSize({.width = 256, .height = 256});
+        if (auto sam_output = _data_manager->getData<MaskData>("SAM_output")) {
+            sam_output->setImageSize({.width = 256, .height = 256});
+        }
     }
 
     auto media = _data_manager->getData<MediaData>("media");
+    if (!media) {
+        return;
+    }
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
 
@@ -420,11 +431,12 @@ void Whisker_Widget::_dlAddMemoryButton() {
 
     std::string const whisker_name = "whisker_" + std::to_string(_current_whisker);
 
-    if (!_data_manager->getData<LineData>(whisker_name)) {
+    auto whisker_data = _data_manager->getData<LineData>(whisker_name);
+    if (!whisker_data) {
         std::cout << "Whisker named " << whisker_name << " does not exist" << std::endl;
         return;
     }
-    auto const whisker = _data_manager->getData<LineData>(whisker_name)->getAtTime(TimeFrameIndex(current_time));
+    auto const whisker = whisker_data->getAtTime(TimeFrameIndex(current_time));
 
     if (whisker.empty()) {
         std::cout << "No whisker available for " << whisker_name << std::endl;
@@ -477,7 +489,7 @@ void Whisker_Widget::_traceWhiskersDL(std::vector<uint8_t> image, ImageSize cons
     //labeled_image.save(QString::fromStdString("memory_frame.png"));
 }
 
-void Whisker_Widget::_traceWhiskers(const std::vector<uint8_t>& image, ImageSize const image_size) {
+void Whisker_Widget::_traceWhiskers(std::vector<uint8_t> const & image, ImageSize const image_size) {
 
 
     auto const current_position = _state->current_position;
@@ -591,11 +603,16 @@ void Whisker_Widget::_loadJaneliaWhiskers() {
         return;
     }
 
+    auto unlabeled = _data_manager->getData<LineData>("unlabeled_whiskers");
+    if (!unlabeled) {
+        return;
+    }
+
     auto whiskers_from_janelia = whisker::load_janelia_whiskers(janelia_name.toStdString());
 
     for (auto & [time, whiskers_in_frame]: whiskers_from_janelia) {
         for (auto & w: whiskers_in_frame) {
-            _data_manager->getData<LineData>("unlabeled_whiskers")->addAtTime(TimeFrameIndex(time), convert_to_Line2D(w), NotifyObservers::No);
+            unlabeled->addAtTime(TimeFrameIndex(time), convert_to_Line2D(w), NotifyObservers::No);
         }
     }
 }
@@ -634,9 +651,14 @@ void order_whiskers_by_position(
         TimeFrameIndex current_time,
         float similarity_threshold) {
 
+    auto unlabeled = dm->getData<LineData>("unlabeled_whiskers");
+    if (!unlabeled) {
+        return;
+    }
+
     auto current_index_and_frame = TimeIndexAndFrame(current_time, dm->getTime(TimeKey("time")).get());
 
-    auto const whiskers_view = dm->getData<LineData>("unlabeled_whiskers")->getAtTime(current_time);
+    auto const whiskers_view = unlabeled->getAtTime(current_time);
     std::vector<Line2D> whiskers(whiskers_view.begin(), whiskers_view.end());
 
     std::map<int, Line2D> previous_whiskers;
@@ -644,8 +666,8 @@ void order_whiskers_by_position(
 
         std::string const whisker_name = whisker_group_name + "_" + std::to_string(i);
 
-        if (dm->getData<LineData>(whisker_name)) {
-            auto whisker = dm->getData<LineData>(whisker_name)->getAtTime(current_time - TimeFrameIndex(1));
+        if (auto prev_data = dm->getData<LineData>(whisker_name)) {
+            auto whisker = prev_data->getAtTime(current_time - TimeFrameIndex(1));
             if (!whisker.empty()) {
                 if (!whisker[0].empty()) {
                     previous_whiskers[i] = whisker[0];
@@ -655,7 +677,7 @@ void order_whiskers_by_position(
     }
 
     std::map<int, bool> matched_previous;
-    for (const auto& [key, prev_whisker]: previous_whiskers) {
+    for (auto const & [key, prev_whisker]: previous_whiskers) {
         matched_previous[key] = false;
     }
     std::vector<int> assigned_ids(whiskers.size(), -1);
@@ -679,15 +701,17 @@ void order_whiskers_by_position(
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
         if (assigned_ids[i] != -1) {
             std::string const whisker_name = whisker_group_name + "_" + std::to_string(assigned_ids[i]);
-            dm->getData<LineData>(whisker_name)->clearAtTime(current_index_and_frame, NotifyObservers::No);
-            dm->getData<LineData>(whisker_name)->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
+            if (auto target_data = dm->getData<LineData>(whisker_name)) {
+                target_data->clearAtTime(current_index_and_frame, NotifyObservers::No);
+                target_data->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
+            }
         }
     }
 
-    dm->getData<LineData>("unlabeled_whiskers")->clearAtTime(current_index_and_frame, NotifyObservers::No);
+    unlabeled->clearAtTime(current_index_and_frame, NotifyObservers::No);
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
         if (assigned_ids[i] == -1) {
-            dm->getData<LineData>("unlabeled_whiskers")->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
+            unlabeled->addAtTime(current_time, whiskers[i], NotifyObservers::Yes);
         }
     }
 }
@@ -709,19 +733,24 @@ void add_whiskers_to_data_manager(
         TimeFrameIndex current_time,
         float similarity_threshold) {
 
+    auto unlabeled = dm->getData<LineData>("unlabeled_whiskers");
+    if (!unlabeled) {
+        return;
+    }
+
     auto current_index_and_frame = TimeIndexAndFrame(current_time, dm->getTime(TimeKey("time")).get());
 
-    dm->getData<LineData>("unlabeled_whiskers")->clearAtTime(current_index_and_frame, NotifyObservers::No);
+    unlabeled->clearAtTime(current_index_and_frame, NotifyObservers::No);
 
     for (auto & w: whiskers) {
-        dm->getData<LineData>("unlabeled_whiskers")->addAtTime(current_time, w, NotifyObservers::No);
+        unlabeled->addAtTime(current_time, w, NotifyObservers::No);
     }
 
     if (num_whisker_to_track > 0) {
         order_whiskers_by_position(dm, whisker_group_name, num_whisker_to_track, current_time, similarity_threshold);
     }
 
-    dm->getData<LineData>("unlabeled_whiskers")->notifyObservers();
+    unlabeled->notifyObservers();
 }
 
 void clip_whisker(Line2D & line, int clip_length) {
@@ -858,7 +887,9 @@ void Whisker_Widget::_createNewWhiskerPad() {
         std::cout << "Created new PointData: " << new_key << std::endl;
 
         // Create a new point at frame one with value 0,0
-        _data_manager->getData<PointData>(new_key)->addAtTime(TimeFrameIndex(0), {0.0f, 0.0f}, NotifyObservers::No);
+        if (auto pad_data = _data_manager->getData<PointData>(new_key)) {
+            pad_data->addAtTime(TimeFrameIndex(0), {0.0f, 0.0f}, NotifyObservers::No);
+        }
 
         // Repopulate the combo box to include the new entry
         _populateWhiskerPadCombo();

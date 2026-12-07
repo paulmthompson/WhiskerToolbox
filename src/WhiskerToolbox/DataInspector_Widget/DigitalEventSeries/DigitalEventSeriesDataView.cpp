@@ -122,8 +122,11 @@ void DigitalEventSeriesDataView::_connectSignals() {
 
 void DigitalEventSeriesDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<DigitalEventSeries>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<DigitalEventSeries>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "DigitalEventSeriesDataView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

@@ -312,22 +312,31 @@ void DataManager_Widget::_createNewData(std::string const & key, std::string con
 
         _data_manager->setData<PointData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<PointData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<PointData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Mask") {
 
         _data_manager->setData<MaskData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<MaskData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<MaskData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Line") {
 
         _data_manager->setData<LineData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<LineData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<LineData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Analog Time Series") {
         _data_manager->setData<AnalogTimeSeries>(key, time_key);

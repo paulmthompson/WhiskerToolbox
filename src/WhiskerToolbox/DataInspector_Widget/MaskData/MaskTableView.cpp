@@ -162,8 +162,11 @@ void MaskTableView::_connectSignals() {
 
 void MaskTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<MaskData>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<MaskData>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "MaskTableView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

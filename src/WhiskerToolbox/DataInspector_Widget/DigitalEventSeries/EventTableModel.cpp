@@ -37,27 +37,28 @@ void EventTableModel::setEvents(DigitalEventSeries const * event_data) {
 
     if (event_data) {
         auto time_frame = event_data->getTimeFrame();
+        if (time_frame) {
+            for (auto const & event_with_id: event_data->view()) {
+                QString group_name = "No Group";
+                EntityId const eid = event_with_id.id();
 
-        for (auto const & event_with_id: event_data->view()) {
-            QString group_name = "No Group";
-            EntityId const eid = event_with_id.id();
-
-            if (_group_manager && eid != EntityId(0)) {
-                int const group_id = _group_manager->getEntityGroup(eid);
-                if (group_id != -1) {
-                    auto group = _group_manager->getGroup(group_id);
-                    if (group.has_value()) {
-                        group_name = group->name;
+                if (_group_manager && eid != EntityId(0)) {
+                    int const group_id = _group_manager->getEntityGroup(eid);
+                    if (group_id != -1) {
+                        auto group = _group_manager->getGroup(group_id);
+                        if (group.has_value()) {
+                            group_name = group->name;
+                        }
                     }
                 }
-            }
 
-            TimeFrameIndex const event_index =
-                    time_frame->getIndexAtTime(event_with_id.time(), false);
-            _all_data.push_back(EventTableRow{
-                    .time = event_index,
-                    .entity_id = eid,
-                    .group_name = group_name});
+                TimeFrameIndex const event_index =
+                        time_frame->getIndexAtTime(event_with_id.time(), false);
+                _all_data.push_back(EventTableRow{
+                        .time = event_index,
+                        .entity_id = eid,
+                        .group_name = group_name});
+            }
         }
     }
 

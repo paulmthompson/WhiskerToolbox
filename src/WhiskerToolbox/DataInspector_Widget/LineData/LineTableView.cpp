@@ -177,8 +177,11 @@ void LineTableView::_connectSignals() {
 
 void LineTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<LineData>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<LineData>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "LineTableView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

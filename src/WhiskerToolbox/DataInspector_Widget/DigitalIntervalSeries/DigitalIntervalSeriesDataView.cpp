@@ -122,8 +122,11 @@ void DigitalIntervalSeriesDataView::_connectSignals() {
 
 void DigitalIntervalSeriesDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<DigitalIntervalSeries>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<DigitalIntervalSeries>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "DigitalIntervalSeriesDataView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

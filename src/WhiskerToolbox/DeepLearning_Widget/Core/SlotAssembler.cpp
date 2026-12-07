@@ -745,13 +745,20 @@ void writeDecodedGeometryToDataManager(
                         return;
                     }
                     auto mask_data = dm.getData<MaskData>(data_key);
+                    if (!mask_data) {
+                        return;
+                    }
                     ensureMaskDataImageSize(*mask_data, source_image_size);
                     mask_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
                 } else if constexpr (std::is_same_v<GeometryT, Point2D<float>>) {
-                    dm.getData<PointData>(data_key)->addAtTime(
+                    auto point_data = dm.getData<PointData>(data_key);
+                    if (!point_data) {
+                        return;
+                    }
+                    point_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
@@ -759,7 +766,11 @@ void writeDecodedGeometryToDataManager(
                     if (geometry.empty()) {
                         return;
                     }
-                    dm.getData<LineData>(data_key)->addAtTime(
+                    auto line_data = dm.getData<LineData>(data_key);
+                    if (!line_data) {
+                        return;
+                    }
+                    line_data->addAtTime(
                             frame_idx,
                             std::forward<decltype(geometry)>(geometry),
                             NotifyObservers::Yes);
@@ -767,12 +778,16 @@ void writeDecodedGeometryToDataManager(
                     if (geometry.empty()) {
                         return;
                     }
+                    auto tensor_data = dm.getData<TensorData>(data_key);
+                    if (!tensor_data) {
+                        return;
+                    }
                     auto time_frame = dm.getTime();
                     std::vector<std::pair<int, std::vector<float>>> rows;
                     rows.emplace_back(
                             static_cast<int>(frame_idx.getValue()),
                             std::forward<decltype(geometry)>(geometry));
-                    dm.getData<TensorData>(data_key)->upsertRows(
+                    tensor_data->upsertRows(
                             rows, std::move(time_frame));
                 }
             },

@@ -160,8 +160,11 @@ void PointTableView::_connectSignals() {
 
 void PointTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<PointData>(_active_key)->getTimeFrame();
+        auto data = dataManager()->getData<PointData>(_active_key);
+        if (!data) {
+            return;
+        }
+        auto tf = data->getTimeFrame();
         if (!tf) {
             std::cout << "PointTableView::_handleTableViewDoubleClicked: TimeFrame not found"
                       << _active_key << std::endl;

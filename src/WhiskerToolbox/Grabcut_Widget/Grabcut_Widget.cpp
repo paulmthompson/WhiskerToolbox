@@ -2,12 +2,12 @@
 #include "ui_Grabcut_Widget.h"
 
 #include "DataManager/DataManager.hpp"
-#include "Masks/Mask_Data.hpp"
 #include "ImageProcessing/OpenCVUtility.hpp"
+#include "Masks/Mask_Data.hpp"
 
-#include <opencv2/imgcodecs.hpp>
-#include <QMouseEvent>
 #include <QComboBox>
+#include <QMouseEvent>
+#include <opencv2/imgcodecs.hpp>
 
 #include <iostream>
 
@@ -17,11 +17,10 @@
  * @param data_manager
  * @param parent
  */
-Grabcut_Widget::Grabcut_Widget(std::shared_ptr<DataManager> data_manager, QWidget *parent) :
-    QMainWindow(parent),
-    _data_manager{std::move(data_manager)},
-    ui(new Ui::Grabcut_Widget)
-{
+Grabcut_Widget::Grabcut_Widget(std::shared_ptr<DataManager> data_manager, QWidget * parent)
+    : QMainWindow(parent),
+      _data_manager{std::move(data_manager)},
+      ui(new Ui::Grabcut_Widget) {
 
     ui->setupUi(this);
     setMouseTracking(true);
@@ -34,7 +33,7 @@ Grabcut_Widget::Grabcut_Widget(std::shared_ptr<DataManager> data_manager, QWidge
     connect(ui->reset_pushbtn, &QPushButton::clicked, this, &Grabcut_Widget::_reset);
     connect(ui->done_pushbtn, &QPushButton::clicked, this, &Grabcut_Widget::_saveMask);
     connect(ui->transparency_slider, &QSlider::valueChanged, this, &Grabcut_Widget::_setMaskTransparency);
-    connect(ui->exit_pushbtn, &QPushButton::clicked, this, [this](){
+    connect(ui->exit_pushbtn, &QPushButton::clicked, this, [this]() {
         this->close();
     });
 }
@@ -60,7 +59,7 @@ void Grabcut_Widget::setup(cv::Mat img, TimePosition time_position) {
 /**
  * @brief Runs one interation of grabCut and updates the display
  */
-void Grabcut_Widget::_grabcutIter(){
+void Grabcut_Widget::_grabcutIter() {
     _tool.grabcutIter();
     _updateDisplays();
 }
@@ -68,7 +67,7 @@ void Grabcut_Widget::_grabcutIter(){
 /**
  * @brief Sets brush thickness to the value in the thickness spinbox in the widget
  */
-void Grabcut_Widget::_setBrushThickness(){
+void Grabcut_Widget::_setBrushThickness() {
     _tool.setBrushThickness(ui->thickness_spinbox->value());
     _updateDisplays();
 }
@@ -76,30 +75,30 @@ void Grabcut_Widget::_setBrushThickness(){
 /**
  * @brief Sets color according to the value in the dropbox in the widget
  */
-void Grabcut_Widget::_setColor(){
-    switch (ui->color_combobox->currentIndex()){
-    case 0:
-        _tool.setColor(cv::GC_BGD);
-        break;
-    case 1:
-        _tool.setColor(cv::GC_FGD);
-        break;
-    case 2:
-        _tool.setColor(cv::GC_PR_BGD);
-        break;
-    case 3:
-        _tool.setColor(cv::GC_PR_FGD);
-        break;
-    default:
-        std::cout << "Mysterious error\n";
-        break;
+void Grabcut_Widget::_setColor() {
+    switch (ui->color_combobox->currentIndex()) {
+        case 0:
+            _tool.setColor(cv::GC_BGD);
+            break;
+        case 1:
+            _tool.setColor(cv::GC_FGD);
+            break;
+        case 2:
+            _tool.setColor(cv::GC_PR_BGD);
+            break;
+        case 3:
+            _tool.setColor(cv::GC_PR_FGD);
+            break;
+        default:
+            std::cout << "Mysterious error\n";
+            break;
     }
 }
 
 /**
  * @brief Resets the tool and UI to the intial state
  */
-void Grabcut_Widget::_reset(){
+void Grabcut_Widget::_reset() {
     _tool.reset();
     _updateDisplays();
     ui->thickness_spinbox->setValue(5);
@@ -117,22 +116,20 @@ void Grabcut_Widget::openWidget() {
     this->show();
 }
 
-void Grabcut_Widget::closeEvent(QCloseEvent *event) {
+void Grabcut_Widget::closeEvent(QCloseEvent * event) {
 
     static_cast<void>(event);
 
     std::cout << "Close event detected" << std::endl;
-
 }
 
-void Grabcut_Widget::keyPressEvent(QKeyEvent *event) {
+void Grabcut_Widget::keyPressEvent(QKeyEvent * event) {
 
     //Data manager should be responsible for loading new value of data object
     //Main window can update displays with new data object position
     //Frame label is also updated.
 
     QMainWindow::keyPressEvent(event);
-
 }
 
 /**
@@ -140,7 +137,7 @@ void Grabcut_Widget::keyPressEvent(QKeyEvent *event) {
  * @param p QPoint that holds the mouse position on the widget
  * @return
  */
-QPoint Grabcut_Widget::_scaleTransMouse(QPoint p){
+QPoint Grabcut_Widget::_scaleTransMouse(QPoint p) {
     p -= ui->editor_label->pos();
     p.setX(p.x() * _width / ui->editor_label->width());
     p.setY(p.y() * _height / ui->editor_label->height());
@@ -151,7 +148,7 @@ QPoint Grabcut_Widget::_scaleTransMouse(QPoint p){
  * @brief Mouse press event handler
  * @param event Mouse event
  */
-void Grabcut_Widget::mousePressEvent(QMouseEvent *event){
+void Grabcut_Widget::mousePressEvent(QMouseEvent * event) {
     if (event->button() == Qt::LeftButton) {
         QPoint const p = _scaleTransMouse(event->pos());
         _tool.mouseDown(p.x(), p.y());
@@ -163,9 +160,9 @@ void Grabcut_Widget::mousePressEvent(QMouseEvent *event){
  * @brief Mouse move event handler
  * @param event Mouse event
  */
-void Grabcut_Widget::mouseMoveEvent(QMouseEvent *event){
-    if (ui->editor_label->rect().contains(event->pos())){
-        if (_tool.getRectStage()){
+void Grabcut_Widget::mouseMoveEvent(QMouseEvent * event) {
+    if (ui->editor_label->rect().contains(event->pos())) {
+        if (_tool.getRectStage()) {
             setCursor(Qt::CrossCursor);
         } else {
             setCursor(Qt::BlankCursor);
@@ -183,12 +180,12 @@ void Grabcut_Widget::mouseMoveEvent(QMouseEvent *event){
  * @brief Mouse release event handler
  * @param event Mouse event
  */
-void Grabcut_Widget::mouseReleaseEvent(QMouseEvent *event){
+void Grabcut_Widget::mouseReleaseEvent(QMouseEvent * event) {
     if (event->button() == Qt::LeftButton) {
         QPoint const p = _scaleTransMouse(event->pos());
         _tool.mouseUp(p.x(), p.y());
         _updateDisplays();
-        if (!_tool.getRectStage()){
+        if (!_tool.getRectStage()) {
             ui->iter_pushbtn->setEnabled(true);
         }
     }
@@ -197,8 +194,8 @@ void Grabcut_Widget::mouseReleaseEvent(QMouseEvent *event){
 /**
  * @brief Updates display
  */
-void Grabcut_Widget::_updateDisplays(){
-    _img_disp_pixmap = QPixmap::fromImage(QImage(reinterpret_cast<unsigned char*>(_tool.getDisp().data), _width, _height, QImage::Format_RGB888));
+void Grabcut_Widget::_updateDisplays() {
+    _img_disp_pixmap = QPixmap::fromImage(QImage(reinterpret_cast<unsigned char *>(_tool.getDisp().data), _width, _height, QImage::Format_RGB888));
     ui->editor_label->setPixmap(_img_disp_pixmap);
     ui->editor_label->repaint();
 }
@@ -206,17 +203,17 @@ void Grabcut_Widget::_updateDisplays(){
 /**
  * @brief Saves the created mask to the data manager, replacing previously drawn masks
  */
-void Grabcut_Widget::_saveMask(){
-    const char* mask_name = "grabcut_masks";
+void Grabcut_Widget::_saveMask() {
+    char const * mask_name = "grabcut_masks";
     if (!_data_manager->getData<MaskData>(mask_name)) {
         std::cout << "Creating " << mask_name << " in data manager " << std::endl;
         _data_manager->setData<MaskData>(mask_name, TimeKey("time"));
     }
 
     cv::Mat mask = _tool.getMask();
-    for (int i=0; i<mask.rows; ++i){
-        for (int j=0; j<mask.cols; ++j){
-            if (mask.at<uint8_t>(i, j) == cv::GC_PR_FGD || mask.at<uint8_t>(i, j) == cv::GC_FGD){
+    for (int i = 0; i < mask.rows; ++i) {
+        for (int j = 0; j < mask.cols; ++j) {
+            if (mask.at<uint8_t>(i, j) == cv::GC_PR_FGD || mask.at<uint8_t>(i, j) == cv::GC_FGD) {
                 mask.at<uint8_t>(i, j) = 0;
             } else {
                 mask.at<uint8_t>(i, j) = 255;
@@ -225,7 +222,11 @@ void Grabcut_Widget::_saveMask(){
     }
     auto pts = Mask2D(ImageProcessing::create_mask(mask));
     auto mask_data = _data_manager->getData<MaskData>(mask_name);
-    mask_data->setImageSize({_width,_height});
+    if (!mask_data) {
+        this->close();
+        return;
+    }
+    mask_data->setImageSize({_width, _height});
 
     auto current_index_and_frame = TimeIndexAndFrame(_time_position.index, _time_position.time_frame.get());
     mask_data->clearAtTime(current_index_and_frame,
@@ -238,7 +239,7 @@ void Grabcut_Widget::_saveMask(){
 /**
  * @brief Sets the transparency of the mask overlay 
  */
-void Grabcut_Widget::_setMaskTransparency(){
+void Grabcut_Widget::_setMaskTransparency() {
     _tool.setMaskDispTransparency(static_cast<float>(ui->transparency_slider->value()) / 100);
     _updateDisplays();
 }
