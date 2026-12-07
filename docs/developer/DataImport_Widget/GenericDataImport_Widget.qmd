@@ -1,0 +1,50 @@
+---
+title: "GenericDataImport_Widget"
+description: "Schema-driven data import widget backed by LoaderRegistry, AutoParamWidget, and Commands"
+---
+
+## Overview
+
+`GenericDataImport_Widget` replaces per-format hand-written import UIs with a single
+registry-driven widget for any `DM_DataType`. Instead of hard-coding widgets for CSV,
+Binary, HDF5, CapnProto, OpenCV, NumPy, or Spike2, it queries
+`LoaderRegistry::getInstance().getSupportedLoadFormats(DM_DataType)` at runtime and
+renders each format's `ParameterSchema` directly in an `AutoParamWidget`.
+
+**Source files:**
+
+- `src/WhiskerToolbox/DataImport_Widget/GenericDataImport_Widget.hpp` / `.cpp`
+- `src/WhiskerToolbox/DataImport_Widget/DataImport_Widget.hpp` / `.cpp`
+- `src/WhiskerToolbox/DataImport_Widget/DataImportWidgetRegistration.hpp` / `.cpp`
+- Tests: `tests/WhiskerToolbox/DataImport_Widget/GenericDataImport_Widget.test.cpp`
+
+## Supported Data Types
+
+`DataImport_Widget` routes all 8 standard registry-backed types to `GenericDataImport_Widget`:
+
+| Command `data_type` | `DM_DataType` | Time Frame Selector | `Scaling_Widget` |
+|---|---|---|---|
+| `"TimeFrame"` | `DM_DataType::Time` | Hidden | No |
+| `"AnalogTimeSeries"` | `DM_DataType::Analog` | Visible | No |
+| `"DigitalEventSeries"` | `DM_DataType::DigitalEvent` | Visible | No |
+| `"DigitalIntervalSeries"` | `DM_DataType::DigitalInterval` | Visible | No |
+| `"LineData"` | `DM_DataType::Line` | Visible | Yes |
+| `"MaskData"` | `DM_DataType::Mask` | Visible | Yes |
+| `"PointData"` | `DM_DataType::Points` | Visible | Yes |
+| `"TensorData"` | `DM_DataType::Tensor` | Visible | No |
+
+## Layout & Behavior
+
+1. **Shell header:**
+   - **Data Key / Time Key** (`QLineEdit`): auto-populates from the selected file/directory stem when left at the default placeholder.
+   - **Time Frame** (`QComboBox`): populated from `DataManager::getTimeFrameKeys()`, kept synchronized via `DataManager::addObserver()` (unregistered in `~GenericDataImport_Widget()`), and hidden when importing `TimeFrame`.
+   - **Format** (`QComboBox`): populated from `LoaderRegistry::getSupportedLoadFormats(dm_type)` with human-readable descriptions and format-ID tooltips.
+   - **File / Directory picker**: switches between `AppFileDialog::getOpenFileName()` (with `LoaderInfo::file_filter`) and `AppFileDialog::getExistingDirectory()` based on `LoaderInfo::is_directory`.
+2. **Format options body:**
+   - Scrollable `AutoParamWidget` bound directly to `LoaderInfo::schema`, caching per-format JSON values across format switches and hiding the options group when `schema.fields.empty()`.
+3. **Optional spatial footer:**
+   - Embeds `Scaling_Widget` for `Points`, `Line`, and `Mask`.
+4. **Command execution & recording:**
+   - Executes `commands::LoadData` via `commands::executeSingleCommand()` with `ctx.recorder = _command_recorder` (injected from `MainWindow` through `DataImportWidgetModule::registerTypes()`).
+   - When `Scaling_Widget` scaling is enabled with positive target dimensions, emits a follow-up `commands::ChangeImageSize` command for each affected spatial key.
+   - Emits `importCompleted(data_key, data_type)` on success (forwarded by `DataImport_Widget`).
