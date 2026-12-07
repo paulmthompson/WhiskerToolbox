@@ -608,11 +608,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Event element type (must have time() accessor returning numeric type)</li>
+<li><strong>Element</strong> Event element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> accessor returning numeric type)</li>
 </ul>
 <p><strong>Return</strong>: Time of first positive-time event, or NaN if none found</p>
 <p><strong>Note</strong>: Input should be sorted by time for meaningful results. After NormalizeTime transform, t=0 is the alignment point.</p>
-<p>Returns the time of the first event where time() &gt; 0. This is useful for computing first-spike latency after trial alignment.</p>
+<p>Returns the time of the first event where <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> &gt; 0. This is useful for computing first-spike latency after trial alignment.</p>
 </section>
 <section id="function-lastnegativelatency" class="level3">
 <h3 class="anchored" data-anchor-id="function-lastnegativelatency">function lastNegativeLatency</h3>
@@ -627,11 +627,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Event element type (must have time() accessor returning numeric type)</li>
+<li><strong>Element</strong> Event element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> accessor returning numeric type)</li>
 </ul>
 <p><strong>Return</strong>: Time of last negative-time event, or NaN if none found</p>
 <p><strong>Note</strong>: Input should be sorted by time for meaningful results. After NormalizeTime transform, t=0 is the alignment point.</p>
-<p>Returns the time of the last event where time() &lt; 0. This is useful for analyzing pre-stimulus activity.</p>
+<p>Returns the time of the last event where <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> &lt; 0. This is useful for analyzing pre-stimulus activity.</p>
 </section>
 <section id="function-eventcountinwindow" class="level3">
 <h3 class="anchored" data-anchor-id="function-eventcountinwindow">function eventCountInWindow</h3>
@@ -654,7 +654,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Event element type (must have time() accessor returning numeric type)</li>
+<li><strong>Element</strong> Event element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> accessor returning numeric type)</li>
 </ul>
 <p><strong>Return</strong>: Mean inter-event interval, or NaN if fewer than 2 events</p>
 <p>Calculates the mean interval between consecutive events. Useful for characterizing firing rate or rhythmicity.</p>
@@ -672,7 +672,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Event element type (must have time() accessor returning numeric type)</li>
+<li><strong>Element</strong> Event element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> accessor returning numeric type)</li>
 </ul>
 <p><strong>Return</strong>: Time span (last.time() - first.time()), or 0 if fewer than 2 events</p>
 <p>Returns the duration from first to last event in the range.</p>
@@ -887,7 +887,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Value element type (must have time() and value() accessors)</li>
+<li><strong>Element</strong> Value element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> and value() accessors)</li>
 </ul>
 <p><strong>Return</strong>: Time of maximum value, or NaN if empty</p>
 </section>
@@ -904,7 +904,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Value element type (must have time() and value() accessors)</li>
+<li><strong>Element</strong> Value element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> and value() accessors)</li>
 </ul>
 <p><strong>Return</strong>: Time of minimum value, or NaN if empty</p>
 </section>
@@ -923,7 +923,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Value element type (must have time() and value() accessors)</li>
+<li><strong>Element</strong> Value element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> and value() accessors)</li>
 </ul>
 <p><strong>Return</strong>: Time of first crossing, or NaN if no crossing found</p>
 <p>Detects the first crossing point in the specified direction. A crossing occurs when:</p>
@@ -979,7 +979,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
-<li><strong>Element</strong> Value element type (must have time() and value() accessors)</li>
+<li><strong>Element</strong> Value element type (must have <a href="../../api_generated/Files/Tensor__Data__numpy_8hpp.html#enumvalue-time">time()</a> and value() accessors)</li>
 </ul>
 <p><strong>Return</strong>: Area under curve, or 0 if fewer than 2 points</p>
 <p>Approximates the integral using the trapezoidal rule. Assumes time units are consistent with the desired area units.</p>
@@ -1072,7 +1072,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Minimum value, or +infinity if empty</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:32 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:57 +0000</p>
 
 
 </section>

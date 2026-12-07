@@ -365,6 +365,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
   <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
+  <li><a href="#function-load-1" id="toc-function-load-1" class="nav-link" data-scroll-target="#function-load-1">function load</a></li>
+  <li><a href="#function-save-1" id="toc-function-save-1" class="nav-link" data-scroll-target="#function-save-1">function save</a></li>
   </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
@@ -409,11 +411,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structBinaryLineLoaderOptions.html">BinaryLineLoaderOptions</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structCapnProtoLineFormat.html">CapnProtoLineFormat</a></strong> <br>Path-free format options for loading and saving CapnProto binary <a href="">LineData</a> (no extra options).</td>
 </tr>
 <tr class="even">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structBinaryLineSaverOptions.html">BinaryLineSaverOptions</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structBinaryLineLoaderOptions.html">BinaryLineLoaderOptions</a></strong> <br>Legacy loader options struct (bundles file_path).</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structBinaryLineSaverOptions.html">BinaryLineSaverOptions</a></strong> <br>Legacy saver options struct (bundles filename/parent_dir).</td>
 </tr>
 </tbody>
 </table>
@@ -430,6 +436,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr&lt; <a href="../../api_generated/Classes/classLineData.html">LineData</a> &gt;</td>
+<td><strong><a href="../../api_generated/Files/Line__Data__Binary_8hpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structCapnProtoLineFormat.html">CapnProtoLineFormat</a> const &amp; format ={})<br>Load <a href="../../api_generated/Classes/classLineData.html">LineData</a> from a CapnProto binary file using path-free format options.</td>
+</tr>
+<tr class="even">
+<td>DATAMANAGERIO_CAPNPROTO_EXPORT bool</td>
+<td><strong><a href="../../api_generated/Files/Line__Data__Binary_8hpp.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/classLineData.html">LineData</a> const &amp; data, <a href="../../api_generated/Classes/structCapnProtoLineFormat.html">CapnProtoLineFormat</a> const &amp; format ={})<br>Save <a href="../../api_generated/Classes/classLineData.html">LineData</a> to a CapnProto binary file using path-free format options.</td>
+</tr>
+<tr class="odd">
+<td>DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr&lt; <a href="../../api_generated/Classes/classLineData.html">LineData</a> &gt;</td>
 <td><strong><a href="../../api_generated/Files/Line__Data__Binary_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structBinaryLineLoaderOptions.html">BinaryLineLoaderOptions</a> &amp; opts)</td>
 </tr>
 <tr class="even">
@@ -444,46 +458,87 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-load" class="level3">
 <h3 class="anchored" data-anchor-id="function-load">function load</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> LineData <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    BinaryLineLoaderOptions <span class="op">&amp;</span> opts</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    CapnProtoLineFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load <a href="../../api_generated/Classes/classLineData.html">LineData</a> from a CapnProto binary file using path-free format options.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Path to the CapnProto file</li>
+<li><strong>format</strong> Empty format options struct</li>
+</ul>
+<p><strong>Return</strong>: Shared pointer to loaded <a href="../../api_generated/Classes/classLineData.html">LineData</a>, or nullptr on error</p>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    BinaryLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    CapnProtoLineFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save <a href="../../api_generated/Classes/classLineData.html">LineData</a> to a CapnProto binary file using path-free format options.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Destination file path (parent directories created if needed)</li>
+<li><strong>data</strong> <a href="../../api_generated/Classes/classLineData.html">LineData</a> to serialize</li>
+<li><strong>format</strong> Empty format options struct</li>
+</ul>
+<p><strong>Return</strong>: true on success, false on error</p>
+</section>
+<section id="function-load-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-load-1">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> LineData <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    BinaryLineLoaderOptions <span class="op">&amp;</span> opts</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-save-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-save-1">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    BinaryLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef LINE_DATA_BINARY_HPP</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define LINE_DATA_BINARY_HPP</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_capnproto_export.h"</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span><span class="co">// For std::shared_ptr</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LineData<span class="op">;</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BinaryLineLoaderOptions <span class="op">{</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_path<span class="op">;</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>LineData<span class="op">&gt;</span> load<span class="op">(</span>BinaryLineLoaderOptions <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BinaryLineSaverOptions <span class="op">{</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename<span class="op">;</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> BinaryLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LINE_DATA_BINARY_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef LINE_DATA_BINARY_HPP</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define LINE_DATA_BINARY_HPP</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_capnproto_export.h"</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span><span class="co">// For std::shared_ptr</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LineData<span class="op">;</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CapnProtoLineFormat <span class="op">{};</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>LineData<span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>        CapnProtoLineFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>        LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>        CapnProtoLineFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BinaryLineLoaderOptions <span class="op">{</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_path<span class="op">;</span></span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>LineData<span class="op">&gt;</span> load<span class="op">(</span>BinaryLineLoaderOptions <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> BinaryLineSaverOptions <span class="op">{</span></span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename<span class="op">;</span></span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_CAPNPROTO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>LineData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> BinaryLineSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LINE_DATA_BINARY_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>

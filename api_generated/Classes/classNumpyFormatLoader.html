@@ -367,8 +367,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-numpyformatloader" id="toc-function-numpyformatloader" class="nav-link" data-scroll-target="#function-numpyformatloader">function NumpyFormatLoader</a></li>
   <li><a href="#function-numpyformatloader-1" id="toc-function-numpyformatloader-1" class="nav-link" data-scroll-target="#function-numpyformatloader-1">function ~NumpyFormatLoader</a></li>
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
+  <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
   <li><a href="#function-supportsformat" id="toc-function-supportsformat" class="nav-link" data-scroll-target="#function-supportsformat">function supportsFormat</a></li>
   <li><a href="#function-getloaderinfo" id="toc-function-getloaderinfo" class="nav-link" data-scroll-target="#function-getloaderinfo">function getLoaderInfo</a></li>
+  <li><a href="#function-getsaverinfo" id="toc-function-getsaverinfo" class="nav-link" data-scroll-target="#function-getsaverinfo">function getSaverInfo</a></li>
   <li><a href="#function-getloadername" id="toc-function-getloadername" class="nav-link" data-scroll-target="#function-getloadername">function getLoaderName</a></li>
   </ul></li>
   </ul></li>
@@ -426,12 +428,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Load data from .npy file.</td>
 </tr>
 <tr class="even">
+<td>virtual <a href="../../api_generated/Classes/structLoadResult.html">LoadResult</a></td>
+<td><strong><a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config, void const * data) const override<br>Save data to .npy file.</td>
+</tr>
+<tr class="odd">
 <td>virtual bool</td>
 <td><strong><a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-supportsformat">supportsFormat</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType) const override<br>Check if this loader supports the format/dataType combination.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-getloaderinfo">getLoaderInfo</a></strong>() const override<br>Return metadata for all load operations this loader supports.</td>
+</tr>
+<tr class="odd">
+<td>virtual std::vector&lt; <a href="../../api_generated/Classes/structSaverInfo.html">SaverInfo</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-getsaverinfo">getSaverInfo</a></strong>() const override<br>Return metadata for all save operations this loader supports.</td>
 </tr>
 <tr class="even">
 <td>virtual std::string</td>
@@ -463,14 +473,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>virtual <a href="../../api_generated/Classes/structBatchLoadResult.html">BatchLoadResult</a></td>
 <td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-loadbatch">loadBatch</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Load multiple data objects from a single file.</td>
 </tr>
-<tr class="even">
-<td>virtual <a href="../../api_generated/Classes/structLoadResult.html">LoadResult</a></td>
-<td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-save">save</a></strong>(std::string const &amp; , <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> , nlohmann::json const &amp; , void const * ) const<br>Save data to file (optional - not all loaders support saving).</td>
-</tr>
-<tr class="odd">
-<td>virtual std::vector&lt; <a href="../../api_generated/Classes/structSaverInfo.html">SaverInfo</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-getsaverinfo">getSaverInfo</a></strong>() const<br>Return metadata for all save operations this loader supports.</td>
-</tr>
 </tbody>
 </table>
 </section>
@@ -500,28 +502,45 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Load data from .npy file.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-load">IFormatLoader::load</a></p>
 </section>
+<section id="function-save" class="level3">
+<h3 class="anchored" data-anchor-id="function-save">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> LoadResult save<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> <span class="at">const</span> <span class="op">*</span> data</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save data to .npy file.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-save">IFormatLoader::save</a></p>
+</section>
 <section id="function-supportsformat" class="level3">
 <h3 class="anchored" data-anchor-id="function-supportsformat">function supportsFormat</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsFormat<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsFormat<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this loader supports the format/dataType combination.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-supportsformat">IFormatLoader::supportsFormat</a></p>
 </section>
 <section id="function-getloaderinfo" class="level3">
 <h3 class="anchored" data-anchor-id="function-getloaderinfo">function getLoaderInfo</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> LoaderInfo <span class="op">&gt;</span> getLoaderInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> LoaderInfo <span class="op">&gt;</span> getLoaderInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return metadata for all load operations this loader supports.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloaderinfo">IFormatLoader::getLoaderInfo</a></p>
 </section>
+<section id="function-getsaverinfo" class="level3">
+<h3 class="anchored" data-anchor-id="function-getsaverinfo">function getSaverInfo</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> SaverInfo <span class="op">&gt;</span> getSaverInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return metadata for all save operations this loader supports.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getsaverinfo">IFormatLoader::getSaverInfo</a></p>
+</section>
 <section id="function-getloadername" class="level3">
 <h3 class="anchored" data-anchor-id="function-getloadername">function getLoaderName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getLoaderName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getLoaderName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get loader name for logging.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloadername">IFormatLoader::getLoaderName</a></p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:30 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:55 +0000</p>
 
 
 </section>

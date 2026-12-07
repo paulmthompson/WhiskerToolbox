@@ -395,7 +395,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="srcioformatsopencvmaskdatamask_data_image_schema.cpp" class="level1">
 <h1>src/IO/formats/OpenCV/maskdata/Mask_Data_Image_Schema.cpp</h1>
-<p><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for OpenCV binary image <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> options.</p>
+<p><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for OpenCV binary image <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> formats.</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
 <table class="caption-top table">
@@ -442,54 +442,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>ImageMaskLoaderOptions<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"directory_path"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Directory containing one image per frame; filenames encode the frame index"</span><span class="op">;</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"file_pattern"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Glob to match files under directory_path (e.g. *.png, *.jpg; formats supported by Qt QImage)"</span><span class="op">;</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"filename_prefix"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional text before the frame number in each filename (e.g. mask_ for mask_0001.png)"</span><span class="op">;</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">&amp;</span> padding <span class="op">=</span> requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_number_padding"</span><span class="op">);</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>        padding<span class="op">.</span>tooltip <span class="op">=</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Expected digit count for frame numbers in filenames; 0 allows unpadded numbers"</span><span class="op">;</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>        padding<span class="op">.</span>min_value <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>        padding<span class="op">.</span>max_value <span class="op">=</span> <span class="fl">12.0</span><span class="op">;</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>ImageMaskLoadFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"file_pattern"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Glob to match image files in the directory (e.g. *.png, *.bmp, *.tiff)"</span><span class="op">;</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"filename_prefix"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional text before the frame number in each filename (e.g. mask_ for mask_0001.png)"</span><span class="op">;</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_number_padding"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Expected digit count for frame numbers in filenames; 0 allows unpadded numbers"</span><span class="op">;</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"threshold_value"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Grayscale threshold (0-255); pixels at or above this value count as mask"</span><span class="op">;</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"invert_mask"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>                <span class="st">"If true, swap which intensities are treated as foreground mask"</span><span class="op">;</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">&amp;</span> threshold <span class="op">=</span> requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"threshold_value"</span><span class="op">);</span></span>
-<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>        threshold<span class="op">.</span>tooltip <span class="op">=</span></span>
-<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Grayscale threshold (0-255); pixels at or above this value count as mask"</span><span class="op">;</span></span>
-<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>        threshold<span class="op">.</span>min_value <span class="op">=</span> <span class="fl">0.0</span><span class="op">;</span></span>
-<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>        threshold<span class="op">.</span>max_value <span class="op">=</span> <span class="fl">255.0</span><span class="op">;</span></span>
-<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"invert_mask"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>                <span class="st">"If true, swap which intensities are treated as foreground mask"</span><span class="op">;</span></span>
-<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>ParameterSchema getImageMaskSaverSchema<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
-<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
-<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>ImageMaskSaverOptions<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"parent_dir"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Directory where binary image files will be saved"</span><span class="op">;</span></span>
-<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_format"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Image format (e.g., PNG, BMP, TIFF)"</span><span class="op">;</span></span>
-<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"filename_prefix"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional prefix before the frame number in filenames"</span><span class="op">;</span></span>
-<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_number_padding"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Number of digits for zero-padding frame numbers"</span><span class="op">;</span></span>
-<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_width"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Width of the output images in pixels"</span><span class="op">;</span></span>
-<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_height"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Height of the output images in pixels"</span><span class="op">;</span></span>
-<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"background_value"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Pixel value for background (non-mask) pixels (0-255)"</span><span class="op">;</span></span>
-<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"mask_value"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Pixel value for mask pixels (0-255)"</span><span class="op">;</span></span>
-<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"overwrite_existing"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a>                <span class="st">"If true, overwrite existing files; if false, skip them"</span><span class="op">;</span></span>
-<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>ParameterSchema getImageMaskSaverSchema<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>ImageMaskSaveFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_format"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Output image format (PNG, BMP, TIFF, JPG)"</span><span class="op">;</span></span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"filename_prefix"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional prefix before the frame number in filenames"</span><span class="op">;</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_number_padding"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Number of digits for zero-padding frame numbers"</span><span class="op">;</span></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_width"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Width of the output images in pixels"</span><span class="op">;</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"image_height"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Height of the output images in pixels"</span><span class="op">;</span></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"background_value"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Pixel value for background (non-mask) pixels (0-255)"</span><span class="op">;</span></span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"mask_value"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Pixel value for mask pixels (0-255)"</span><span class="op">;</span></span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"overwrite_existing"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>                <span class="st">"If true, overwrite existing files; if false, skip them"</span><span class="op">;</span></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>

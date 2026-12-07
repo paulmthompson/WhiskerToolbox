@@ -394,7 +394,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="srcioformatshdf5maskdatamask_data_hdf5_schema.cpp" class="level1">
 <h1>src/IO/formats/HDF5/maskdata/Mask_Data_HDF5_Schema.cpp</h1>
-<p><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for HDF5 <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> loader options.</p>
+<p><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for <a href="../../api_generated/Classes/structHDF5MaskLoadFormat.html">HDF5MaskLoadFormat</a>.</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
 <table class="caption-top table">
@@ -407,7 +407,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
-<td><strong><a href="../../api_generated/Files/Mask__Data__HDF5__Schema_8cpp.html#function-gethdf5maskloaderschema">getHDF5MaskLoaderSchema</a></strong>()<br>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structHDF5MaskLoaderOptions.html">HDF5MaskLoaderOptions</a>.</td>
+<td><strong><a href="../../api_generated/Files/Mask__Data__HDF5__Schema_8cpp.html#function-gethdf5maskloaderschema">getHDF5MaskLoaderSchema</a></strong>()<br>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structHDF5MaskLoadFormat.html">HDF5MaskLoadFormat</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -417,7 +417,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-gethdf5maskloaderschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-gethdf5maskloaderschema">function getHDF5MaskLoaderSchema</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>ParameterSchema getHDF5MaskLoaderSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structHDF5MaskLoaderOptions.html">HDF5MaskLoaderOptions</a>.</p>
+<p>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structHDF5MaskLoadFormat.html">HDF5MaskLoadFormat</a>.</p>
 </section>
 </section>
 <section id="source-code" class="level2">
@@ -432,19 +432,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>HDF5MaskLoaderOptions<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"filename"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Path to the HDF5 file containing frame indices and per-frame mask coordinate datasets"</span><span class="op">;</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for frame indices aligned with each mask (default: frames)"</span><span class="op">;</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"x_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for ragged x pixel coordinates per frame (default dataset name: widths)"</span><span class="op">;</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"y_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for ragged y pixel coordinates per frame (default dataset name: heights)"</span><span class="op">;</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>HDF5MaskLoadFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"frame_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for frame indices aligned with each mask (default: frames)"</span><span class="op">;</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"x_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for ragged x pixel coordinates per frame (default dataset name: widths)"</span><span class="op">;</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"y_key"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Dataset name for ragged y pixel coordinates per frame (default dataset name: heights)"</span><span class="op">;</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"width"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional image width in pixels associated with the loaded mask coordinates"</span><span class="op">;</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"height"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional image height in pixels associated with the loaded mask coordinates"</span><span class="op">;</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>

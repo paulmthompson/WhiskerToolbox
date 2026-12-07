@@ -363,10 +363,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
   <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
   <ul class="collapse">
-  <li><a href="#function-validate" id="toc-function-validate" class="nav-link" data-scroll-target="#function-validate">function validate</a></li>
-  <li><a href="#function-load_analog_series_from_csv" id="toc-function-load_analog_series_from_csv" class="nav-link" data-scroll-target="#function-load_analog_series_from_csv">function load_analog_series_from_csv</a></li>
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
   <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
+  <li><a href="#function-validate" id="toc-function-validate" class="nav-link" data-scroll-target="#function-validate">function validate</a></li>
+  <li><a href="#function-load_analog_series_from_csv" id="toc-function-load_analog_series_from_csv" class="nav-link" data-scroll-target="#function-load_analog_series_from_csv">function load_analog_series_from_csv</a></li>
+  <li><a href="#function-load-1" id="toc-function-load-1" class="nav-link" data-scroll-target="#function-load-1">function load</a></li>
+  <li><a href="#function-save-1" id="toc-function-save-1" class="nav-link" data-scroll-target="#function-save-1">function save</a></li>
   </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
@@ -411,7 +413,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a></strong> <br>Plain options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVAnalogLoadFormat.html">CSVAnalogLoadFormat</a></strong> <br>Path-free format options for loading <a href="">AnalogTimeSeries</a> data from CSV files.</td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCSVAnalogSaveFormat.html">CSVAnalogSaveFormat</a></strong> <br>Path-free format options for saving <a href="">AnalogTimeSeries</a> data to a CSV file.</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a></strong> <br>Legacy options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files (bundles filepath).</td>
 </tr>
 <tr class="even">
 <td>struct</td>
@@ -430,6 +440,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </thead>
 <tbody>
+<tr class="odd">
+<td>DATAMANAGERIO_EXPORT std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
+<td><strong><a href="../../api_generated/Files/Analog__Time__Series__CSV_8hpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structCSVAnalogLoadFormat.html">CSVAnalogLoadFormat</a> const &amp; format ={})<br>Load analog time series data from CSV using path-free format options.</td>
+</tr>
+<tr class="even">
+<td>DATAMANAGERIO_EXPORT bool</td>
+<td><strong><a href="../../api_generated/Files/Analog__Time__Series__CSV_8hpp.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> const * analog_data, <a href="../../api_generated/Classes/structCSVAnalogSaveFormat.html">CSVAnalogSaveFormat</a> const &amp; format ={})<br>Save <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to a CSV file using path-free format options.</td>
+</tr>
 <tr class="odd">
 <td>DATAMANAGERIO_EXPORT std::optional&lt; std::string &gt;</td>
 <td><strong><a href="../../api_generated/Files/Analog__Time__Series__CSV_8hpp.html#function-validate">validate</a></strong>(<a href="../../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a> const &amp; options)<br>Validate constraints on <a href="../../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a>.</td>
@@ -451,11 +469,43 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
+<section id="function-load" class="level3">
+<h3 class="anchored" data-anchor-id="function-load">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    CSVAnalogLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load analog time series data from CSV using path-free format options.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Path to the CSV file</li>
+<li><strong>format</strong> Format options (delimiter, header, column layout)</li>
+</ul>
+<p><strong>Return</strong>: Shared pointer to <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> object</p>
+</section>
+<section id="function-save" class="level3">
+<h3 class="anchored" data-anchor-id="function-save">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    CSVAnalogSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to a CSV file using path-free format options.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Destination CSV file path.</li>
+<li><strong>analog_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to save (non-owning, caller retains ownership).</li>
+<li><strong>format</strong> Format options (delimiters, header, precision).</li>
+</ul>
+<p><strong>Return</strong>: true on success, false on I/O error.</p>
+<p><strong>Precondition</strong>: analog_data must not be null.</p>
+<p>Uses atomic writes: data is written to a temporary file and then renamed over the target to prevent corruption on crash.</p>
+</section>
 <section id="function-validate" class="level3">
 <h3 class="anchored" data-anchor-id="function-validate">function validate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validate<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validate<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Validate constraints on <a href="../../api_generated/Classes/structCSVAnalogLoaderOptions.html">CSVAnalogLoaderOptions</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -465,9 +515,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-load_analog_series_from_csv" class="level3">
 <h3 class="anchored" data-anchor-id="function-load_analog_series_from_csv">function load_analog_series_from_csv</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> load_analog_series_from_csv<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> load_analog_series_from_csv<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>load_analog_series_from_csv</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -476,11 +526,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: a vector of floats representing the analog time series</p>
 <p>Loads an analog time series from a CSV file assuming a single column of data. The time is assumed to be the line number (0-indexed).</p>
 </section>
-<section id="function-load" class="level3">
-<h3 class="anchored" data-anchor-id="function-load">function load</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="function-load-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-load-1">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load analog time series data from CSV using specified options.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -488,12 +538,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Shared pointer to <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> object</p>
 </section>
-<section id="function-save" class="level3">
-<h3 class="anchored" data-anchor-id="function-save">function save</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    CSVAnalogSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="function-save-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-save-1">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    CSVAnalogSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to a CSV file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -507,56 +557,80 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef ANALOG_TIME_SERIES_CSV_HPP</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define ANALOG_TIME_SERIES_CSV_HPP</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderOptionsConcepts.hpp"</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> AnalogTimeSeries<span class="op">;</span></span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogLoaderOptions <span class="op">{</span></span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>            </span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>     </span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>         </span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> single_column_format <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> time_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>             </span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> data_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span>             </span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time validation that CSVAnalogLoaderOptions conforms to loader requirements</span></span>
-<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span>Neuralyzer<span class="op">::</span>ValidLoaderOptions<span class="op">&lt;</span>CSVAnalogLoaderOptions<span class="op">&gt;,</span></span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>              <span class="st">"CSVAnalogLoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields"</span><span class="op">);</span></span>
-<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">(</span>CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
-<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> load_analog_series_from_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">);</span></span>
-<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;</span> load<span class="op">(</span>CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
-<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogSaverOptions <span class="op">{</span></span>
-<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename <span class="op">=</span> <span class="st">"analog_output.csv"</span><span class="op">;</span></span>
-<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
-<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Time,Data"</span><span class="op">;</span></span>
-<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span>
-<span id="cb5-43"><a href="#cb5-43" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-45"><a href="#cb5-45" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
-<span id="cb5-46"><a href="#cb5-46" aria-hidden="true" tabindex="-1"></a>                               CSVAnalogSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb5-47"><a href="#cb5-47" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-48"><a href="#cb5-48" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ANALOG_TIME_SERIES_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef ANALOG_TIME_SERIES_CSV_HPP</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define ANALOG_TIME_SERIES_CSV_HPP</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderOptionsConcepts.hpp"</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/FieldTypes.hpp"</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> AnalogTimeSeries<span class="op">;</span></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogLoadFormat <span class="op">{</span></span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>                         </span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> single_column_format <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                </span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>NonNegativeInt time_column<span class="op">{</span><span class="dv">0</span><span class="op">};</span> </span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>NonNegativeInt data_column<span class="op">{</span><span class="dv">1</span><span class="op">};</span> </span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogSaveFormat <span class="op">{</span></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>LineDelimiter line_delim<span class="op">{</span><span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">};</span></span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                          </span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Time,Data"</span><span class="op">;</span>                </span>
+<span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>BoundedInt<span class="op">&lt;</span><span class="dv">0</span><span class="op">,</span> <span class="dv">15</span><span class="op">&gt;</span> precision<span class="op">{</span><span class="dv">2</span><span class="op">};</span></span>
+<span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-33"><a href="#cb7-33" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;</span> load<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb7-34"><a href="#cb7-34" aria-hidden="true" tabindex="-1"></a>                                                            CSVAnalogLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb7-35"><a href="#cb7-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-36"><a href="#cb7-36" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb7-37"><a href="#cb7-37" aria-hidden="true" tabindex="-1"></a>                               AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb7-38"><a href="#cb7-38" aria-hidden="true" tabindex="-1"></a>                               CSVAnalogSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb7-39"><a href="#cb7-39" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-40"><a href="#cb7-40" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogLoaderOptions <span class="op">{</span></span>
+<span id="cb7-41"><a href="#cb7-41" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span>            </span>
+<span id="cb7-42"><a href="#cb7-42" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span>     </span>
+<span id="cb7-43"><a href="#cb7-43" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>         </span>
+<span id="cb7-44"><a href="#cb7-44" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> single_column_format <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb7-45"><a href="#cb7-45" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> time_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>             </span>
+<span id="cb7-46"><a href="#cb7-46" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> data_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span>             </span>
+<span id="cb7-47"><a href="#cb7-47" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-48"><a href="#cb7-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-49"><a href="#cb7-49" aria-hidden="true" tabindex="-1"></a><span class="co">// Compile-time validation that CSVAnalogLoaderOptions conforms to loader requirements</span></span>
+<span id="cb7-50"><a href="#cb7-50" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span>Neuralyzer<span class="op">::</span>ValidLoaderOptions<span class="op">&lt;</span>CSVAnalogLoaderOptions<span class="op">&gt;,</span></span>
+<span id="cb7-51"><a href="#cb7-51" aria-hidden="true" tabindex="-1"></a>              <span class="st">"CSVAnalogLoaderOptions must have 'filepath' field and must not have 'data_type' or 'name' fields"</span><span class="op">);</span></span>
+<span id="cb7-52"><a href="#cb7-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-53"><a href="#cb7-53" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">(</span>CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
+<span id="cb7-54"><a href="#cb7-54" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-55"><a href="#cb7-55" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> load_analog_series_from_csv<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filename<span class="op">);</span></span>
+<span id="cb7-56"><a href="#cb7-56" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-57"><a href="#cb7-57" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;</span> load<span class="op">(</span>CSVAnalogLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
+<span id="cb7-58"><a href="#cb7-58" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-59"><a href="#cb7-59" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogSaverOptions <span class="op">{</span></span>
+<span id="cb7-60"><a href="#cb7-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename <span class="op">=</span> <span class="st">"analog_output.csv"</span><span class="op">;</span></span>
+<span id="cb7-61"><a href="#cb7-61" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
+<span id="cb7-62"><a href="#cb7-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb7-63"><a href="#cb7-63" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb7-64"><a href="#cb7-64" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb7-65"><a href="#cb7-65" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Time,Data"</span><span class="op">;</span></span>
+<span id="cb7-66"><a href="#cb7-66" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span>
+<span id="cb7-67"><a href="#cb7-67" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-68"><a href="#cb7-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-69"><a href="#cb7-69" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb7-70"><a href="#cb7-70" aria-hidden="true" tabindex="-1"></a>                               CSVAnalogSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb7-71"><a href="#cb7-71" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-72"><a href="#cb7-72" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ANALOG_TIME_SERIES_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>

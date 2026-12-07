@@ -374,13 +374,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-extractschemaimpl" id="toc-function-extractschemaimpl" class="nav-link" data-scroll-target="#function-extractschemaimpl">function extractSchemaImpl</a></li>
   <li><a href="#function-makevariantalternative" id="toc-function-makevariantalternative" class="nav-link" data-scroll-target="#function-makevariantalternative">function makeVariantAlternative</a></li>
   <li><a href="#function-processtaggedunion" id="toc-function-processtaggedunion" class="nav-link" data-scroll-target="#function-processtaggedunion">function processTaggedUnion</a></li>
+  <li><a href="#function-inspectfields" id="toc-function-inspectfields" class="nav-link" data-scroll-target="#function-inspectfields">function inspectFields</a></li>
   <li><a href="#function-extractrawparameterschema" id="toc-function-extractrawparameterschema" class="nav-link" data-scroll-target="#function-extractrawparameterschema">function extractRawParameterSchema</a></li>
   <li><a href="#function-extractparameterschema" id="toc-function-extractparameterschema" class="nav-link" data-scroll-target="#function-extractparameterschema">function extractParameterSchema</a></li>
   <li><a href="#function-extractparameterschema-1" id="toc-function-extractparameterschema-1" class="nav-link" data-scroll-target="#function-extractparameterschema-1">function extractParameterSchema</a></li>
+  <li><a href="#function-validatefieldsimpl" id="toc-function-validatefieldsimpl" class="nav-link" data-scroll-target="#function-validatefieldsimpl">function validateFieldsImpl</a></li>
+  <li><a href="#function-validatefields" id="toc-function-validatefields" class="nav-link" data-scroll-target="#function-validatefields">function validateFields</a></li>
   <li><a href="#function-requirefield" id="toc-function-requirefield" class="nav-link" data-scroll-target="#function-requirefield">function requireField</a></li>
   </ul></li>
   <li><a href="#attributes-documentation" id="toc-attributes-documentation" class="nav-link" data-scroll-target="#attributes-documentation">Attributes Documentation</a>
   <ul class="collapse">
+  <li><a href="#variable-is_std_optional_v" id="toc-variable-is_std_optional_v" class="nav-link" data-scroll-target="#variable-is_std_optional_v">variable is_std_optional_v</a></li>
+  <li><a href="#variable-is_rfl_flatten_v" id="toc-variable-is_rfl_flatten_v" class="nav-link" data-scroll-target="#variable-is_rfl_flatten_v">variable is_rfl_flatten_v</a></li>
   <li><a href="#variable-is_std_vector_v" id="toc-variable-is_std_vector_v" class="nav-link" data-scroll-target="#variable-is_std_vector_v">variable is_std_vector_v</a></li>
   <li><a href="#variable-is_tagged_union_v" id="toc-variable-is_tagged_union_v" class="nav-link" data-scroll-target="#variable-is_tagged_union_v">variable is_tagged_union_v</a></li>
   <li><a href="#variable-nouihints" id="toc-variable-nouihints" class="nav-link" data-scroll-target="#variable-nouihints">variable NoUIHints</a></li>
@@ -426,11 +431,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1is__std__optional.html">parameter_schema::detail::is_std_optional</a></strong> <br>Detect std::optional<t> at compile time.</t></td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1is__std__optional_3_01std_1_1optional_3_01T_01_4_01_4.html">parameter_schema::detail::is_std_optional&lt; std::optional&lt; T &gt; &gt;</a></strong></td>
+</tr>
+<tr class="odd">
+<td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1unwrap__optional.html">parameter_schema::detail::unwrap_optional</a></strong> <br>Unwrap std::optional<t> to T; identity for non-optional types.</t></td>
 </tr>
 <tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1unwrap__optional_3_01std_1_1optional_3_01T_01_4_01_4.html">parameter_schema::detail::unwrap_optional&lt; std::optional&lt; T &gt; &gt;</a></strong></td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1is__rfl__flatten.html">parameter_schema::detail::is_rfl_flatten</a></strong> <br>Detect rfl::Flatten<t> at compile time.</t></td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1is__rfl__flatten_3_01rfl_1_1Flatten_3_01T_01_4_01_4.html">parameter_schema::detail::is_rfl_flatten&lt; rfl::Flatten&lt; T &gt; &gt;</a></strong></td>
 </tr>
 <tr class="odd">
 <td>struct</td>
@@ -519,18 +540,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-processtaggedunion">processTaggedUnion</a></strong>(rfl::TaggedUnion&lt; _disc, Ts… &gt; const * , <a href="../../api_generated/Classes/structParameterFieldDescriptor.html">ParameterFieldDescriptor</a> &amp; desc)<br>Process all alternatives in a TaggedUnion and populate the field descriptor.</td>
 </tr>
 <tr class="odd">
+<td>template &lt;typename T &gt; <br>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-inspectfields">inspectFields</a></strong>(T const &amp; instance, <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema, size_t &amp; field_idx)</td>
+</tr>
+<tr class="even">
 <td>template &lt;typename Params &gt; <br><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-extractrawparameterschema">extractRawParameterSchema</a></strong>()<br>Extract a raw <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> from a reflect-cpp struct without UI annotations.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>template &lt;typename Params ,typename Annotator &gt; <br><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-extractparameterschema">extractParameterSchema</a></strong>(Annotator &amp;&amp; annotate)<br>Extract a <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> and apply an explicit annotator callable.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>template &lt;typename Params &gt; <br><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-extractparameterschema">extractParameterSchema</a></strong>(<a href="../../api_generated/Classes/structparameter__schema_1_1detail_1_1NoUIHintsTag.html">NoUIHintsTag</a> )<br>Explicitly extract a <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> with no UI hints.</td>
 </tr>
+<tr class="odd">
+<td>template &lt;typename Params &gt; <br>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-validatefieldsimpl">validateFieldsImpl</a></strong>(Params const &amp; obj, std::string const &amp; prefix, std::optional&lt; std::string &gt; &amp; first_error)</td>
+</tr>
 <tr class="even">
+<td>template &lt;typename Params &gt; <br>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-validatefields">validateFields</a></strong>(Params const &amp; obj)<br>Validate all fields in a reflectable parameter struct that satisfy [ValidatableFieldType].</td>
+</tr>
+<tr class="odd">
 <td><a href="../../api_generated/Classes/structParameterFieldDescriptor.html">ParameterFieldDescriptor</a> &amp;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-requirefield">requireField</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema, std::string const &amp; name)<br>Look up a field descriptor by name, failing loudly if it does not exist.</td>
 </tr>
@@ -547,6 +580,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </thead>
 <tbody>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#variable-is-std-optional-v">is_std_optional_v</a></strong></td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#variable-is-rfl-flatten-v">is_rfl_flatten_v</a></strong></td>
+</tr>
 <tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#variable-is-std-vector-v">is_std_vector_v</a></strong></td>
@@ -608,10 +649,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Process all alternatives in a TaggedUnion and populate the field descriptor.</p>
 </section>
+<section id="function-inspectfields" class="level3">
+<h3 class="anchored" data-anchor-id="function-inspectfields">function inspectFields</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> inspectFields<span class="op">(</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    T <span class="at">const</span> <span class="op">&amp;</span> instance<span class="op">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema<span class="op">,</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> <span class="op">&amp;</span> field_idx</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Recursively inspect compile-time field types via rfl::to_view, flattening rfl::Flatten<sub> in lockstep with rfl::fields<params>().</params></sub></p>
+</section>
 <section id="function-extractrawparameterschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-extractrawparameterschema">function extractRawParameterSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractRawParameterSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractRawParameterSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Extract a raw <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> from a reflect-cpp struct without UI annotations.</p>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
@@ -621,11 +672,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-extractparameterschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-extractparameterschema">function extractParameterSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">,</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Annotator <span class="op">&gt;</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractParameterSchema<span class="op">(</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    Annotator <span class="op">&amp;&amp;</span> annotate</span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">,</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Annotator <span class="op">&gt;</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractParameterSchema<span class="op">(</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    Annotator <span class="op">&amp;&amp;</span> annotate</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Extract a <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> and apply an explicit annotator callable.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -641,10 +692,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-extractparameterschema-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-extractparameterschema-1">function extractParameterSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractParameterSchema<span class="op">(</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    NoUIHintsTag </span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>ParameterSchema extractParameterSchema<span class="op">(</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    NoUIHintsTag </span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Explicitly extract a <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> with no UI hints.</p>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
@@ -652,12 +703,39 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Unannotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></p>
 </section>
+<section id="function-validatefieldsimpl" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatefieldsimpl">function validateFieldsImpl</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> validateFieldsImpl<span class="op">(</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    Params <span class="at">const</span> <span class="op">&amp;</span> obj<span class="op">,</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> prefix<span class="op">,</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="op">&amp;</span> first_error</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-validatefields" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatefields">function validateFields</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateFields<span class="op">(</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    Params <span class="at">const</span> <span class="op">&amp;</span> obj</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate all fields in a reflectable parameter struct that satisfy [ValidatableFieldType].</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>obj</strong> Instance to validate</li>
+</ul>
+<p><strong>Template Parameters</strong>:</p>
+<ul>
+<li><strong>Params</strong> Reflectable struct type</li>
+</ul>
+<p><strong>Return</strong>: Error message on first invalid field, or std::nullopt when valid</p>
+<p>Walks <code>rfl::to_view(obj)</code> recursively (including <code>rfl::Flatten&lt;Sub&gt;</code>, plain nested structs, and engaged <code>std::optional&lt;T&gt;</code> fields) and checks <code>isValid()</code> on every validatable field. Returns the first validation error message, or <code>std::nullopt</code> if every field is valid.</p>
+</section>
 <section id="function-requirefield" class="level3">
 <h3 class="anchored" data-anchor-id="function-requirefield">function requireField</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>ParameterFieldDescriptor <span class="op">&amp;</span> requireField<span class="op">(</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema<span class="op">,</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>ParameterFieldDescriptor <span class="op">&amp;</span> requireField<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema<span class="op">,</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Look up a field descriptor by name, failing loudly if it does not exist.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -670,20 +748,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="attributes-documentation">Attributes Documentation</h2>
+<section id="variable-is_std_optional_v" class="level3">
+<h3 class="anchored" data-anchor-id="variable-is_std_optional_v">variable is_std_optional_v</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_std_optional_v <span class="op">=</span> is_std_optional<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-is_rfl_flatten_v" class="level3">
+<h3 class="anchored" data-anchor-id="variable-is_rfl_flatten_v">variable is_rfl_flatten_v</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_rfl_flatten_v <span class="op">=</span> is_rfl_flatten<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="variable-is_std_vector_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_std_vector_v">variable is_std_vector_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_std_vector_v <span class="op">=</span> is_std_vector<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_std_vector_v <span class="op">=</span> is_std_vector<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-is_tagged_union_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_tagged_union_v">variable is_tagged_union_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_tagged_union_v <span class="op">=</span> is_tagged_union<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_tagged_union_v <span class="op">=</span> is_tagged_union<span class="op">&lt;</span>T<span class="op">&gt;::</span>value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-nouihints" class="level3">
 <h3 class="anchored" data-anchor-id="variable-nouihints">variable NoUIHints</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>NoUIHintsTag NoUIHints <span class="op">{};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>NoUIHintsTag NoUIHints <span class="op">{};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Pass to extractParameterSchema<params>(NoUIHints) when no UI annotations are needed.</params></p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:31 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:57 +0000</p>
 
 
 </section>

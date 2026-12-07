@@ -407,7 +407,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>enum class</td>
-<td><strong><a href="../../api_generated/Files/PathFieldKind_8hpp.html#enum-pathfieldkind">PathFieldKind</a></strong> { None, FilePath, DirectoryPath}<br>How <a href="../../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a> renders a string field as a filesystem path.</td>
+<td><strong><a href="../../api_generated/Files/PathFieldKind_8hpp.html#enum-pathfieldkind">PathFieldKind</a></strong> { None, FilePath, SaveFilePath, DirectoryPath}<br>How <a href="../../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a> renders a string field as a filesystem path.</td>
 </tr>
 </tbody>
 </table>
@@ -436,6 +436,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>File open dialog + line edit.</td>
 </tr>
 <tr class="odd">
+<td>SaveFilePath</td>
+<td></td>
+<td>File save dialog + line edit.</td>
+</tr>
+<tr class="even">
 <td>DirectoryPath</td>
 <td></td>
 <td>Directory picker + line edit.</td>
@@ -452,14 +457,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define NEURALYZER_PATH_FIELD_KIND_HPP</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> PathFieldKind <span class="op">{</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    None<span class="op">,</span>           </span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    FilePath<span class="op">,</span>       </span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    DirectoryPath   </span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// NEURALYZER_PATH_FIELD_KIND_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    None<span class="op">,</span>        </span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    FilePath<span class="op">,</span>    </span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    SaveFilePath<span class="op">,</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    DirectoryPath</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// NEURALYZER_PATH_FIELD_KIND_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>

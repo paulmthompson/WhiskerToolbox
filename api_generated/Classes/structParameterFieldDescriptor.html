@@ -371,6 +371,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-is_exclusive_min" id="toc-variable-is_exclusive_min" class="nav-link" data-scroll-target="#variable-is_exclusive_min">variable is_exclusive_min</a></li>
   <li><a href="#variable-is_exclusive_max" id="toc-variable-is_exclusive_max" class="nav-link" data-scroll-target="#variable-is_exclusive_max">variable is_exclusive_max</a></li>
   <li><a href="#variable-allowed_values" id="toc-variable-allowed_values" class="nav-link" data-scroll-target="#variable-allowed_values">variable allowed_values</a></li>
+  <li><a href="#variable-allowed_value_labels" id="toc-variable-allowed_value_labels" class="nav-link" data-scroll-target="#variable-allowed_value_labels">variable allowed_value_labels</a></li>
   <li><a href="#variable-default_value_json" id="toc-variable-default_value_json" class="nav-link" data-scroll-target="#variable-default_value_json">variable default_value_json</a></li>
   <li><a href="#variable-tooltip" id="toc-variable-tooltip" class="nav-link" data-scroll-target="#variable-tooltip">variable tooltip</a></li>
   <li><a href="#variable-group" id="toc-variable-group" class="nav-link" data-scroll-target="#variable-group">variable group</a></li>
@@ -385,6 +386,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-include_none_sentinel" id="toc-variable-include_none_sentinel" class="nav-link" data-scroll-target="#variable-include_none_sentinel">variable include_none_sentinel</a></li>
   <li><a href="#variable-path_field_kind" id="toc-variable-path_field_kind" class="nav-link" data-scroll-target="#variable-path_field_kind">variable path_field_kind</a></li>
   <li><a href="#variable-file_dialog_id" id="toc-variable-file_dialog_id" class="nav-link" data-scroll-target="#variable-file_dialog_id">variable file_dialog_id</a></li>
+  <li><a href="#variable-file_filter" id="toc-variable-file_filter" class="nav-link" data-scroll-target="#variable-file_filter">variable file_filter</a></li>
+  <li><a href="#variable-nested_schema" id="toc-variable-nested_schema" class="nav-link" data-scroll-target="#variable-nested_schema">variable nested_schema</a></li>
   <li><a href="#variable-is_variant" id="toc-variable-is_variant" class="nav-link" data-scroll-target="#variable-is_variant">variable is_variant</a></li>
   <li><a href="#variable-variant_discriminator" id="toc-variable-variant_discriminator" class="nav-link" data-scroll-target="#variable-variant_discriminator">variable variant_discriminator</a></li>
   <li><a href="#variable-variant_alternatives" id="toc-variable-variant_alternatives" class="nav-link" data-scroll-target="#variable-variant_alternatives">variable variant_alternatives</a></li>
@@ -466,70 +469,82 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-allowed-values">allowed_values</a></strong></td>
 </tr>
 <tr class="even">
+<td>std::vector&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-allowed-value-labels">allowed_value_labels</a></strong></td>
+</tr>
+<tr class="odd">
 <td>std::optional&lt; std::string &gt;</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-default-value-json">default_value_json</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-tooltip">tooltip</a></strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-group">group</a></strong> <br>For grouping fields in the UI.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-advanced">is_advanced</a></strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-hidden">is_hidden</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-display-order">display_order</a></strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-optional">is_optional</a></strong> <br>True for std::optional<t> fields.</t></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-bound">is_bound</a></strong> <br>True if typically populated from PipelineValueStore.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-vector">is_vector</a></strong> <br>True for std::vector<t> fields.</t></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-vector-element-type">vector_element_type</a></strong> <br>Inner type: “float”, “int”, “std::string” (only valid when is_vector).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-dynamic-combo">dynamic_combo</a></strong> <br>If true, create QComboBox even with empty allowed_values.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-include-none-sentinel">include_none_sentinel</a></strong> <br>If true, prepend “(None)” sentinel to combo.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Files/PathFieldKind_8hpp.html#enum-pathfieldkind">PathFieldKind</a></td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-path-field-kind">path_field_kind</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-file-dialog-id">file_dialog_id</a></strong> <br><a href="">AppFileDialog</a> session id when path_field_kind != None.</td>
 </tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-file-filter">file_filter</a></strong> <br>Optional Qt file dialog filter (e.g., “CSV Files (<em>.csv);;All Files (</em>)”).</td>
+</tr>
 <tr class="even">
+<td><a href="../../api_generated/Classes/structNestedSchemaPtr.html">NestedSchemaPtr</a></td>
+<td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-nested-schema">nested_schema</a></strong> <br>Sub-schema for a plain nested reflectable struct field.</td>
+</tr>
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-is-variant">is_variant</a></strong> <br>True for rfl::TaggedUnion fields.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-variant-discriminator">variant_discriminator</a></strong> <br>Discriminator field name (e.g., “model”).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structVariantAlternative.html">VariantAlternative</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/structParameterFieldDescriptor.html#variable-variant-alternatives">variant_alternatives</a></strong> <br>One entry per union alternative.</td>
 </tr>
@@ -578,88 +593,103 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="variable-allowed_values">variable allowed_values</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> allowed_values<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="variable-allowed_value_labels" class="level3">
+<h3 class="anchored" data-anchor-id="variable-allowed_value_labels">variable allowed_value_labels</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> allowed_value_labels<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional human-readable display labels parallel to allowed_values. When entry i is present and non-empty, UI widgets display allowed_value_labels[i] while serializing allowed_values[i] (useful for “,”“,”“,” “).</p>
+</section>
 <section id="variable-default_value_json" class="level3">
 <h3 class="anchored" data-anchor-id="variable-default_value_json">variable default_value_json</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> default_value_json<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> default_value_json<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-tooltip" class="level3">
 <h3 class="anchored" data-anchor-id="variable-tooltip">variable tooltip</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string tooltip<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string tooltip<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-group" class="level3">
 <h3 class="anchored" data-anchor-id="variable-group">variable group</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string group<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string group<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>For grouping fields in the UI.</p>
 </section>
 <section id="variable-is_advanced" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_advanced">variable is_advanced</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_advanced <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_advanced <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Collapsed by default in the UI</p>
 </section>
 <section id="variable-is_hidden" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_hidden">variable is_hidden</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_hidden <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_hidden <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>When true, <a href="../../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a> omits the row but still serializes the field (using default widget state) so rfl JSON round-trips stay valid.</p>
 </section>
 <section id="variable-display_order" class="level3">
 <h3 class="anchored" data-anchor-id="variable-display_order">variable display_order</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> display_order <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> display_order <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-is_optional" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_optional">variable is_optional</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_optional <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_optional <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True for std::optional<t> fields.</t></p>
 </section>
 <section id="variable-is_bound" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_bound">variable is_bound</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_bound <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_bound <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True if typically populated from PipelineValueStore.</p>
 </section>
 <section id="variable-is_vector" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_vector">variable is_vector</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_vector <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_vector <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True for std::vector<t> fields.</t></p>
 </section>
 <section id="variable-vector_element_type" class="level3">
 <h3 class="anchored" data-anchor-id="variable-vector_element_type">variable vector_element_type</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string <span class="dt">vector_element_type</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string <span class="dt">vector_element_type</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Inner type: “float”, “int”, “std::string” (only valid when is_vector).</p>
 </section>
 <section id="variable-dynamic_combo" class="level3">
 <h3 class="anchored" data-anchor-id="variable-dynamic_combo">variable dynamic_combo</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> dynamic_combo <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> dynamic_combo <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>If true, create QComboBox even with empty allowed_values.</p>
 </section>
 <section id="variable-include_none_sentinel" class="level3">
 <h3 class="anchored" data-anchor-id="variable-include_none_sentinel">variable include_none_sentinel</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> include_none_sentinel <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> include_none_sentinel <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>If true, prepend “(None)” sentinel to combo.</p>
 </section>
 <section id="variable-path_field_kind" class="level3">
 <h3 class="anchored" data-anchor-id="variable-path_field_kind">variable path_field_kind</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>PathFieldKind path_field_kind <span class="op">=</span> PathFieldKind<span class="op">::</span>None<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>PathFieldKind path_field_kind <span class="op">=</span> PathFieldKind<span class="op">::</span>None<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-file_dialog_id" class="level3">
 <h3 class="anchored" data-anchor-id="variable-file_dialog_id">variable file_dialog_id</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string file_dialog_id<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string file_dialog_id<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><a href="">AppFileDialog</a> session id when path_field_kind != None.</p>
+</section>
+<section id="variable-file_filter" class="level3">
+<h3 class="anchored" data-anchor-id="variable-file_filter">variable file_filter</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string file_filter<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional Qt file dialog filter (e.g., “CSV Files (<em>.csv);;All Files (</em>)”).</p>
+</section>
+<section id="variable-nested_schema" class="level3">
+<h3 class="anchored" data-anchor-id="variable-nested_schema">variable nested_schema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>NestedSchemaPtr nested_schema<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Sub-schema for a plain nested reflectable struct field.</p>
 </section>
 <section id="variable-is_variant" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_variant">variable is_variant</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_variant <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_variant <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True for rfl::TaggedUnion fields.</p>
 </section>
 <section id="variable-variant_discriminator" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_discriminator">variable variant_discriminator</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string variant_discriminator<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string variant_discriminator<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Discriminator field name (e.g., “model”).</p>
 </section>
 <section id="variable-variant_alternatives" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_alternatives">variable variant_alternatives</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> VariantAlternative <span class="op">&gt;</span> variant_alternatives<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> VariantAlternative <span class="op">&gt;</span> variant_alternatives<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One entry per union alternative.</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:29 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:54 +0000</p>
 
 
 </section>

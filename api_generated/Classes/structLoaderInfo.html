@@ -368,6 +368,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-description" id="toc-variable-description" class="nav-link" data-scroll-target="#variable-description">variable description</a></li>
   <li><a href="#variable-supports_batch" id="toc-variable-supports_batch" class="nav-link" data-scroll-target="#variable-supports_batch">variable supports_batch</a></li>
   <li><a href="#variable-schema" id="toc-variable-schema" class="nav-link" data-scroll-target="#variable-schema">variable schema</a></li>
+  <li><a href="#variable-file_filter" id="toc-variable-file_filter" class="nav-link" data-scroll-target="#variable-file_filter">variable file_filter</a></li>
+  <li><a href="#variable-is_directory" id="toc-variable-is_directory" class="nav-link" data-scroll-target="#variable-is_directory">variable is_directory</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -430,6 +432,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Classes/structLoaderInfo.html#variable-schema">schema</a></strong> <br>Parameter schema for the loader options.</td>
 </tr>
+<tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structLoaderInfo.html#variable-file-filter">file_filter</a></strong> <br>File dialog filter (e.g., “CSV Files (<em>.csv </em>.txt);;All Files (*)“), empty for directories.</td>
+</tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structLoaderInfo.html#variable-is-directory">is_directory</a></strong> <br>True when the loader reads from a directory rather than a single file.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -465,8 +475,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="variable-schema">variable schema</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>ParameterSchema schema<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Parameter schema for the loader options.</p>
+</section>
+<section id="variable-file_filter" class="level3">
+<h3 class="anchored" data-anchor-id="variable-file_filter">variable file_filter</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string file_filter<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>File dialog filter (e.g., “CSV Files (<em>.csv </em>.txt);;All Files (*)“), empty for directories.</p>
+</section>
+<section id="variable-is_directory" class="level3">
+<h3 class="anchored" data-anchor-id="variable-is_directory">variable is_directory</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_directory <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>True when the loader reads from a directory rather than a single file.</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:29 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:54 +0000</p>
 
 
 </section>

@@ -376,6 +376,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-vector_element_type" id="toc-variable-vector_element_type" class="nav-link" data-scroll-target="#variable-vector_element_type">variable vector_element_type</a></li>
   <li><a href="#variable-multi_select_list" id="toc-variable-multi_select_list" class="nav-link" data-scroll-target="#variable-multi_select_list">variable multi_select_list</a></li>
   <li><a href="#variable-csv_input" id="toc-variable-csv_input" class="nav-link" data-scroll-target="#variable-csv_input">variable csv_input</a></li>
+  <li><a href="#variable-is_nested_struct" id="toc-variable-is_nested_struct" class="nav-link" data-scroll-target="#variable-is_nested_struct">variable is_nested_struct</a></li>
+  <li><a href="#variable-nested_group" id="toc-variable-nested_group" class="nav-link" data-scroll-target="#variable-nested_group">variable nested_group</a></li>
+  <li><a href="#variable-nested_sub_rows" id="toc-variable-nested_sub_rows" class="nav-link" data-scroll-target="#variable-nested_sub_rows">variable nested_sub_rows</a></li>
   <li><a href="#variable-is_variant" id="toc-variable-is_variant" class="nav-link" data-scroll-target="#variable-is_variant">variable is_variant</a></li>
   <li><a href="#variable-variant_discriminator" id="toc-variable-variant_discriminator" class="nav-link" data-scroll-target="#variable-variant_discriminator">variable variant_discriminator</a></li>
   <li><a href="#variable-variant_combo" id="toc-variable-variant_combo" class="nav-link" data-scroll-target="#variable-variant_combo">variable variant_combo</a></li>
@@ -480,25 +483,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-is-variant">is_variant</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-is-nested-struct">is_nested_struct</a></strong></td>
 </tr>
 <tr class="even">
+<td>QGroupBox *</td>
+<td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-nested-group">nested_group</a></strong> <br>Checkable when is_optional, plain group otherwise.</td>
+</tr>
+<tr class="odd">
+<td>std::vector&lt; FieldRow &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-nested-sub-rows">nested_sub_rows</a></strong></td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-is-variant">is_variant</a></strong></td>
+</tr>
+<tr class="odd">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-variant-discriminator">variant_discriminator</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>QComboBox *</td>
 <td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-variant-combo">variant_combo</a></strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>QStackedWidget *</td>
 <td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-variant-stack">variant_stack</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::vector&lt; std::vector&lt; FieldRow &gt; &gt;</td>
 <td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-variant-sub-rows">variant_sub_rows</a></strong> <br>One vector per alternative.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::vector&lt; std::string &gt;</td>
 <td><strong><a href="../../api_generated/Classes/structAutoParamWidget_1_1FieldRow.html#variable-variant-all-tags">variant_all_tags</a></strong> <br>All variant tags from schema.</td>
 </tr>
@@ -568,33 +583,46 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QLineEdit</span> <span class="op">*</span> csv_input <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Comma-separated input (for vector<int>, vector<float>, or free-form vector<string>).</string></float></int></p>
 </section>
+<section id="variable-is_nested_struct" class="level3">
+<h3 class="anchored" data-anchor-id="variable-is_nested_struct">variable is_nested_struct</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_nested_struct <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-nested_group" class="level3">
+<h3 class="anchored" data-anchor-id="variable-nested_group">variable nested_group</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QGroupBox</span> <span class="op">*</span> nested_group <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Checkable when is_optional, plain group otherwise.</p>
+</section>
+<section id="variable-nested_sub_rows" class="level3">
+<h3 class="anchored" data-anchor-id="variable-nested_sub_rows">variable nested_sub_rows</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> FieldRow <span class="op">&gt;</span> nested_sub_rows<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="variable-is_variant" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_variant">variable is_variant</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_variant <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_variant <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-variant_discriminator" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_discriminator">variable variant_discriminator</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string variant_discriminator<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string variant_discriminator<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-variant_combo" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_combo">variable variant_combo</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QComboBox</span> <span class="op">*</span> variant_combo <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QComboBox</span> <span class="op">*</span> variant_combo <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-variant_stack" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_stack">variable variant_stack</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QStackedWidget</span> <span class="op">*</span> variant_stack <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="ex">QStackedWidget</span> <span class="op">*</span> variant_stack <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-variant_sub_rows" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_sub_rows">variable variant_sub_rows</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> FieldRow <span class="op">&gt;</span> <span class="op">&gt;</span> variant_sub_rows<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> FieldRow <span class="op">&gt;</span> <span class="op">&gt;</span> variant_sub_rows<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One vector per alternative.</p>
 </section>
 <section id="variable-variant_all_tags" class="level3">
 <h3 class="anchored" data-anchor-id="variable-variant_all_tags">variable variant_all_tags</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> variant_all_tags<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> variant_all_tags<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>All variant tags from schema.</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:31 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:56 +0000</p>
 
 
 </section>

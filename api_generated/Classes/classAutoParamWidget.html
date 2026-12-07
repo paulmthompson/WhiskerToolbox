@@ -433,7 +433,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classAutoParamWidget.html#using-postedithook">PostEditHook</a></strong> <br>Callback type for post-edit hooks.</td>
 </tr>
 <tr class="even">
-<td>using std::function&lt; QString( QWidget *parent, QString dialog_id, QString caption, QString filter, QString fallback_dir, bool pick_directory)&gt;</td>
+<td>using std::function&lt; QString( QWidget *parent, QString dialog_id, QString caption, QString filter, QString fallback_dir, <a href="../../api_generated/Files/PathFieldKind_8hpp.html#enum-pathfieldkind">PathFieldKind</a> kind)&gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAutoParamWidget.html#using-filedialogopener">FileDialogOpener</a></strong> <br>Callback invoked when the user clicks Browse on a path field.</td>
 </tr>
 </tbody>
@@ -540,7 +540,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>            <span class="ex">QString</span> caption<span class="op">,</span></span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>            <span class="ex">QString</span> filter<span class="op">,</span></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>            <span class="ex">QString</span> fallback_dir<span class="op">,</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>            <span class="dt">bool</span> pick_directory<span class="op">)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>            PathFieldKind kind<span class="op">)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Callback invoked when the user clicks Browse on a path field.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -549,7 +549,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>caption</strong> Dialog window title</li>
 <li><strong>filter</strong> File filter when picking files; ignored for directories</li>
 <li><strong>fallback_dir</strong> Initial directory when no session memory exists</li>
-<li><strong>pick_directory</strong> True for directory picker, false for file open</li>
+<li><strong>kind</strong> Path dialog mode (FilePath, SaveFilePath, or DirectoryPath)</li>
 </ul>
 <p><strong>Return</strong>: Selected path, or empty if cancelled</p>
 </section>
@@ -602,6 +602,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>json</strong> JSON string to load values from</li>
 </ul>
 <p><strong>Return</strong>: true if parsing succeeded (partial updates still applied)</p>
+<p><strong>Note</strong>: Programmatic update: suppresses intermediate widget signals and does not emit <a href="../../api_generated/Classes/classAutoParamWidget.html#signal-parameterschanged">parametersChanged()</a>, so callers syncing from state will not trigger feedback loops.</p>
 </section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
@@ -659,7 +660,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Register a fallback directory resolver for a dialog id.</p>
 <p>Used when no session path memory exists yet. Typically registered once at app startup.</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:31 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:56 +0000</p>
 
 
 </section>

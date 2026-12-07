@@ -399,7 +399,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="csvanalogloaderoptions" class="level1">
 <h1>CSVAnalogLoaderOptions</h1>
-<p>Plain options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files. <a href="#detailed-description">More…</a></p>
+<p>Legacy options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files (bundles filepath). <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;Analog_Time_Series_CSV.hpp&gt;</code></p>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
@@ -441,7 +441,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVAnalogLoaderOptions<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Plain options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files.</p>
+<p>Legacy options struct for loading <a href="">AnalogTimeSeries</a> data from CSV files (bundles filepath).</p>
 <p><strong>Note</strong>: This struct conforms to ValidLoaderOptions concept.</p>
 <p>Omitted JSON fields receive their C++ default member initializers via <code>rfl::DefaultIfMissing</code>. Use <code>[validate()](/api_generated/Files/Analog__Time__Series__Binary_8cpp.md#function-validate)</code> to check range/delimiter constraints.</p>
 </section>
@@ -477,7 +477,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> data_column <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>0-based data column index when single_column_format is false (&gt;= 0)</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:29 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:55 +0000</p>
 
 
 </section>

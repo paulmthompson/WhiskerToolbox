@@ -400,7 +400,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="csveventloaderoptions" class="level1">
 <h1>CSVEventLoaderOptions</h1>
-<p>Options for loading <a href="">DigitalEventSeries</a> data from a CSV file. The CSV can have a single column with event timestamps, or multiple columns where one column contains timestamps and another contains identifiers.</p>
+<p>Legacy options for loading <a href="">DigitalEventSeries</a> data from a CSV file (bundles filepath).</p>
 <p><code>#include &lt;Digital_Event_Series_CSV.hpp&gt;</code></p>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
@@ -442,7 +442,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structCSVEventLoaderOptions.html#variable-scale-divide">scale_divide</a></strong> <br>If true, divide by scale instead of multiplying.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventLoaderOptions.html#variable-scale-divide">scale_divide</a></strong></td>
 </tr>
 </tbody>
 </table>
@@ -452,44 +452,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="variable-filepath" class="level3">
 <h3 class="anchored" data-anchor-id="variable-filepath">variable filepath</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The path to the CSV file to load.</p>
 </section>
 <section id="variable-delimiter" class="level3">
 <h3 class="anchored" data-anchor-id="variable-delimiter">variable delimiter</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The delimiter used between columns. Defaults to “,”.</p>
 </section>
 <section id="variable-has_header" class="level3">
 <h3 class="anchored" data-anchor-id="variable-has_header">variable has_header</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Whether the file has a header row that should be skipped. Defaults to false.</p>
 </section>
 <section id="variable-event_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-event_column">variable event_column</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> event_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The column index (0-based) for the event timestamp values. Defaults to 0.</p>
 </section>
 <section id="variable-identifier_column" class="level3">
 <h3 class="anchored" data-anchor-id="variable-identifier_column">variable identifier_column</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> identifier_column <span class="op">=</span> <span class="op">-</span><span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The column index (0-based) for the identifier values. Set to -1 if no identifier column. Defaults to -1.</p>
 </section>
 <section id="variable-base_name" class="level3">
 <h3 class="anchored" data-anchor-id="variable-base_name">variable base_name</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The base name for the data. If identifier_column is specified, series will be named base_name + “_” + identifier. If no identifier column, the single series will be named base_name. Defaults to “events”.</p>
 </section>
 <section id="variable-scale" class="level3">
 <h3 class="anchored" data-anchor-id="variable-scale">variable scale</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Scale factor to apply to timestamps. Applied BEFORE conversion to integer. For example, if timestamps are in seconds and you want sample indices at 30kHz, set scale=30000. The timestamp 0.01493 becomes 0.01493 * 30000 = 447.9 → 448.</p>
 </section>
 <section id="variable-scale_divide" class="level3">
 <h3 class="anchored" data-anchor-id="variable-scale_divide">variable scale_divide</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>If true, divide by scale instead of multiplying.</p>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:29 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:55 +0000</p>
 
 
 </section>

@@ -366,6 +366,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
   <li><a href="#function-load-1" id="toc-function-load-1" class="nav-link" data-scroll-target="#function-load-1">function load</a></li>
   <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
+  <li><a href="#function-load-2" id="toc-function-load-2" class="nav-link" data-scroll-target="#function-load-2">function load</a></li>
+  <li><a href="#function-load-3" id="toc-function-load-3" class="nav-link" data-scroll-target="#function-load-3">function load</a></li>
+  <li><a href="#function-save-1" id="toc-function-save-1" class="nav-link" data-scroll-target="#function-save-1">function save</a></li>
   </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
@@ -409,11 +412,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVEventLoaderOptions.html">CSVEventLoaderOptions</a></strong> <br>Options for loading <a href="">DigitalEventSeries</a> data from a CSV file. The CSV can have a single column with event timestamps, or multiple columns where one column contains timestamps and another contains identifiers.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventLoadFormat.html">CSVEventLoadFormat</a></strong> <br>Path-free format options for loading <a href="">DigitalEventSeries</a> from a CSV file.</td>
 </tr>
 <tr class="even">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVEventMultiFileLoaderOptions.html">CSVEventMultiFileLoaderOptions</a></strong> <br>Options for loading <a href="">DigitalEventSeries</a> from a directory of CSV or TXT files.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventMultiFileLoadFormat.html">CSVEventMultiFileLoadFormat</a></strong> <br>Path-free format options for loading <a href="">DigitalEventSeries</a> from a directory of CSV or TXT files.</td>
 </tr>
 <tr class="odd">
 <td>struct</td>
@@ -421,7 +424,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structCSVEventSaverOptions.html">CSVEventSaverOptions</a></strong> <br>Options for saving <a href="">DigitalEventSeries</a> data to a CSV file. The CSV will have one column with event timestamps.</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventSaveFormat.html">CSVEventSaveFormat</a></strong> <br>Path-free format options for saving <a href="">DigitalEventSeries</a> data to a CSV file.</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventLoaderOptions.html">CSVEventLoaderOptions</a></strong> <br>Legacy options for loading <a href="">DigitalEventSeries</a> data from a CSV file (bundles filepath).</td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventMultiFileLoaderOptions.html">CSVEventMultiFileLoaderOptions</a></strong> <br>Legacy options for loading <a href="">DigitalEventSeries</a> from a directory (bundles parent_dir).</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCSVEventSaverOptions.html">CSVEventSaverOptions</a></strong> <br>Legacy options for saving <a href="">DigitalEventSeries</a> data to a CSV file (bundles filename/parent_dir).</td>
 </tr>
 </tbody>
 </table>
@@ -438,15 +453,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>DATAMANAGERIO_EXPORT std::vector&lt; std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structCSVEventLoaderOptions.html">CSVEventLoaderOptions</a> const &amp; options)<br>Load digital event series data from CSV using specified options.</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structCSVEventLoadFormat.html">CSVEventLoadFormat</a> const &amp; format ={})<br>Load digital event series data from a CSV file using path-free format options.</td>
 </tr>
 <tr class="even">
 <td>DATAMANAGERIO_EXPORT std::vector&lt; <a href="../../api_generated/Classes/structCSVEventMultiFileLoadEntry.html">CSVEventMultiFileLoadEntry</a> &gt;</td>
-<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structCSVEventMultiFileLoaderOptions.html">CSVEventMultiFileLoaderOptions</a> const &amp; options)<br>Load digital event series from a directory of CSV or TXT files.</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(std::string const &amp; parent_dir, <a href="../../api_generated/Classes/structCSVEventMultiFileLoadFormat.html">CSVEventMultiFileLoadFormat</a> const &amp; format ={})<br>Load digital event series from a directory of CSV or TXT files using path-free format options.</td>
 </tr>
 <tr class="odd">
 <td>DATAMANAGERIO_EXPORT bool</td>
-<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-save">save</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const * event_data, <a href="../../api_generated/Classes/structCSVEventSaverOptions.html">CSVEventSaverOptions</a> const &amp; opts)<br>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file.</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const * event_data, <a href="../../api_generated/Classes/structCSVEventSaveFormat.html">CSVEventSaveFormat</a> const &amp; format ={})<br>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file using path-free format options.</td>
+</tr>
+<tr class="even">
+<td>DATAMANAGERIO_EXPORT std::vector&lt; std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt; &gt;</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structCSVEventLoaderOptions.html">CSVEventLoaderOptions</a> const &amp; options)<br>Load digital event series data from CSV (legacy adapter forwarding to load(filepath, CSVEventLoadFormat)).</td>
+</tr>
+<tr class="odd">
+<td>DATAMANAGERIO_EXPORT std::vector&lt; <a href="../../api_generated/Classes/structCSVEventMultiFileLoadEntry.html">CSVEventMultiFileLoadEntry</a> &gt;</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-load">load</a></strong>(<a href="../../api_generated/Classes/structCSVEventMultiFileLoaderOptions.html">CSVEventMultiFileLoaderOptions</a> const &amp; options)<br>Load digital event series from a directory (legacy adapter forwarding to load(parent_dir, CSVEventMultiFileLoadFormat)).</td>
+</tr>
+<tr class="even">
+<td>DATAMANAGERIO_EXPORT bool</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__CSV_8hpp.html#function-save">save</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const * event_data, <a href="../../api_generated/Classes/structCSVEventSaverOptions.html">CSVEventSaverOptions</a> const &amp; opts)<br>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file (legacy adapter forwarding to save(filepath, event_data, CSVEventSaveFormat)).</td>
 </tr>
 </tbody>
 </table>
@@ -456,112 +483,178 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-load" class="level3">
 <h3 class="anchored" data-anchor-id="function-load">function load</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    CSVEventLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Load digital event series data from CSV using specified options.</p>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    CSVEventLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load digital event series data from a CSV file using path-free format options.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>options</strong> Configuration options for loading</li>
+<li><strong>filepath</strong> Path to the CSV file</li>
+<li><strong>format</strong> Format options (delimiter, header, columns, scaling)</li>
 </ul>
-<p><strong>Return</strong>: Vector of shared pointers to <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> objects, one per unique identifier (or one total if no identifier column)</p>
-<p>This function can handle two scenarios:</p>
-<ol type="1">
-<li>Single column CSV: Creates one <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> with the base_name</li>
-<li>Multi-column CSV: Creates one <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> per unique identifier found, each named as base_name + “_” + identifier</li>
-</ol>
+<p><strong>Return</strong>: Vector of shared pointers to <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> objects (one per unique identifier, or one total)</p>
 </section>
 <section id="function-load-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-load-1">function load</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> CSVEventMultiFileLoadEntry <span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    CSVEventMultiFileLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Load digital event series from a directory of CSV or TXT files.</p>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> parent_dir<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    CSVEventMultiFileLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load digital event series from a directory of CSV or TXT files using path-free format options.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>options</strong> Configuration options for multi-file loading</li>
+<li><strong>parent_dir</strong> Directory containing event timestamp files</li>
+<li><strong>format</strong> Format options for multi-file loading</li>
 </ul>
 <p><strong>Return</strong>: One entry per matched file in alphabetical filename order, with file stem metadata</p>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    CSVEventSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file.</p>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    CSVEventSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file using path-free format options.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>event_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to save.</li>
-<li><strong>opts</strong> Saver options (directory, filename, delimiters, header, precision).</li>
+<li><strong>filepath</strong> Destination CSV file path.</li>
+<li><strong>event_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to save (non-owning, caller retains ownership).</li>
+<li><strong>format</strong> Format options (delimiters, header, precision).</li>
 </ul>
 <p><strong>Return</strong>: true on success, false on I/O error.</p>
 <p><strong>Precondition</strong>: event_data must not be null.</p>
 <p>Uses atomic writes: data is written to a temporary file and then renamed over the target to prevent corruption on crash.</p>
 </section>
+<section id="function-load-2" class="level3">
+<h3 class="anchored" data-anchor-id="function-load-2">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    CSVEventLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load digital event series data from CSV (legacy adapter forwarding to load(filepath, CSVEventLoadFormat)).</p>
+</section>
+<section id="function-load-3" class="level3">
+<h3 class="anchored" data-anchor-id="function-load-3">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span> CSVEventMultiFileLoadEntry <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    CSVEventMultiFileLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load digital event series from a directory (legacy adapter forwarding to load(parent_dir, CSVEventMultiFileLoadFormat)).</p>
+</section>
+<section id="function-save-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-save-1">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    CSVEventSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Save <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> to a CSV file (legacy adapter forwarding to save(filepath, event_data, CSVEventSaveFormat)).</p>
+<p><strong>Precondition</strong>: event_data must not be null.</p>
+</section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef DIGITAL_EVENT_SERIES_CSV_HPP</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define DIGITAL_EVENT_SERIES_CSV_HPP</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> DigitalEventSeries<span class="op">;</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventLoaderOptions <span class="op">{</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> event_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> identifier_column <span class="op">=</span> <span class="op">-</span><span class="dv">1</span><span class="op">;</span><span class="co">// -1 means no identifier column</span></span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventMultiFileLoaderOptions <span class="op">{</span></span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir<span class="op">;</span></span>
-<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> event_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span></span>
-<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_pattern<span class="op">;</span></span>
-<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventMultiFileLoadEntry <span class="op">{</span></span>
-<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_stem<span class="op">;</span></span>
-<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;</span> series<span class="op">;</span></span>
-<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventSaverOptions <span class="op">{</span></span>
-<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename <span class="op">=</span> <span class="st">"events_output.csv"</span><span class="op">;</span></span>
-<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
-<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
-<span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Event"</span><span class="op">;</span></span>
-<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">3</span><span class="op">;</span></span>
-<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVEventLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
-<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span>CSVEventMultiFileLoadEntry<span class="op">&gt;</span> load<span class="op">(</span></span>
-<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>        CSVEventMultiFileLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
-<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
-<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>                               CSVEventSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
-<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// DIGITAL_EVENT_SERIES_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef DIGITAL_EVENT_SERIES_CSV_HPP</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define DIGITAL_EVENT_SERIES_CSV_HPP</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/FieldTypes.hpp"</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> DigitalEventSeries<span class="op">;</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventLoadFormat <span class="op">{</span></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>                         </span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>NonNegativeInt event_column<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> identifier_column <span class="op">=</span> <span class="op">-</span><span class="dv">1</span><span class="op">;</span>                      </span>
+<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span>                </span>
+<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-26"><a href="#cb7-26" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventMultiFileLoadFormat <span class="op">{</span></span>
+<span id="cb7-27"><a href="#cb7-27" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb7-28"><a href="#cb7-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>                         </span>
+<span id="cb7-29"><a href="#cb7-29" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>NonNegativeInt event_column<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb7-30"><a href="#cb7-30" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span>                </span>
+<span id="cb7-31"><a href="#cb7-31" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span>                              </span>
+<span id="cb7-32"><a href="#cb7-32" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span>                       </span>
+<span id="cb7-33"><a href="#cb7-33" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_pattern<span class="op">;</span>                        </span>
+<span id="cb7-34"><a href="#cb7-34" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-35"><a href="#cb7-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-36"><a href="#cb7-36" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventMultiFileLoadEntry <span class="op">{</span></span>
+<span id="cb7-37"><a href="#cb7-37" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_stem<span class="op">;</span></span>
+<span id="cb7-38"><a href="#cb7-38" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;</span> series<span class="op">;</span></span>
+<span id="cb7-39"><a href="#cb7-39" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-40"><a href="#cb7-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-41"><a href="#cb7-41" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventSaveFormat <span class="op">{</span></span>
+<span id="cb7-42"><a href="#cb7-42" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>ColumnDelimiter delimiter<span class="op">{</span><span class="st">","</span><span class="op">};</span></span>
+<span id="cb7-43"><a href="#cb7-43" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>LineDelimiter line_delim<span class="op">{</span><span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">};</span></span>
+<span id="cb7-44"><a href="#cb7-44" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span>                          </span>
+<span id="cb7-45"><a href="#cb7-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Event"</span><span class="op">;</span>                    </span>
+<span id="cb7-46"><a href="#cb7-46" aria-hidden="true" tabindex="-1"></a>    parameter_schema<span class="op">::</span>BoundedInt<span class="op">&lt;</span><span class="dv">0</span><span class="op">,</span> <span class="dv">15</span><span class="op">&gt;</span> precision<span class="op">{</span><span class="dv">3</span><span class="op">};</span></span>
+<span id="cb7-47"><a href="#cb7-47" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-48"><a href="#cb7-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-49"><a href="#cb7-49" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;&gt;</span> load<span class="op">(</span></span>
+<span id="cb7-50"><a href="#cb7-50" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb7-51"><a href="#cb7-51" aria-hidden="true" tabindex="-1"></a>        CSVEventLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb7-52"><a href="#cb7-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-53"><a href="#cb7-53" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span>CSVEventMultiFileLoadEntry<span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb7-54"><a href="#cb7-54" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> parent_dir<span class="op">,</span></span>
+<span id="cb7-55"><a href="#cb7-55" aria-hidden="true" tabindex="-1"></a>        CSVEventMultiFileLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb7-56"><a href="#cb7-56" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-57"><a href="#cb7-57" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb7-58"><a href="#cb7-58" aria-hidden="true" tabindex="-1"></a>                               DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
+<span id="cb7-59"><a href="#cb7-59" aria-hidden="true" tabindex="-1"></a>                               CSVEventSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">=</span> <span class="op">{});</span></span>
+<span id="cb7-60"><a href="#cb7-60" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-61"><a href="#cb7-61" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventLoaderOptions <span class="op">{</span></span>
+<span id="cb7-62"><a href="#cb7-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filepath<span class="op">;</span></span>
+<span id="cb7-63"><a href="#cb7-63" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb7-64"><a href="#cb7-64" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb7-65"><a href="#cb7-65" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> event_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb7-66"><a href="#cb7-66" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> identifier_column <span class="op">=</span> <span class="op">-</span><span class="dv">1</span><span class="op">;</span><span class="co">// -1 means no identifier column</span></span>
+<span id="cb7-67"><a href="#cb7-67" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span></span>
+<span id="cb7-68"><a href="#cb7-68" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb7-69"><a href="#cb7-69" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb7-70"><a href="#cb7-70" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-71"><a href="#cb7-71" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-72"><a href="#cb7-72" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventMultiFileLoaderOptions <span class="op">{</span></span>
+<span id="cb7-73"><a href="#cb7-73" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir<span class="op">;</span></span>
+<span id="cb7-74"><a href="#cb7-74" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb7-75"><a href="#cb7-75" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> has_header <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb7-76"><a href="#cb7-76" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> event_column <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb7-77"><a href="#cb7-77" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string base_name <span class="op">=</span> <span class="st">"events"</span><span class="op">;</span></span>
+<span id="cb7-78"><a href="#cb7-78" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> scale <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
+<span id="cb7-79"><a href="#cb7-79" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> scale_divide <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb7-80"><a href="#cb7-80" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string file_pattern<span class="op">;</span></span>
+<span id="cb7-81"><a href="#cb7-81" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-82"><a href="#cb7-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-83"><a href="#cb7-83" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CSVEventSaverOptions <span class="op">{</span></span>
+<span id="cb7-84"><a href="#cb7-84" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string filename <span class="op">=</span> <span class="st">"events_output.csv"</span><span class="op">;</span></span>
+<span id="cb7-85"><a href="#cb7-85" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string parent_dir <span class="op">=</span> <span class="st">"."</span><span class="op">;</span></span>
+<span id="cb7-86"><a href="#cb7-86" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string delimiter <span class="op">=</span> <span class="st">","</span><span class="op">;</span></span>
+<span id="cb7-87"><a href="#cb7-87" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string line_delim <span class="op">=</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb7-88"><a href="#cb7-88" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> save_header <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb7-89"><a href="#cb7-89" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string header <span class="op">=</span> <span class="st">"Event"</span><span class="op">;</span></span>
+<span id="cb7-90"><a href="#cb7-90" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> precision <span class="op">=</span> <span class="dv">3</span><span class="op">;</span></span>
+<span id="cb7-91"><a href="#cb7-91" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb7-92"><a href="#cb7-92" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-93"><a href="#cb7-93" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;&gt;</span> load<span class="op">(</span>CSVEventLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
+<span id="cb7-94"><a href="#cb7-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-95"><a href="#cb7-95" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="bu">std::</span>vector<span class="op">&lt;</span>CSVEventMultiFileLoadEntry<span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb7-96"><a href="#cb7-96" aria-hidden="true" tabindex="-1"></a>        CSVEventMultiFileLoaderOptions <span class="at">const</span> <span class="op">&amp;</span> options<span class="op">);</span></span>
+<span id="cb7-97"><a href="#cb7-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-98"><a href="#cb7-98" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">bool</span> save<span class="op">(</span>DigitalEventSeries <span class="at">const</span> <span class="op">*</span> event_data<span class="op">,</span></span>
+<span id="cb7-99"><a href="#cb7-99" aria-hidden="true" tabindex="-1"></a>                               CSVEventSaverOptions <span class="at">const</span> <span class="op">&amp;</span> opts<span class="op">);</span></span>
+<span id="cb7-100"><a href="#cb7-100" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-101"><a href="#cb7-101" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// DIGITAL_EVENT_SERIES_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-06 at 21:29:34 +0000</p>
+<p>Updated on 2026-12-07 at 13:24:59 +0000</p>
 
 
 </section>
