@@ -395,9 +395,6 @@ private:
         size_t const insert_idx = _resolveInsertIndex(time);
         size_t const count = values.size();
 
-        _times.reserve(_times.size() + count);
-        _values.reserve(_values.size() + count);
-
         if (insert_idx == _times.size()) {
             for (float value: values) {
                 _times.push_back(time);
@@ -411,6 +408,7 @@ private:
                 assert(insert_idx == it->second.second);
                 it->second.second = insert_idx + count;
             }
+            assert(count == 0 || _times[insert_idx] == time);
         } else {
             std::vector<TimeFrameIndex> times_chunk(count, time);
             auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
@@ -427,9 +425,8 @@ private:
                     range.second += count;
                 }
             }
+            assert(count == 0 || _times[insert_idx] == time);
         }
-
-        _validateTimeRanges();
     }
 
     void _updateTimeRanges(TimeFrameIndex time, size_t idx) {

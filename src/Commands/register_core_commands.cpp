@@ -7,6 +7,7 @@
 
 #include "CommandUIHints.hpp"
 #include "Core/CommandRegistry.hpp"
+#include "DataObjects/ChangeImageSize.hpp"
 #include "DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
 #include "DataObjects/DigitalTimeSeries/SetEventAtTime.hpp"
@@ -114,7 +115,7 @@ void register_core_commands() {
              .description = "Save a data object from DataManager to disk via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}},
             annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(
@@ -124,8 +125,18 @@ void register_core_commands() {
              .description = "Load data from disk into DataManager via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}},
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"}},
             annotateLoadDataSchema);
+
+    registerTypedCommand<ChangeImageSize, ChangeImageSizeParams>(
+            reg,
+            "ChangeImageSize",
+            {.name = "ChangeImageSize",
+             .description = "Set or rescale the ImageSize coordinate space of a spatial data object",
+             .category = "data_mutation",
+             .supports_undo = false,
+             .supported_data_types = {"PointData", "LineData", "MaskData"}},
+            annotateChangeImageSizeSchema);
 
     registerTypedCommand<UpsampleTimeFrame, UpsampleTimeFrameParams>(
             reg,

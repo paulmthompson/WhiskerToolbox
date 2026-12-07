@@ -146,6 +146,9 @@ public:
         }
     explicit RaggedTimeSeries(R && time_data_pairs)
         : RaggedTimeSeries() {
+        if constexpr (std::ranges::sized_range<R>) {
+            _storage.reserve(std::ranges::size(time_data_pairs));
+        }
         // Process the range, adding each element with automatic EntityId assignment
         for (auto && [time, data]: time_data_pairs) {
             // Use addAtTime which handles EntityId assignment via identity context

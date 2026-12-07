@@ -5,12 +5,21 @@
 
 #include "Commands/IO/LoadData.hpp"
 #include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/CommandFactory.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
+#include "Commands/DataObjects/ChangeImageSize.hpp"
 #include "Commands/IO/SaveData.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Entity/Lineage/LineageRegistry.hpp"
 #include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
@@ -356,6 +365,253 @@ TEST_CASE("LoadData + SaveData round-trip via command sequence",
     std::string const content((std::istreambuf_iterator<char>(ifs)),
                               std::istreambuf_iterator<char>());
     REQUIRE_FALSE(content.empty());
+
+    cleanupTempDir(temp_dir);
+}
+
+TEST_CASE("LoadData supports TimeFrame loading, custom time_key, and undo",
+          "[commands][LoadData][TimeFrame]") {
+    auto temp_dir = makeTempDir();
+    auto const bin_path = temp_dir / "clock.bin";
+    {
+        std::ofstream ofs(bin_path, std::ios::binary);
+        std::vector<uint16_t> const words = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+        ofs.write(reinterpret_cast<char const *>(words.data()),
+                  static_cast<std::streamsize>(words.size() * sizeof(uint16_t)));
+    }
+    auto const pts_path = writeTestPointCSV(temp_dir);
+
+    auto dm = std::make_shared<DataManager>();
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    // 1. Load TimeFrame via LoadData
+    LoadData load_tf(LoadDataParams{
+            .data_key = "cam_clock",
+            .data_type = "TimeFrame",
+            .filepath = bin_path.string(),
+            .format = "uint16_length",
+    });
+    auto tf_res = load_tf.execute(ctx);
+    REQUIRE(tf_res.success);
+    auto tf = dm->getTime(TimeKey("cam_clock"));
+    REQUIRE(tf != nullptr);
+    CHECK(tf->getTotalFrameCount() == 11);
+
+    // 2. Load PointData onto custom time_key
+    LoadData load_pts(LoadDataParams{
+            .data_key = "cam_pts",
+            .data_type = "PointData",
+            .filepath = pts_path.string(),
+            .format = "csv",
+            .time_key = std::string("cam_clock"),
+    });
+    auto pts_res = load_pts.execute(ctx);
+    REQUIRE(pts_res.success);
+    CHECK(dm->getTimeKey("cam_pts") == TimeKey("cam_clock"));
+
+    // 3. Undo TimeFrame load removes the newly added clock
+    REQUIRE(load_tf.undo(ctx).success);
+    CHECK(dm->getTime(TimeKey("cam_clock")) == nullptr);
+
+    cleanupTempDir(temp_dir);
+}
+
+TEST_CASE("LoadData supports batch binary loading (including tensor-backed) and batch undo",
+          "[commands][LoadData][batch]") {
+    auto temp_dir = makeTempDir();
+    auto const bin_path = temp_dir / "two_ch.bin";
+    {
+        std::ofstream ofs(bin_path, std::ios::binary);
+        std::vector<int16_t> const interleaved = {10, 100, 20, 200, 30, 300};
+        ofs.write(reinterpret_cast<char const *>(interleaved.data()),
+                  static_cast<std::streamsize>(interleaved.size() * sizeof(int16_t)));
+    }
+
+    auto dm = std::make_shared<DataManager>();
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    auto const opts_generic =
+            rfl::json::read<rfl::Generic>(
+                    R"({"num_channels": 2, "binary_data_type": "int16", "use_tensor_backed": true})")
+                    .value();
+
+    LoadData batch_cmd(LoadDataParams{
+            .data_key = "ephys",
+            .data_type = "AnalogTimeSeries",
+            .filepath = bin_path.string(),
+            .format = "binary",
+            .format_options = opts_generic,
+    });
+
+    auto res = batch_cmd.execute(ctx);
+    REQUIRE(res.success);
+    REQUIRE(res.affected_keys.size() == 3);
+    CHECK(dm->getData<TensorData>("ephys_tensor") != nullptr);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_0") != nullptr);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_1") != nullptr);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_0")->getNumSamples() == 3);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_1")->getNumSamples() == 3);
+
+    // Undo removes all 3 batch-created keys
+    auto undo_res = batch_cmd.undo(ctx);
+    REQUIRE(undo_res.success);
+    CHECK(dm->getData<TensorData>("ephys_tensor") == nullptr);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_0") == nullptr);
+    CHECK(dm->getData<AnalogTimeSeries>("ephys_1") == nullptr);
+
+    cleanupTempDir(temp_dir);
+}
+
+TEST_CASE("ChangeImageSize rescales PointData and validates inputs",
+          "[commands][ChangeImageSize]") {
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<PointData>("pts", TimeKey("time"));
+    auto pts = dm->getData<PointData>("pts");
+    pts->addEntryAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, EntityId(1), NotifyObservers::No);
+
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    ChangeImageSize cmd(ChangeImageSizeParams{
+            .data_key = "pts",
+            .width = 200,
+            .height = 300,
+            .original_width = 100,
+            .original_height = 100,
+    });
+    auto res = cmd.execute(ctx);
+    REQUIRE(res.success);
+    CHECK(pts->getImageSize().width == 200);
+    CHECK(pts->getImageSize().height == 300);
+
+    auto const view = pts->getAtTime(TimeFrameIndex(0));
+    REQUIRE(view.size() == 1);
+    CHECK(view[0].x == 20.0f);
+    CHECK(view[0].y == 60.0f);
+
+    // Invalid dimensions rejected
+    ChangeImageSize bad_dims(ChangeImageSizeParams{.data_key = "pts", .width = 0, .height = 100});
+    CHECK_FALSE(bad_dims.execute(ctx).success);
+
+    // Non-spatial data rejected
+    dm->setData<AnalogTimeSeries>("sig", TimeKey("time"));
+    ChangeImageSize bad_type(ChangeImageSizeParams{.data_key = "sig", .width = 100, .height = 100});
+    CHECK_FALSE(bad_type.execute(ctx).success);
+}
+
+TEST_CASE("SaveData metadata includes TensorData and rejects load-only formats",
+          "[commands][SaveData]") {
+    auto info = getCommandInfo("SaveData");
+    REQUIRE(info.has_value());
+    CHECK(std::ranges::find(info->supported_data_types, "TensorData") !=
+          info->supported_data_types.end());
+
+    auto dm = std::make_shared<DataManager>();
+    dm->setData<AnalogTimeSeries>("sig", TimeKey("time"));
+    CommandContext ctx;
+    ctx.data_manager = dm;
+
+    SaveData cmd(SaveDataParams{
+            .data_key = "sig",
+            .format = "binary",
+            .path = "/tmp/should_not_save.bin",
+    });
+    CHECK_FALSE(cmd.execute(ctx).success);
+}
+
+TEST_CASE("Recorded IO command sequence relativizes paths and replays cleanly into fresh DataManager",
+          "[commands][SequenceExecution][LoadData][ChangeImageSize][SaveData]") {
+    auto temp_dir = makeTempDir();
+    auto const bin_path = temp_dir / "session_clock.bin";
+    {
+        std::ofstream ofs(bin_path, std::ios::binary);
+        std::vector<uint16_t> const words = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+        ofs.write(reinterpret_cast<char const *>(words.data()),
+                  static_cast<std::streamsize>(words.size() * sizeof(uint16_t)));
+    }
+    auto const pts_path = writeTestPointCSV(temp_dir);
+    auto const out_csv = temp_dir / "scaled_out.csv";
+
+    auto dm1 = std::make_shared<DataManager>();
+    CommandRecorder recorder;
+    CommandContext ctx1;
+    ctx1.data_manager = dm1;
+    ctx1.recorder = &recorder;
+
+    REQUIRE(executeSingleCommand(
+                    "LoadData",
+                    nlohmann::json{{"data_key", "cam_clock"},
+                                   {"data_type", "TimeFrame"},
+                                   {"filepath", bin_path.string()},
+                                   {"format", "uint16_length"}}
+                            .dump(),
+                    ctx1)
+                    .success);
+
+    REQUIRE(executeSingleCommand(
+                    "LoadData",
+                    nlohmann::json{{"data_key", "pts"},
+                                   {"data_type", "PointData"},
+                                   {"filepath", pts_path.string()},
+                                   {"format", "csv"},
+                                   {"time_key", "cam_clock"}}
+                            .dump(),
+                    ctx1)
+                    .success);
+
+    REQUIRE(executeSingleCommand(
+                    "ChangeImageSize",
+                    nlohmann::json{{"data_key", "pts"},
+                                   {"original_width", 100},
+                                   {"original_height", 100},
+                                   {"width", 200},
+                                   {"height", 200}}
+                            .dump(),
+                    ctx1)
+                    .success);
+
+    REQUIRE(executeSingleCommand(
+                    "SaveData",
+                    nlohmann::json{{"data_key", "pts"},
+                                   {"format", "csv"},
+                                   {"path", out_csv.string()}}
+                            .dump(),
+                    ctx1)
+                    .success);
+
+    REQUIRE(recorder.size() == 4);
+
+    // Export portable sequence with relative paths
+    auto const recorded_seq = recorder.toSequence("session_replay");
+    auto const portable_seq = relativizeSequencePaths(recorded_seq, temp_dir);
+
+    auto const portable_json = nlohmann::json::parse(rfl::json::write(portable_seq));
+    CHECK(portable_json["commands"][0]["parameters"]["filepath"] == "session_clock.bin");
+    CHECK(portable_json["commands"][1]["parameters"]["filepath"] == "test_points.csv");
+    CHECK(portable_json["commands"][3]["parameters"]["path"] == "scaled_out.csv");
+
+    // Remove output CSV, then replay portable JSON into a completely fresh DataManager
+    std::filesystem::remove(out_csv);
+
+    auto parsed_back = rfl::json::read<CommandSequenceDescriptor>(portable_json.dump());
+    REQUIRE(parsed_back);
+
+    auto const resolved_seq = resolveSequenceRelativePaths(parsed_back.value(), temp_dir);
+    auto dm2 = std::make_shared<DataManager>();
+    CommandContext ctx2;
+    ctx2.data_manager = dm2;
+
+    auto const replay = executeSequence(resolved_seq, ctx2);
+    INFO(replay.result.error_message);
+    REQUIRE(replay.result.success);
+    REQUIRE(dm2->getTime(TimeKey("cam_clock")) != nullptr);
+    CHECK(dm2->getTime(TimeKey("cam_clock"))->getTotalFrameCount() == 11);
+    REQUIRE(dm2->getData<PointData>("pts") != nullptr);
+    CHECK(dm2->getTimeKey("pts") == TimeKey("cam_clock"));
+    CHECK(dm2->getData<PointData>("pts")->getImageSize().width == 200);
+    CHECK(std::filesystem::exists(out_csv));
 
     cleanupTempDir(temp_dir);
 }

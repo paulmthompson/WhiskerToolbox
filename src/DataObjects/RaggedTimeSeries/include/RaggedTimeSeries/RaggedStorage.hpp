@@ -479,6 +479,7 @@ private:
                 assert(insert_idx == it->second.second);
                 it->second.second = insert_idx + 1;
             }
+            assert(_times[insert_idx] == time);
         } else {
             auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
             _times.insert(times_it, time);
@@ -503,9 +504,8 @@ private:
                     ++range.second;
                 }
             }
+            assert(_times[insert_idx] == time);
         }
-
-        _validateTimeRanges();
     }
 
     /**
