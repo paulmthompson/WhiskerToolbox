@@ -1831,3 +1831,38 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
 
     std::filesystem::remove_all(tmp_dir);
 }
+
+TEST_CASE("All registered LoaderInfo and SaverInfo schemas in LoaderRegistry are path-free and annotated",
+          "[LoaderRegistry][IO][Smoke]") {
+    registerAllLoaders();
+    auto const & registry = LoaderRegistry::getInstance();
+
+    auto checkSchema = [](auto & self, ParameterSchema const & schema, std::string const & label) -> void {
+        INFO(label);
+        CHECK(schema.field("filepath") == nullptr);
+        CHECK(schema.field("file_path") == nullptr);
+        CHECK(schema.field("filename") == nullptr);
+        CHECK(schema.field("parent_dir") == nullptr);
+        CHECK(schema.field("directory_path") == nullptr);
+        CHECK(schema.field("save_header") == nullptr);
+        for (auto const & field: schema.fields) {
+            INFO(label << " field=" << field.name);
+            CHECK_FALSE(field.tooltip.empty());
+            if (field.nested_schema) {
+                self(self, *field.nested_schema, label + "." + field.name);
+            }
+        }
+    };
+
+    auto const loaders = registry.getSupportedLoadFormats();
+    auto const savers = registry.getSupportedSaveFormats();
+    REQUIRE_FALSE(loaders.empty());
+    REQUIRE_FALSE(savers.empty());
+
+    for (auto const & info: loaders) {
+        checkSchema(checkSchema, info.schema, "Loader[" + info.format + " / " + info.description + "]");
+    }
+    for (auto const & info: savers) {
+        checkSchema(checkSchema, info.schema, "Saver[" + info.format + " / " + info.description + "]");
+    }
+}
