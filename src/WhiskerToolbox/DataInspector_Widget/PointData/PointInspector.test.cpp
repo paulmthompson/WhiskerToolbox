@@ -1,29 +1,29 @@
 
 #include "PointInspector.hpp"
-#include "PointTableView.hpp"
 #include "PointTableModel.hpp"
+#include "PointTableView.hpp"
 
-#include "DataExport_Widget/Points/CSV/CSVPointSaver_Widget.hpp"
+#include "CoreGeometry/points.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
-#include "IO/formats/CSV/points/Point_Data_CSV.hpp"
-#include "Points/Point_Data.hpp"
-#include "TimeFrame/TimeFrame.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
-#include "GroupManagementWidget/GroupManager.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityTypes.hpp"
-#include "CoreGeometry/points.hpp"
+#include "GroupManagementWidget/GroupManager.hpp"
+#include "IO/formats/CSV/points/Point_Data_CSV.hpp"
+#include "Points/Point_Data.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QAbstractItemModel>
 #include <QApplication>
 #include <QComboBox>
+#include <QItemSelectionModel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QTableView>
-#include <QAbstractItemModel>
-#include <QItemSelectionModel>
 #include <QSignalSpy>
+#include <QTableView>
 #include <QTest>
 #include <QTimer>
 
@@ -38,8 +38,7 @@
 namespace {
 // Ensures a QApplication exists for the process. Must be called before using any Qt widgets/signals.
 // Uses a leaked pointer intentionally - QApplication must outlive all Qt objects in tests.
-void ensureQApplication()
-{
+void ensureQApplication() {
     if (!QApplication::instance()) {
         static int argc = 1;
         static char app_name[] = "test";
@@ -48,15 +47,13 @@ void ensureQApplication()
     }
 }
 
-std::filesystem::path makeTempDir()
-{
+std::filesystem::path makeTempDir() {
     auto dir = std::filesystem::temp_directory_path() / "whisker_point_inspector_save_test";
     std::filesystem::create_directories(dir);
     return dir;
 }
 
-void cleanupTempDir(std::filesystem::path const & dir)
-{
+void cleanupTempDir(std::filesystem::path const & dir) {
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
@@ -100,7 +97,7 @@ TEST_CASE("PointInspector has expected UI", "[PointInspector]") {
 
         auto * group_filter_combo = inspector.findChild<QComboBox *>("groupFilterCombo");
         REQUIRE(group_filter_combo != nullptr);
-        REQUIRE(group_filter_combo->count() == 1);  // Should have "All Groups" initially
+        REQUIRE(group_filter_combo->count() == 1);// Should have "All Groups" initially
         REQUIRE(group_filter_combo->itemText(0) == QStringLiteral("All Groups"));
 
         app->processEvents();
@@ -140,21 +137,12 @@ TEST_CASE("PointInspector saves data from DataManager", "[PointInspector][save]"
 
         app->processEvents();
 
-        // Set filename for export
-        auto * csv_saver = inspector.findChild<CSVPointSaver_Widget *>("csv_point_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * filename_edit = csv_saver->findChild<QLineEdit *>("save_filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_points.csv"));
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QStringLiteral("saved_points.csv"));
 
-        // Schedule dialog dismissal before clicking save (QMessageBox blocks)
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -253,7 +241,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
         int group3_id = group_manager->createGroup("Group C");
         app->processEvents();
 
-        REQUIRE(group_filter_combo->count() == 4);  // "All Groups" + 3 groups
+        REQUIRE(group_filter_combo->count() == 4);// "All Groups" + 3 groups
 
         // Remove middle group
         group_manager->removeGroup(group2_id);
@@ -376,10 +364,10 @@ TEST_CASE("PointTableView group filtering", "[PointTableView][Groups]") {
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add points at different frames
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);  // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);  // Will be Group B
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No); // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No); // Will be ungrouped
+        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
+        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No); // Will be Group B
+        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be Group A
+        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -392,9 +380,9 @@ TEST_CASE("PointTableView group filtering", "[PointTableView][Groups]") {
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
-        EntityId entity0 = entity_ids_frame0[0];  // First point at frame 0
-        EntityId entity1 = entity_ids_frame0[1];   // Second point at frame 0
-        EntityId entity2 = entity_ids_frame10[0];  // Point at frame 10
+        EntityId entity0 = entity_ids_frame0[0]; // First point at frame 0
+        EntityId entity1 = entity_ids_frame0[1]; // Second point at frame 0
+        EntityId entity2 = entity_ids_frame10[0];// Point at frame 10
 
         // Create groups and assign entities
         int group_a_id = group_manager->createGroup("Group A");
@@ -525,7 +513,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         app->processEvents();
 
         // Combo box should update
-        REQUIRE(group_filter_combo->count() == 3);  // "All Groups" + 2 groups
+        REQUIRE(group_filter_combo->count() == 3);// "All Groups" + 2 groups
         REQUIRE(group_filter_combo->itemText(1) == QStringLiteral("Group A"));
         REQUIRE(group_filter_combo->itemText(2) == QStringLiteral("Group B"));
 
@@ -594,7 +582,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         int group_a_id = group_manager->createGroup("Group A");
         app->processEvents();
 
-        REQUIRE(group_filter_combo->count() == 2);  // "All Groups" + "Group A"
+        REQUIRE(group_filter_combo->count() == 2);// "All Groups" + "Group A"
 
         // Select Group A in combo box
         group_filter_combo->setCurrentIndex(1);
@@ -636,7 +624,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);  // Will be Group B
         point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No); // Will be Group A
         point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{70.0f, 80.0f}, NotifyObservers::No); // Will be Group B
-        point_data->addAtTime(TimeFrameIndex(30), Point2D<float>{90.0f, 100.0f}, NotifyObservers::No); // Will be ungrouped
+        point_data->addAtTime(TimeFrameIndex(30), Point2D<float>{90.0f, 100.0f}, NotifyObservers::No);// Will be ungrouped
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -653,11 +641,11 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         REQUIRE(entity_ids_frame20.size() == 1);
         REQUIRE(entity_ids_frame30.size() == 1);
 
-        EntityId entity0 = entity_ids_frame0[0];  // Group A
-        EntityId entity1 = entity_ids_frame0[1];  // Group B
-        EntityId entity2 = entity_ids_frame10[0]; // Group A
-        EntityId entity3 = entity_ids_frame20[0]; // Group B
-        EntityId entity4 = entity_ids_frame30[0]; // Ungrouped
+        EntityId entity0 = entity_ids_frame0[0]; // Group A
+        EntityId entity1 = entity_ids_frame0[1]; // Group B
+        EntityId entity2 = entity_ids_frame10[0];// Group A
+        EntityId entity3 = entity_ids_frame20[0];// Group B
+        EntityId entity4 = entity_ids_frame30[0];// Ungrouped
 
         // Create groups and assign entities
         int group_a_id = group_manager->createGroup("Group A");
@@ -686,7 +674,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
         // Initially should show all 5 points
         REQUIRE(model->rowCount() == 5);
-        REQUIRE(group_filter_combo->currentIndex() == 0);  // "All Groups"
+        REQUIRE(group_filter_combo->currentIndex() == 0);// "All Groups"
 
         // Filter by Group A (index 1)
         group_filter_combo->setCurrentIndex(1);
@@ -694,7 +682,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
         // Should show only 2 points (entity0 and entity2)
         REQUIRE(model->rowCount() == 2);
-        
+
         // Verify the filtered rows contain the correct entities
         std::set<EntityId> filtered_entities;
         for (int row = 0; row < model->rowCount(); ++row) {
@@ -713,7 +701,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
         // Should show only 2 points (entity1 and entity3)
         REQUIRE(model->rowCount() == 2);
-        
+
         filtered_entities.clear();
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<PointTableModel *>(model)->getRowData(row);
@@ -750,9 +738,9 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         point_data->setIdentityContext("test_points", data_manager->getEntityRegistry());
 
         // Add initial points
-        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);  // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No); // Will be Group A
-        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);  // Will be ungrouped initially
+        point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No); // Will be Group A
+        point_data->addAtTime(TimeFrameIndex(10), Point2D<float>{30.0f, 40.0f}, NotifyObservers::No);// Will be Group A
+        point_data->addAtTime(TimeFrameIndex(20), Point2D<float>{50.0f, 60.0f}, NotifyObservers::No);// Will be ungrouped initially
 
         // Rebuild entity IDs
         point_data->rebuildAllEntityIds();
@@ -767,9 +755,9 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         REQUIRE(entity_ids_frame10.size() == 1);
         REQUIRE(entity_ids_frame20.size() == 1);
 
-        EntityId entity0 = entity_ids_frame0[0];  // Group A
-        EntityId entity1 = entity_ids_frame10[0]; // Group A
-        EntityId entity2 = entity_ids_frame20[0]; // Will be added to Group A later
+        EntityId entity0 = entity_ids_frame0[0]; // Group A
+        EntityId entity1 = entity_ids_frame10[0];// Group A
+        EntityId entity2 = entity_ids_frame20[0];// Will be added to Group A later
 
         // Create group and assign initial entities
         int group_a_id = group_manager->createGroup("Group A");
@@ -800,7 +788,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
 
         // Initially should show only 2 points (entity0 and entity1)
         REQUIRE(model->rowCount() == 2);
-        
+
         std::set<EntityId> filtered_entities;
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<PointTableModel *>(model)->getRowData(row);
@@ -817,7 +805,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         // Table should automatically update to show 3 points now (entity0, entity1, entity2)
         // The view listens to groupModified signal and refreshes automatically
         REQUIRE(model->rowCount() == 3);
-        
+
         filtered_entities.clear();
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<PointTableModel *>(model)->getRowData(row);
@@ -921,7 +909,7 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         // Target should have 2 points (entity0 and entity1)
         target_point_data->rebuildAllEntityIds();
         auto target_times = target_point_data->getTimesWithData();
-        REQUIRE(target_times.size() == 1);  // Should have data at frame 0
+        REQUIRE(target_times.size() == 1);// Should have data at frame 0
         REQUIRE(target_point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
 
         // Verify source still has entity2
@@ -929,7 +917,7 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         // Clear selection first
         selection_model->clearSelection();
         app->processEvents();
-        
+
         // Check that entity2 is still in source
         auto source_entity_ids_frame10 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(10));
         REQUIRE(source_entity_ids_frame10.size() == 1);
@@ -1016,7 +1004,7 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         // Target should have 2 points (copies of entity0 and entity1)
         target_point_data->rebuildAllEntityIds();
         auto target_times = target_point_data->getTimesWithData();
-        REQUIRE(target_times.size() == 1);  // Should have data at frame 0
+        REQUIRE(target_times.size() == 1);// Should have data at frame 0
         REQUIRE(target_point_data->getAtTime(TimeFrameIndex(0)).size() == 2);
 
         // Verify source still has all original points
@@ -1112,12 +1100,12 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         // Verify entities are now in Group A
         REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);
         REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);
-        REQUIRE(group_manager->getEntityGroup(entity2) == -1);  // Not selected, should remain ungrouped
+        REQUIRE(group_manager->getEntityGroup(entity2) == -1);// Not selected, should remain ungrouped
 
         // Verify table updates to show group names
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group names are updated in the model
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<PointTableModel *>(model)->getRowData(row);
@@ -1138,8 +1126,8 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
 
         // Verify entity2 is now in Group B
         REQUIRE(group_manager->getEntityGroup(entity2) == group_b_id);
-        REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);  // Should still be in Group A
-        REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);  // Should still be in Group A
+        REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);// Should still be in Group A
+        REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);// Should still be in Group A
     }
 
     SECTION("Remove points from group via context menu") {
@@ -1221,12 +1209,12 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
         // Verify selected entities are removed from group
         REQUIRE(group_manager->getEntityGroup(entity0) == -1);
         REQUIRE(group_manager->getEntityGroup(entity1) == -1);
-        REQUIRE(group_manager->getEntityGroup(entity2) == group_a_id);  // Not selected, should remain in group
+        REQUIRE(group_manager->getEntityGroup(entity2) == group_a_id);// Not selected, should remain in group
 
         // Verify table updates to show group names
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group names are updated in the model
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<PointTableModel *>(model)->getRowData(row);
@@ -1307,12 +1295,12 @@ TEST_CASE("PointInspector and PointTableView group management context menu", "[P
 
         // Verify entity0 is now in Group B (moved from Group A)
         REQUIRE(group_manager->getEntityGroup(entity0) == group_b_id);
-        REQUIRE(group_manager->getEntityGroup(entity1) == -1);  // Should remain ungrouped
+        REQUIRE(group_manager->getEntityGroup(entity1) == -1);// Should remain ungrouped
 
         // Verify table updates
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group name is updated in the model
         auto row_data = static_cast<PointTableModel *>(model)->getRowData(0);
         REQUIRE(row_data.entity_id == entity0);
@@ -1407,17 +1395,17 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         // Verify points were deleted
         view.updateView();
         app->processEvents();
-        
+
         // Should now have 2 points (entity2 and entity3)
         REQUIRE(model->rowCount() == 2);
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(0)).size() == 0);  // Both points at frame 0 deleted
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(10)).size() == 1);  // entity2 still exists
-        REQUIRE(point_data->getAtTime(TimeFrameIndex(20)).size() == 1);  // entity3 still exists
+        REQUIRE(point_data->getAtTime(TimeFrameIndex(0)).size() == 0); // Both points at frame 0 deleted
+        REQUIRE(point_data->getAtTime(TimeFrameIndex(10)).size() == 1);// entity2 still exists
+        REQUIRE(point_data->getAtTime(TimeFrameIndex(20)).size() == 1);// entity3 still exists
 
         // Verify entity0 and entity1 are gone
         auto remaining_entity_ids_frame0 = point_data->getEntityIdsAtTime(TimeFrameIndex(0));
         REQUIRE(remaining_entity_ids_frame0.size() == 0);
-        
+
         // Verify entity2 and entity3 still exist
         auto remaining_entity_ids_frame10 = point_data->getEntityIdsAtTime(TimeFrameIndex(10));
         auto remaining_entity_ids_frame20 = point_data->getEntityIdsAtTime(TimeFrameIndex(20));
@@ -1482,7 +1470,7 @@ TEST_CASE("PointInspector and PointTableView delete points", "[PointInspector][P
         // Verify all points were deleted
         view.updateView();
         app->processEvents();
-        
+
         REQUIRE(model->rowCount() == 0);
         REQUIRE(point_data->getTimesWithData().size() == 0);
     }

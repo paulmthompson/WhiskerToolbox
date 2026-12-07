@@ -3,7 +3,7 @@
 #include "DigitalIntervalSeriesDataView.hpp"
 #include "IntervalTableModel.hpp"
 
-#include "DataExport_Widget/DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorPropertiesWidget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/DataInspectorViewWidget.hpp"
@@ -128,8 +128,8 @@ TEST_CASE("DigitalIntervalSeriesInspector has expected UI", "[DigitalIntervalSer
         DigitalIntervalSeriesInspector const inspector(data_manager, nullptr, nullptr);
 
         // Find export-related widgets
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
+        auto * path_edit = inspector.findChild<QLineEdit *>("save_path_edit");
+        REQUIRE(path_edit != nullptr);
 
         auto * export_type_combo = inspector.findChild<QComboBox *>("export_type_combo");
         REQUIRE(export_type_combo != nullptr);
@@ -347,21 +347,12 @@ TEST_CASE("DigitalIntervalSeriesInspector saves data from DataManager", "[Digita
 
         QCoreApplication::processEvents();
 
-        // Set filename for export
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_intervals.csv"));
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QStringLiteral("saved_intervals.csv"));
 
-        // Schedule dialog dismissal before clicking save (QMessageBox blocks)
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * csv_saver = inspector.findChild<CSVIntervalSaver_Widget *>("csv_interval_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -1310,32 +1301,35 @@ TEST_CASE("DigitalIntervalSeriesInspector filename generation", "[DigitalInterva
     DigitalIntervalSeriesInspector inspector(data_manager, nullptr, nullptr);
 
     SECTION("Filename updates when active key changes") {
-        // Set active key and verify filename updates
+        // Set active key and verify resolved save path ends with expected filename
         inspector.setActiveKey("whisker_contacts");
-        REQUIRE(inspector.findChild<QLineEdit *>("filename_edit")->text() == "whisker_contacts.csv");
+        REQUIRE(std::filesystem::path(inspector.findChild<QLineEdit *>("save_path_edit")->text().toStdString())
+                        .filename() == "whisker_contacts.csv");
 
         // Change to different key
         inspector.setActiveKey("object_interactions");
-        REQUIRE(inspector.findChild<QLineEdit *>("filename_edit")->text() == "object_interactions.csv");
+        REQUIRE(std::filesystem::path(inspector.findChild<QLineEdit *>("save_path_edit")->text().toStdString())
+                        .filename() == "object_interactions.csv");
     }
 
     SECTION("Filename updates when export type changes") {
         inspector.setActiveKey("whisker_contacts");
 
         // Initially should be CSV
-        REQUIRE(inspector.findChild<QLineEdit *>("filename_edit")->text() == "whisker_contacts.csv");
+        REQUIRE(std::filesystem::path(inspector.findChild<QLineEdit *>("save_path_edit")->text().toStdString())
+                        .filename() == "whisker_contacts.csv");
 
-        // If future export types are added, they should update filename accordingly
-        // For now, only CSV is available, so this test validates the existing behavior
-        auto export_combo = inspector.findChild<QComboBox *>("export_type_combo");
+        auto * export_combo = inspector.findChild<QComboBox *>("export_type_combo");
         export_combo->setCurrentIndex(0);// CSV
-        REQUIRE(inspector.findChild<QLineEdit *>("filename_edit")->text() == "whisker_contacts.csv");
+        REQUIRE(std::filesystem::path(inspector.findChild<QLineEdit *>("save_path_edit")->text().toStdString())
+                        .filename() == "whisker_contacts.csv");
     }
 
     SECTION("Empty active key uses fallback filename") {
         // Inspector without active key should use fallback
         DigitalIntervalSeriesInspector const inspector_no_key(data_manager, nullptr, nullptr);
-        REQUIRE(inspector_no_key.findChild<QLineEdit *>("filename_edit")->text() == "intervals_output.csv");
+        REQUIRE(std::filesystem::path(inspector_no_key.findChild<QLineEdit *>("save_path_edit")->text().toStdString())
+                        .filename() == "intervals_output.csv");
     }
 }
 

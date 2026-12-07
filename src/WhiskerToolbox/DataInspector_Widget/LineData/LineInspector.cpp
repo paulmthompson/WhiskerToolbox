@@ -5,24 +5,17 @@
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
 #include "LineTableView.hpp"
 
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
 #include "DataManager.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
 
-#include "DataExport_Widget/Lines/Binary/BinaryLineSaver_Widget.hpp"
-#include "DataExport_Widget/Lines/CSV/CSVLineSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "MediaExport/MediaExport_Widget.hpp"
 #include "MediaExport/media_export.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
 
 #include "CoreGeometry/ImageSize.hpp"
-
-#include <rfl/json.hpp>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -31,7 +24,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStackedWidget>
 #include <QVBoxLayout>
 
 #include <filesystem>
@@ -48,6 +40,11 @@ LineInspector::LineInspector(
       _ui(new Ui::LineInspector) {
     _ui->setupUi(this);
     _setupUi();
+
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::Line, dataManager(), commandRecorder(), this);
+    _ui->exportSectionLayout->insertWidget(0, _saver_widget);
+
     _connectSignals();
 
     // Setup collapsible export section
@@ -55,7 +52,6 @@ LineInspector::LineInspector(
     _ui->export_section->setTitle("Export Options");
     _ui->export_section->toggle(false);// Start collapsed
 
-    _onExportTypeChanged(_ui->export_type_combo->currentIndex());
     _ui->media_export_options_widget->setVisible(_ui->export_media_frames_checkbox->isChecked());
 
     // Populate media combo box
@@ -89,8 +85,18 @@ void LineInspector::setActiveKey(std::string const & key) {
 
     removeCallbacks();
     _active_key = key;
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
 
     _updateImageSizeDisplay();
+}
+
+void LineInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
+    }
 }
 
 void LineInspector::removeCallbacks() {
@@ -107,163 +113,63 @@ void LineInspector::_setupUi() {
 }
 
 void LineInspector::_connectSignals() {
-    // Export signals
-    connect(_ui->export_type_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &LineInspector::_onExportTypeChanged);
+    // Optional media frames export triggered after successful data save
+    connect(_saver_widget, &GenericDataSaver_Widget::saveCompleted,
+            this, [this](QString const & /*saved_path*/, QString const & parent_dir, QString const & /*format*/) {
+                if (!_ui->export_media_frames_checkbox->isChecked()) {
+                    return;
+                }
+                auto line_data_ptr = dataManager()->getData<LineData>(_active_key);
+                if (!line_data_ptr) {
+                    return;
+                }
+                auto times_with_data = line_data_ptr->getTimesWithData();
+                std::vector<size_t> frame_ids_to_export;
+                frame_ids_to_export.reserve(times_with_data.size());
+                for (auto frame_id: times_with_data) {
+                    frame_ids_to_export.push_back(static_cast<size_t>(frame_id.getValue()));
+                }
 
-    auto performSave = [this](QString const & format, nlohmann::json config) {
-        if (_active_key.empty()) {
-            QMessageBox::warning(this, "No Data Selected",
-                                 "Please select a LineData item to save.");
-            return;
-        }
+                if (frame_ids_to_export.empty()) {
+                    QMessageBox::information(this, "No Frames",
+                                             "No lines found in data, so no media "
+                                             "frames to export.");
+                    return;
+                }
 
-        auto line_data_ptr = dataManager()->getData<LineData>(_active_key);
-        if (!line_data_ptr) {
-            QMessageBox::critical(this, "Error",
-                                  "Could not retrieve LineData for saving. Key: " +
-                                          QString::fromStdString(_active_key));
-            return;
-        }
+                auto media_ptr = dataManager()->getData<MediaData>("media");
+                if (!media_ptr) {
+                    QMessageBox::warning(this, "Media Not Available",
+                                         "Could not access media for exporting frames.");
+                    return;
+                }
 
-        // Build filepath for SaveData
-        std::string filepath;
-        std::string const save_type = config.value("save_type", "single");
-        bool backup_existing = false;
-        if (save_type == "single") {
-            std::string const filename = config.value("filename", "line_data.csv");
-            auto const resolution = commands::resolveDefaultSavePath(
-                    *dataManager(), _active_key, format.toStdString(), filename);
-            if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                QMessageBox::warning(this, "Warning",
-                                     "Please set an output directory in the Data Manager settings");
-                return;
-            }
+                MediaExportOptions options =
+                        _ui->media_export_options_widget->getOptions();
+                options.image_save_dir = parent_dir.toStdString();
 
-            config["parent_dir"] = resolution.m_parent_dir;
-            config["filename"] = resolution.m_filename;
-            filepath = resolution.m_path;
-            backup_existing = resolution.m_using_file_origin;
-        } else {
-            auto const resolution = commands::resolveDefaultMultiFileSaveDir(
-                    *dataManager(), _active_key, format.toStdString(),
-                    config.value("parent_dir", "."));
-            if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                QMessageBox::warning(this, "Warning",
-                                     "Please set an output directory in the Data Manager settings");
-                return;
-            }
+                try {
+                    std::filesystem::create_directories(options.image_save_dir);
+                } catch (std::exception const & e) {
+                    QMessageBox::critical(this, "Export Error",
+                                          QString("Failed to create output directory: %1\n%2")
+                                                  .arg(parent_dir, QString::fromStdString(e.what())));
+                    return;
+                }
 
-            config["parent_dir"] = resolution.m_parent_dir;
-            filepath = resolution.m_parent_dir;
-            if (resolution.m_using_file_origin) {
-                config["overwrite_existing"] = true;
-            }
-        }
+                int frames_exported = 0;
+                for (size_t const frame_id: frame_ids_to_export) {
+                    save_image(media_ptr.get(), static_cast<int>(frame_id), options);
+                    frames_exported++;
+                }
 
-        // Convert nlohmann::json config to rfl::Generic for format_options
-        std::optional<rfl::Generic> format_opts;
-        {
-            auto const json_str = config.dump();
-            auto parsed = rfl::json::read<rfl::Generic>(json_str);
-            if (parsed) {
-                format_opts = std::move(*parsed);
-            }
-        }
+                QMessageBox::information(
+                        this, "Media Export",
+                        QString("Exported %1 media frames to: %2/%3")
+                                .arg(frames_exported)
+                                .arg(parent_dir, QString::fromStdString(options.image_folder)));
+            });
 
-        commands::SaveDataParams params{
-                .data_key = _active_key,
-                .format = format.toStdString(),
-                .path = filepath,
-                .backup_existing = backup_existing,
-        };
-        if (format_opts) {
-            params.format_options = std::move(*format_opts);
-        }
-
-        commands::CommandContext ctx;
-        ctx.data_manager = dataManager();
-        ctx.recorder = commandRecorder();
-
-        auto const params_json = rfl::json::write(params);
-        auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-        if (!result.success) {
-            QMessageBox::critical(this, "Save Error",
-                                  QString("Failed to save line data: %1")
-                                          .arg(QString::fromStdString(
-                                                  result.error_message)));
-            return;
-        }
-
-        std::string const save_location = config.value("parent_dir", ".");
-        QMessageBox::information(this, "Save Successful",
-                                 QString("Line data saved successfully to: %1")
-                                         .arg(QString::fromStdString(save_location)));
-
-        // Media export (if checkbox enabled)
-        if (_ui->export_media_frames_checkbox->isChecked()) {
-            auto times_with_data = line_data_ptr->getTimesWithData();
-            std::vector<size_t> frame_ids_to_export;
-            frame_ids_to_export.reserve(times_with_data.size());
-            for (auto frame_id: times_with_data) {
-                frame_ids_to_export.push_back(
-                        static_cast<size_t>(frame_id.getValue()));
-            }
-
-            if (frame_ids_to_export.empty()) {
-                QMessageBox::information(this, "No Frames",
-                                         "No lines found in data, so no media "
-                                         "frames to export.");
-                return;
-            }
-
-            auto media_ptr = dataManager()->getData<MediaData>("media");
-            if (!media_ptr) {
-                QMessageBox::warning(this, "Media Not Available",
-                                     "Could not access media for exporting frames.");
-                return;
-            }
-
-            MediaExportOptions options =
-                    _ui->media_export_options_widget->getOptions();
-            options.image_save_dir = save_location;
-
-            try {
-                std::filesystem::create_directories(options.image_save_dir);
-            } catch (std::exception const & e) {
-                QMessageBox::critical(this, "Export Error",
-                                      QString("Failed to create output directory: "
-                                              "%1\n%2")
-                                              .arg(QString::fromStdString(
-                                                           options.image_save_dir),
-                                                   QString::fromStdString(e.what())));
-                return;
-            }
-
-            int frames_exported = 0;
-            for (size_t const frame_id: frame_ids_to_export) {
-                save_image(media_ptr.get(), static_cast<int>(frame_id), options);
-                frames_exported++;
-            }
-
-            QMessageBox::information(
-                    this, "Media Export",
-                    QString("Exported %1 media frames to: %2/%3")
-                            .arg(frames_exported)
-                            .arg(QString::fromStdString(options.image_save_dir),
-                                 QString::fromStdString(options.image_folder)));
-        }
-    };
-
-    connect(_ui->csv_line_saver_widget, &CSVLineSaver_Widget::saveCSVRequested,
-            this, performSave);
-    connect(_ui->csv_line_saver_widget,
-            &CSVLineSaver_Widget::saveMultiFileCSVRequested,
-            this, performSave);
-    connect(_ui->binary_line_saver_widget,
-            &BinaryLineSaver_Widget::saveBinaryRequested,
-            this, performSave);
     connect(_ui->export_media_frames_checkbox, &QCheckBox::toggled,
             this, &LineInspector::_onExportMediaFramesCheckboxToggled);
 
@@ -281,15 +187,6 @@ void LineInspector::_connectSignals() {
 
     // Group manager signals
     connectGroupManagerSignals(groupManager(), this, &LineInspector::_onGroupChanged);
-}
-
-void LineInspector::_onExportTypeChanged(int index) {
-    QString const current_text = _ui->export_type_combo->itemText(index);
-    if (current_text == "CSV") {
-        _ui->stacked_saver_options->setCurrentWidget(_ui->csv_line_saver_widget);
-    } else if (current_text == "Binary") {
-        _ui->stacked_saver_options->setCurrentWidget(_ui->binary_line_saver_widget);
-    }
 }
 
 void LineInspector::_onExportMediaFramesCheckboxToggled(bool checked) {

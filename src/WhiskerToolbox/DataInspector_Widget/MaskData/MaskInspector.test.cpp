@@ -1,32 +1,32 @@
 
 #include "MaskInspector.hpp"
-#include "MaskTableView.hpp"
 #include "MaskTableModel.hpp"
+#include "MaskTableView.hpp"
 
-#include "DataExport_Widget/Masks/CSV/CSVMaskSaver_Widget.hpp"
-#include "DataManager/DataManager.hpp"
-#include "Masks/Mask_Data.hpp"
-#include "IO/formats/CSV/mask/Mask_Data_CSV.hpp"
-#include "TimeFrame/TimeFrame.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
-#include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
-#include "Entity/EntityGroupManager.hpp"
-#include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/ImageSize.hpp"
+#include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
+#include "DataManager/DataManager.hpp"
+#include "Entity/EntityGroupManager.hpp"
+#include "IO/formats/CSV/mask/Mask_Data_CSV.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QAbstractItemModel>
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QComboBox>
-#include <QCheckBox>
 #include <QStackedWidget>
 #include <QTableView>
 #include <QTimer>
-#include <QAbstractItemModel>
 
 #include <algorithm>
 #include <array>
@@ -38,8 +38,7 @@
 namespace {
 // Ensures a QApplication exists for the process. Must be called before using any Qt widgets/signals.
 // Uses a leaked pointer intentionally - QApplication must outlive all Qt objects in tests.
-void ensureQApplication()
-{
+void ensureQApplication() {
     if (!QApplication::instance()) {
         static int argc = 1;
         static char app_name[] = "test";
@@ -48,15 +47,13 @@ void ensureQApplication()
     }
 }
 
-std::filesystem::path makeTempDir()
-{
+std::filesystem::path makeTempDir() {
     auto dir = std::filesystem::temp_directory_path() / "whisker_mask_inspector_save_test";
     std::filesystem::create_directories(dir);
     return dir;
 }
 
-void cleanupTempDir(std::filesystem::path const & dir)
-{
+void cleanupTempDir(std::filesystem::path const & dir) {
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
@@ -172,23 +169,25 @@ TEST_CASE("MaskInspector has expected UI", "[MaskInspector]") {
         auto data_manager = std::make_shared<DataManager>();
         MaskInspector inspector(data_manager, nullptr, nullptr);
 
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+
         auto * export_type_combo = inspector.findChild<QComboBox *>("export_type_combo");
         REQUIRE(export_type_combo != nullptr);
-        REQUIRE(export_type_combo->count() == 3);  // Should have HDF5, Image, and CSV (RLE)
-        REQUIRE(export_type_combo->itemText(0) == QStringLiteral("HDF5"));
-        REQUIRE(export_type_combo->itemText(1) == QStringLiteral("Image"));
-        REQUIRE(export_type_combo->itemText(2) == QStringLiteral("CSV (RLE)"));
+        REQUIRE(export_type_combo->count() >= 1);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
 
         app->processEvents();
     }
 
-    SECTION("Contains stacked saver options widget") {
+    SECTION("Contains GenericDataSaver_Widget with save button") {
         auto data_manager = std::make_shared<DataManager>();
         MaskInspector inspector(data_manager, nullptr, nullptr);
 
-        auto * stacked_widget = inspector.findChild<QStackedWidget *>("stacked_saver_options");
-        REQUIRE(stacked_widget != nullptr);
-        REQUIRE(stacked_widget->count() == 3);  // Should have HDF5, Image, and CSV saver widgets
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
+        REQUIRE(save_button != nullptr);
 
         app->processEvents();
     }
@@ -200,7 +199,7 @@ TEST_CASE("MaskInspector has expected UI", "[MaskInspector]") {
         auto * media_frames_checkbox = inspector.findChild<QCheckBox *>("export_media_frames_checkbox");
         REQUIRE(media_frames_checkbox != nullptr);
         REQUIRE(media_frames_checkbox->text() == QStringLiteral("Export matching media frames"));
-        REQUIRE(media_frames_checkbox->isChecked() == false);  // Should start unchecked
+        REQUIRE(media_frames_checkbox->isChecked() == false);// Should start unchecked
 
         app->processEvents();
     }
@@ -230,18 +229,16 @@ TEST_CASE("MaskInspector saves data from DataManager", "[MaskInspector][save]") 
         mask_data->setImageSize(ImageSize(640, 480));
 
         Mask2D mask0 = {
-            {100, 100},
-            {101, 100},
-            {102, 100},
-            {100, 101},
-            {101, 101},
-            {102, 101}
-        };
+                {100, 100},
+                {101, 100},
+                {102, 100},
+                {100, 101},
+                {101, 101},
+                {102, 101}};
         Mask2D mask1 = {
-            {50, 50},
-            {51, 50},
-            {50, 51}
-        };
+                {50, 50},
+                {51, 50},
+                {50, 51}};
         mask_data->addAtTime(TimeFrameIndex(0), mask0, NotifyObservers::No);
         mask_data->addAtTime(TimeFrameIndex(10), mask1, NotifyObservers::No);
 
@@ -252,31 +249,12 @@ TEST_CASE("MaskInspector saves data from DataManager", "[MaskInspector][save]") 
 
         app->processEvents();
 
-        // Select CSV (RLE) export type and configure saver
-        auto * export_type_combo = inspector.findChild<QComboBox *>("export_type_combo");
-        REQUIRE(export_type_combo != nullptr);
-        export_type_combo->setCurrentIndex(2);  // CSV (RLE)
-        app->processEvents();
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QString::fromStdString((temp_dir / "saved_masks.csv").string()));
 
-        auto * csv_saver = inspector.findChild<CSVMaskSaver_Widget *>("csv_mask_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-
-        auto * directory_edit = csv_saver->findChild<QLineEdit *>("directory_path_edit");
-        REQUIRE(directory_edit != nullptr);
-        directory_edit->setText(QString::fromStdString(temp_dir.string()));
-
-        auto * filename_edit = csv_saver->findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_masks.csv"));
-
-        // Schedule dialog dismissal before clicking save (QMessageBox blocks)
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -290,7 +268,7 @@ TEST_CASE("MaskInspector saves data from DataManager", "[MaskInspector][save]") 
         load_opts.filepath = filepath.string();
 
         auto loaded = load(load_opts);
-        REQUIRE(loaded.size() == 2);  // Frames 0 and 10
+        REQUIRE(loaded.size() == 2);// Frames 0 and 10
         REQUIRE(loaded.count(TimeFrameIndex(0)) == 1);
         REQUIRE(loaded.count(TimeFrameIndex(10)) == 1);
         REQUIRE(loaded.at(TimeFrameIndex(0)).size() == 1);
@@ -340,13 +318,12 @@ TEST_CASE("MaskInspector image size display updates", "[MaskInspector]") {
 
         // Add a simple mask
         Mask2D mask = {
-            {100, 100},
-            {101, 100},
-            {102, 100},
-            {100, 101},
-            {101, 101},
-            {102, 101}
-        };
+                {100, 100},
+                {101, 100},
+                {102, 100},
+                {100, 101},
+                {101, 101},
+                {102, 101}};
         mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
@@ -389,9 +366,8 @@ TEST_CASE("MaskInspector image size display updates", "[MaskInspector]") {
 
         // Add a simple mask
         Mask2D mask = {
-            {100, 100},
-            {101, 100}
-        };
+                {100, 100},
+                {101, 100}};
         mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
@@ -487,7 +463,7 @@ TEST_CASE("MaskInspector group filter updates when groups are added", "[MaskInsp
         int group3_id = group_manager->createGroup("Group C");
         app->processEvents();
 
-        REQUIRE(group_filter_combo->count() == 4);  // "All Groups" + 3 groups
+        REQUIRE(group_filter_combo->count() == 4);// "All Groups" + 3 groups
 
         // Remove middle group
         group_manager->removeGroup(group2_id);
@@ -753,10 +729,10 @@ TEST_CASE("MaskTableView group filtering", "[MaskTableView][Groups]") {
         };
 
         // Add masks at different frames
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No);  // Will be Group A
-        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No);  // Will be Group B
-        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No); // Will be Group A
-        mask_data->addAtTime(TimeFrameIndex(20), create_mask(40, 40), NotifyObservers::No); // Will be ungrouped
+        mask_data->addAtTime(TimeFrameIndex(0), create_mask(10, 10), NotifyObservers::No); // Will be Group A
+        mask_data->addAtTime(TimeFrameIndex(0), create_mask(20, 20), NotifyObservers::No); // Will be Group B
+        mask_data->addAtTime(TimeFrameIndex(10), create_mask(30, 30), NotifyObservers::No);// Will be Group A
+        mask_data->addAtTime(TimeFrameIndex(20), create_mask(40, 40), NotifyObservers::No);// Will be ungrouped
 
         data_manager->setData<MaskData>("test_masks", mask_data, TimeKey("time"));
 
@@ -768,9 +744,9 @@ TEST_CASE("MaskTableView group filtering", "[MaskTableView][Groups]") {
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
 
-        EntityId entity0 = entity_ids_frame0[0];  // First mask at frame 0
-        EntityId entity1 = entity_ids_frame0[1];   // Second mask at frame 0
-        EntityId entity2 = entity_ids_frame10[0];  // Mask at frame 10
+        EntityId entity0 = entity_ids_frame0[0]; // First mask at frame 0
+        EntityId entity1 = entity_ids_frame0[1]; // Second mask at frame 0
+        EntityId entity2 = entity_ids_frame10[0];// Mask at frame 10
 
         // Create inspector and view, and connect them
         MaskInspector inspector(data_manager, group_manager.get(), nullptr);
@@ -801,7 +777,7 @@ TEST_CASE("MaskTableView group filtering", "[MaskTableView][Groups]") {
         app->processEvents();
 
         // Combo box should update
-        REQUIRE(group_filter_combo->count() == 3);  // "All Groups" + 2 groups
+        REQUIRE(group_filter_combo->count() == 3);// "All Groups" + 2 groups
         REQUIRE(group_filter_combo->itemText(1) == QStringLiteral("Group A"));
         REQUIRE(group_filter_combo->itemText(2) == QStringLiteral("Group B"));
 
@@ -934,7 +910,7 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
 
         // Target should have 2 masks (entity0 and entity1)
         auto target_times = target_mask_data->getTimesWithData();
-        REQUIRE(target_times.size() == 1);  // Should have data at frame 0
+        REQUIRE(target_times.size() == 1);// Should have data at frame 0
         REQUIRE(target_mask_data->getAtTime(TimeFrameIndex(0)).size() == 2);
 
         // Verify source still has entity2
@@ -1029,7 +1005,7 @@ TEST_CASE("MaskInspector and MaskTableView move and copy operations", "[MaskInsp
 
         // Target should have 2 masks (copies of entity0 and entity1)
         auto target_times = target_mask_data->getTimesWithData();
-        REQUIRE(target_times.size() == 1);  // Should have data at frame 0
+        REQUIRE(target_times.size() == 1);// Should have data at frame 0
         REQUIRE(target_mask_data->getAtTime(TimeFrameIndex(0)).size() == 2);
 
         // Verify source still has all original masks
@@ -1134,12 +1110,12 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
         // Verify entities are now in Group A
         REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);
         REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);
-        REQUIRE(group_manager->getEntityGroup(entity2) == -1);  // Not selected, should remain ungrouped
+        REQUIRE(group_manager->getEntityGroup(entity2) == -1);// Not selected, should remain ungrouped
 
         // Verify table updates to show group names
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group names are updated in the model
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<MaskTableModel *>(model)->getRowData(row);
@@ -1160,8 +1136,8 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
 
         // Verify entity2 is now in Group B
         REQUIRE(group_manager->getEntityGroup(entity2) == group_b_id);
-        REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);  // Should still be in Group A
-        REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);  // Should still be in Group A
+        REQUIRE(group_manager->getEntityGroup(entity0) == group_a_id);// Should still be in Group A
+        REQUIRE(group_manager->getEntityGroup(entity1) == group_a_id);// Should still be in Group A
     }
 
     SECTION("Remove masks from group via context menu") {
@@ -1252,12 +1228,12 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
         // Verify selected entities are removed from group
         REQUIRE(group_manager->getEntityGroup(entity0) == -1);
         REQUIRE(group_manager->getEntityGroup(entity1) == -1);
-        REQUIRE(group_manager->getEntityGroup(entity2) == group_a_id);  // Not selected, should remain in group
+        REQUIRE(group_manager->getEntityGroup(entity2) == group_a_id);// Not selected, should remain in group
 
         // Verify table updates to show group names
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group names are updated in the model
         for (int row = 0; row < model->rowCount(); ++row) {
             auto row_data = static_cast<MaskTableModel *>(model)->getRowData(row);
@@ -1346,12 +1322,12 @@ TEST_CASE("MaskInspector and MaskTableView group management context menu", "[Mas
 
         // Verify entity0 is now in Group B (moved from Group A)
         REQUIRE(group_manager->getEntityGroup(entity0) == group_b_id);
-        REQUIRE(group_manager->getEntityGroup(entity1) == -1);  // Should remain ungrouped
+        REQUIRE(group_manager->getEntityGroup(entity1) == -1);// Should remain ungrouped
 
         // Verify table updates
         view.updateView();
         app->processEvents();
-        
+
         // Check that the group name is updated in the model
         auto row_data = static_cast<MaskTableModel *>(model)->getRowData(0);
         REQUIRE(row_data.entity_id == entity0);

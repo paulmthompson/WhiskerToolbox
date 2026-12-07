@@ -4,13 +4,8 @@
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
 #include "MaskTableView.hpp"
 
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
 #include "CoreGeometry/ImageSize.hpp"
-#include "DataExport_Widget/Masks/CSV/CSVMaskSaver_Widget.hpp"
-#include "DataExport_Widget/Masks/Image/ImageMaskSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -22,10 +17,6 @@
 #include <QComboBox>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStackedWidget>
-
-#include <nlohmann/json.hpp>
-#include <rfl/json.hpp>
 
 #include <filesystem>
 #include <iostream>
@@ -38,6 +29,11 @@ MaskInspector::MaskInspector(
     : BaseInspector(std::move(data_manager), group_manager, parent),
       ui(new Ui::MaskInspector) {
     ui->setupUi(this);
+
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::Mask, dataManager(), commandRecorder(), this);
+    ui->exportSectionLayout->insertWidget(0, _saver_widget);
+
     _connectSignals();
 
     // Populate media combo box (after UI is set up)
@@ -72,6 +68,9 @@ void MaskInspector::setActiveKey(std::string const & key) {
     removeCallbacks();
 
     _active_key = key;
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
     _updateImageSizeDisplay();
 
     if (!_active_key.empty()) {
@@ -85,6 +84,13 @@ void MaskInspector::setActiveKey(std::string const & key) {
     }
 }
 
+void MaskInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
+    }
+}
+
 void MaskInspector::removeCallbacks() {
     removeCallbackFromData(_active_key, _callback_id);
 }
@@ -94,142 +100,60 @@ void MaskInspector::updateView() {
 }
 
 void MaskInspector::_connectSignals() {
+    // Optional media frames export triggered after successful data save
+    connect(_saver_widget, &GenericDataSaver_Widget::saveCompleted,
+            this, [this](QString const & /*saved_path*/, QString const & parent_dir, QString const & /*format*/) {
+                if (!ui->export_media_frames_checkbox->isChecked()) {
+                    return;
+                }
+                auto mask_data_ptr = dataManager()->getData<MaskData>(_active_key);
+                if (!mask_data_ptr) {
+                    return;
+                }
+                auto times_with_data = mask_data_ptr->getTimesWithData();
+                std::vector<size_t> frame_ids_to_export;
+                frame_ids_to_export.reserve(times_with_data.size());
+                for (auto frame_id: times_with_data) {
+                    frame_ids_to_export.push_back(static_cast<size_t>(frame_id.getValue()));
+                }
 
-    // Connect export functionality
-    connect(ui->export_type_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &MaskInspector::_onExportTypeChanged);
-    auto const performSave = [this](QString const & format, nlohmann::json const & config) {
-        if (_active_key.empty()) {
-            QMessageBox::warning(this, "No Data Selected",
-                                 "Please select a MaskData item to save.");
-            return;
-        }
+                if (frame_ids_to_export.empty()) {
+                    QMessageBox::information(this, "No Frames",
+                                             "No masks found in data, so no media frames to export.");
+                    return;
+                }
 
-        auto mask_data_ptr = dataManager()->getData<MaskData>(_active_key);
-        if (!mask_data_ptr) {
-            QMessageBox::critical(this, "Error",
-                                  "Could not retrieve MaskData for saving. Key: " +
-                                          QString::fromStdString(_active_key));
-            return;
-        }
+                auto media_ptr = dataManager()->getData<MediaData>("media");
+                if (!media_ptr) {
+                    QMessageBox::warning(this, "Media Not Available",
+                                         "Could not access media for exporting frames.");
+                    return;
+                }
 
-        nlohmann::json updated_config = config;
+                MediaExportOptions options = ui->media_export_options_widget->getOptions();
+                options.image_save_dir = parent_dir.toStdString();
 
-        // Build path for SaveData: CSV uses full file path, Image uses directory
-        std::string path;
-        std::string const format_str = format.toStdString();
-        bool backup_existing = false;
-        std::string parent_dir;
-        if (format_str == "csv") {
-            std::string const filename = config.value("filename", "mask_output.csv");
-            auto const resolution = commands::resolveDefaultSavePath(
-                    *dataManager(), _active_key, format_str, filename);
-            if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                QMessageBox::warning(this, "Warning",
-                                     "Please set an output directory in the Data Manager settings");
-                return;
-            }
+                try {
+                    std::filesystem::create_directories(options.image_save_dir);
+                } catch (std::exception const & e) {
+                    QMessageBox::critical(this, "Export Error",
+                                          QString("Failed to create output directory: %1\n%2")
+                                                  .arg(parent_dir, QString::fromStdString(e.what())));
+                    return;
+                }
 
-            parent_dir = resolution.m_parent_dir;
-            path = resolution.m_path;
-            backup_existing = resolution.m_using_file_origin;
-            updated_config["parent_dir"] = resolution.m_parent_dir;
-            updated_config["filename"] = resolution.m_filename;
-        } else {
-            // Update config with full path (don't prepend if already absolute)
-            std::string const parent_dir_raw = config.value("parent_dir", ".");
-            std::filesystem::path const raw_path(parent_dir_raw);
-            parent_dir = raw_path.is_absolute()
-                                 ? parent_dir_raw
-                                 : (dataManager()->getOutputPath() + "/" + parent_dir_raw);
-            updated_config["parent_dir"] = parent_dir;
-            path = parent_dir;
-        }
+                int frames_exported = 0;
+                for (size_t const frame_id: frame_ids_to_export) {
+                    save_image(media_ptr.get(), static_cast<int>(frame_id), options);
+                    frames_exported++;
+                }
 
-        // Serialize format options to rfl::Generic
-        auto const opts_json = updated_config.dump();
-        auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
-
-        commands::SaveDataParams params{
-                .data_key = _active_key,
-                .format = format_str,
-                .path = path,
-                .backup_existing = backup_existing,
-        };
-        if (format_opts) {
-            params.format_options = format_opts.value();
-        }
-
-        commands::CommandContext ctx;
-        ctx.data_manager = dataManager();
-        ctx.recorder = commandRecorder();
-
-        auto const params_json = rfl::json::write(params);
-        auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-        if (!result.success) {
-            QMessageBox::critical(this, "Save Error",
-                                  QString("Failed to save mask data: %1")
-                                          .arg(QString::fromStdString(result.error_message)));
-            return;
-        }
-
-        QMessageBox::information(this, "Save Successful",
-                                 QString("Mask data saved successfully to: %1")
-                                         .arg(QString::fromStdString(parent_dir)));
-
-        // Optional media frames export
-        if (ui->export_media_frames_checkbox->isChecked()) {
-            auto times_with_data = mask_data_ptr->getTimesWithData();
-            std::vector<size_t> frame_ids_to_export;
-            frame_ids_to_export.reserve(times_with_data.size());
-            for (auto frame_id: times_with_data) {
-                frame_ids_to_export.push_back(static_cast<size_t>(frame_id.getValue()));
-            }
-
-            if (frame_ids_to_export.empty()) {
-                QMessageBox::information(this, "No Frames",
-                                         "No masks found in data, so no media frames to export.");
-                return;
-            }
-
-            auto media_ptr = dataManager()->getData<MediaData>("media");
-            if (!media_ptr) {
-                QMessageBox::warning(this, "Media Not Available",
-                                     "Could not access media for exporting frames.");
-                return;
-            }
-
-            MediaExportOptions options = ui->media_export_options_widget->getOptions();
-            options.image_save_dir = parent_dir;
-
-            try {
-                std::filesystem::create_directories(options.image_save_dir);
-            } catch (std::exception const & e) {
-                QMessageBox::critical(this, "Export Error",
-                                      QString("Failed to create output directory: %1\n%2")
-                                              .arg(QString::fromStdString(options.image_save_dir),
-                                                   QString::fromStdString(e.what())));
-                return;
-            }
-
-            int frames_exported = 0;
-            for (size_t const frame_id: frame_ids_to_export) {
-                save_image(media_ptr.get(), static_cast<int>(frame_id), options);
-                frames_exported++;
-            }
-
-            QMessageBox::information(this, "Media Export",
-                                     QString("Exported %1 media frames to: %2/%3")
-                                             .arg(frames_exported)
-                                             .arg(QString::fromStdString(options.image_save_dir),
-                                                  QString::fromStdString(options.image_folder)));
-        }
-    };
-    connect(ui->image_mask_saver_widget, &ImageMaskSaver_Widget::saveImageMaskRequested,
-            this, performSave);
-    connect(ui->csv_mask_saver_widget, &CSVMaskSaver_Widget::saveCSVMaskRequested,
-            this, performSave);
+                QMessageBox::information(this, "Media Export",
+                                         QString("Exported %1 media frames to: %2/%3")
+                                                 .arg(frames_exported)
+                                                 .arg(parent_dir,
+                                                      QString::fromStdString(options.image_folder)));
+            });
     connect(ui->export_media_frames_checkbox, &QCheckBox::toggled,
             this, &MaskInspector::_onExportMediaFramesCheckboxToggled);
     connect(ui->apply_image_size_button, &QPushButton::clicked,
@@ -249,23 +173,11 @@ void MaskInspector::_connectSignals() {
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
 
-    _onExportTypeChanged(ui->export_type_combo->currentIndex());
     ui->media_export_options_widget->setVisible(ui->export_media_frames_checkbox->isChecked());
 }
 
 void MaskInspector::_onDataChanged() {
     _updateImageSizeDisplay();
-}
-
-void MaskInspector::_onExportTypeChanged(int index) {
-    QString const current_text = ui->export_type_combo->itemText(index);
-    if (current_text == "HDF5") {
-        ui->stacked_saver_options->setCurrentWidget(ui->hdf5_mask_saver_widget);
-    } else if (current_text == "Image") {
-        ui->stacked_saver_options->setCurrentWidget(ui->image_mask_saver_widget);
-    } else if (current_text == "CSV (RLE)") {
-        ui->stacked_saver_options->setCurrentWidget(ui->csv_mask_saver_widget);
-    }
 }
 
 void MaskInspector::_onExportMediaFramesCheckboxToggled(bool checked) {

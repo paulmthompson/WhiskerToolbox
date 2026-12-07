@@ -2,6 +2,9 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
 
 set(DATAEXPORT_WIDGET_SOURCES
+        GenericDataSaver_Widget.cpp
+        GenericDataSaver_Widget.hpp
+
         AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.cpp
         AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.hpp
         AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.ui
@@ -55,6 +58,8 @@ target_link_libraries(DataExport_Widget PRIVATE
     Qt6::Gui
 )
 
+target_link_libraries(DataExport_Widget PRIVATE AutoParamWidget)
+target_link_libraries(DataExport_Widget PRIVATE Commands)
 target_link_libraries(DataExport_Widget PRIVATE DataManager)
 target_link_libraries(DataExport_Widget PRIVATE Scaling_Widget)  # Shared library for image scaling
 target_link_libraries(DataExport_Widget PRIVATE WhiskerToolbox::StateManagement)

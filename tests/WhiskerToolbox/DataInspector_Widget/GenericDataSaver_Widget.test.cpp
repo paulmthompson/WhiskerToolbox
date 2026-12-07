@@ -1,0 +1,163 @@
+/**
+ * @file GenericDataSaver_Widget.test.cpp
+ * @brief Unit and integration tests for GenericDataSaver_Widget and TensorInspector export routing.
+ */
+
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
+#include "AutoParamWidget/AutoParamWidget.hpp"
+#include "Commands/Core/CommandRecorder.hpp"
+#include "DataInspector_Widget/TensorData/TensorInspector.hpp"
+#include "DataManager/DataManager.hpp"
+#include "DataManager/Lineage/LineageRecorder.hpp"
+#include "Entity/Lineage/LineageRegistry.hpp"
+#include "IO/core/LoaderRegistration.hpp"
+#include "IO/core/LoaderRegistry.hpp"
+#include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
+
+#include <QApplication>
+#include <QSignalSpy>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+void ensureQtApp() {
+    if (QApplication::instance() == nullptr) {
+        static int argc = 1;
+        static char const * argv[] = {"GenericDataSaver_Widget_test"};
+        new QApplication(argc, const_cast<char **>(argv));
+    }
+}
+
+struct TempDirGuard {
+    std::filesystem::path dir;
+    explicit TempDirGuard(std::string const & suffix)
+        : dir(std::filesystem::temp_directory_path() / ("wt_generic_saver_" + suffix)) {
+        std::filesystem::create_directories(dir);
+    }
+    ~TempDirGuard() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+};
+
+}// namespace
+
+TEST_CASE("GenericDataSaver_Widget populates all 7 data types from LoaderRegistry",
+          "[DataExport_Widget][GenericDataSaver_Widget]") {
+    ensureQtApp();
+    registerAllLoaders();
+    auto dm = std::make_shared<DataManager>();
+
+    constexpr std::array<DM_DataType, 7> kTypes = {
+            DM_DataType::Analog,
+            DM_DataType::DigitalEvent,
+            DM_DataType::DigitalInterval,
+            DM_DataType::Line,
+            DM_DataType::Mask,
+            DM_DataType::Points,
+            DM_DataType::Tensor,
+    };
+
+    for (auto const type: kTypes) {
+        GenericDataSaver_Widget widget(type, dm);
+        auto const expected = LoaderRegistry::getInstance().getSupportedSaveFormats(type);
+        REQUIRE_FALSE(expected.empty());
+        CHECK(widget.formatCount() == static_cast<int>(expected.size()));
+        CHECK(widget.autoParamWidget() != nullptr);
+    }
+}
+
+TEST_CASE("GenericDataSaver_Widget uses SavePathResolver provenance, backup, and CommandRecorder",
+          "[DataExport_Widget][GenericDataSaver_Widget][commands]") {
+    ensureQtApp();
+    registerAllLoaders();
+    TempDirGuard const temp("provenance");
+
+    auto const origin_file = temp.dir / "origin_points.csv";
+    {
+        std::ofstream out(origin_file);
+        out << "0,1.0,2.0\n";
+    }
+
+    auto dm = std::make_shared<DataManager>();
+    auto points = std::make_shared<PointData>();
+    points->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 20.0f}, NotifyObservers::No);
+    dm->setData<PointData>("pts", points, TimeKey("time"));
+
+    Neuralyzer::Entity::Lineage::FileOrigin origin{
+            .m_path = origin_file.string(),
+            .m_format = "csv",
+            .m_data_type = "PointData",
+            .m_source_config_json = R"({"format": "csv"})"};
+    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
+            *dm->getLineageRegistry(), "pts", std::move(origin));
+
+    commands::CommandRecorder recorder;
+    GenericDataSaver_Widget widget(DM_DataType::Points, dm, &recorder);
+    REQUIRE(widget.selectFormat(QStringLiteral("csv")));
+    widget.setActiveKey("pts");
+
+    CHECK(widget.path() == QString::fromStdString(origin_file.string()));
+    CHECK(widget.backupExisting());
+
+    // Overwrite disabled should refuse to overwrite existing file
+    widget.setOverwriteExisting(false);
+    CHECK_FALSE(widget.executeSave());
+    CHECK(recorder.empty());
+
+    // Re-enable overwrite and execute save with backup
+    widget.setOverwriteExisting(true);
+    QSignalSpy spy(&widget, &GenericDataSaver_Widget::saveCompleted);
+    REQUIRE(widget.executeSave());
+
+    REQUIRE(spy.count() == 1);
+    CHECK(spy.at(0).at(0).toString() == QString::fromStdString(origin_file.string()));
+    CHECK(spy.at(0).at(2).toString() == QStringLiteral("csv"));
+
+    // Verify backup file was created alongside overwritten file
+    auto const backup_file = std::filesystem::path(origin_file.string() + ".bak");
+    CHECK(std::filesystem::exists(backup_file));
+
+    REQUIRE(recorder.size() == 1);
+    CHECK(recorder.trace().at(0).command_name == "SaveData");
+}
+
+TEST_CASE("TensorInspector saves TensorData via GenericDataSaver_Widget and records SaveData",
+          "[TensorInspector][GenericDataSaver_Widget][commands]") {
+    ensureQtApp();
+    registerAllLoaders();
+    TempDirGuard const temp("tensor_save");
+
+    auto dm = std::make_shared<DataManager>();
+    dm->setOutputPath(temp.dir.string());
+
+    std::vector<float> flat_data = {1.0f, 2.0f, 3.0f, 4.0f};
+    auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat_data, 2, 2, {"c0", "c1"}));
+    dm->setData<TensorData>("my_tensor", tensor, TimeKey("time"));
+
+    commands::CommandRecorder recorder;
+    TensorInspector inspector(dm, nullptr, nullptr);
+    inspector.setCommandRecorder(&recorder);
+    inspector.setActiveKey("my_tensor");
+
+    auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+    REQUIRE(saver != nullptr);
+    REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+    saver->setPath(QStringLiteral("exported_tensor.csv"));
+
+    REQUIRE(saver->executeSave());
+
+    auto const out_path = temp.dir / "exported_tensor.csv";
+    REQUIRE(std::filesystem::exists(out_path));
+    REQUIRE(recorder.size() == 1);
+    CHECK(recorder.trace().at(0).command_name == "SaveData");
+}

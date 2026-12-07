@@ -197,34 +197,6 @@
        <number>0</number>
       </property>
       <item>
-       <layout class="QHBoxLayout" name="exportTypeLayout">
-        <item>
-         <widget class="QLabel" name="label_export_type">
-          <property name="text">
-           <string>Export Type:</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="export_type_combo">
-          <item>
-           <property name="text">
-            <string>CSV</string>
-           </property>
-          </item>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <widget class="QStackedWidget" name="stacked_saver_options">
-        <property name="currentIndex">
-         <number>0</number>
-        </property>
-        <widget class="CSVPointSaver_Widget" name="csv_point_saver_widget"/>
-       </widget>
-      </item>
-      <item>
        <widget class="QCheckBox" name="export_media_frames_checkbox">
         <property name="text">
          <string>Export matching media frames</string>
@@ -254,12 +226,6 @@
    <class>MediaExport_Widget</class>
    <extends>QWidget</extends>
            <header>MediaExport/MediaExport_Widget.hpp</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>CSVPointSaver_Widget</class>
-   <extends>QWidget</extends>
-   <header>DataExport_Widget/Points/CSV/CSVPointSaver_Widget.hpp</header>
    <container>1</container>
   </customwidget>
   <customwidget>

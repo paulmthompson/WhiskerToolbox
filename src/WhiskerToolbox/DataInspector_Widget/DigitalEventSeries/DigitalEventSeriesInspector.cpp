@@ -1,11 +1,7 @@
 #include "DigitalEventSeriesInspector.hpp"
 #include "ui_DigitalEventSeriesInspector.h"
 
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
-#include "DataExport_Widget/DigitalTimeSeries/CSV/CSVEventSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
 #include "DataManager.hpp"
@@ -19,9 +15,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStackedWidget>
-
-#include <rfl/json.hpp>
 
 #include <iostream>
 #include <unordered_set>
@@ -33,6 +26,10 @@ DigitalEventSeriesInspector::DigitalEventSeriesInspector(
     : BaseInspector(std::move(data_manager), group_manager, parent),
       ui(new Ui::DigitalEventSeriesInspector) {
     ui->setupUi(this);
+
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::DigitalEvent, dataManager(), commandRecorder(), this);
+    ui->exportSectionLayout->addWidget(_saver_widget);
 
     _connectSignals();
 
@@ -63,8 +60,16 @@ void DigitalEventSeriesInspector::setActiveKey(std::string const & key) {
 
     _calculateEvents();
 
-    // Update filename based on new active key
-    _updateFilename();
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
+}
+
+void DigitalEventSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
+    }
 }
 
 void DigitalEventSeriesInspector::removeCallbacks() {
@@ -132,53 +137,6 @@ void DigitalEventSeriesInspector::setGroupManager(GroupManager * group_manager) 
 void DigitalEventSeriesInspector::_connectSignals() {
     connect(ui->add_event_button, &QPushButton::clicked, this, &DigitalEventSeriesInspector::_addEventButton);
     connect(ui->remove_event_button, &QPushButton::clicked, this, &DigitalEventSeriesInspector::_removeEventButton);
-
-    // Export section connections
-    connect(ui->export_type_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &DigitalEventSeriesInspector::_onExportTypeChanged);
-    connect(ui->csv_event_saver_widget, &CSVEventSaver_Widget::saveEventCSVRequested,
-            this, [this](CSVEventSaverOptions options) {
-                auto filename = ui->filename_edit->text().toStdString();
-                auto const resolution = commands::resolveDefaultSavePath(
-                        *dataManager(), _active_key, "csv", filename);
-                if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                    QMessageBox::warning(this, "Warning",
-                                         "Please set an output directory in the Data Manager settings");
-                    return;
-                }
-
-                // Populate path fields so the registry saver has them
-                options.parent_dir = resolution.m_parent_dir;
-                options.filename = resolution.m_filename;
-
-                // Serialize the CSV options to rfl::Generic for format_options
-                auto const opts_json = rfl::json::write(options);
-                auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
-
-                commands::SaveDataParams params{
-                        .data_key = _active_key,
-                        .format = "csv",
-                        .path = resolution.m_path,
-                        .backup_existing = resolution.m_using_file_origin,
-                };
-                if (format_opts) {
-                    params.format_options = format_opts.value();
-                }
-
-                commands::CommandContext ctx;
-                ctx.data_manager = dataManager();
-                ctx.recorder = commandRecorder();
-
-                auto const params_json = rfl::json::write(params);
-                auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-                if (result.success) {
-                    QMessageBox::information(this, "Success", "Events saved successfully to CSV");
-                } else {
-                    QMessageBox::critical(this, "Error",
-                                          QString("Failed to save: %1").arg(QString::fromStdString(result.error_message)));
-                }
-            });
 
     // Group filter signals
     connect(ui->groupFilterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -258,33 +216,6 @@ void DigitalEventSeriesInspector::_removeEventButton() {
     static_cast<void>(removed);
 
     _calculateEvents();
-}
-
-void DigitalEventSeriesInspector::_onExportTypeChanged(int index) {
-    // Update the stacked widget to show the correct saver options widget
-    ui->stacked_saver_options->setCurrentIndex(index);
-
-    // Update filename when export type changes
-    _updateFilename();
-}
-
-std::string DigitalEventSeriesInspector::_generateFilename() const {
-    if (_active_key.empty()) {
-        return "events.csv";
-    }
-
-    // Get the export type
-    QString const export_type = ui->export_type_combo->currentText();
-
-    if (export_type == "CSV") {
-        return _active_key + ".csv";
-    }
-
-    return _active_key + ".csv";// Default to CSV
-}
-
-void DigitalEventSeriesInspector::_updateFilename() {
-    ui->filename_edit->setText(QString::fromStdString(_generateFilename()));
 }
 
 void DigitalEventSeriesInspector::_moveEventsToTarget(std::string const & target_key) {

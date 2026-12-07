@@ -34,6 +34,7 @@ class LineInspector;
 }
 
 
+class GenericDataSaver_Widget;
 class LineTableView;
 class QComboBox;
 class QCheckBox;
@@ -70,6 +71,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -88,7 +90,6 @@ public:
     void setDataView(LineTableView * view);
 
 private slots:
-    void _onExportTypeChanged(int index);
     void _onExportMediaFramesCheckboxToggled(bool checked);
     void _onApplyImageSizeClicked();
     void _onCopyImageSizeClicked();
@@ -109,6 +110,7 @@ private:
     void _populateGroupFilterCombo();
 
     Ui::LineInspector * _ui{nullptr};
+    GenericDataSaver_Widget * _saver_widget{nullptr};
     int _dm_observer_id{-1};            ///< Callback ID for DataManager-level observer
     LineTableView * _data_view{nullptr};///< Pointer to the associated table view
 };
