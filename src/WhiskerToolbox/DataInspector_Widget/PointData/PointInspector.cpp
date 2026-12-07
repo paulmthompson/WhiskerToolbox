@@ -19,6 +19,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QVBoxLayout>
 
 #include <filesystem>
 #include <iostream>
@@ -33,8 +34,13 @@ PointInspector::PointInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Points, dataManager(), commandRecorder(), this);
-    ui->exportSectionLayout->insertWidget(0, _saver_widget);
+            DM_DataType::Points, dataManager(), commandRecorder(), ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
+    export_layout->addWidget(ui->export_media_frames_checkbox);
+    export_layout->addWidget(ui->media_export_options_widget);
+    export_layout->addWidget(ui->propagate_checkbox);
 
     connect(_saver_widget, &GenericDataSaver_Widget::saveCompleted,
             this, [this](QString const & /*saved_path*/, QString const & parent_dir, QString const & /*format*/) {
@@ -100,11 +106,14 @@ PointInspector::PointInspector(
             this, &PointInspector::_onGroupFilterChanged);
 
     // Setup collapsible export section
-    ui->export_section->autoSetContentLayout();
+    ui->export_section->setContentLayout(*export_layout);
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            ui->export_section, &Section::updateHeights);
 
     ui->media_export_options_widget->setVisible(ui->export_media_frames_checkbox->isChecked());
+    ui->export_section->updateHeights();
 
     // Populate media combo box
     _populateMediaComboBox();
@@ -219,6 +228,7 @@ void PointInspector::setGroupManager(GroupManager * group_manager) {
 
 void PointInspector::_onExportMediaFramesCheckboxToggled(bool checked) {
     ui->media_export_options_widget->setVisible(checked);
+    ui->export_section->updateHeights();
 }
 
 void PointInspector::_onApplyImageSizeClicked() {

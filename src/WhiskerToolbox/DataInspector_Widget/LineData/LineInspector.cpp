@@ -42,17 +42,24 @@ LineInspector::LineInspector(
     _setupUi();
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Line, dataManager(), commandRecorder(), this);
-    _ui->exportSectionLayout->insertWidget(0, _saver_widget);
+            DM_DataType::Line, dataManager(), commandRecorder(), _ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
+    export_layout->addWidget(_ui->export_media_frames_checkbox);
+    export_layout->addWidget(_ui->media_export_options_widget);
 
     _connectSignals();
 
     // Setup collapsible export section
-    _ui->export_section->autoSetContentLayout();
+    _ui->export_section->setContentLayout(*export_layout);
     _ui->export_section->setTitle("Export Options");
     _ui->export_section->toggle(false);// Start collapsed
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            _ui->export_section, &Section::updateHeights);
 
     _ui->media_export_options_widget->setVisible(_ui->export_media_frames_checkbox->isChecked());
+    _ui->export_section->updateHeights();
 
     // Populate media combo box
     _populateMediaComboBox();
@@ -191,6 +198,7 @@ void LineInspector::_connectSignals() {
 
 void LineInspector::_onExportMediaFramesCheckboxToggled(bool checked) {
     _ui->media_export_options_widget->setVisible(checked);
+    _ui->export_section->updateHeights();
 }
 
 void LineInspector::_onApplyImageSizeClicked() {

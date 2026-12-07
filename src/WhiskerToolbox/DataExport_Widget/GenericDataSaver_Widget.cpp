@@ -168,6 +168,7 @@ void GenericDataSaver_Widget::_buildUi() {
 void GenericDataSaver_Widget::setActiveKey(std::string const & key) {
     _active_key = key;
     refreshDefaultPath();
+    emit layoutChanged();
 }
 
 void GenericDataSaver_Widget::refreshFormats() {
@@ -387,6 +388,7 @@ void GenericDataSaver_Widget::_applySelectedFormat(int index) {
     }
 
     refreshDefaultPath();
+    emit layoutChanged();
 }
 
 void GenericDataSaver_Widget::_onBrowseClicked() {
@@ -451,6 +453,7 @@ bool GenericDataSaver_Widget::executeSave(bool show_error_dialog) {
     auto reportError = [&](QString const & message) {
         _status_label->setText(message);
         _status_label->setVisible(true);
+        emit layoutChanged();
         if (show_error_dialog) {
             QMessageBox::warning(this, tr("Save Error"), message);
         }
@@ -544,6 +547,7 @@ bool GenericDataSaver_Widget::executeSave(bool show_error_dialog) {
                                    .arg(QString::fromStdString(_active_key),
                                         QString::fromStdString(final_path)));
     _status_label->setVisible(true);
+    emit layoutChanged();
 
     emit saveCompleted(
             QString::fromStdString(final_path),

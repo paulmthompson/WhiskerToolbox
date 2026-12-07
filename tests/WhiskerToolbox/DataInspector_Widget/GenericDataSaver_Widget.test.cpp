@@ -6,6 +6,13 @@
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
+#include "Common/Collapsible_Widget/Section.hpp"
+#include "DataInspector_Widget/AnalogTimeSeries/AnalogTimeSeriesInspector.hpp"
+#include "DataInspector_Widget/DigitalEventSeries/DigitalEventSeriesInspector.hpp"
+#include "DataInspector_Widget/DigitalIntervalSeries/DigitalIntervalSeriesInspector.hpp"
+#include "DataInspector_Widget/LineData/LineInspector.hpp"
+#include "DataInspector_Widget/MaskData/MaskInspector.hpp"
+#include "DataInspector_Widget/PointData/PointInspector.hpp"
 #include "DataInspector_Widget/TensorData/TensorInspector.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DataManager/Lineage/LineageRecorder.hpp"
@@ -160,4 +167,61 @@ TEST_CASE("TensorInspector saves TensorData via GenericDataSaver_Widget and reco
     REQUIRE(std::filesystem::exists(out_path));
     REQUIRE(recorder.size() == 1);
     CHECK(recorder.trace().at(0).command_name == "SaveData");
+}
+
+TEST_CASE("All 7 inspectors parent GenericDataSaver_Widget inside Section contentArea cleanly",
+          "[DataInspector_Widget][GenericDataSaver_Widget][layout]") {
+    ensureQtApp();
+    registerAllLoaders();
+    auto dm = std::make_shared<DataManager>();
+
+    auto verifyInspector = [&](BaseInspector & inspector, char const * name) {
+        INFO("Inspector: " << name);
+        inspector.resize(400, 600);
+        inspector.show();
+
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        // Must NOT be parented directly to the inspector (which would cause overlapping)
+        CHECK(saver->parentWidget() != &inspector);
+
+        // Must live inside a Section's content layout, and expand to non-trivial height
+        Section * section = nullptr;
+        for (QWidget * p = saver->parentWidget(); p != nullptr; p = p->parentWidget()) {
+            if (auto * s = dynamic_cast<Section *>(p)) {
+                section = s;
+                break;
+            }
+        }
+        REQUIRE(section != nullptr);
+        section->toggle(true);
+        QApplication::processEvents();
+
+        CHECK(saver->sizeHint().height() > 50);
+        CHECK(saver->sizeHint().width() > 50);
+        // Animation completes asynchronously; verify the Section has non-collapsed geometry/target
+        CHECK(section->sizeHint().height() > 0);
+        CHECK(saver->isVisible());
+    };
+
+    AnalogTimeSeriesInspector analog(dm);
+    verifyInspector(analog, "AnalogTimeSeriesInspector");
+
+    DigitalEventSeriesInspector events(dm);
+    verifyInspector(events, "DigitalEventSeriesInspector");
+
+    DigitalIntervalSeriesInspector intervals(dm);
+    verifyInspector(intervals, "DigitalIntervalSeriesInspector");
+
+    PointInspector points(dm);
+    verifyInspector(points, "PointInspector");
+
+    LineInspector lines(dm);
+    verifyInspector(lines, "LineInspector");
+
+    MaskInspector masks(dm);
+    verifyInspector(masks, "MaskInspector");
+
+    TensorInspector tensors(dm);
+    verifyInspector(tensors, "TensorInspector");
 }

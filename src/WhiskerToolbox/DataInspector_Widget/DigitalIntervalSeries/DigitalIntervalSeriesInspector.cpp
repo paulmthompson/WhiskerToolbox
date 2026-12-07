@@ -24,6 +24,7 @@
 #include <QMessageBox>
 #include <QPoint>
 #include <QPushButton>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <iostream>
@@ -44,15 +45,19 @@ DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
     ui->start_frame_label->setVisible(false);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::DigitalInterval, dataManager(), commandRecorder(), this);
-    ui->exportSectionLayout->addWidget(_saver_widget);
+            DM_DataType::DigitalInterval, dataManager(), commandRecorder(), ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
 
     _connectSignals();
 
     // Setup collapsible export section
-    ui->export_section->autoSetContentLayout();
+    ui->export_section->setContentLayout(*export_layout);
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            ui->export_section, &Section::updateHeights);
 
     // Initialize group filter combo box
     _populateGroupFilterCombo();

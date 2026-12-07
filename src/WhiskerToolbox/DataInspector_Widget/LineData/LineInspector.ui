@@ -187,33 +187,15 @@
        <verstretch>0</verstretch>
       </sizepolicy>
      </property>
-     <layout class="QVBoxLayout" name="exportSectionLayout">
-      <property name="leftMargin">
-       <number>0</number>
+     <widget class="QCheckBox" name="export_media_frames_checkbox">
+      <property name="text">
+       <string>Export matching media frames</string>
       </property>
-      <property name="topMargin">
-       <number>0</number>
+      <property name="checked">
+       <bool>false</bool>
       </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <widget class="QCheckBox" name="export_media_frames_checkbox">
-        <property name="text">
-         <string>Export matching media frames</string>
-        </property>
-        <property name="checked">
-         <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="MediaExport_Widget" name="media_export_options_widget" native="true"/>
-      </item>
-     </layout>
+     </widget>
+     <widget class="MediaExport_Widget" name="media_export_options_widget" native="true"/>
     </widget>
    </item>
   </layout>

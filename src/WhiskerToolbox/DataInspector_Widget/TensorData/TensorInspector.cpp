@@ -156,15 +156,16 @@ void TensorInspector::_setupDesignerUi() {
 
     // === Export Section (collapsible) ===
     _export_section = new Section(this, QStringLiteral("Export"));
-    auto * export_content = new QWidget(this);
-    auto * export_layout = new QVBoxLayout(export_content);
+    auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Tensor, dataManager(), commandRecorder(), this);
+            DM_DataType::Tensor, dataManager(), commandRecorder(), _export_section);
     export_layout->addWidget(_saver_widget);
 
     _export_section->setContentLayout(*export_layout);
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            _export_section, &Section::updateHeights);
     layout->addWidget(_export_section);
 
     // === Populate from Analog Section (collapsible, shown when tensor is empty) ===

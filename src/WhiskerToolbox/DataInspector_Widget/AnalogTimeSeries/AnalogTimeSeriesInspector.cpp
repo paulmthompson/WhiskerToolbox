@@ -4,6 +4,8 @@
 #include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
 
+#include <QVBoxLayout>
+
 AnalogTimeSeriesInspector::AnalogTimeSeriesInspector(
         std::shared_ptr<DataManager> data_manager,
         GroupManager * group_manager,
@@ -13,13 +15,17 @@ AnalogTimeSeriesInspector::AnalogTimeSeriesInspector(
     ui->setupUi(this);
 
     _saver_widget = new GenericDataSaver_Widget(
-            DM_DataType::Analog, dataManager(), commandRecorder(), this);
-    ui->exportSectionLayout->addWidget(_saver_widget);
+            DM_DataType::Analog, dataManager(), commandRecorder(), ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
 
     // Setup collapsible export section
-    ui->export_section->autoSetContentLayout();
+    ui->export_section->setContentLayout(*export_layout);
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            ui->export_section, &Section::updateHeights);
 }
 
 AnalogTimeSeriesInspector::~AnalogTimeSeriesInspector() {

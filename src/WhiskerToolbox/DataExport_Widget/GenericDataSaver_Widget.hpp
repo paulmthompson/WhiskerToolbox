@@ -163,6 +163,11 @@ signals:
                        QString const & parent_dir,
                        QString const & format);
 
+    /**
+     * @brief Emitted when the widget's content height may have changed (e.g. format switch or status update).
+     */
+    void layoutChanged();
+
 private slots:
     void _onFormatComboChanged(int index);
     void _onBrowseClicked();
