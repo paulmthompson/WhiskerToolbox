@@ -4,11 +4,13 @@
 #include "DataImportTypeRegistry.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/SelectionContext.hpp"
+#include "ExportLoadConfigDialog.hpp"
 #include "GenericDataImport_Widget.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 
 #include <QComboBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QStackedWidget>
 
 #include <array>
@@ -73,6 +75,11 @@ DataImport_Widget::DataImport_Widget(
     connect(_state.get(), &DataImportWidgetState::selectedImportTypeChanged,
             this, &DataImport_Widget::_onStateTypeChanged);
 
+    // Connect export load config footer button
+    ui->exportLoadConfigButton->setEnabled(_command_recorder != nullptr);
+    connect(ui->exportLoadConfigButton, &QPushButton::clicked,
+            this, &DataImport_Widget::_onExportLoadConfigClicked);
+
     // Initialize from state if there's a previously selected type
     QString const initial_type = _state->selectedImportType();
     if (!initial_type.isEmpty()) {
@@ -118,12 +125,21 @@ void DataImport_Widget::_onStateTypeChanged(QString const & type) {
 
 void DataImport_Widget::setCommandRecorder(commands::CommandRecorder * recorder) {
     _command_recorder = recorder;
+    ui->exportLoadConfigButton->setEnabled(_command_recorder != nullptr);
     for (auto & [type_key, widget]: _type_widgets) {
         (void) type_key;
         if (auto * generic = qobject_cast<GenericDataImport_Widget *>(widget)) {
             generic->setCommandRecorder(recorder);
         }
     }
+}
+
+void DataImport_Widget::_onExportLoadConfigClicked() {
+    if (_command_recorder == nullptr) {
+        return;
+    }
+    ExportLoadConfigDialog dialog(_command_recorder, _data_manager.get(), this);
+    dialog.exec();
 }
 
 GenericDataImport_Widget * DataImport_Widget::currentGenericWidget() const {

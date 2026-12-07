@@ -216,6 +216,7 @@ private slots:
     void openNewMediaWidget();
     void openBatchProcessingWidget();
     void openVideoExportWidget();
+    void openExportLoadConfigDialog();
     void openDataTransforms();
     void openTerminalWidget();
     void openTestWidget();

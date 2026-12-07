@@ -150,6 +150,11 @@ private slots:
      */
     void _onStateTypeChanged(QString const & type);
 
+    /**
+     * @brief Open the ExportLoadConfigDialog for the current session
+     */
+    void _onExportLoadConfigClicked();
+
 private:
     Ui::DataImport_Widget * ui;
     std::shared_ptr<DataImportWidgetState> _state;
