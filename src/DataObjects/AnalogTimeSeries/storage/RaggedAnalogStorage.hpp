@@ -231,6 +231,8 @@ public:
      * @param time The TimeFrameIndex for this entry
      * @param value The float value to store
      */
+    /// @perf_role{RaggedAnalogStorage::monotonic_append}
+    /// @perf_contract{O(N) bytes, O(log N) same-time allocs, <= O(N log N) time}
     void append(TimeFrameIndex time, float value) {
         _insertValuesAtTime(time, std::span<float const>(&value, 1));
     }
@@ -343,6 +345,8 @@ public:
         return RaggedAnalogStorageType::Owning;
     }
 
+    /// @perf_role{RaggedAnalogStorage::steady_query}
+    /// @perf_contract{O(log N) lookup; zero heap allocations}
     [[nodiscard]] std::span<float const> getValuesAtTimeImpl(TimeFrameIndex time) const {
         auto it = _time_ranges.find(time);
         if (it == _time_ranges.end()) {
@@ -584,6 +588,8 @@ public:
         return RaggedAnalogStorageType::Lazy;
     }
 
+    /// @perf_role{RaggedAnalogStorage::steady_query}
+    /// @perf_contract{O(log N) lookup; zero heap allocations}
     [[nodiscard]] std::span<float const> getValuesAtTimeImpl(TimeFrameIndex time) const {
         // Lazy storage can't return a span - would need to materialize
         // Return empty span; caller should iterate using getValue() instead
@@ -724,6 +730,8 @@ public:
         return RaggedAnalogStorageType::View;
     }
 
+    /// @perf_role{RaggedAnalogStorage::steady_query}
+    /// @perf_contract{O(log N) lookup; zero heap allocations}
     [[nodiscard]] std::span<float const> getValuesAtTimeImpl(TimeFrameIndex time) const {
         // Only return span if indices are contiguous for this time range
         auto it = _local_time_ranges.find(time);

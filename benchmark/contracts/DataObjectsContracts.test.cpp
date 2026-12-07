@@ -55,6 +55,7 @@ constexpr double kMaxLinearTransferRatio = 16.0;
 // 1. OwningRaggedAnalogStorage
 // =============================================================================
 
+// @covers RaggedAnalogStorage::monotonic_append
 TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) bytes",
           "[contracts][RaggedAnalogStorage]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -85,6 +86,7 @@ TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) byte
     CHECK(allocs_ratio <= kMaxLinearBytesRatio);
 }
 
+// @covers RaggedAnalogStorage::monotonic_append
 TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) allocations",
           "[contracts][RaggedAnalogStorage]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -119,6 +121,7 @@ TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) all
 // 2. OwningRaggedStorage<CountedValue>
 // =============================================================================
 
+// @covers RaggedTimeSeries::monotonic_append
 TEST_CASE("OwningRaggedStorage::append monotonic times scales O(N) in transfers and bytes",
           "[contracts][RaggedStorage]") {
     auto run_append = [](std::size_t n) {
@@ -164,6 +167,7 @@ TEST_CASE("OwningRaggedStorage::append monotonic times scales O(N) in transfers 
     }
 }
 
+// @covers RaggedTimeSeries::bulk_remove
 TEST_CASE("OwningRaggedStorage::removeByEntityIds bulk removal scales O(N) in transfers",
           "[contracts][RaggedStorage]") {
     auto run_bulk_remove = [](std::size_t n) {
@@ -197,6 +201,7 @@ TEST_CASE("OwningRaggedStorage::removeByEntityIds bulk removal scales O(N) in tr
 // 3. OwningDigitalEventStorage & OwningDigitalIntervalStorage
 // =============================================================================
 
+// @covers DigitalEventSeries::monotonic_append
 TEST_CASE("OwningDigitalEventStorage::addEvent monotonic times allocates O(N) bytes",
           "[contracts][DigitalEventStorage]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -225,6 +230,7 @@ TEST_CASE("OwningDigitalEventStorage::addEvent monotonic times allocates O(N) by
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
 }
 
+// @covers DigitalIntervalSeries::monotonic_append
 TEST_CASE("OwningDigitalIntervalStorage::addInterval monotonic times allocates O(N) bytes",
           "[contracts][DigitalIntervalStorage]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -258,6 +264,7 @@ TEST_CASE("OwningDigitalIntervalStorage::addInterval monotonic times allocates O
 // 4. AnalogTimeSeries zero-copy move construction (Rule-of-Zero guard)
 // =============================================================================
 
+// @covers AnalogTimeSeries::bulk_move_construct
 TEST_CASE("AnalogTimeSeries move construction transfers vector without copying samples",
           "[contracts][AnalogTimeSeries]") {
     constexpr std::size_t kSamples = 100'000;// 400 KB of float data
@@ -283,6 +290,7 @@ TEST_CASE("AnalogTimeSeries move construction transfers vector without copying s
 // 5. Public RaggedTimeSeries APIs (PointData, LineData, MaskData)
 // =============================================================================
 
+// @covers RaggedTimeSeries::monotonic_append
 TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
           "[contracts][PointData]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -318,6 +326,7 @@ TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
 }
 
+// @covers RaggedTimeSeries::monotonic_append
 TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
           "[contracts][LineData]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -352,6 +361,7 @@ TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
     CHECK(bytes_ratio <= kMaxLinearBytesRatio);
 }
 
+// @covers RaggedTimeSeries::monotonic_append
 TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
           "[contracts][MaskData]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -390,6 +400,8 @@ TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
 // 6. Zero-Allocation Steady-State Read / Query Contracts
 // =============================================================================
 
+// @covers AnalogTimeSeries::steady_query
+// @covers RaggedTimeSeries::steady_query
 TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
           "[contracts][zero-alloc][DataObjects]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -466,6 +478,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
 // 7. DataObject Construction, Views, and Cross-Object Transfer Contracts
 // =============================================================================
 
+// @covers RaggedTimeSeries::bulk_move_construct
 TEST_CASE("LineData bulk move-construction moves Line2D payloads without deep-copying points",
           "[contracts][DataObjects][move]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -495,6 +508,7 @@ TEST_CASE("LineData bulk move-construction moves Line2D payloads without deep-co
     CHECK(stats.bytes_allocated < 80'000);
 }
 
+// @covers AnalogTimeSeries::zero_copy_view
 TEST_CASE("AnalogTimeSeries::createView allocates O(1) bytes without copying samples",
           "[contracts][DataObjects][view]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -514,6 +528,7 @@ TEST_CASE("AnalogTimeSeries::createView allocates O(1) bytes without copying sam
     CHECK(stats.bytes_allocated < 4096);
 }
 
+// @covers RaggedTimeSeries::bulk_transfer
 TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copying points",
           "[contracts][DataObjects][move]") {
     if constexpr (!kAllocationCountingSupported) {

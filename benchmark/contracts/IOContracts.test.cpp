@@ -90,6 +90,7 @@ void writeSyntheticInt16Binary(std::string const & filepath, std::size_t num_sam
 // 1. Binary AnalogTimeSeries Load
 // =============================================================================
 
+// @covers IO::Binary::AnalogTimeSeries::load
 TEST_CASE("IO Binary AnalogTimeSeries::load allocates O(N) bytes",
           "[contracts][IO][Binary]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -125,6 +126,8 @@ TEST_CASE("IO Binary AnalogTimeSeries::load allocates O(N) bytes",
 // 2. CSV AnalogTimeSeries Save & Load
 // =============================================================================
 
+// @covers IO::CSV::AnalogTimeSeries::save
+// @covers IO::CSV::AnalogTimeSeries::load
 TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -181,6 +184,8 @@ TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
 // 3. CSV PointData Save & Load
 // =============================================================================
 
+// @covers IO::CSV::PointData::save
+// @covers IO::CSV::PointData::load
 TEST_CASE("IO CSV PointData save and load allocate O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -231,6 +236,8 @@ TEST_CASE("IO CSV PointData save and load allocate O(N) bytes",
 // 4. CSV LineData & MaskData (RLE) Save & Load
 // =============================================================================
 
+// @covers IO::CSV::LineData::save
+// @covers IO::CSV::LineData::load
 TEST_CASE("IO CSV LineData single-file save and load allocate O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -278,6 +285,8 @@ TEST_CASE("IO CSV LineData single-file save and load allocate O(N) bytes",
     CHECK(load_ratio <= kMaxLinearBytesRatio);
 }
 
+// @covers IO::CSV::MaskData::save
+// @covers IO::CSV::MaskData::load
 TEST_CASE("IO CSV MaskData RLE save and load allocate O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -330,6 +339,8 @@ TEST_CASE("IO CSV MaskData RLE save and load allocate O(N) bytes",
 // 5. CSV DigitalEventSeries & DigitalIntervalSeries Save & Load
 // =============================================================================
 
+// @covers IO::CSV::DigitalEventSeries::load
+// @covers IO::CSV::DigitalIntervalSeries::load
 TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
@@ -400,6 +411,7 @@ TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N
 // 6. End-to-End CSVLoader -> DataObject -> DataManager::setData Handoff
 // =============================================================================
 
+// @covers IO::CSV::PointData::load
 TEST_CASE("End-to-end CSVLoader::load + DataManager::setData PointData allocation budget",
           "[contracts][IO][DataManager]") {
     if constexpr (!kAllocationCountingSupported) {

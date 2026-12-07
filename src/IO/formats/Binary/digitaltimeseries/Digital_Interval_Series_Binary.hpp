@@ -22,6 +22,8 @@ DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> loadBinaryIntervals(
 
 /**
  * @brief Load digital interval series data into a DigitalIntervalSeries object using path-free format options.
+ * @perf_role{IO::Binary::DigitalIntervalSeries::load}
+ * @perf_contract{O(N) bytes and <= O(N log N) time}
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(
         std::string const & filepath,

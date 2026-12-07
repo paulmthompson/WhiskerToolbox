@@ -122,6 +122,8 @@ public:
      *
      * @note If any callback throws an exception, remaining callbacks will NOT
      *       be notified and the exception will propagate to the caller.
+     * @perf_role{ObserverData::notify_fanout}
+     * @perf_contract{O(N) time with observer count}
      */
     void notifyObservers();
 

@@ -50,6 +50,8 @@ struct NpyTensorSaveFormat {};
  * @param format   Path-free format options
  * @return Shared pointer to the loaded TensorData
  * @throws std::runtime_error on file or parse errors
+ * @perf_role{IO::Numpy::TensorData::load}
+ * @perf_contract{O(N) bytes and time}
  */
 DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(
         std::string const & filepath,
@@ -58,6 +60,8 @@ DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(
 /**
  * @brief Save a TensorData to a .npy file (plus companion `<stem>_rows.npy` sidecar).
  * @pre tensor must not be null
+ * @perf_role{IO::Numpy::TensorData::save}
+ * @perf_contract{O(N) bytes and time}
  * @pre tensor must be at least 2D
  * @param filepath Target output .npy file path
  * @param tensor   Pointer to the TensorData to save (non-owning, caller retains ownership)

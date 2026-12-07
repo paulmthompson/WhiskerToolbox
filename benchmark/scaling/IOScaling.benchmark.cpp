@@ -68,6 +68,7 @@ private:
 // 1. Binary AnalogTimeSeries Load
 // =============================================================================
 
+// @covers IO::Binary::AnalogTimeSeries::load
 void BM_IO_BinaryAnalog_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -102,6 +103,7 @@ BENCHMARK(BM_IO_BinaryAnalog_Load)
 // 2. CSV AnalogTimeSeries Save & Load
 // =============================================================================
 
+// @covers IO::CSV::AnalogTimeSeries::save
 void BM_IO_CSVAnalog_Save(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -125,6 +127,7 @@ BENCHMARK(BM_IO_CSVAnalog_Save)
         ->Range(256, 16384)
         ->Complexity();
 
+// @covers IO::CSV::AnalogTimeSeries::load
 void BM_IO_CSVAnalog_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -158,6 +161,7 @@ BENCHMARK(BM_IO_CSVAnalog_Load)
 // 3. CSV PointData Save & Load
 // =============================================================================
 
+// @covers IO::CSV::PointData::save
 void BM_IO_CSVPoint_Save(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -186,6 +190,7 @@ BENCHMARK(BM_IO_CSVPoint_Save)
         ->Range(256, 16384)
         ->Complexity();
 
+// @covers IO::CSV::PointData::load
 void BM_IO_CSVPoint_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -224,6 +229,7 @@ BENCHMARK(BM_IO_CSVPoint_Load)
 // 4. CSV LineData & MaskData (RLE) Save & Load
 // =============================================================================
 
+// @covers IO::CSV::LineData::save
 void BM_IO_CSVLine_Save(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -254,6 +260,7 @@ BENCHMARK(BM_IO_CSVLine_Save)
         ->Range(64, 4096)
         ->Complexity();
 
+// @covers IO::CSV::LineData::load
 void BM_IO_CSVLine_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -287,6 +294,7 @@ BENCHMARK(BM_IO_CSVLine_Load)
         ->Range(64, 4096)
         ->Complexity();
 
+// @covers IO::CSV::MaskData::save
 void BM_IO_CSVMaskRLE_Save(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -318,6 +326,7 @@ BENCHMARK(BM_IO_CSVMaskRLE_Save)
         ->Range(64, 4096)
         ->Complexity();
 
+// @covers IO::CSV::MaskData::load
 void BM_IO_CSVMaskRLE_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -356,6 +365,7 @@ BENCHMARK(BM_IO_CSVMaskRLE_Load)
 // 5. CSV DigitalEventSeries & DigitalIntervalSeries Load
 // =============================================================================
 
+// @covers IO::CSV::DigitalEventSeries::load
 void BM_IO_CSVEvent_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;
@@ -384,6 +394,7 @@ BENCHMARK(BM_IO_CSVEvent_Load)
         ->Range(256, 16384)
         ->Complexity();
 
+// @covers IO::CSV::DigitalIntervalSeries::load
 void BM_IO_CSVInterval_Load(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     ScopedTempDir const tmp;

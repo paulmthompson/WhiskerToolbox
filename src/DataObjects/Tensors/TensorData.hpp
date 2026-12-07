@@ -421,6 +421,8 @@ public:
      *
      * @param index Column index (0-based)
      * @throws std::out_of_range if index >= numColumns()
+     * @perf_role{TensorData::steady_query}
+     * @perf_contract{O(N_rows) contiguous column read}
      */
     [[nodiscard]] std::vector<float> getColumn(std::size_t index) const;
 
@@ -686,6 +688,8 @@ public:
      *         inconsistent, or time_frame is null
      * @throws std::logic_error if the tensor is non-empty and not 2D, or has
      *         unsupported storage
+     * @perf_role{TensorData::monotonic_append}
+     * @perf_contract{O(N) bytes and time for batched row upserts}
      */
     void upsertRows(std::vector<std::pair<int, std::vector<float>>> const & frame_rows,
                     std::shared_ptr<TimeFrame> time_frame);

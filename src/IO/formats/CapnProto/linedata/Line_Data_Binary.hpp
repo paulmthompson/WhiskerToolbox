@@ -22,6 +22,8 @@ struct CapnProtoLineFormat {};
  * @param filepath Path to the CapnProto file
  * @param format   Empty format options struct
  * @return Shared pointer to loaded LineData, or nullptr on error
+ * @perf_role{IO::CapnProto::LineData::load}
+ * @perf_contract{O(N) bytes and time}
  */
 DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr<LineData> load(
         std::string const & filepath,
@@ -33,6 +35,8 @@ DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr<LineData> load(
  * @param data     LineData to serialize
  * @param format   Empty format options struct
  * @return true on success, false on error
+ * @perf_role{IO::CapnProto::LineData::save}
+ * @perf_contract{O(N) bytes and time}
  */
 DATAMANAGERIO_CAPNPROTO_EXPORT bool save(
         std::string const & filepath,

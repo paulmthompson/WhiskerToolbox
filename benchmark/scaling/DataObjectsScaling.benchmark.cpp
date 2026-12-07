@@ -27,6 +27,7 @@
 
 namespace {
 
+// @covers RaggedAnalogStorage::monotonic_append
 void BM_RaggedAnalog_AppendMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
@@ -43,6 +44,7 @@ BENCHMARK(BM_RaggedAnalog_AppendMonotonic)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers RaggedAnalogStorage::monotonic_append
 void BM_RaggedAnalog_AppendSameTime(benchmark::State & state) {
     auto const n = state.range(0);
     TimeFrameIndex const t{0};
@@ -60,6 +62,7 @@ BENCHMARK(BM_RaggedAnalog_AppendSameTime)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers RaggedTimeSeries::monotonic_append
 void BM_RaggedStorage_AppendMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
@@ -79,6 +82,7 @@ BENCHMARK(BM_RaggedStorage_AppendMonotonic)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers RaggedTimeSeries::steady_query
 void BM_RaggedStorage_QueryByTime(benchmark::State & state) {
     auto const n = state.range(0);
     OwningRaggedStorage<Point2D<float>> storage;
@@ -104,6 +108,7 @@ BENCHMARK(BM_RaggedStorage_QueryByTime)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers DigitalEventSeries::monotonic_append
 void BM_DigitalEvent_AddMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
@@ -120,6 +125,7 @@ BENCHMARK(BM_DigitalEvent_AddMonotonic)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers DigitalIntervalSeries::monotonic_append
 void BM_DigitalInterval_AddMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
@@ -139,6 +145,7 @@ BENCHMARK(BM_DigitalInterval_AddMonotonic)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers RaggedTimeSeries::monotonic_append
 void BM_PointData_AddMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
@@ -163,6 +170,7 @@ BENCHMARK(BM_PointData_AddMonotonic)
         ->Range(64, 16384)
         ->Complexity();
 
+// @covers AnalogTimeSeries::steady_query
 void BM_AnalogTimeSeries_SpanSum(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
     std::vector<float> values(n, 1.25f);
@@ -183,6 +191,7 @@ BENCHMARK(BM_AnalogTimeSeries_SpanSum)
         ->Range(256, 65536)
         ->Complexity();
 
+// @covers ObserverData::notify_fanout
 void BM_ObserverData_NotifyFanOut(benchmark::State & state) {
     auto const n = state.range(0);
     ObserverData subject;

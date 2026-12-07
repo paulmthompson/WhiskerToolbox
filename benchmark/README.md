@@ -28,6 +28,14 @@ Enabled via `-DENABLE_BENCHMARK=ON`. Designed to run locally in **under 10 secon
   ./out/build/Clang/Release/benchmark/benchmark_scaling --benchmark_min_time=0.05s
   ```
 
+### 3. Doxygen `@perf_role` Coverage Audit (`audit_coverage.py`)
+- Scans `@perf_role{...}` / `@perf_contract{...}` Doxygen tags in `src/` headers against `// @covers ...` annotations in `benchmark/` and live `scaling_results.json` Big-O fits.
+- Strictly non-blocking — prints both **DataObjects × Roles** and **IO Formats × DataObjects** coverage matrices:
+  ```bash
+  python3 benchmark/audit_coverage.py
+  python3 benchmark/audit_coverage.py --markdown
+  ```
+
 ## Adding a New Target
 
 1. **Allocation / copy contract:** Add a `TEST_CASE` under `benchmark/contracts/` using `wt_benchmark::measureAllocations` or `wt_benchmark::CountedValue`.

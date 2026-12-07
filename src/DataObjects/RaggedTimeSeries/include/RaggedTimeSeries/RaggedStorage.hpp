@@ -321,6 +321,8 @@ public:
      * @return Number of entries actually removed
      *
      * @note O(n + k) compared to O(n * k) for repeated removeByEntityId calls.
+     * @perf_role{RaggedTimeSeries::bulk_remove}
+     * @perf_contract{O(N + K) element transfers and time}
      */
     size_t removeByEntityIds(std::unordered_set<EntityId> const & entity_ids) {
         if (entity_ids.empty()) {

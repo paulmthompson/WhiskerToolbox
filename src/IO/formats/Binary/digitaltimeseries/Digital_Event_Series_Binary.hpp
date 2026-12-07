@@ -26,6 +26,8 @@ DATAMANAGERIO_EXPORT std::vector<TimeFrameIndex> loadBinaryEvents(
 
 /**
  * @brief Load digital event series data into a DigitalEventSeries object using path-free format options.
+ * @perf_role{IO::Binary::DigitalEventSeries::load}
+ * @perf_contract{O(N) bytes and <= O(N log N) time}
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(
         std::string const & filepath,

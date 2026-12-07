@@ -17,6 +17,8 @@ public:
 
     [[nodiscard]] ClockTicks getTimeAtIndex(TimeFrameIndex index) const;
 
+    /// @perf_role{TimeFrame::steady_query}
+    /// @perf_contract{O(log N) binary search; zero heap allocations}
     [[nodiscard]] TimeFrameIndex getIndexAtTime(ClockTicks time, bool preceding = true) const;
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;

@@ -72,6 +72,8 @@ struct CSVMultiFileLineSaveFormat {
 
 /**
  * @brief Load LineData from a single CSV file using path-free format options.
+ * @perf_role{IO::CSV::LineData::load}
+ * @perf_contract{O(N) bytes, <= O(N log N) time}
  */
 DATAMANAGERIO_EXPORT std::vector<std::pair<TimeFrameIndex, Line2D>> load(
         std::string const & filepath,
@@ -87,6 +89,8 @@ DATAMANAGERIO_EXPORT std::vector<std::pair<TimeFrameIndex, Line2D>> load(
 /**
  * @brief Save LineData to a single CSV file using path-free format options.
  * @pre line_data must not be null.
+ * @perf_role{IO::CSV::LineData::save}
+ * @perf_contract{O(N) bytes, <= O(N log N) time}
  */
 DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
                                LineData const * line_data,
