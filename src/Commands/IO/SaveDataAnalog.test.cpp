@@ -154,7 +154,7 @@ TEST_CASE("SaveData passes format_options to CSV saver for AnalogTimeSeries",
     auto const filepath = (temp_dir / "custom_analog.csv").string();
 
     // Build format_options with custom settings
-    auto const opts_json = R"({"save_header": false, "precision": 0})";
+    auto const opts_json = R"({"has_header": false, "precision": 0})";
     auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
     REQUIRE(format_opts);
 

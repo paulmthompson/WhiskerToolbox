@@ -4,7 +4,6 @@
 #include "linedata/Line_Data_Binary.hpp"
 #include "linedata/Line_Data_Binary_Schema.hpp"
 
-#include <filesystem>
 #include <iostream>
 
 LoadResult CapnProtoFormatLoader::load(std::string const & filepath,
@@ -31,7 +30,7 @@ bool CapnProtoFormatLoader::supportsFormat(std::string const & format, DM_DataTy
 
 LoadResult CapnProtoFormatLoader::save(std::string const & filepath,
                                        DM_DataType dataType,
-                                       nlohmann::json const & config,
+                                       nlohmann::json const & /*config*/,
                                        void const * data) const {
     if (dataType != DM_DataType::Line) {
         return LoadResult("CapnProtoFormatLoader only supports saving LineData");
@@ -45,16 +44,7 @@ LoadResult CapnProtoFormatLoader::save(std::string const & filepath,
         // Cast void pointer back to LineData
         auto const * line_data = static_cast<LineData const *>(data);
 
-        // Honor filepath directly; preserve legacy parent_dir/filename overrides when provided in config
-        std::string target_path = filepath;
-        if (config.is_object() && (config.contains("parent_dir") || config.contains("filename"))) {
-            std::filesystem::path const p(filepath);
-            auto const parent_dir = config.value("parent_dir", p.parent_path().string());
-            auto const filename = config.value("filename", p.filename().string());
-            target_path = (std::filesystem::path(parent_dir) / filename).string();
-        }
-
-        if (::save(target_path, *line_data, CapnProtoLineFormat{})) {
+        if (::save(filepath, *line_data, CapnProtoLineFormat{})) {
             LoadResult result;
             result.success = true;
             return result;

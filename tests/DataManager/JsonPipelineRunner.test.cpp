@@ -90,7 +90,7 @@ TEST_CASE("JsonPipelineRunner loads object-root data config",
                                      {"frame_column", 0},
                                      {"x_column", 1},
                                      {"y_column", 2},
-                                     {"column_delim", ","}}})}};
+                                     {"delimiter", ","}}})}};
 
     {
         std::ofstream output(json_path);
@@ -133,7 +133,7 @@ TEST_CASE("JsonPipelineRunner expands loops in object-root data config",
                                      {"frame_column", 0},
                                      {"x_column", 1},
                                      {"y_column", 2},
-                                     {"column_delim", ","}}})}};
+                                     {"delimiter", ","}}})}};
 
     {
         std::ofstream output(json_path);
@@ -168,7 +168,7 @@ TEST_CASE("JsonPipelineRunner preserves legacy array config loading",
                                                           {"frame_column", 0},
                                                           {"x_column", 1},
                                                           {"y_column", 2},
-                                                          {"column_delim", ","}}});
+                                                          {"delimiter", ","}}});
 
     DataManager data_manager;
     auto const result = Neuralyzer::DataManagerPipeline::runJsonPipeline(
@@ -217,7 +217,7 @@ TEST_CASE("JsonPipelineRunner executes root-level saves",
                                      {"frame_column", 0},
                                      {"x_column", 1},
                                      {"y_column", 2},
-                                     {"column_delim", ","}}})},
+                                     {"delimiter", ","}}})},
             {"saves",
              nlohmann::json::array({{{"data_key", "tracked_points"},
                                      {"format", "csv"},

@@ -288,11 +288,9 @@ TEST_CASE_METHOD(LineDataCSVTestFixture, "DM - IO - LineData - CSV save/load thr
         // Create a minimal JSON config for saving
         nlohmann::json config;
         config["save_type"] = "single";// Use single-file mode
-        config["parent_dir"] = test_dir.string();
-        config["filename"] = csv_filepath.filename().string();
         config["delimiter"] = ",";
         config["line_delim"] = "\n";
-        config["save_header"] = true;
+        config["has_header"] = true;
         config["header"] = "Frame,X,Y";
         config["precision"] = 2;
 

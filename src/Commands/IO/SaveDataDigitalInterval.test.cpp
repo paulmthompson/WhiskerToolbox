@@ -162,7 +162,7 @@ TEST_CASE("SaveData passes format_options to CSV saver for DigitalIntervalSeries
     auto const filepath = (temp_dir / "custom_intervals.csv").string();
 
     // Build format_options with custom settings (mirror event test style)
-    auto const opts_json = R"({"save_header": false})";
+    auto const opts_json = R"({"has_header": false})";
     auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
     REQUIRE(format_opts);
 

@@ -118,7 +118,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -143,7 +143,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -169,7 +169,7 @@ TEST_CASE("PointData CSV Integration - Simple CSV with Header",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -204,7 +204,7 @@ TEST_CASE("PointData CSV Integration - No Header / Space Delimiter",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", " "}}});
+                                    {"delimiter", " "}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -238,7 +238,7 @@ TEST_CASE("PointData CSV Integration - Negative and Decimal Coordinates",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -263,7 +263,7 @@ TEST_CASE("PointData CSV Integration - Negative and Decimal Coordinates",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -696,7 +696,7 @@ TEST_CASE("PointData CSV Integration - Sparse Data and Large Time Gaps",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());
@@ -772,7 +772,7 @@ TEST_CASE("PointData CSV Integration - height/width set image size",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","},
+                                    {"delimiter", ","},
                                     {"height", 480},
                                     {"width", 640}}});
 
@@ -793,7 +793,7 @@ TEST_CASE("PointData CSV Integration - height/width set image size",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","},
+                                    {"delimiter", ","},
                                     {"image_width", 800},
                                     {"image_height", 600}}});
 
@@ -814,7 +814,7 @@ TEST_CASE("PointData CSV Integration - height/width set image size",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","},
+                                    {"delimiter", ","},
                                     {"height", 480},
                                     {"width", 640},
                                     {"image_width", 800},
@@ -837,7 +837,7 @@ TEST_CASE("PointData CSV Integration - height/width set image size",
                                     {"frame_column", 0},
                                     {"x_column", 1},
                                     {"y_column", 2},
-                                    {"column_delim", ","}}});
+                                    {"delimiter", ","}}});
 
         DataManager dm;
         load_data_from_json_config(&dm, config, temp_dir.getPathString());

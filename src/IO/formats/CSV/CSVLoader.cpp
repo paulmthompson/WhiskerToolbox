@@ -36,36 +36,6 @@
 
 using namespace Neuralyzer::Reflection;
 
-namespace {
-
-/// Normalize save config JSON for Format structs (maps legacy "save_header" -> "has_header").
-nlohmann::json normalizeSaveConfig(nlohmann::json const & config) {
-    nlohmann::json normalized = config.is_object() ? config : nlohmann::json::object();
-    if (normalized.contains("save_header") && !normalized.contains("has_header")) {
-        normalized["has_header"] = normalized["save_header"];
-    }
-    return normalized;
-}
-
-/// Resolve save destination path, honoring legacy parent_dir/filename overrides when provided in config.
-std::string resolveLegacySavePath(std::string const & filepath, nlohmann::json const & config) {
-    if (!config.is_object() || (!config.contains("parent_dir") && !config.contains("filename"))) {
-        return filepath;
-    }
-    std::filesystem::path const base(filepath);
-    std::string parent_dir = base.parent_path().string();
-    std::string filename = base.filename().string();
-    if (config.contains("parent_dir")) {
-        parent_dir = config["parent_dir"].get<std::string>();
-    }
-    if (config.contains("filename")) {
-        filename = config["filename"].get<std::string>();
-    }
-    return (std::filesystem::path(parent_dir) / filename).string();
-}
-
-}// namespace
-
 LoadResult CSVLoader::load(std::string const & filepath,
                            DM_DataType dataType,
                            nlohmann::json const & config) const {
@@ -99,7 +69,8 @@ LoadResult CSVLoader::load(std::string const & filepath,
                     (config.contains("header_lines_to_skip") ||
                      config.contains("binary_threshold") ||
                      config.contains("data_column"));
-            if (csv_layout == "binary_state" || format == "csv_binary_state" || has_binary_state_keys) {
+            if (csv_layout == "binary_state" || format == "csv_binary_state" ||
+                format == "multi_column_binary" || has_binary_state_keys) {
                 return loadDigitalIntervalBinaryState(filepath, config);
             }
             return loadDigitalIntervalCSV(filepath, config);
@@ -137,8 +108,8 @@ bool CSVLoader::supportsFormat(std::string const & format, DM_DataType dataType)
         return true;
     }
 
-    // Support csv_binary_state format for DigitalInterval and Time
-    if (format == "csv_binary_state" &&
+    // Support csv_binary_state (and multi_column_binary alias) for DigitalInterval and Time
+    if ((format == "csv_binary_state" || format == "multi_column_binary") &&
         (dataType == DM_DataType::DigitalInterval || dataType == DM_DataType::Time)) {
         return true;
     }
@@ -152,7 +123,7 @@ bool CSVLoader::supportsBatchLoading(std::string const & format,
         return dataType == DM_DataType::DigitalEvent;
     }
 
-    if (format == "csv_binary_state") {
+    if (format == "csv_binary_state" || format == "multi_column_binary") {
         return dataType == DM_DataType::DigitalInterval;
     }
 
@@ -322,20 +293,20 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
                                       void const * data) {
     try {
         auto const * line_data = static_cast<LineData const *>(data);
-        nlohmann::json const normalized = normalizeSaveConfig(config);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
 
-        bool const has_explicit_save_type = normalized.contains("save_type");
-        std::string const save_type = normalized.value("save_type", "single");
+        bool const has_explicit_save_type = obj.contains("save_type");
+        std::string const save_type = obj.value("save_type", "single");
         bool const is_multi =
                 (save_type == "multi") ||
                 (!has_explicit_save_type &&
-                 (normalized.value("format", "") == "csv_multi" ||
-                  normalized.contains("frame_id_padding") ||
-                  normalized.contains("overwrite_existing") ||
+                 (obj.value("format", "") == "csv_multi" ||
+                  obj.contains("frame_id_padding") ||
+                  obj.contains("overwrite_existing") ||
                   std::filesystem::is_directory(filepath)));
 
         if (is_multi) {
-            auto fmt_result = parseJson<CSVMultiFileLineSaveFormat>(normalized);
+            auto fmt_result = parseJson<CSVMultiFileLineSaveFormat>(obj);
             if (!fmt_result) {
                 return LoadResult("CSV multi-file line save parsing failed: " +
                                   std::string(fmt_result.error().what()));
@@ -346,14 +317,12 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
                 return LoadResult("CSV multi-file line save validation failed: " + *err);
             }
 
-            std::string const target_dir =
-                    normalized.contains("parent_dir") ? normalized["parent_dir"].get<std::string>() : filepath;
-            bool const ok = ::save(target_dir, line_data, fmt);
+            bool const ok = ::save(filepath, line_data, fmt);
             if (!ok) {
                 return LoadResult("CSV multi-file line save failed: I/O error writing files");
             }
         } else if (save_type == "single") {
-            auto fmt_result = parseJson<CSVSingleFileLineSaveFormat>(normalized);
+            auto fmt_result = parseJson<CSVSingleFileLineSaveFormat>(obj);
             if (!fmt_result) {
                 return LoadResult("CSV line save parsing failed: " +
                                   std::string(fmt_result.error().what()));
@@ -364,8 +333,7 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
                 return LoadResult("CSV line save validation failed: " + *err);
             }
 
-            std::string const target_path = resolveLegacySavePath(filepath, config);
-            bool const ok = ::save(target_path, line_data, fmt);
+            bool const ok = ::save(filepath, line_data, fmt);
             if (!ok) {
                 return LoadResult("CSV line save failed: I/O error writing file");
             }
@@ -389,11 +357,7 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
                                        nlohmann::json const & config) {
     try {
-        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
-        // Legacy compatibility: accept "column_delim" when "delimiter" is not specified
-        if (obj.contains("column_delim") && !obj.contains("delimiter")) {
-            obj["delimiter"] = obj["column_delim"];
-        }
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
 
         auto fmt_result = parseJson<CSVPointLoadFormat>(obj);
         if (!fmt_result) {
@@ -534,7 +498,8 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
     try {
         auto const * point_data = static_cast<PointData const *>(data);
 
-        auto fmt_result = parseJson<CSVPointSaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVPointSaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV point save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -545,8 +510,7 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
             return LoadResult("CSV point save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, point_data, fmt);
+        bool const ok = ::save(filepath, point_data, fmt);
         if (!ok) {
             return LoadResult("CSV point save failed: I/O error writing file");
         }
@@ -601,7 +565,8 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
     try {
         auto const * analog_data = static_cast<AnalogTimeSeries const *>(data);
 
-        auto fmt_result = parseJson<CSVAnalogSaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVAnalogSaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV analog save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -612,8 +577,7 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
             return LoadResult("CSV analog save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, analog_data, fmt);
+        bool const ok = ::save(filepath, analog_data, fmt);
         if (!ok) {
             return LoadResult("CSV analog save failed: I/O error writing file");
         }
@@ -753,7 +717,8 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
     try {
         auto const * event_data = static_cast<DigitalEventSeries const *>(data);
 
-        auto fmt_result = parseJson<CSVEventSaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVEventSaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV digital event save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -764,8 +729,7 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
             return LoadResult("CSV digital event save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, event_data, fmt);
+        bool const ok = ::save(filepath, event_data, fmt);
         if (!ok) {
             return LoadResult("CSV digital event save failed: write error");
         }
@@ -791,10 +755,6 @@ LoadResult CSVLoader::loadDigitalIntervalCSV(std::string const & filepath,
         }
 
         nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
-        // Legacy compatibility for CSVPairColumnOptions JSON keys
-        if (obj.contains("skip_header") && !obj.contains("has_header")) {
-            obj["has_header"] = obj["skip_header"];
-        }
         if (obj.value("flip_column_order", false) &&
             !obj.contains("start_column") && !obj.contains("end_column")) {
             obj["start_column"] = 1;
@@ -830,7 +790,8 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
     try {
         auto const * interval_data = static_cast<DigitalIntervalSeries const *>(data);
 
-        auto fmt_result = parseJson<CSVIntervalSaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVIntervalSaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV digital interval save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -841,8 +802,7 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
             return LoadResult("CSV digital interval save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, interval_data, fmt);
+        bool const ok = ::save(filepath, interval_data, fmt);
 
         LoadResult result;
         result.success = ok;
@@ -1029,7 +989,8 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
     try {
         auto const * mask_data = static_cast<MaskData const *>(data);
 
-        auto fmt_result = parseJson<CSVMaskRLESaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVMaskRLESaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV mask RLE save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -1040,8 +1001,7 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
             return LoadResult("CSV mask RLE save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, mask_data, fmt);
+        bool const ok = ::save(filepath, mask_data, fmt);
         if (!ok) {
             return LoadResult("CSV mask RLE save failed: write error");
         }
@@ -1242,7 +1202,8 @@ LoadResult CSVLoader::saveTensorDataCSV(std::string const & filepath,
     try {
         auto const * tensor = static_cast<TensorData const *>(data);
 
-        auto fmt_result = parseJson<CSVTensorSaveFormat>(normalizeSaveConfig(config));
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVTensorSaveFormat>(obj);
         if (!fmt_result) {
             return LoadResult("CSV tensor save parsing failed: " +
                               std::string(fmt_result.error().what()));
@@ -1253,8 +1214,7 @@ LoadResult CSVLoader::saveTensorDataCSV(std::string const & filepath,
             return LoadResult("CSV tensor save validation failed: " + *err);
         }
 
-        std::string const target_path = resolveLegacySavePath(filepath, config);
-        bool const ok = ::save(target_path, tensor, fmt);
+        bool const ok = ::save(filepath, tensor, fmt);
         if (!ok) {
             return LoadResult("CSV tensor save failed: I/O error writing file");
         }

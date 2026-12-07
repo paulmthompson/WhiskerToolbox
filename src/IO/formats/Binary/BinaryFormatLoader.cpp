@@ -177,14 +177,8 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
             return BatchLoadResult::error("BinaryAnalogLoader validation failed: " + *err);
         }
 
-        // Preserve legacy relative-path resolution against parent_dir if present
-        std::filesystem::path resolved_path(filepath);
-        if (!resolved_path.is_absolute() && obj.contains("parent_dir") && obj["parent_dir"].is_string()) {
-            resolved_path = std::filesystem::path(obj["parent_dir"].get<std::string>()) / resolved_path;
-        }
-
-        // Use tensor-backed loading (falls back to legacy when not applicable)
-        auto load_result = ::loadTensorBacked(resolved_path.string(), fmt);
+        // Use tensor-backed loading when requested for multi-channel data
+        auto load_result = ::loadTensorBacked(filepath, fmt);
 
         if (load_result.channels.empty()) {
             return BatchLoadResult::error("No data loaded from binary file: " + filepath);
