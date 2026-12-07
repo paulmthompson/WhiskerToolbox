@@ -43,6 +43,9 @@ add_subdirectory(Scaling_Widget) # Qt, CoreGeometry - shared widget for image sc
 
 add_subdirectory(DataExport_Widget) # Qt, DataManager, Scaling_Widget
 
+# Qt, DataTypeEnum, nlohmann_json - modular embedded import preview framework
+add_subdirectory(ImportPreview)
+
 # Qt, DataManager, EditorState, Scaling_Widget - data import UI
 add_subdirectory(DataImport_Widget)
 

@@ -1,0 +1,26 @@
+---
+title: "ImportPreview Modular Framework"
+format: html
+---
+
+## Overview
+
+`ImportPreview` (`src/WhiskerToolbox/ImportPreview/`) is a modular Qt6 library suite that provides embedded, format-specific live preview panels for `GenericDataImport_Widget` without coupling `DataImport_Widget` to optional external dependencies (`HDF5`, `libnpy`, etc.) or relying on static initializers in `main.cpp`.
+
+## Library Architecture
+
+| Target | Purpose | Dependencies |
+|---|---|---|
+| `ImportPreview_Core` (`WhiskerToolbox::ImportPreview_Core`) | Defines `ImportPreview::IImportPreviewPanel` (`QWidget` base with `updatePreview()`, `clearPreview()`, and `suggestedParametersChanged(patch)`) and `ImportPreview::ImportPreviewRegistry` (singleton mapping format IDs to panel factories). | `Qt6::Widgets`, `Qt6::Core`, `DataTypeEnum`, `nlohmann_json` (zero external format deps) |
+| Format preview plugins *(Steps 2.3–2.5)* | Per-format static libraries (`ImportPreview_CSV`, `ImportPreview_Binary`, `ImportPreview_Directory`, `ImportPreview_Npy`, optional `ImportPreview_HDF5` when `ENABLE_HDF5=ON`) implementing `IImportPreviewPanel`. | `ImportPreview_Core` + `PRIVATE` format-specific dependencies |
+| `ImportPreview_Registration` (`WhiskerToolbox::ImportPreview_Registration`) | Exposes a single explicit `ImportPreview::registerImportPreviewPanels()` entry point linking all built preview plugins (the only UI target with `#ifdef ENABLE_HDF5`). | `ImportPreview_Core` + all compiled preview plugins |
+
+## Registry Design
+
+- Multiple format aliases (for example `"csv"`, `"dlc_csv"`, and `"csv_binary_state"`) can register under the same logical `panel_id` (e.g., `"csv"`). Host widgets query `panelIdFor(format)` to cache and reuse one panel instance across related formats.
+- `registerPanel()` is idempotent and cleanly replaces stale aliases when re-registered; `unregisterPanel()` and `clear()` allow isolated unit tests.
+- Explicit registration via `registerImportPreviewPanels()` avoids static-archive linker dead-stripping without requiring `--whole-archive` flags or `main.cpp` registration hooks.
+
+## Tests
+
+Unit tests live in `tests/WhiskerToolbox/ImportPreview/ImportPreviewRegistry.test.cpp` (`ctest --preset my-clang-release -R ImportPreviewRegistry_test_all`).
