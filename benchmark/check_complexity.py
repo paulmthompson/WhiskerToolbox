@@ -42,6 +42,20 @@ BENCHMARK_CEILINGS: dict[str, str] = {
     "BM_DigitalEvent_AddMonotonic": "NlgN",
     "BM_DigitalInterval_AddMonotonic": "NlgN",
     "BM_PointData_AddMonotonic": "NlgN",
+    # Phase 2: Binary & CSV IO save/load round-trips
+    # NlgN ceiling absorbs L2/glibc-mmap page-fault knees on >128 KB buffers while
+    # still catching any O(N^2) regression cleanly (Layer 1 locks strict O(N) bytes).
+    "BM_IO_BinaryAnalog_Load": "NlgN",
+    "BM_IO_CSVAnalog_Save": "NlgN",
+    "BM_IO_CSVAnalog_Load": "NlgN",
+    "BM_IO_CSVPoint_Save": "NlgN",
+    "BM_IO_CSVPoint_Load": "NlgN",
+    "BM_IO_CSVLine_Save": "NlgN",
+    "BM_IO_CSVLine_Load": "NlgN",
+    "BM_IO_CSVMaskRLE_Save": "NlgN",
+    "BM_IO_CSVMaskRLE_Load": "NlgN",
+    "BM_IO_CSVEvent_Load": "NlgN",
+    "BM_IO_CSVInterval_Load": "NlgN",
     # Phase 3: GatherResult, CorePlotting, and SpatialIndex hot paths
     "BM_GatherResult_EventsByTrials": "NlgN",
     "BM_GatherResult_AnalogByTrials": "NlgN",
