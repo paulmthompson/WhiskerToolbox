@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -367,6 +367,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-filepath" id="toc-variable-filepath" class="nav-link" data-scroll-target="#variable-filepath">variable filepath</a></li>
   <li><a href="#variable-format" id="toc-variable-format" class="nav-link" data-scroll-target="#variable-format">variable format</a></li>
   <li><a href="#variable-format_options" id="toc-variable-format_options" class="nav-link" data-scroll-target="#variable-format_options">variable format_options</a></li>
+  <li><a href="#variable-time_key" id="toc-variable-time_key" class="nav-link" data-scroll-target="#variable-time_key">variable time_key</a></li>
+  <li><a href="#variable-overwrite" id="toc-variable-overwrite" class="nav-link" data-scroll-target="#variable-overwrite">variable overwrite</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -410,23 +412,31 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-data-key">data_key</a></strong> <br>Key to store in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-data-key">data_key</a></strong> <br>Key (or base prefix for batch loads) in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</td>
 </tr>
 <tr class="even">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-data-type">data_type</a></strong> <br>e.g., “PointData”, “LineData”</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-data-type">data_type</a></strong> <br>e.g., “PointData”, “LineData”, “TimeFrame”</td>
 </tr>
 <tr class="odd">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-filepath">filepath</a></strong> <br>Input file path.</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-filepath">filepath</a></strong> <br>Input file or directory path.</td>
 </tr>
 <tr class="even">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-format">format</a></strong> <br>e.g., “csv”, “capnproto”</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-format">format</a></strong> <br>e.g., “csv”, “binary”, “filename”</td>
 </tr>
 <tr class="odd">
 <td>std::optional&lt; rfl::Generic &gt;</td>
 <td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-format-options">format_options</a></strong> <br>Format-specific options (optional).</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-time-key">time_key</a></strong> <br>Target <a href="../../api_generated/Classes/classTimeKey.html">TimeKey</a> (defaults to “time”; unused for <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a>).</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; bool &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html#variable-overwrite">overwrite</a></strong> <br>Allow overwriting an existing <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> (defaults to true).</td>
 </tr>
 </tbody>
 </table>
@@ -436,29 +446,39 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="variable-data_key" class="level3">
 <h3 class="anchored" data-anchor-id="variable-data_key">variable data_key</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string data_key<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Key to store in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</p>
+<p>Key (or base prefix for batch loads) in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</p>
 </section>
 <section id="variable-data_type" class="level3">
 <h3 class="anchored" data-anchor-id="variable-data_type">variable data_type</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string <span class="dt">data_type</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>e.g., “PointData”, “LineData”</p>
+<p>e.g., “PointData”, “LineData”, “TimeFrame”</p>
 </section>
 <section id="variable-filepath" class="level3">
 <h3 class="anchored" data-anchor-id="variable-filepath">variable filepath</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string filepath<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Input file path.</p>
+<p>Input file or directory path.</p>
 </section>
 <section id="variable-format" class="level3">
 <h3 class="anchored" data-anchor-id="variable-format">variable format</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string format<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>e.g., “csv”, “capnproto”</p>
+<p>e.g., “csv”, “binary”, “filename”</p>
 </section>
 <section id="variable-format_options" class="level3">
 <h3 class="anchored" data-anchor-id="variable-format_options">variable format_options</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> rfl<span class="op">::</span>Generic <span class="op">&gt;</span> format_options<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Format-specific options (optional).</p>
+</section>
+<section id="variable-time_key" class="level3">
+<h3 class="anchored" data-anchor-id="variable-time_key">variable time_key</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> time_key<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Target <a href="../../api_generated/Classes/classTimeKey.html">TimeKey</a> (defaults to “time”; unused for <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a>).</p>
+</section>
+<section id="variable-overwrite" class="level3">
+<h3 class="anchored" data-anchor-id="variable-overwrite">variable overwrite</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">bool</span> <span class="op">&gt;</span> overwrite<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Allow overwriting an existing <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> (defaults to true).</p>
 <hr>
-<p>Updated on 2026-12-07 at 13:47:41 +0000</p>
+<p>Updated on 2026-12-07 at 16:02:05 +0000</p>
 
 
 </section>

@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1578,12 +1578,15 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structBinaryFileInfo.html">BinaryFileInfo</a></strong> <br>Metadata computed from parsing a binary file with a given config.</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryFormatLoader.html">BinaryFormatLoader</a></strong> <br>Format-centric binary loader for all binary file data types.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryIntervalLoaderOptions.html">BinaryIntervalLoaderOptions</a></strong> <br>Legacy options struct for loading <a href="">DigitalIntervalSeries</a> data from binary files (bundles filepath).</li>
+<li><strong>class <a href="../api_generated/Classes/classBinaryLengthTimeFrameLoader.html">BinaryLengthTimeFrameLoader</a></strong> <br>Format loader that derives an identity <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> [0, N-1] from a binary file’s word count.</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryLineImport__Widget.html">BinaryLineImport_Widget</a></strong> <br>Widget for binary line import configuration.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryLineLoaderOptions.html">BinaryLineLoaderOptions</a></strong> <br>Legacy loader options struct (bundles file_path).</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryLineSaverOptions.html">BinaryLineSaverOptions</a></strong> <br>Legacy saver options struct (bundles filename/parent_dir).</li>
 <li><strong>class <a href="../api_generated/Classes/classBinaryLineSaver__Widget.html">BinaryLineSaver_Widget</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryParseConfig.html">BinaryParseConfig</a></strong> <br>Configuration for how to parse a binary file.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBinaryPreviewDataChunk.html">BinaryPreviewDataChunk</a></strong> <br>Cached chunk of data for the preview model.</li>
+<li><strong>struct <a href="../api_generated/Classes/structBinaryTimeFrameEventsLoadFormat.html">BinaryTimeFrameEventsLoadFormat</a></strong> <br>Path-free format options for extracting a <a href="">TimeFrame</a> from packed binary TTL edges.</li>
+<li><strong>struct <a href="../api_generated/Classes/structBinaryTimeFrameLengthLoadFormat.html">BinaryTimeFrameLengthLoadFormat</a></strong> <br>Path-free format options for creating an identity <a href="">TimeFrame</a> (0..N-1) from a binary file’s sample count.</li>
 <li><strong>class <a href="../api_generated/Classes/classBlockCachedMmapAnalogStorage.html">BlockCachedMmapAnalogStorage</a></strong> <br>Analog storage backend for one channel of a block-cached mmap file.</li>
 <li><strong>class <a href="../api_generated/Classes/classBlockingQueue.html">BlockingQueue</a></strong> <br>A thread-safe, blocking queue for producer-consumer patterns.</li>
 <li><strong>struct <a href="../api_generated/Classes/structBlur2DImpl.html">Blur2DImpl</a></strong></li>
@@ -1872,6 +1875,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classDataTransformWidgetState.html">DataTransformWidgetState</a></strong> <br>State class for <a href="">DataTransform_Widget</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataTransformWidgetStateData.html">DataTransformWidgetStateData</a></strong> <br>Serializable data structure for <a href="">DataTransformWidgetState</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataTransform__Widget.html">DataTransform_Widget</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer.html">DataViewer</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewer_1_1AnalogSeriesEntry.html">AnalogSeriesEntry</a></strong> <br>Data structure holding analog series and its computed/cached state.</li>
@@ -1897,17 +1901,16 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classDataViewer_1_1TimeSeriesDataStore.html">TimeSeriesDataStore</a></strong> <br>Centralized storage for time series data in the <a href="../api_generated/Namespaces/namespaceDataViewer.html">DataViewer</a> widget.</li>
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewer_1_1.md">DataViewer</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classDataViewerDebugPanel.html">DataViewerDebugPanel</a></strong> <br>Developer diagnostics panel showing layout, rendering, and coordinate info.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerDiagnostics.html">DataViewerDiagnostics</a></strong> <br>Complete diagnostics snapshot returned by <a href="">OpenGLWidget::getDiagnostics()</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerGridState.html">DataViewerGridState</a></strong> <br>Grid overlay configuration.</li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers_1_1.md">DataViewerHelpers</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers.html">DataViewerHelpers</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1AnalogBatchParams.html">AnalogBatchParams</a></strong> <br>Parameters for building an analog series batch.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1EventBatchParams.html">EventBatchParams</a></strong> <br>Parameters for building a digital event series batch.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerHelpers_1_1IntervalBatchParams.html">IntervalBatchParams</a></strong> <br>Parameters for building a digital interval series batch.</li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceDataViewerHelpers_1_1.md">DataViewerHelpers</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerInteractionState.html">DataViewerInteractionState</a></strong> <br>Current interaction state.</li>
 <li><strong>struct <a href="../api_generated/Classes/structDataViewerLayoutConfig.html">DataViewerLayoutConfig</a></strong> <br>Configurable layout parameters for stacked series.</li>
 <li><strong>class <a href="../api_generated/Classes/classDataViewerPropertiesWidget.html">DataViewerPropertiesWidget</a></strong> <br>Properties panel for Data Viewer Widget.</li>
@@ -2048,6 +2051,8 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structFeature__Tree__Widget_1_1TreeFeature.html">TreeFeature</a></strong></li>
 </ul></li>
+<li><strong>struct <a href="../api_generated/Classes/structFilenameTimeFrameLoadFormat.html">FilenameTimeFrameLoadFormat</a></strong> <br>Path-free format options for extracting a <a href="">TimeFrame</a> from image filenames in a directory.</li>
+<li><strong>class <a href="../api_generated/Classes/classFilenameTimeFrameLoader.html">FilenameTimeFrameLoader</a></strong> <br>Format loader that extracts a <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> from numerical tokens in directory filenames.</li>
 <li><strong>struct <a href="../api_generated/Classes/structFilenameTimeFrameOptions.html">FilenameTimeFrameOptions</a></strong> <br>Options for creating <a href="">TimeFrame</a> from image folder filenames.</li>
 <li><strong>class <a href="../api_generated/Classes/classFilterFactory.html">FilterFactory</a></strong> <br>Factory for creating filters with the new interface.</li>
 <li><strong>struct <a href="../api_generated/Classes/structFilterSpecification.html">FilterSpecification</a></strong> <br>Complete specification for creating a filter.</li>
@@ -3090,8 +3095,6 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingOpenGL_1_1StreamingPolyLineShaders.html">StreamingPolyLineShaders</a></strong> <br>Embedded fallback shader source code for the polyline renderer.</li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG.html">PlottingSVG</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classPlottingSVG_1_1SVGAxisRenderer.html">SVGAxisRenderer</a></strong> <br>Renders a simple linear axis (uniform tick spacing) as SVG fragments in pixel space.</li>
@@ -3105,6 +3108,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classPlottingSVG_1_1SVGSceneRenderer.html">SVGSceneRenderer</a></strong> <br>Orchestrates <code>[SVGDocument](/api_generated/Classes/classPlottingSVG_1_1SVGDocument.md)</code> assembly, per-batch SVG renderers, and optional decorations.</li>
 <li><strong>struct <a href="../api_generated/Classes/structPlottingSVG_1_1ScalebarTimeRange.html">ScalebarTimeRange</a></strong> <br>Visible time window used to map “full canvas width” ↔︎ elapsed time for the scalebar.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structPoint.html">Point</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classPoint_1_1Builder.html">Builder</a></strong></li>
@@ -3222,8 +3227,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classScatterPlotState.html">ScatterPlotState</a></strong> <br>State class for <a href="../api_generated/Classes/classScatterPlotWidget.html">ScatterPlotWidget</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structScatterPlotStateData.html">ScatterPlotStateData</a></strong> <br>Serializable state data for <a href="">ScatterPlotWidget</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classScatterPlotWidget.html">ScatterPlotWidget</a></strong> <br>Main widget for 2D scatter plot visualization.</li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule.html">ScatterPlotWidgetModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule_1_1.md">ScatterPlotWidgetModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceScatterPlotWidgetModule.html">ScatterPlotWidgetModule</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structScatterPointData.html">ScatterPointData</a></strong> <br>Holds computed scatter point data from two axis sources.</li>
 <li><strong>struct <a href="../api_generated/Classes/structSceneCacheState.html">SceneCacheState</a></strong> <br>Cached rendering and hit-testing state.</li>
 <li><strong>class <a href="../api_generated/Classes/classSection.html">Section</a></strong></li>
@@ -3272,6 +3277,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classSplitButtonHandler.html">SplitButtonHandler</a></strong> <br>Handles adding split buttons to ADS dock area title bars.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStackableOrderingConstraintData.html">StackableOrderingConstraintData</a></strong> <br>Relative ordering constraint for stackable series.</li>
 <li><strong>class <a href="../api_generated/Classes/classStandardizeComputer.html">StandardizeComputer</a></strong> <br>Computer that standardizes (Z-scores) a numerical column.</li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation_1_1.md">StateEstimation</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation.html">StateEstimation</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1AnchorPositions.html">AnchorPositions</a></strong> <br>Locate anchors with both meta-node and member indices.</li>
@@ -3377,8 +3383,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1TrackingSessionConfig.html">TrackingSessionConfig</a></strong> <br>Configuration for a tracking session.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1TrackingUpdateResult.html">TrackingUpdateResult</a></strong> <br>Result of a tracking update.</li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation_1_1.md">StateEstimation</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement_1_1.md">StateManagement</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement.html">StateManagement</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classStateManagement_1_1AppPreferences.html">AppPreferences</a></strong></li>
@@ -3391,6 +3395,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structStateManagement_1_1WorkspaceData.html">WorkspaceData</a></strong> <br>Complete workspace state.</li>
 <li><strong>class <a href="../api_generated/Classes/classStateManagement_1_1WorkspaceManager.html">WorkspaceManager</a></strong></li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement_1_1.md">StateManagement</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classStepConfigPanel.html">StepConfigPanel</a></strong> <br>Configuration panel for a single transform step’s parameters.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStepResult.html">StepResult</a></strong> <br>Represents execution result of a pipeline step.</li>
 <li><strong>struct <a href="../api_generated/Classes/structSubChunk.html">SubChunk</a></strong> <br>Splits a large chunk into smaller overlapping sub-chunks for efficient processing.</li>
@@ -3491,8 +3496,8 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>struct <a href="../api_generated/Classes/structTimePosition.html">TimePosition</a></strong> <br>Position in time with clock identity.</li>
 <li><strong>class <a href="../api_generated/Classes/classTimeScrollBar.html">TimeScrollBar</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceTimeScrollBarModule.html">TimeScrollBarModule</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceTimeScrollBarModule_1_1.md">TimeScrollBarModule</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceTimeScrollBarModule.html">TimeScrollBarModule</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classTimeScrollBarState.html">TimeScrollBarState</a></strong> <br>State class for <a href="">TimeScrollBar</a>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structTimeScrollBarStateData.html">TimeScrollBarStateData</a></strong> <br>Serializable data structure for <a href="">TimeScrollBarState</a>.</li>
 <li><strong>class <a href="../api_generated/Classes/classTimestampInIntervalComputer.html">TimestampInIntervalComputer</a></strong> <br>Computer that returns true if each timestamp lies within any digital interval.</li>
@@ -3584,13 +3589,14 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structcbop_1_1SweepEventComp.html">SweepEventComp</a></strong></li>
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands.html">commands</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classcommands_1_1AddInterval.html">AddInterval</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1AddIntervalParams.html">AddIntervalParams</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classcommands_1_1AdvanceFrame.html">AdvanceFrame</a></strong> <br>Advances (or rewinds) the current <code>[TimePosition](/api_generated/Classes/structTimePosition.md)</code> on <code>[CommandContext::time_controller]()</code>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1AdvanceFrameParams.html">AdvanceFrameParams</a></strong></li>
+<li><strong>class <a href="../api_generated/Classes/classcommands_1_1ChangeImageSize.html">ChangeImageSize</a></strong></li>
+<li><strong>struct <a href="../api_generated/Classes/structcommands_1_1ChangeImageSizeParams.html">ChangeImageSizeParams</a></strong> <br>Parameters for the <a href="">ChangeImageSize</a> command.</li>
 <li><strong>class <a href="../api_generated/Classes/classcommands_1_1ClearLineDataAtTime.html">ClearLineDataAtTime</a></strong> <br>Removes all <code>[LineData](/api_generated/Classes/classLineData.md)</code> entries at one frame via <code>[LineData::clearAtTime](/api_generated/Classes/classRaggedTimeSeries.md#function-clearattime)</code>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1ClearLineDataAtTimeParams.html">ClearLineDataAtTimeParams</a></strong> <br>Parameters for <code>[ClearLineDataAtTime]()</code> (JSON fields <code>[data_key]()</code>, <code>[time]()</code>).</li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1CommandContext.html">CommandContext</a></strong> <br>Runtime context provided to every command at execution time.</li>
@@ -3632,6 +3638,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1UpsampleTimeFrameParams.html">UpsampleTimeFrameParams</a></strong> <br>Parameters for <code>[UpsampleTimeFrame]()</code>.</li>
 <li><strong>struct <a href="../api_generated/Classes/structcommands_1_1ValidationResult.html">ValidationResult</a></strong> <br>Result of validating a command sequence before execution.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacecommands_1_1.md">commands</a></strong></li>
@@ -3778,12 +3787,12 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacedl_1_1widget_1_1.md">dl::widget</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceffmpeg__wrapper.html">ffmpeg_wrapper</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceframe__filter.html">frame_filter</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacehdf5_1_1.md">hdf5</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacehdf5.html">hdf5</a></strong>
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structhdf5_1_1HDF5FlatUnsignedOptions.html">HDF5FlatUnsignedOptions</a></strong> <br>Options for loading flat unsigned sample arrays (e.g.&nbsp;Wavesurfer digitalScans).</li>
 <li><strong>struct <a href="../api_generated/Classes/structhdf5_1_1HDF5LoadOptions.html">HDF5LoadOptions</a></strong></li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacehdf5_1_1.md">hdf5</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structis__in__tuple.html">is_in_tuple</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structis__in__tuple_3_01T_00_01std_1_1tuple_3_01Us_8_8_8_01_4_01_4.html">is_in_tuple&lt; T, std::tuple&lt; Us… &gt; &gt;</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceline__widget.html">line_widget</a></strong>
@@ -3873,7 +3882,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacewt_1_1widget_1_1.md">wt::widget</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-07 at 13:47:44 +0000</p>
+<p>Updated on 2026-12-07 at 16:02:07 +0000</p>
 
 
 </section>

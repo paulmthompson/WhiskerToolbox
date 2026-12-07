@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -375,6 +375,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-test_case-10" id="toc-function-test_case-10" class="nav-link" data-scroll-target="#function-test_case-10">function TEST_CASE</a></li>
   <li><a href="#function-test_case-11" id="toc-function-test_case-11" class="nav-link" data-scroll-target="#function-test_case-11">function TEST_CASE</a></li>
   <li><a href="#function-test_case-12" id="toc-function-test_case-12" class="nav-link" data-scroll-target="#function-test_case-12">function TEST_CASE</a></li>
+  <li><a href="#function-test_case-13" id="toc-function-test_case-13" class="nav-link" data-scroll-target="#function-test_case-13">function TEST_CASE</a></li>
+  <li><a href="#function-test_case-14" id="toc-function-test_case-14" class="nav-link" data-scroll-target="#function-test_case-14">function TEST_CASE</a></li>
+  <li><a href="#function-test_case-15" id="toc-function-test_case-15" class="nav-link" data-scroll-target="#function-test_case-15">function TEST_CASE</a></li>
+  <li><a href="#function-test_case-16" id="toc-function-test_case-16" class="nav-link" data-scroll-target="#function-test_case-16">function TEST_CASE</a></li>
+  <li><a href="#function-test_case-17" id="toc-function-test_case-17" class="nav-link" data-scroll-target="#function-test_case-17">function TEST_CASE</a></li>
   </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
@@ -468,6 +473,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td></td>
 <td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“LoadData + <a href="../../api_generated/Classes/classcommands_1_1SaveData.html">SaveData</a> round-trip via command sequence” , “” [commands][LoadData])</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“LoadData supports <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> loading, custom time_key, and undo” , “” [commands][LoadData][TimeFrame])</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“LoadData supports batch binary loading (including tensor-backed) and batch undo” , “” [commands][LoadData][batch])</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“ChangeImageSize rescales <a href="../../api_generated/Classes/classPointData.html">PointData</a> and validates inputs” , “” [commands][ChangeImageSize])</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“SaveData metadata includes <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> and rejects <a href="../../api_generated/Files/Image__Data__Loader_8cpp.html#function-load">load</a>-only formats” , “” [commands][SaveData])</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><a href="../../api_generated/Files/LoadData_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“Recorded <a href="../../api_generated/Namespaces/namespaceIO.html">IO</a> command sequence relativizes paths and replays cleanly into fresh DataManager” , “” [commands][SequenceExecution][LoadData][ChangeImageSize][SaveData])</td>
 </tr>
 </tbody>
 </table>
@@ -565,366 +590,659 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>LoadData<span class="op">]</span></span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="function-test_case-13" class="level3">
+<h3 class="anchored" data-anchor-id="function-test_case-13">function TEST_CASE</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"LoadData supports TimeFrame loading,</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>    custom time_key<span class="op">,</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">and</span> undo<span class="st">" ,</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>LoadData<span class="op">][</span>TimeFrame<span class="op">]</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-test_case-14" class="level3">
+<h3 class="anchored" data-anchor-id="function-test_case-14">function TEST_CASE</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"LoadData supports batch binary loading (including tensor-backed) and batch undo"</span> <span class="op">,</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>LoadData<span class="op">][</span>batch<span class="op">]</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-test_case-15" class="level3">
+<h3 class="anchored" data-anchor-id="function-test_case-15">function TEST_CASE</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"ChangeImageSize rescales PointData and validates inputs"</span> <span class="op">,</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>ChangeImageSize<span class="op">]</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-test_case-16" class="level3">
+<h3 class="anchored" data-anchor-id="function-test_case-16">function TEST_CASE</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"SaveData metadata includes TensorData and rejects load-only formats"</span> <span class="op">,</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>SaveData<span class="op">]</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-test_case-17" class="level3">
+<h3 class="anchored" data-anchor-id="function-test_case-17">function TEST_CASE</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Recorded IO command sequence relativizes paths and replays cleanly into fresh DataManager"</span> <span class="op">,</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">""</span> <span class="op">[</span>commands<span class="op">][</span>SequenceExecution<span class="op">][</span>LoadData<span class="op">][</span>ChangeImageSize<span class="op">][</span>SaveData<span class="op">]</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/IO/LoadData.hpp"</span></span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandContext.hpp"</span></span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandFactory.hpp"</span></span>
-<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/IO/SaveData.hpp"</span></span>
-<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"DataManager/DataManager.hpp"</span></span>
-<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/Lineage/LineageRegistry.hpp"</span></span>
-<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Points/Point_Data.hpp"</span></span>
-<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderRegistration.hpp"</span></span>
-<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderRegistry.hpp"</span></span>
-<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/formats/CSV/points/Point_Data_CSV.hpp"</span></span>
-<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
-<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Observer/Observer_Data.hpp"</span></span>
-<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_test_macros.hpp&gt;</span></span>
-<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;rfl/json.hpp&gt;</span></span>
-<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;filesystem&gt;</span></span>
-<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;fstream&gt;</span></span>
-<span id="cb14-25"><a href="#cb14-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-26"><a href="#cb14-26" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> <span class="kw">namespace</span> commands<span class="op">;</span></span>
-<span id="cb14-27"><a href="#cb14-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-28"><a href="#cb14-28" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-29"><a href="#cb14-29" aria-hidden="true" tabindex="-1"></a><span class="co">// Helper: ensure internal loaders are registered on the global singleton</span></span>
-<span id="cb14-30"><a href="#cb14-30" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-31"><a href="#cb14-31" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> <span class="op">{</span></span>
-<span id="cb14-32"><a href="#cb14-32" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-33"><a href="#cb14-33" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> RegistryInitializer <span class="op">{</span></span>
-<span id="cb14-34"><a href="#cb14-34" aria-hidden="true" tabindex="-1"></a>    RegistryInitializer<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb14-35"><a href="#cb14-35" aria-hidden="true" tabindex="-1"></a>        <span class="at">static</span> <span class="dt">bool</span> initialized <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb14-36"><a href="#cb14-36" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>initialized<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-37"><a href="#cb14-37" aria-hidden="true" tabindex="-1"></a>            registerInternalLoaders<span class="op">();</span></span>
-<span id="cb14-38"><a href="#cb14-38" aria-hidden="true" tabindex="-1"></a>            initialized <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb14-39"><a href="#cb14-39" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb14-40"><a href="#cb14-40" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb14-41"><a href="#cb14-41" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb14-42"><a href="#cb14-42" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-43"><a href="#cb14-43" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">maybe_unused</span><span class="op">]]</span> RegistryInitializer <span class="at">const</span> <span class="va">g_init</span><span class="op">{};</span></span>
-<span id="cb14-44"><a href="#cb14-44" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-45"><a href="#cb14-45" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path writeTestPointCSV<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> dir<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-46"><a href="#cb14-46" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> dir <span class="op">/</span> <span class="st">"test_points.csv"</span><span class="op">;</span></span>
-<span id="cb14-47"><a href="#cb14-47" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ofstream ofs<span class="op">(</span>filepath<span class="op">);</span></span>
-<span id="cb14-48"><a href="#cb14-48" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"0 1.0 2.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb14-49"><a href="#cb14-49" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"5 3.0 4.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb14-50"><a href="#cb14-50" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"10 5.0 6.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb14-51"><a href="#cb14-51" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> filepath<span class="op">;</span></span>
-<span id="cb14-52"><a href="#cb14-52" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-53"><a href="#cb14-53" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-54"><a href="#cb14-54" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path makeTempDir<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb14-55"><a href="#cb14-55" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dir <span class="op">=</span> <span class="bu">std::</span>filesystem::temp_directory_path<span class="op">()</span> <span class="op">/</span> <span class="st">"whisker_load_data_test"</span><span class="op">;</span></span>
-<span id="cb14-56"><a href="#cb14-56" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::create_directories<span class="op">(</span>dir<span class="op">);</span></span>
-<span id="cb14-57"><a href="#cb14-57" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> dir<span class="op">;</span></span>
-<span id="cb14-58"><a href="#cb14-58" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-59"><a href="#cb14-59" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-60"><a href="#cb14-60" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> cleanupTempDir<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> dir<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-61"><a href="#cb14-61" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>error_code ec<span class="op">;</span></span>
-<span id="cb14-62"><a href="#cb14-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::remove_all<span class="op">(</span>dir<span class="op">,</span> ec<span class="op">);</span></span>
-<span id="cb14-63"><a href="#cb14-63" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-64"><a href="#cb14-64" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-65"><a href="#cb14-65" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace</span></span>
-<span id="cb14-66"><a href="#cb14-66" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-67"><a href="#cb14-67" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-68"><a href="#cb14-68" aria-hidden="true" tabindex="-1"></a><span class="co">// Factory tests</span></span>
-<span id="cb14-69"><a href="#cb14-69" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-70"><a href="#cb14-70" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-71"><a href="#cb14-71" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand creates LoadData from valid params"</span><span class="op">,</span></span>
-<span id="cb14-72"><a href="#cb14-72" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-73"><a href="#cb14-73" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
-<span id="cb14-74"><a href="#cb14-74" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "my_points",</span></span>
-<span id="cb14-75"><a href="#cb14-75" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
-<span id="cb14-76"><a href="#cb14-76" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "/tmp/test.csv",</span></span>
-<span id="cb14-77"><a href="#cb14-77" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv"</span></span>
-<span id="cb14-78"><a href="#cb14-78" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
-<span id="cb14-79"><a href="#cb14-79" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
-<span id="cb14-80"><a href="#cb14-80" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
-<span id="cb14-81"><a href="#cb14-81" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-82"><a href="#cb14-82" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>commandName<span class="op">()</span> <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
-<span id="cb14-83"><a href="#cb14-83" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>isUndoable<span class="op">());</span></span>
-<span id="cb14-84"><a href="#cb14-84" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-85"><a href="#cb14-85" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-86"><a href="#cb14-86" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand creates LoadData with format_options"</span><span class="op">,</span></span>
-<span id="cb14-87"><a href="#cb14-87" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-88"><a href="#cb14-88" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
-<span id="cb14-89"><a href="#cb14-89" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "my_points",</span></span>
-<span id="cb14-90"><a href="#cb14-90" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
-<span id="cb14-91"><a href="#cb14-91" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "/tmp/test.csv",</span></span>
-<span id="cb14-92"><a href="#cb14-92" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv",</span></span>
-<span id="cb14-93"><a href="#cb14-93" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format_options": {"column_delim": ";"}</span></span>
-<span id="cb14-94"><a href="#cb14-94" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
-<span id="cb14-95"><a href="#cb14-95" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
-<span id="cb14-96"><a href="#cb14-96" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
-<span id="cb14-97"><a href="#cb14-97" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-98"><a href="#cb14-98" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-99"><a href="#cb14-99" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-100"><a href="#cb14-100" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand applies DefaultIfMissing when unknown fields are present"</span><span class="op">,</span></span>
-<span id="cb14-101"><a href="#cb14-101" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-102"><a href="#cb14-102" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{"not_a_valid_field": 42}</span><span class="st">)"</span><span class="op">;</span></span>
-<span id="cb14-103"><a href="#cb14-103" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
-<span id="cb14-104"><a href="#cb14-104" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
-<span id="cb14-105"><a href="#cb14-105" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-106"><a href="#cb14-106" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>commandName<span class="op">()</span> <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
-<span id="cb14-107"><a href="#cb14-107" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-108"><a href="#cb14-108" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-109"><a href="#cb14-109" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"isKnownCommandName recognizes LoadData"</span><span class="op">,</span></span>
-<span id="cb14-110"><a href="#cb14-110" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-111"><a href="#cb14-111" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>isKnownCommandName<span class="op">(</span><span class="st">"LoadData"</span><span class="op">));</span></span>
-<span id="cb14-112"><a href="#cb14-112" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-113"><a href="#cb14-113" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-114"><a href="#cb14-114" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-115"><a href="#cb14-115" aria-hidden="true" tabindex="-1"></a><span class="co">// Execution tests</span></span>
-<span id="cb14-116"><a href="#cb14-116" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-117"><a href="#cb14-117" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-118"><a href="#cb14-118" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData loads PointData from CSV file"</span><span class="op">,</span></span>
-<span id="cb14-119"><a href="#cb14-119" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-120"><a href="#cb14-120" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
-<span id="cb14-121"><a href="#cb14-121" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-122"><a href="#cb14-122" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-123"><a href="#cb14-123" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-124"><a href="#cb14-124" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-125"><a href="#cb14-125" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-126"><a href="#cb14-126" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-127"><a href="#cb14-127" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-128"><a href="#cb14-128" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"loaded_pts"</span><span class="op">,</span></span>
-<span id="cb14-129"><a href="#cb14-129" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-130"><a href="#cb14-130" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
-<span id="cb14-131"><a href="#cb14-131" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-132"><a href="#cb14-132" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-133"><a href="#cb14-133" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-134"><a href="#cb14-134" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-135"><a href="#cb14-135" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-136"><a href="#cb14-136" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>affected_keys<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="st">"loaded_pts"</span><span class="op">);</span></span>
-<span id="cb14-137"><a href="#cb14-137" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-138"><a href="#cb14-138" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify data was loaded into DataManager</span></span>
-<span id="cb14-139"><a href="#cb14-139" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> pts <span class="op">=</span> dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">);</span></span>
-<span id="cb14-140"><a href="#cb14-140" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>pts <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-141"><a href="#cb14-141" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-142"><a href="#cb14-142" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify the data content</span></span>
-<span id="cb14-143"><a href="#cb14-143" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>pts<span class="op">-&gt;</span>getTimeCount<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb14-144"><a href="#cb14-144" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-145"><a href="#cb14-145" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> origin <span class="op">=</span> dm<span class="op">-&gt;</span>getLineageRegistry<span class="op">()-&gt;</span>getFileOrigin<span class="op">(</span><span class="st">"loaded_pts"</span><span class="op">);</span></span>
-<span id="cb14-146"><a href="#cb14-146" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">.</span>has_value<span class="op">());</span></span>
-<span id="cb14-147"><a href="#cb14-147" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="va">m_path</span> <span class="op">==</span> <span class="bu">std::</span>filesystem::absolute<span class="op">(</span>filepath<span class="op">).</span>lexically_normal<span class="op">().</span>string<span class="op">());</span></span>
-<span id="cb14-148"><a href="#cb14-148" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="va">m_format</span> <span class="op">==</span> <span class="st">"csv"</span><span class="op">);</span></span>
-<span id="cb14-149"><a href="#cb14-149" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="dt">m_data_type</span> <span class="op">==</span> <span class="st">"PointData"</span><span class="op">);</span></span>
-<span id="cb14-150"><a href="#cb14-150" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-151"><a href="#cb14-151" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-152"><a href="#cb14-152" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-153"><a href="#cb14-153" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-154"><a href="#cb14-154" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData errors on unknown data_type"</span><span class="op">,</span></span>
-<span id="cb14-155"><a href="#cb14-155" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-156"><a href="#cb14-156" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-157"><a href="#cb14-157" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-158"><a href="#cb14-158" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-159"><a href="#cb14-159" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-160"><a href="#cb14-160" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-161"><a href="#cb14-161" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
-<span id="cb14-162"><a href="#cb14-162" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"UnknownType"</span><span class="op">,</span></span>
-<span id="cb14-163"><a href="#cb14-163" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/nonexistent.csv"</span><span class="op">,</span></span>
-<span id="cb14-164"><a href="#cb14-164" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-165"><a href="#cb14-165" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-166"><a href="#cb14-166" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-167"><a href="#cb14-167" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-168"><a href="#cb14-168" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-169"><a href="#cb14-169" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>error_message<span class="op">.</span>find<span class="op">(</span><span class="st">"Unknown data_type"</span><span class="op">)</span> <span class="op">!=</span> <span class="bu">std::</span>string::npos<span class="op">);</span></span>
-<span id="cb14-170"><a href="#cb14-170" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-171"><a href="#cb14-171" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-172"><a href="#cb14-172" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData with nonexistent file either fails or loads empty data"</span><span class="op">,</span></span>
-<span id="cb14-173"><a href="#cb14-173" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-174"><a href="#cb14-174" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-175"><a href="#cb14-175" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-176"><a href="#cb14-176" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-177"><a href="#cb14-177" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-178"><a href="#cb14-178" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-179"><a href="#cb14-179" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
-<span id="cb14-180"><a href="#cb14-180" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-181"><a href="#cb14-181" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/definitely_does_not_exist_12345.csv"</span><span class="op">,</span></span>
-<span id="cb14-182"><a href="#cb14-182" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-183"><a href="#cb14-183" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-184"><a href="#cb14-184" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-185"><a href="#cb14-185" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-186"><a href="#cb14-186" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Behavior is loader-dependent: some loaders fail, others return empty data</span></span>
-<span id="cb14-187"><a href="#cb14-187" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>result<span class="op">.</span>success<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-188"><a href="#cb14-188" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> pts <span class="op">=</span> dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">);</span></span>
-<span id="cb14-189"><a href="#cb14-189" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>pts <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-190"><a href="#cb14-190" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>pts<span class="op">-&gt;</span>getTimeCount<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb14-191"><a href="#cb14-191" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb14-192"><a href="#cb14-192" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>error_message<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb14-193"><a href="#cb14-193" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb14-194"><a href="#cb14-194" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-195"><a href="#cb14-195" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-196"><a href="#cb14-196" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData errors on unknown format"</span><span class="op">,</span></span>
-<span id="cb14-197"><a href="#cb14-197" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-198"><a href="#cb14-198" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
-<span id="cb14-199"><a href="#cb14-199" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-200"><a href="#cb14-200" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-201"><a href="#cb14-201" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-202"><a href="#cb14-202" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-203"><a href="#cb14-203" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-204"><a href="#cb14-204" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-205"><a href="#cb14-205" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-206"><a href="#cb14-206" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
-<span id="cb14-207"><a href="#cb14-207" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-208"><a href="#cb14-208" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
-<span id="cb14-209"><a href="#cb14-209" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"totally_fake_format"</span><span class="op">,</span></span>
-<span id="cb14-210"><a href="#cb14-210" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-211"><a href="#cb14-211" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-212"><a href="#cb14-212" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-213"><a href="#cb14-213" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-214"><a href="#cb14-214" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-215"><a href="#cb14-215" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-216"><a href="#cb14-216" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-217"><a href="#cb14-217" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-218"><a href="#cb14-218" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData undo removes loaded data"</span><span class="op">,</span></span>
-<span id="cb14-219"><a href="#cb14-219" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-220"><a href="#cb14-220" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
-<span id="cb14-221"><a href="#cb14-221" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-222"><a href="#cb14-222" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-223"><a href="#cb14-223" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-224"><a href="#cb14-224" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-225"><a href="#cb14-225" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-226"><a href="#cb14-226" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-227"><a href="#cb14-227" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-228"><a href="#cb14-228" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"loaded_pts"</span><span class="op">,</span></span>
-<span id="cb14-229"><a href="#cb14-229" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-230"><a href="#cb14-230" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
-<span id="cb14-231"><a href="#cb14-231" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-232"><a href="#cb14-232" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-233"><a href="#cb14-233" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-234"><a href="#cb14-234" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-235"><a href="#cb14-235" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-236"><a href="#cb14-236" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-237"><a href="#cb14-237" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-238"><a href="#cb14-238" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Undo should remove the data</span></span>
-<span id="cb14-239"><a href="#cb14-239" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> undo_result <span class="op">=</span> cmd<span class="op">.</span>undo<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-240"><a href="#cb14-240" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>undo_result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-241"><a href="#cb14-241" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">)</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-242"><a href="#cb14-242" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-243"><a href="#cb14-243" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-244"><a href="#cb14-244" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-245"><a href="#cb14-245" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-246"><a href="#cb14-246" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-247"><a href="#cb14-247" aria-hidden="true" tabindex="-1"></a><span class="co">// Serialization tests</span></span>
-<span id="cb14-248"><a href="#cb14-248" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-249"><a href="#cb14-249" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-250"><a href="#cb14-250" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData toJson produces valid JSON"</span><span class="op">,</span></span>
-<span id="cb14-251"><a href="#cb14-251" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-252"><a href="#cb14-252" aria-hidden="true" tabindex="-1"></a>    LoadData <span class="at">const</span> cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-253"><a href="#cb14-253" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"my_points"</span><span class="op">,</span></span>
-<span id="cb14-254"><a href="#cb14-254" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-255"><a href="#cb14-255" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/input.csv"</span><span class="op">,</span></span>
-<span id="cb14-256"><a href="#cb14-256" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-257"><a href="#cb14-257" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-258"><a href="#cb14-258" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-259"><a href="#cb14-259" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json_str <span class="op">=</span> cmd<span class="op">.</span>toJson<span class="op">();</span></span>
-<span id="cb14-260"><a href="#cb14-260" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>json_str<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb14-261"><a href="#cb14-261" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-262"><a href="#cb14-262" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Should be parseable</span></span>
-<span id="cb14-263"><a href="#cb14-263" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> parsed <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>LoadDataParams<span class="op">&gt;(</span>json_str<span class="op">);</span></span>
-<span id="cb14-264"><a href="#cb14-264" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>parsed<span class="op">);</span></span>
-<span id="cb14-265"><a href="#cb14-265" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-266"><a href="#cb14-266" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> val <span class="op">=</span> parsed<span class="op">.</span>value<span class="op">();</span></span>
-<span id="cb14-267"><a href="#cb14-267" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>data_key <span class="op">==</span> <span class="st">"my_points"</span><span class="op">);</span></span>
-<span id="cb14-268"><a href="#cb14-268" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span><span class="dt">data_type</span> <span class="op">==</span> <span class="st">"PointData"</span><span class="op">);</span></span>
-<span id="cb14-269"><a href="#cb14-269" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>filepath <span class="op">==</span> <span class="st">"/tmp/input.csv"</span><span class="op">);</span></span>
-<span id="cb14-270"><a href="#cb14-270" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>format <span class="op">==</span> <span class="st">"csv"</span><span class="op">);</span></span>
-<span id="cb14-271"><a href="#cb14-271" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-272"><a href="#cb14-272" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-273"><a href="#cb14-273" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-274"><a href="#cb14-274" aria-hidden="true" tabindex="-1"></a><span class="co">// Integration tests</span></span>
-<span id="cb14-275"><a href="#cb14-275" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
-<span id="cb14-276"><a href="#cb14-276" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-277"><a href="#cb14-277" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData in a command sequence via factory"</span><span class="op">,</span></span>
-<span id="cb14-278"><a href="#cb14-278" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-279"><a href="#cb14-279" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
-<span id="cb14-280"><a href="#cb14-280" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-281"><a href="#cb14-281" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-282"><a href="#cb14-282" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-283"><a href="#cb14-283" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-284"><a href="#cb14-284" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-285"><a href="#cb14-285" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-286"><a href="#cb14-286" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create via factory (as would happen in a pipeline)</span></span>
-<span id="cb14-287"><a href="#cb14-287" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
-<span id="cb14-288"><a href="#cb14-288" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "factory_pts",</span></span>
-<span id="cb14-289"><a href="#cb14-289" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
-<span id="cb14-290"><a href="#cb14-290" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "</span><span class="st">)"</span> <span class="op">+</span></span>
-<span id="cb14-291"><a href="#cb14-291" aria-hidden="true" tabindex="-1"></a>                      filepath<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span></span>
-<span id="cb14-292"><a href="#cb14-292" aria-hidden="true" tabindex="-1"></a>                      <span class="st">R"(</span><span class="vs">",</span></span>
-<span id="cb14-293"><a href="#cb14-293" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv"</span></span>
-<span id="cb14-294"><a href="#cb14-294" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
-<span id="cb14-295"><a href="#cb14-295" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
-<span id="cb14-296"><a href="#cb14-296" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
-<span id="cb14-297"><a href="#cb14-297" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-298"><a href="#cb14-298" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-299"><a href="#cb14-299" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">-&gt;</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-300"><a href="#cb14-300" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-301"><a href="#cb14-301" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"factory_pts"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb14-302"><a href="#cb14-302" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-303"><a href="#cb14-303" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-304"><a href="#cb14-304" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-305"><a href="#cb14-305" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-306"><a href="#cb14-306" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"getCommandInfo returns metadata for LoadData"</span><span class="op">,</span></span>
-<span id="cb14-307"><a href="#cb14-307" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-308"><a href="#cb14-308" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> info <span class="op">=</span> getCommandInfo<span class="op">(</span><span class="st">"LoadData"</span><span class="op">);</span></span>
-<span id="cb14-309"><a href="#cb14-309" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">.</span>has_value<span class="op">());</span></span>
-<span id="cb14-310"><a href="#cb14-310" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>name <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
-<span id="cb14-311"><a href="#cb14-311" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>category <span class="op">==</span> <span class="st">"persistence"</span><span class="op">);</span></span>
-<span id="cb14-312"><a href="#cb14-312" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>supports_undo<span class="op">);</span></span>
-<span id="cb14-313"><a href="#cb14-313" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>info<span class="op">-&gt;</span>parameter_schema<span class="op">.</span>fields<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb14-314"><a href="#cb14-314" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb14-315"><a href="#cb14-315" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-316"><a href="#cb14-316" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData + SaveData round-trip via command sequence"</span><span class="op">,</span></span>
-<span id="cb14-317"><a href="#cb14-317" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb14-318"><a href="#cb14-318" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
-<span id="cb14-319"><a href="#cb14-319" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> input_filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-320"><a href="#cb14-320" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> output_filepath <span class="op">=</span> <span class="op">(</span>temp_dir <span class="op">/</span> <span class="st">"roundtrip_output.csv"</span><span class="op">).</span>string<span class="op">();</span></span>
-<span id="cb14-321"><a href="#cb14-321" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-322"><a href="#cb14-322" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb14-323"><a href="#cb14-323" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
-<span id="cb14-324"><a href="#cb14-324" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
-<span id="cb14-325"><a href="#cb14-325" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-326"><a href="#cb14-326" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Load</span></span>
-<span id="cb14-327"><a href="#cb14-327" aria-hidden="true" tabindex="-1"></a>    LoadData load_cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
-<span id="cb14-328"><a href="#cb14-328" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"roundtrip_pts"</span><span class="op">,</span></span>
-<span id="cb14-329"><a href="#cb14-329" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
-<span id="cb14-330"><a href="#cb14-330" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> input_filepath<span class="op">.</span>string<span class="op">(),</span></span>
-<span id="cb14-331"><a href="#cb14-331" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-332"><a href="#cb14-332" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-333"><a href="#cb14-333" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-334"><a href="#cb14-334" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> load_result <span class="op">=</span> load_cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-335"><a href="#cb14-335" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>load_result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-336"><a href="#cb14-336" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-337"><a href="#cb14-337" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save</span></span>
-<span id="cb14-338"><a href="#cb14-338" aria-hidden="true" tabindex="-1"></a>    SaveData save_cmd<span class="op">(</span>SaveDataParams<span class="op">{</span></span>
-<span id="cb14-339"><a href="#cb14-339" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"roundtrip_pts"</span><span class="op">,</span></span>
-<span id="cb14-340"><a href="#cb14-340" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
-<span id="cb14-341"><a href="#cb14-341" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>path <span class="op">=</span> output_filepath<span class="op">,</span></span>
-<span id="cb14-342"><a href="#cb14-342" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb14-343"><a href="#cb14-343" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-344"><a href="#cb14-344" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> save_result <span class="op">=</span> save_cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
-<span id="cb14-345"><a href="#cb14-345" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>save_result<span class="op">.</span>success<span class="op">);</span></span>
-<span id="cb14-346"><a href="#cb14-346" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-347"><a href="#cb14-347" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify saved file exists and has content</span></span>
-<span id="cb14-348"><a href="#cb14-348" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span><span class="bu">std::</span>filesystem::exists<span class="op">(</span>output_filepath<span class="op">));</span></span>
-<span id="cb14-349"><a href="#cb14-349" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ifstream ifs<span class="op">(</span>output_filepath<span class="op">);</span></span>
-<span id="cb14-350"><a href="#cb14-350" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> content<span class="op">((</span><span class="bu">std::</span>istreambuf_iterator<span class="op">&lt;</span><span class="dt">char</span><span class="op">&gt;(</span>ifs<span class="op">)),</span></span>
-<span id="cb14-351"><a href="#cb14-351" aria-hidden="true" tabindex="-1"></a>                              <span class="bu">std::</span>istreambuf_iterator<span class="op">&lt;</span><span class="dt">char</span><span class="op">&gt;());</span></span>
-<span id="cb14-352"><a href="#cb14-352" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>content<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb14-353"><a href="#cb14-353" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-354"><a href="#cb14-354" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
-<span id="cb14-355"><a href="#cb14-355" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/IO/LoadData.hpp"</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandContext.hpp"</span></span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandDescriptor.hpp"</span></span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandFactory.hpp"</span></span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/CommandRecorder.hpp"</span></span>
+<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/Core/SequenceExecution.hpp"</span></span>
+<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/DataObjects/ChangeImageSize.hpp"</span></span>
+<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Commands/IO/SaveData.hpp"</span></span>
+<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"AnalogTimeSeries/Analog_Time_Series.hpp"</span></span>
+<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"DataManager/DataManager.hpp"</span></span>
+<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/Lineage/LineageRegistry.hpp"</span></span>
+<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Points/Point_Data.hpp"</span></span>
+<span id="cb19-16"><a href="#cb19-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Tensors/TensorData.hpp"</span></span>
+<span id="cb19-17"><a href="#cb19-17" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
+<span id="cb19-18"><a href="#cb19-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-19"><a href="#cb19-19" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;nlohmann/json.hpp&gt;</span></span>
+<span id="cb19-20"><a href="#cb19-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-21"><a href="#cb19-21" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderRegistration.hpp"</span></span>
+<span id="cb19-22"><a href="#cb19-22" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/core/LoaderRegistry.hpp"</span></span>
+<span id="cb19-23"><a href="#cb19-23" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"IO/formats/CSV/points/Point_Data_CSV.hpp"</span></span>
+<span id="cb19-24"><a href="#cb19-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-25"><a href="#cb19-25" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
+<span id="cb19-26"><a href="#cb19-26" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Observer/Observer_Data.hpp"</span></span>
+<span id="cb19-27"><a href="#cb19-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-28"><a href="#cb19-28" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_test_macros.hpp&gt;</span></span>
+<span id="cb19-29"><a href="#cb19-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-30"><a href="#cb19-30" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;rfl/json.hpp&gt;</span></span>
+<span id="cb19-31"><a href="#cb19-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-32"><a href="#cb19-32" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;filesystem&gt;</span></span>
+<span id="cb19-33"><a href="#cb19-33" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;fstream&gt;</span></span>
+<span id="cb19-34"><a href="#cb19-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-35"><a href="#cb19-35" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> <span class="kw">namespace</span> commands<span class="op">;</span></span>
+<span id="cb19-36"><a href="#cb19-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-37"><a href="#cb19-37" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-38"><a href="#cb19-38" aria-hidden="true" tabindex="-1"></a><span class="co">// Helper: ensure internal loaders are registered on the global singleton</span></span>
+<span id="cb19-39"><a href="#cb19-39" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-40"><a href="#cb19-40" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> <span class="op">{</span></span>
+<span id="cb19-41"><a href="#cb19-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-42"><a href="#cb19-42" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> RegistryInitializer <span class="op">{</span></span>
+<span id="cb19-43"><a href="#cb19-43" aria-hidden="true" tabindex="-1"></a>    RegistryInitializer<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb19-44"><a href="#cb19-44" aria-hidden="true" tabindex="-1"></a>        <span class="at">static</span> <span class="dt">bool</span> initialized <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb19-45"><a href="#cb19-45" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>initialized<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-46"><a href="#cb19-46" aria-hidden="true" tabindex="-1"></a>            registerInternalLoaders<span class="op">();</span></span>
+<span id="cb19-47"><a href="#cb19-47" aria-hidden="true" tabindex="-1"></a>            initialized <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
+<span id="cb19-48"><a href="#cb19-48" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb19-49"><a href="#cb19-49" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-50"><a href="#cb19-50" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb19-51"><a href="#cb19-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-52"><a href="#cb19-52" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">maybe_unused</span><span class="op">]]</span> RegistryInitializer <span class="at">const</span> <span class="va">g_init</span><span class="op">{};</span></span>
+<span id="cb19-53"><a href="#cb19-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-54"><a href="#cb19-54" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path writeTestPointCSV<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> dir<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-55"><a href="#cb19-55" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> dir <span class="op">/</span> <span class="st">"test_points.csv"</span><span class="op">;</span></span>
+<span id="cb19-56"><a href="#cb19-56" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ofstream ofs<span class="op">(</span>filepath<span class="op">);</span></span>
+<span id="cb19-57"><a href="#cb19-57" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"0 1.0 2.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb19-58"><a href="#cb19-58" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"5 3.0 4.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb19-59"><a href="#cb19-59" aria-hidden="true" tabindex="-1"></a>    ofs <span class="op">&lt;&lt;</span> <span class="st">"10 5.0 6.0</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
+<span id="cb19-60"><a href="#cb19-60" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> filepath<span class="op">;</span></span>
+<span id="cb19-61"><a href="#cb19-61" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-62"><a href="#cb19-62" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-63"><a href="#cb19-63" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path makeTempDir<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb19-64"><a href="#cb19-64" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dir <span class="op">=</span> <span class="bu">std::</span>filesystem::temp_directory_path<span class="op">()</span> <span class="op">/</span> <span class="st">"whisker_load_data_test"</span><span class="op">;</span></span>
+<span id="cb19-65"><a href="#cb19-65" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::create_directories<span class="op">(</span>dir<span class="op">);</span></span>
+<span id="cb19-66"><a href="#cb19-66" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> dir<span class="op">;</span></span>
+<span id="cb19-67"><a href="#cb19-67" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-68"><a href="#cb19-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-69"><a href="#cb19-69" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> cleanupTempDir<span class="op">(</span><span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> dir<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-70"><a href="#cb19-70" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>error_code ec<span class="op">;</span></span>
+<span id="cb19-71"><a href="#cb19-71" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::remove_all<span class="op">(</span>dir<span class="op">,</span> ec<span class="op">);</span></span>
+<span id="cb19-72"><a href="#cb19-72" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-73"><a href="#cb19-73" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-74"><a href="#cb19-74" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace</span></span>
+<span id="cb19-75"><a href="#cb19-75" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-76"><a href="#cb19-76" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-77"><a href="#cb19-77" aria-hidden="true" tabindex="-1"></a><span class="co">// Factory tests</span></span>
+<span id="cb19-78"><a href="#cb19-78" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-79"><a href="#cb19-79" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-80"><a href="#cb19-80" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand creates LoadData from valid params"</span><span class="op">,</span></span>
+<span id="cb19-81"><a href="#cb19-81" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-82"><a href="#cb19-82" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
+<span id="cb19-83"><a href="#cb19-83" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "my_points",</span></span>
+<span id="cb19-84"><a href="#cb19-84" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
+<span id="cb19-85"><a href="#cb19-85" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "/tmp/test.csv",</span></span>
+<span id="cb19-86"><a href="#cb19-86" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv"</span></span>
+<span id="cb19-87"><a href="#cb19-87" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
+<span id="cb19-88"><a href="#cb19-88" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
+<span id="cb19-89"><a href="#cb19-89" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
+<span id="cb19-90"><a href="#cb19-90" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-91"><a href="#cb19-91" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>commandName<span class="op">()</span> <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
+<span id="cb19-92"><a href="#cb19-92" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>isUndoable<span class="op">());</span></span>
+<span id="cb19-93"><a href="#cb19-93" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-94"><a href="#cb19-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-95"><a href="#cb19-95" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand creates LoadData with format_options"</span><span class="op">,</span></span>
+<span id="cb19-96"><a href="#cb19-96" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-97"><a href="#cb19-97" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
+<span id="cb19-98"><a href="#cb19-98" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "my_points",</span></span>
+<span id="cb19-99"><a href="#cb19-99" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
+<span id="cb19-100"><a href="#cb19-100" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "/tmp/test.csv",</span></span>
+<span id="cb19-101"><a href="#cb19-101" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv",</span></span>
+<span id="cb19-102"><a href="#cb19-102" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format_options": {"column_delim": ";"}</span></span>
+<span id="cb19-103"><a href="#cb19-103" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
+<span id="cb19-104"><a href="#cb19-104" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
+<span id="cb19-105"><a href="#cb19-105" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
+<span id="cb19-106"><a href="#cb19-106" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-107"><a href="#cb19-107" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-108"><a href="#cb19-108" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-109"><a href="#cb19-109" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"createCommand applies DefaultIfMissing when unknown fields are present"</span><span class="op">,</span></span>
+<span id="cb19-110"><a href="#cb19-110" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-111"><a href="#cb19-111" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{"not_a_valid_field": 42}</span><span class="st">)"</span><span class="op">;</span></span>
+<span id="cb19-112"><a href="#cb19-112" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
+<span id="cb19-113"><a href="#cb19-113" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
+<span id="cb19-114"><a href="#cb19-114" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-115"><a href="#cb19-115" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd<span class="op">-&gt;</span>commandName<span class="op">()</span> <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
+<span id="cb19-116"><a href="#cb19-116" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-117"><a href="#cb19-117" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-118"><a href="#cb19-118" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"isKnownCommandName recognizes LoadData"</span><span class="op">,</span></span>
+<span id="cb19-119"><a href="#cb19-119" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-120"><a href="#cb19-120" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>isKnownCommandName<span class="op">(</span><span class="st">"LoadData"</span><span class="op">));</span></span>
+<span id="cb19-121"><a href="#cb19-121" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-122"><a href="#cb19-122" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-123"><a href="#cb19-123" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-124"><a href="#cb19-124" aria-hidden="true" tabindex="-1"></a><span class="co">// Execution tests</span></span>
+<span id="cb19-125"><a href="#cb19-125" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-126"><a href="#cb19-126" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-127"><a href="#cb19-127" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData loads PointData from CSV file"</span><span class="op">,</span></span>
+<span id="cb19-128"><a href="#cb19-128" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-129"><a href="#cb19-129" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-130"><a href="#cb19-130" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-131"><a href="#cb19-131" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-132"><a href="#cb19-132" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-133"><a href="#cb19-133" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-134"><a href="#cb19-134" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-135"><a href="#cb19-135" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-136"><a href="#cb19-136" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-137"><a href="#cb19-137" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"loaded_pts"</span><span class="op">,</span></span>
+<span id="cb19-138"><a href="#cb19-138" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-139"><a href="#cb19-139" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-140"><a href="#cb19-140" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-141"><a href="#cb19-141" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-142"><a href="#cb19-142" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-143"><a href="#cb19-143" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-144"><a href="#cb19-144" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-145"><a href="#cb19-145" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>affected_keys<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="st">"loaded_pts"</span><span class="op">);</span></span>
+<span id="cb19-146"><a href="#cb19-146" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-147"><a href="#cb19-147" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify data was loaded into DataManager</span></span>
+<span id="cb19-148"><a href="#cb19-148" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> pts <span class="op">=</span> dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">);</span></span>
+<span id="cb19-149"><a href="#cb19-149" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>pts <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-150"><a href="#cb19-150" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-151"><a href="#cb19-151" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify the data content</span></span>
+<span id="cb19-152"><a href="#cb19-152" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>pts<span class="op">-&gt;</span>getTimeCount<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb19-153"><a href="#cb19-153" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-154"><a href="#cb19-154" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> origin <span class="op">=</span> dm<span class="op">-&gt;</span>getLineageRegistry<span class="op">()-&gt;</span>getFileOrigin<span class="op">(</span><span class="st">"loaded_pts"</span><span class="op">);</span></span>
+<span id="cb19-155"><a href="#cb19-155" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">.</span>has_value<span class="op">());</span></span>
+<span id="cb19-156"><a href="#cb19-156" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="va">m_path</span> <span class="op">==</span> <span class="bu">std::</span>filesystem::absolute<span class="op">(</span>filepath<span class="op">).</span>lexically_normal<span class="op">().</span>string<span class="op">());</span></span>
+<span id="cb19-157"><a href="#cb19-157" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="va">m_format</span> <span class="op">==</span> <span class="st">"csv"</span><span class="op">);</span></span>
+<span id="cb19-158"><a href="#cb19-158" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>origin<span class="op">-&gt;</span><span class="dt">m_data_type</span> <span class="op">==</span> <span class="st">"PointData"</span><span class="op">);</span></span>
+<span id="cb19-159"><a href="#cb19-159" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-160"><a href="#cb19-160" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-161"><a href="#cb19-161" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-162"><a href="#cb19-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-163"><a href="#cb19-163" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData errors on unknown data_type"</span><span class="op">,</span></span>
+<span id="cb19-164"><a href="#cb19-164" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-165"><a href="#cb19-165" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-166"><a href="#cb19-166" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-167"><a href="#cb19-167" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-168"><a href="#cb19-168" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-169"><a href="#cb19-169" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-170"><a href="#cb19-170" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
+<span id="cb19-171"><a href="#cb19-171" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"UnknownType"</span><span class="op">,</span></span>
+<span id="cb19-172"><a href="#cb19-172" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/nonexistent.csv"</span><span class="op">,</span></span>
+<span id="cb19-173"><a href="#cb19-173" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-174"><a href="#cb19-174" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-175"><a href="#cb19-175" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-176"><a href="#cb19-176" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-177"><a href="#cb19-177" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-178"><a href="#cb19-178" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>error_message<span class="op">.</span>find<span class="op">(</span><span class="st">"Unknown data_type"</span><span class="op">)</span> <span class="op">!=</span> <span class="bu">std::</span>string::npos<span class="op">);</span></span>
+<span id="cb19-179"><a href="#cb19-179" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-180"><a href="#cb19-180" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-181"><a href="#cb19-181" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData with nonexistent file either fails or loads empty data"</span><span class="op">,</span></span>
+<span id="cb19-182"><a href="#cb19-182" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-183"><a href="#cb19-183" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-184"><a href="#cb19-184" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-185"><a href="#cb19-185" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-186"><a href="#cb19-186" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-187"><a href="#cb19-187" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-188"><a href="#cb19-188" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
+<span id="cb19-189"><a href="#cb19-189" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-190"><a href="#cb19-190" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/definitely_does_not_exist_12345.csv"</span><span class="op">,</span></span>
+<span id="cb19-191"><a href="#cb19-191" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-192"><a href="#cb19-192" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-193"><a href="#cb19-193" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-194"><a href="#cb19-194" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-195"><a href="#cb19-195" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Behavior is loader-dependent: some loaders fail, others return empty data</span></span>
+<span id="cb19-196"><a href="#cb19-196" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>result<span class="op">.</span>success<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-197"><a href="#cb19-197" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> pts <span class="op">=</span> dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">);</span></span>
+<span id="cb19-198"><a href="#cb19-198" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>pts <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-199"><a href="#cb19-199" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>pts<span class="op">-&gt;</span>getTimeCount<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb19-200"><a href="#cb19-200" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb19-201"><a href="#cb19-201" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>error_message<span class="op">.</span>empty<span class="op">());</span></span>
+<span id="cb19-202"><a href="#cb19-202" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-203"><a href="#cb19-203" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-204"><a href="#cb19-204" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-205"><a href="#cb19-205" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData errors on unknown format"</span><span class="op">,</span></span>
+<span id="cb19-206"><a href="#cb19-206" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-207"><a href="#cb19-207" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-208"><a href="#cb19-208" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-209"><a href="#cb19-209" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-210"><a href="#cb19-210" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-211"><a href="#cb19-211" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-212"><a href="#cb19-212" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-213"><a href="#cb19-213" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-214"><a href="#cb19-214" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-215"><a href="#cb19-215" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
+<span id="cb19-216"><a href="#cb19-216" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-217"><a href="#cb19-217" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-218"><a href="#cb19-218" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"totally_fake_format"</span><span class="op">,</span></span>
+<span id="cb19-219"><a href="#cb19-219" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-220"><a href="#cb19-220" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-221"><a href="#cb19-221" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-222"><a href="#cb19-222" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-223"><a href="#cb19-223" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-224"><a href="#cb19-224" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-225"><a href="#cb19-225" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-226"><a href="#cb19-226" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-227"><a href="#cb19-227" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData undo removes loaded data"</span><span class="op">,</span></span>
+<span id="cb19-228"><a href="#cb19-228" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-229"><a href="#cb19-229" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-230"><a href="#cb19-230" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-231"><a href="#cb19-231" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-232"><a href="#cb19-232" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-233"><a href="#cb19-233" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-234"><a href="#cb19-234" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-235"><a href="#cb19-235" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-236"><a href="#cb19-236" aria-hidden="true" tabindex="-1"></a>    LoadData cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-237"><a href="#cb19-237" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"loaded_pts"</span><span class="op">,</span></span>
+<span id="cb19-238"><a href="#cb19-238" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-239"><a href="#cb19-239" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> filepath<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-240"><a href="#cb19-240" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-241"><a href="#cb19-241" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-242"><a href="#cb19-242" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-243"><a href="#cb19-243" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-244"><a href="#cb19-244" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-245"><a href="#cb19-245" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-246"><a href="#cb19-246" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-247"><a href="#cb19-247" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Undo should remove the data</span></span>
+<span id="cb19-248"><a href="#cb19-248" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> undo_result <span class="op">=</span> cmd<span class="op">.</span>undo<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-249"><a href="#cb19-249" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>undo_result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-250"><a href="#cb19-250" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"loaded_pts"</span><span class="op">)</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-251"><a href="#cb19-251" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-252"><a href="#cb19-252" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-253"><a href="#cb19-253" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-254"><a href="#cb19-254" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-255"><a href="#cb19-255" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-256"><a href="#cb19-256" aria-hidden="true" tabindex="-1"></a><span class="co">// Serialization tests</span></span>
+<span id="cb19-257"><a href="#cb19-257" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-258"><a href="#cb19-258" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-259"><a href="#cb19-259" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData toJson produces valid JSON"</span><span class="op">,</span></span>
+<span id="cb19-260"><a href="#cb19-260" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-261"><a href="#cb19-261" aria-hidden="true" tabindex="-1"></a>    LoadData <span class="at">const</span> cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-262"><a href="#cb19-262" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"my_points"</span><span class="op">,</span></span>
+<span id="cb19-263"><a href="#cb19-263" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-264"><a href="#cb19-264" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> <span class="st">"/tmp/input.csv"</span><span class="op">,</span></span>
+<span id="cb19-265"><a href="#cb19-265" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-266"><a href="#cb19-266" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-267"><a href="#cb19-267" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-268"><a href="#cb19-268" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json_str <span class="op">=</span> cmd<span class="op">.</span>toJson<span class="op">();</span></span>
+<span id="cb19-269"><a href="#cb19-269" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>json_str<span class="op">.</span>empty<span class="op">());</span></span>
+<span id="cb19-270"><a href="#cb19-270" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-271"><a href="#cb19-271" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Should be parseable</span></span>
+<span id="cb19-272"><a href="#cb19-272" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> parsed <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>LoadDataParams<span class="op">&gt;(</span>json_str<span class="op">);</span></span>
+<span id="cb19-273"><a href="#cb19-273" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>parsed<span class="op">);</span></span>
+<span id="cb19-274"><a href="#cb19-274" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-275"><a href="#cb19-275" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> val <span class="op">=</span> parsed<span class="op">.</span>value<span class="op">();</span></span>
+<span id="cb19-276"><a href="#cb19-276" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>data_key <span class="op">==</span> <span class="st">"my_points"</span><span class="op">);</span></span>
+<span id="cb19-277"><a href="#cb19-277" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span><span class="dt">data_type</span> <span class="op">==</span> <span class="st">"PointData"</span><span class="op">);</span></span>
+<span id="cb19-278"><a href="#cb19-278" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>filepath <span class="op">==</span> <span class="st">"/tmp/input.csv"</span><span class="op">);</span></span>
+<span id="cb19-279"><a href="#cb19-279" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>val<span class="op">.</span>format <span class="op">==</span> <span class="st">"csv"</span><span class="op">);</span></span>
+<span id="cb19-280"><a href="#cb19-280" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-281"><a href="#cb19-281" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-282"><a href="#cb19-282" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-283"><a href="#cb19-283" aria-hidden="true" tabindex="-1"></a><span class="co">// Integration tests</span></span>
+<span id="cb19-284"><a href="#cb19-284" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
+<span id="cb19-285"><a href="#cb19-285" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-286"><a href="#cb19-286" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData in a command sequence via factory"</span><span class="op">,</span></span>
+<span id="cb19-287"><a href="#cb19-287" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-288"><a href="#cb19-288" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-289"><a href="#cb19-289" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-290"><a href="#cb19-290" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-291"><a href="#cb19-291" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-292"><a href="#cb19-292" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-293"><a href="#cb19-293" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-294"><a href="#cb19-294" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-295"><a href="#cb19-295" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create via factory (as would happen in a pipeline)</span></span>
+<span id="cb19-296"><a href="#cb19-296" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> json <span class="op">=</span> <span class="st">R"(</span><span class="vs">{</span></span>
+<span id="cb19-297"><a href="#cb19-297" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_key": "factory_pts",</span></span>
+<span id="cb19-298"><a href="#cb19-298" aria-hidden="true" tabindex="-1"></a><span class="vs">        "data_type": "PointData",</span></span>
+<span id="cb19-299"><a href="#cb19-299" aria-hidden="true" tabindex="-1"></a><span class="vs">        "filepath": "</span><span class="st">)"</span> <span class="op">+</span></span>
+<span id="cb19-300"><a href="#cb19-300" aria-hidden="true" tabindex="-1"></a>                      filepath<span class="op">.</span>string<span class="op">()</span> <span class="op">+</span></span>
+<span id="cb19-301"><a href="#cb19-301" aria-hidden="true" tabindex="-1"></a>                      <span class="st">R"(</span><span class="vs">",</span></span>
+<span id="cb19-302"><a href="#cb19-302" aria-hidden="true" tabindex="-1"></a><span class="vs">        "format": "csv"</span></span>
+<span id="cb19-303"><a href="#cb19-303" aria-hidden="true" tabindex="-1"></a><span class="vs">    }</span><span class="st">)"</span><span class="op">;</span></span>
+<span id="cb19-304"><a href="#cb19-304" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> generic <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span>json<span class="op">).</span>value<span class="op">();</span></span>
+<span id="cb19-305"><a href="#cb19-305" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> cmd <span class="op">=</span> createCommand<span class="op">(</span><span class="st">"LoadData"</span><span class="op">,</span> generic<span class="op">);</span></span>
+<span id="cb19-306"><a href="#cb19-306" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>cmd <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-307"><a href="#cb19-307" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-308"><a href="#cb19-308" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> cmd<span class="op">-&gt;</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-309"><a href="#cb19-309" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-310"><a href="#cb19-310" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"factory_pts"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-311"><a href="#cb19-311" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-312"><a href="#cb19-312" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-313"><a href="#cb19-313" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-314"><a href="#cb19-314" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-315"><a href="#cb19-315" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"getCommandInfo returns metadata for LoadData"</span><span class="op">,</span></span>
+<span id="cb19-316"><a href="#cb19-316" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][factory]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-317"><a href="#cb19-317" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> info <span class="op">=</span> getCommandInfo<span class="op">(</span><span class="st">"LoadData"</span><span class="op">);</span></span>
+<span id="cb19-318"><a href="#cb19-318" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">.</span>has_value<span class="op">());</span></span>
+<span id="cb19-319"><a href="#cb19-319" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>name <span class="op">==</span> <span class="st">"LoadData"</span><span class="op">);</span></span>
+<span id="cb19-320"><a href="#cb19-320" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>category <span class="op">==</span> <span class="st">"persistence"</span><span class="op">);</span></span>
+<span id="cb19-321"><a href="#cb19-321" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">-&gt;</span>supports_undo<span class="op">);</span></span>
+<span id="cb19-322"><a href="#cb19-322" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>info<span class="op">-&gt;</span>parameter_schema<span class="op">.</span>fields<span class="op">.</span>empty<span class="op">());</span></span>
+<span id="cb19-323"><a href="#cb19-323" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-324"><a href="#cb19-324" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-325"><a href="#cb19-325" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData + SaveData round-trip via command sequence"</span><span class="op">,</span></span>
+<span id="cb19-326"><a href="#cb19-326" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-327"><a href="#cb19-327" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-328"><a href="#cb19-328" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> input_filepath <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-329"><a href="#cb19-329" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> output_filepath <span class="op">=</span> <span class="op">(</span>temp_dir <span class="op">/</span> <span class="st">"roundtrip_output.csv"</span><span class="op">).</span>string<span class="op">();</span></span>
+<span id="cb19-330"><a href="#cb19-330" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-331"><a href="#cb19-331" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-332"><a href="#cb19-332" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-333"><a href="#cb19-333" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-334"><a href="#cb19-334" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-335"><a href="#cb19-335" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Load</span></span>
+<span id="cb19-336"><a href="#cb19-336" aria-hidden="true" tabindex="-1"></a>    LoadData load_cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-337"><a href="#cb19-337" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"roundtrip_pts"</span><span class="op">,</span></span>
+<span id="cb19-338"><a href="#cb19-338" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-339"><a href="#cb19-339" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> input_filepath<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-340"><a href="#cb19-340" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-341"><a href="#cb19-341" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-342"><a href="#cb19-342" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-343"><a href="#cb19-343" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> load_result <span class="op">=</span> load_cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-344"><a href="#cb19-344" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>load_result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-345"><a href="#cb19-345" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-346"><a href="#cb19-346" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Save</span></span>
+<span id="cb19-347"><a href="#cb19-347" aria-hidden="true" tabindex="-1"></a>    SaveData save_cmd<span class="op">(</span>SaveDataParams<span class="op">{</span></span>
+<span id="cb19-348"><a href="#cb19-348" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"roundtrip_pts"</span><span class="op">,</span></span>
+<span id="cb19-349"><a href="#cb19-349" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-350"><a href="#cb19-350" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>path <span class="op">=</span> output_filepath<span class="op">,</span></span>
+<span id="cb19-351"><a href="#cb19-351" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-352"><a href="#cb19-352" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-353"><a href="#cb19-353" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> save_result <span class="op">=</span> save_cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-354"><a href="#cb19-354" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>save_result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-355"><a href="#cb19-355" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-356"><a href="#cb19-356" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify saved file exists and has content</span></span>
+<span id="cb19-357"><a href="#cb19-357" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span><span class="bu">std::</span>filesystem::exists<span class="op">(</span>output_filepath<span class="op">));</span></span>
+<span id="cb19-358"><a href="#cb19-358" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>ifstream ifs<span class="op">(</span>output_filepath<span class="op">);</span></span>
+<span id="cb19-359"><a href="#cb19-359" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> content<span class="op">((</span><span class="bu">std::</span>istreambuf_iterator<span class="op">&lt;</span><span class="dt">char</span><span class="op">&gt;(</span>ifs<span class="op">)),</span></span>
+<span id="cb19-360"><a href="#cb19-360" aria-hidden="true" tabindex="-1"></a>                              <span class="bu">std::</span>istreambuf_iterator<span class="op">&lt;</span><span class="dt">char</span><span class="op">&gt;());</span></span>
+<span id="cb19-361"><a href="#cb19-361" aria-hidden="true" tabindex="-1"></a>    REQUIRE_FALSE<span class="op">(</span>content<span class="op">.</span>empty<span class="op">());</span></span>
+<span id="cb19-362"><a href="#cb19-362" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-363"><a href="#cb19-363" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-364"><a href="#cb19-364" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-365"><a href="#cb19-365" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-366"><a href="#cb19-366" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData supports TimeFrame loading, custom time_key, and undo"</span><span class="op">,</span></span>
+<span id="cb19-367"><a href="#cb19-367" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][TimeFrame]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-368"><a href="#cb19-368" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-369"><a href="#cb19-369" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> bin_path <span class="op">=</span> temp_dir <span class="op">/</span> <span class="st">"clock.bin"</span><span class="op">;</span></span>
+<span id="cb19-370"><a href="#cb19-370" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
+<span id="cb19-371"><a href="#cb19-371" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>ofstream ofs<span class="op">(</span>bin_path<span class="op">,</span> <span class="bu">std::</span>ios::binary<span class="op">);</span></span>
+<span id="cb19-372"><a href="#cb19-372" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint16_t</span><span class="op">&gt;</span> <span class="at">const</span> words <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="dv">5</span><span class="op">,</span> <span class="dv">6</span><span class="op">,</span> <span class="dv">7</span><span class="op">,</span> <span class="dv">8</span><span class="op">,</span> <span class="dv">9</span><span class="op">,</span> <span class="dv">10</span><span class="op">};</span></span>
+<span id="cb19-373"><a href="#cb19-373" aria-hidden="true" tabindex="-1"></a>        ofs<span class="op">.</span>write<span class="op">(</span><span class="kw">reinterpret_cast</span><span class="op">&lt;</span><span class="dt">char</span> <span class="at">const</span> <span class="op">*&gt;(</span>words<span class="op">.</span>data<span class="op">()),</span></span>
+<span id="cb19-374"><a href="#cb19-374" aria-hidden="true" tabindex="-1"></a>                  <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>streamsize<span class="op">&gt;(</span>words<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span><span class="dt">uint16_t</span><span class="op">)));</span></span>
+<span id="cb19-375"><a href="#cb19-375" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-376"><a href="#cb19-376" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> pts_path <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-377"><a href="#cb19-377" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-378"><a href="#cb19-378" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-379"><a href="#cb19-379" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-380"><a href="#cb19-380" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-381"><a href="#cb19-381" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-382"><a href="#cb19-382" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 1. Load TimeFrame via LoadData</span></span>
+<span id="cb19-383"><a href="#cb19-383" aria-hidden="true" tabindex="-1"></a>    LoadData load_tf<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-384"><a href="#cb19-384" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"cam_clock"</span><span class="op">,</span></span>
+<span id="cb19-385"><a href="#cb19-385" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"TimeFrame"</span><span class="op">,</span></span>
+<span id="cb19-386"><a href="#cb19-386" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> bin_path<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-387"><a href="#cb19-387" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"uint16_length"</span><span class="op">,</span></span>
+<span id="cb19-388"><a href="#cb19-388" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-389"><a href="#cb19-389" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tf_res <span class="op">=</span> load_tf<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-390"><a href="#cb19-390" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>tf_res<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-391"><a href="#cb19-391" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> tf <span class="op">=</span> dm<span class="op">-&gt;</span>getTime<span class="op">(</span>TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">));</span></span>
+<span id="cb19-392"><a href="#cb19-392" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>tf <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-393"><a href="#cb19-393" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>tf<span class="op">-&gt;</span>getTotalFrameCount<span class="op">()</span> <span class="op">==</span> <span class="dv">11</span><span class="op">);</span></span>
+<span id="cb19-394"><a href="#cb19-394" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-395"><a href="#cb19-395" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 2. Load PointData onto custom time_key</span></span>
+<span id="cb19-396"><a href="#cb19-396" aria-hidden="true" tabindex="-1"></a>    LoadData load_pts<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-397"><a href="#cb19-397" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"cam_pts"</span><span class="op">,</span></span>
+<span id="cb19-398"><a href="#cb19-398" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"PointData"</span><span class="op">,</span></span>
+<span id="cb19-399"><a href="#cb19-399" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> pts_path<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-400"><a href="#cb19-400" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"csv"</span><span class="op">,</span></span>
+<span id="cb19-401"><a href="#cb19-401" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>time_key <span class="op">=</span> <span class="bu">std::</span>string<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">),</span></span>
+<span id="cb19-402"><a href="#cb19-402" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-403"><a href="#cb19-403" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> pts_res <span class="op">=</span> load_pts<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-404"><a href="#cb19-404" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>pts_res<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-405"><a href="#cb19-405" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getTimeKey<span class="op">(</span><span class="st">"cam_pts"</span><span class="op">)</span> <span class="op">==</span> TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">));</span></span>
+<span id="cb19-406"><a href="#cb19-406" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-407"><a href="#cb19-407" aria-hidden="true" tabindex="-1"></a>    <span class="co">// 3. Undo TimeFrame load removes the newly added clock</span></span>
+<span id="cb19-408"><a href="#cb19-408" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>load_tf<span class="op">.</span>undo<span class="op">(</span>ctx<span class="op">).</span>success<span class="op">);</span></span>
+<span id="cb19-409"><a href="#cb19-409" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getTime<span class="op">(</span>TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">))</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-410"><a href="#cb19-410" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-411"><a href="#cb19-411" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-412"><a href="#cb19-412" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-413"><a href="#cb19-413" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-414"><a href="#cb19-414" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"LoadData supports batch binary loading (including tensor-backed) and batch undo"</span><span class="op">,</span></span>
+<span id="cb19-415"><a href="#cb19-415" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][LoadData][batch]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-416"><a href="#cb19-416" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-417"><a href="#cb19-417" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> bin_path <span class="op">=</span> temp_dir <span class="op">/</span> <span class="st">"two_ch.bin"</span><span class="op">;</span></span>
+<span id="cb19-418"><a href="#cb19-418" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
+<span id="cb19-419"><a href="#cb19-419" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>ofstream ofs<span class="op">(</span>bin_path<span class="op">,</span> <span class="bu">std::</span>ios::binary<span class="op">);</span></span>
+<span id="cb19-420"><a href="#cb19-420" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">int16_t</span><span class="op">&gt;</span> <span class="at">const</span> interleaved <span class="op">=</span> <span class="op">{</span><span class="dv">10</span><span class="op">,</span> <span class="dv">100</span><span class="op">,</span> <span class="dv">20</span><span class="op">,</span> <span class="dv">200</span><span class="op">,</span> <span class="dv">30</span><span class="op">,</span> <span class="dv">300</span><span class="op">};</span></span>
+<span id="cb19-421"><a href="#cb19-421" aria-hidden="true" tabindex="-1"></a>        ofs<span class="op">.</span>write<span class="op">(</span><span class="kw">reinterpret_cast</span><span class="op">&lt;</span><span class="dt">char</span> <span class="at">const</span> <span class="op">*&gt;(</span>interleaved<span class="op">.</span>data<span class="op">()),</span></span>
+<span id="cb19-422"><a href="#cb19-422" aria-hidden="true" tabindex="-1"></a>                  <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>streamsize<span class="op">&gt;(</span>interleaved<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span><span class="dt">int16_t</span><span class="op">)));</span></span>
+<span id="cb19-423"><a href="#cb19-423" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-424"><a href="#cb19-424" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-425"><a href="#cb19-425" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-426"><a href="#cb19-426" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-427"><a href="#cb19-427" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-428"><a href="#cb19-428" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-429"><a href="#cb19-429" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> opts_generic <span class="op">=</span></span>
+<span id="cb19-430"><a href="#cb19-430" aria-hidden="true" tabindex="-1"></a>            rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>rfl<span class="op">::</span>Generic<span class="op">&gt;(</span></span>
+<span id="cb19-431"><a href="#cb19-431" aria-hidden="true" tabindex="-1"></a>                    <span class="st">R"(</span><span class="vs">{"num_channels": 2, "binary_data_type": "int16", "use_tensor_backed": true}</span><span class="st">)"</span><span class="op">)</span></span>
+<span id="cb19-432"><a href="#cb19-432" aria-hidden="true" tabindex="-1"></a>                    <span class="op">.</span>value<span class="op">();</span></span>
+<span id="cb19-433"><a href="#cb19-433" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-434"><a href="#cb19-434" aria-hidden="true" tabindex="-1"></a>    LoadData batch_cmd<span class="op">(</span>LoadDataParams<span class="op">{</span></span>
+<span id="cb19-435"><a href="#cb19-435" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"ephys"</span><span class="op">,</span></span>
+<span id="cb19-436"><a href="#cb19-436" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span><span class="dt">data_type</span> <span class="op">=</span> <span class="st">"AnalogTimeSeries"</span><span class="op">,</span></span>
+<span id="cb19-437"><a href="#cb19-437" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>filepath <span class="op">=</span> bin_path<span class="op">.</span>string<span class="op">(),</span></span>
+<span id="cb19-438"><a href="#cb19-438" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"binary"</span><span class="op">,</span></span>
+<span id="cb19-439"><a href="#cb19-439" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format_options <span class="op">=</span> opts_generic<span class="op">,</span></span>
+<span id="cb19-440"><a href="#cb19-440" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-441"><a href="#cb19-441" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-442"><a href="#cb19-442" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> res <span class="op">=</span> batch_cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-443"><a href="#cb19-443" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>res<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-444"><a href="#cb19-444" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>res<span class="op">.</span>affected_keys<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb19-445"><a href="#cb19-445" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span><span class="st">"ephys_tensor"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-446"><a href="#cb19-446" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_0"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-447"><a href="#cb19-447" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_1"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-448"><a href="#cb19-448" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_0"</span><span class="op">)-&gt;</span>getNumSamples<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb19-449"><a href="#cb19-449" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_1"</span><span class="op">)-&gt;</span>getNumSamples<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb19-450"><a href="#cb19-450" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-451"><a href="#cb19-451" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Undo removes all 3 batch-created keys</span></span>
+<span id="cb19-452"><a href="#cb19-452" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> undo_res <span class="op">=</span> batch_cmd<span class="op">.</span>undo<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-453"><a href="#cb19-453" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>undo_res<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-454"><a href="#cb19-454" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>TensorData<span class="op">&gt;(</span><span class="st">"ephys_tensor"</span><span class="op">)</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-455"><a href="#cb19-455" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_0"</span><span class="op">)</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-456"><a href="#cb19-456" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"ephys_1"</span><span class="op">)</span> <span class="op">==</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-457"><a href="#cb19-457" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-458"><a href="#cb19-458" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-459"><a href="#cb19-459" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-460"><a href="#cb19-460" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-461"><a href="#cb19-461" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"ChangeImageSize rescales PointData and validates inputs"</span><span class="op">,</span></span>
+<span id="cb19-462"><a href="#cb19-462" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][ChangeImageSize]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-463"><a href="#cb19-463" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-464"><a href="#cb19-464" aria-hidden="true" tabindex="-1"></a>    dm<span class="op">-&gt;</span>setData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">,</span> TimeKey<span class="op">(</span><span class="st">"time"</span><span class="op">));</span></span>
+<span id="cb19-465"><a href="#cb19-465" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> pts <span class="op">=</span> dm<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">);</span></span>
+<span id="cb19-466"><a href="#cb19-466" aria-hidden="true" tabindex="-1"></a>    pts<span class="op">-&gt;</span>addEntryAtTime<span class="op">(</span>TimeFrameIndex<span class="op">(</span><span class="dv">0</span><span class="op">),</span> Point2D<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;{</span><span class="fl">10.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">20.0</span><span class="bu">f</span><span class="op">},</span> EntityId<span class="op">(</span><span class="dv">1</span><span class="op">),</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
+<span id="cb19-467"><a href="#cb19-467" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-468"><a href="#cb19-468" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-469"><a href="#cb19-469" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-470"><a href="#cb19-470" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-471"><a href="#cb19-471" aria-hidden="true" tabindex="-1"></a>    ChangeImageSize cmd<span class="op">(</span>ChangeImageSizeParams<span class="op">{</span></span>
+<span id="cb19-472"><a href="#cb19-472" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span></span>
+<span id="cb19-473"><a href="#cb19-473" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>width <span class="op">=</span> <span class="dv">200</span><span class="op">,</span></span>
+<span id="cb19-474"><a href="#cb19-474" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>height <span class="op">=</span> <span class="dv">300</span><span class="op">,</span></span>
+<span id="cb19-475"><a href="#cb19-475" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>original_width <span class="op">=</span> <span class="dv">100</span><span class="op">,</span></span>
+<span id="cb19-476"><a href="#cb19-476" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>original_height <span class="op">=</span> <span class="dv">100</span><span class="op">,</span></span>
+<span id="cb19-477"><a href="#cb19-477" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-478"><a href="#cb19-478" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> res <span class="op">=</span> cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">);</span></span>
+<span id="cb19-479"><a href="#cb19-479" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>res<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-480"><a href="#cb19-480" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>pts<span class="op">-&gt;</span>getImageSize<span class="op">().</span>width <span class="op">==</span> <span class="dv">200</span><span class="op">);</span></span>
+<span id="cb19-481"><a href="#cb19-481" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>pts<span class="op">-&gt;</span>getImageSize<span class="op">().</span>height <span class="op">==</span> <span class="dv">300</span><span class="op">);</span></span>
+<span id="cb19-482"><a href="#cb19-482" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-483"><a href="#cb19-483" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> view <span class="op">=</span> pts<span class="op">-&gt;</span>getAtTime<span class="op">(</span>TimeFrameIndex<span class="op">(</span><span class="dv">0</span><span class="op">));</span></span>
+<span id="cb19-484"><a href="#cb19-484" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>view<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb19-485"><a href="#cb19-485" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>view<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x <span class="op">==</span> <span class="fl">20.0</span><span class="bu">f</span><span class="op">);</span></span>
+<span id="cb19-486"><a href="#cb19-486" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>view<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y <span class="op">==</span> <span class="fl">60.0</span><span class="bu">f</span><span class="op">);</span></span>
+<span id="cb19-487"><a href="#cb19-487" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-488"><a href="#cb19-488" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Invalid dimensions rejected</span></span>
+<span id="cb19-489"><a href="#cb19-489" aria-hidden="true" tabindex="-1"></a>    ChangeImageSize bad_dims<span class="op">(</span>ChangeImageSizeParams<span class="op">{.</span>data_key <span class="op">=</span> <span class="st">"pts"</span><span class="op">,</span> <span class="op">.</span>width <span class="op">=</span> <span class="dv">0</span><span class="op">,</span> <span class="op">.</span>height <span class="op">=</span> <span class="dv">100</span><span class="op">});</span></span>
+<span id="cb19-490"><a href="#cb19-490" aria-hidden="true" tabindex="-1"></a>    CHECK_FALSE<span class="op">(</span>bad_dims<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">).</span>success<span class="op">);</span></span>
+<span id="cb19-491"><a href="#cb19-491" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-492"><a href="#cb19-492" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Non-spatial data rejected</span></span>
+<span id="cb19-493"><a href="#cb19-493" aria-hidden="true" tabindex="-1"></a>    dm<span class="op">-&gt;</span>setData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"sig"</span><span class="op">,</span> TimeKey<span class="op">(</span><span class="st">"time"</span><span class="op">));</span></span>
+<span id="cb19-494"><a href="#cb19-494" aria-hidden="true" tabindex="-1"></a>    ChangeImageSize <span class="dt">bad_type</span><span class="op">(</span>ChangeImageSizeParams<span class="op">{.</span>data_key <span class="op">=</span> <span class="st">"sig"</span><span class="op">,</span> <span class="op">.</span>width <span class="op">=</span> <span class="dv">100</span><span class="op">,</span> <span class="op">.</span>height <span class="op">=</span> <span class="dv">100</span><span class="op">});</span></span>
+<span id="cb19-495"><a href="#cb19-495" aria-hidden="true" tabindex="-1"></a>    CHECK_FALSE<span class="op">(</span><span class="dt">bad_type</span><span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">).</span>success<span class="op">);</span></span>
+<span id="cb19-496"><a href="#cb19-496" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-497"><a href="#cb19-497" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-498"><a href="#cb19-498" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"SaveData metadata includes TensorData and rejects load-only formats"</span><span class="op">,</span></span>
+<span id="cb19-499"><a href="#cb19-499" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][SaveData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-500"><a href="#cb19-500" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> info <span class="op">=</span> getCommandInfo<span class="op">(</span><span class="st">"SaveData"</span><span class="op">);</span></span>
+<span id="cb19-501"><a href="#cb19-501" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>info<span class="op">.</span>has_value<span class="op">());</span></span>
+<span id="cb19-502"><a href="#cb19-502" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span><span class="bu">std::</span>ranges::find<span class="op">(</span>info<span class="op">-&gt;</span>supported_data_types<span class="op">,</span> <span class="st">"TensorData"</span><span class="op">)</span> <span class="op">!=</span></span>
+<span id="cb19-503"><a href="#cb19-503" aria-hidden="true" tabindex="-1"></a>          info<span class="op">-&gt;</span>supported_data_types<span class="op">.</span>end<span class="op">());</span></span>
+<span id="cb19-504"><a href="#cb19-504" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-505"><a href="#cb19-505" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-506"><a href="#cb19-506" aria-hidden="true" tabindex="-1"></a>    dm<span class="op">-&gt;</span>setData<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="st">"sig"</span><span class="op">,</span> TimeKey<span class="op">(</span><span class="st">"time"</span><span class="op">));</span></span>
+<span id="cb19-507"><a href="#cb19-507" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx<span class="op">;</span></span>
+<span id="cb19-508"><a href="#cb19-508" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>data_manager <span class="op">=</span> dm<span class="op">;</span></span>
+<span id="cb19-509"><a href="#cb19-509" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-510"><a href="#cb19-510" aria-hidden="true" tabindex="-1"></a>    SaveData cmd<span class="op">(</span>SaveDataParams<span class="op">{</span></span>
+<span id="cb19-511"><a href="#cb19-511" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>data_key <span class="op">=</span> <span class="st">"sig"</span><span class="op">,</span></span>
+<span id="cb19-512"><a href="#cb19-512" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>format <span class="op">=</span> <span class="st">"binary"</span><span class="op">,</span></span>
+<span id="cb19-513"><a href="#cb19-513" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>path <span class="op">=</span> <span class="st">"/tmp/should_not_save.bin"</span><span class="op">,</span></span>
+<span id="cb19-514"><a href="#cb19-514" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb19-515"><a href="#cb19-515" aria-hidden="true" tabindex="-1"></a>    CHECK_FALSE<span class="op">(</span>cmd<span class="op">.</span>execute<span class="op">(</span>ctx<span class="op">).</span>success<span class="op">);</span></span>
+<span id="cb19-516"><a href="#cb19-516" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-517"><a href="#cb19-517" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-518"><a href="#cb19-518" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"Recorded IO command sequence relativizes paths and replays cleanly into fresh DataManager"</span><span class="op">,</span></span>
+<span id="cb19-519"><a href="#cb19-519" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[commands][SequenceExecution][LoadData][ChangeImageSize][SaveData]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-520"><a href="#cb19-520" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> temp_dir <span class="op">=</span> makeTempDir<span class="op">();</span></span>
+<span id="cb19-521"><a href="#cb19-521" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> bin_path <span class="op">=</span> temp_dir <span class="op">/</span> <span class="st">"session_clock.bin"</span><span class="op">;</span></span>
+<span id="cb19-522"><a href="#cb19-522" aria-hidden="true" tabindex="-1"></a>    <span class="op">{</span></span>
+<span id="cb19-523"><a href="#cb19-523" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>ofstream ofs<span class="op">(</span>bin_path<span class="op">,</span> <span class="bu">std::</span>ios::binary<span class="op">);</span></span>
+<span id="cb19-524"><a href="#cb19-524" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint16_t</span><span class="op">&gt;</span> <span class="at">const</span> words <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="dv">5</span><span class="op">,</span> <span class="dv">6</span><span class="op">,</span> <span class="dv">7</span><span class="op">,</span> <span class="dv">8</span><span class="op">,</span> <span class="dv">9</span><span class="op">,</span> <span class="dv">10</span><span class="op">};</span></span>
+<span id="cb19-525"><a href="#cb19-525" aria-hidden="true" tabindex="-1"></a>        ofs<span class="op">.</span>write<span class="op">(</span><span class="kw">reinterpret_cast</span><span class="op">&lt;</span><span class="dt">char</span> <span class="at">const</span> <span class="op">*&gt;(</span>words<span class="op">.</span>data<span class="op">()),</span></span>
+<span id="cb19-526"><a href="#cb19-526" aria-hidden="true" tabindex="-1"></a>                  <span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>streamsize<span class="op">&gt;(</span>words<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span><span class="dt">uint16_t</span><span class="op">)));</span></span>
+<span id="cb19-527"><a href="#cb19-527" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-528"><a href="#cb19-528" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> pts_path <span class="op">=</span> writeTestPointCSV<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-529"><a href="#cb19-529" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> out_csv <span class="op">=</span> temp_dir <span class="op">/</span> <span class="st">"scaled_out.csv"</span><span class="op">;</span></span>
+<span id="cb19-530"><a href="#cb19-530" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-531"><a href="#cb19-531" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm1 <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-532"><a href="#cb19-532" aria-hidden="true" tabindex="-1"></a>    CommandRecorder recorder<span class="op">;</span></span>
+<span id="cb19-533"><a href="#cb19-533" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx1<span class="op">;</span></span>
+<span id="cb19-534"><a href="#cb19-534" aria-hidden="true" tabindex="-1"></a>    ctx1<span class="op">.</span>data_manager <span class="op">=</span> dm1<span class="op">;</span></span>
+<span id="cb19-535"><a href="#cb19-535" aria-hidden="true" tabindex="-1"></a>    ctx1<span class="op">.</span>recorder <span class="op">=</span> <span class="op">&amp;</span>recorder<span class="op">;</span></span>
+<span id="cb19-536"><a href="#cb19-536" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-537"><a href="#cb19-537" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>executeSingleCommand<span class="op">(</span></span>
+<span id="cb19-538"><a href="#cb19-538" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"LoadData"</span><span class="op">,</span></span>
+<span id="cb19-539"><a href="#cb19-539" aria-hidden="true" tabindex="-1"></a>                    nlohmann<span class="op">::</span>json<span class="op">{{</span><span class="st">"data_key"</span><span class="op">,</span> <span class="st">"cam_clock"</span><span class="op">},</span></span>
+<span id="cb19-540"><a href="#cb19-540" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"data_type"</span><span class="op">,</span> <span class="st">"TimeFrame"</span><span class="op">},</span></span>
+<span id="cb19-541"><a href="#cb19-541" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"filepath"</span><span class="op">,</span> bin_path<span class="op">.</span>string<span class="op">()},</span></span>
+<span id="cb19-542"><a href="#cb19-542" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"format"</span><span class="op">,</span> <span class="st">"uint16_length"</span><span class="op">}}</span></span>
+<span id="cb19-543"><a href="#cb19-543" aria-hidden="true" tabindex="-1"></a>                            <span class="op">.</span>dump<span class="op">(),</span></span>
+<span id="cb19-544"><a href="#cb19-544" aria-hidden="true" tabindex="-1"></a>                    ctx1<span class="op">)</span></span>
+<span id="cb19-545"><a href="#cb19-545" aria-hidden="true" tabindex="-1"></a>                    <span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-546"><a href="#cb19-546" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-547"><a href="#cb19-547" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>executeSingleCommand<span class="op">(</span></span>
+<span id="cb19-548"><a href="#cb19-548" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"LoadData"</span><span class="op">,</span></span>
+<span id="cb19-549"><a href="#cb19-549" aria-hidden="true" tabindex="-1"></a>                    nlohmann<span class="op">::</span>json<span class="op">{{</span><span class="st">"data_key"</span><span class="op">,</span> <span class="st">"pts"</span><span class="op">},</span></span>
+<span id="cb19-550"><a href="#cb19-550" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"data_type"</span><span class="op">,</span> <span class="st">"PointData"</span><span class="op">},</span></span>
+<span id="cb19-551"><a href="#cb19-551" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"filepath"</span><span class="op">,</span> pts_path<span class="op">.</span>string<span class="op">()},</span></span>
+<span id="cb19-552"><a href="#cb19-552" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"format"</span><span class="op">,</span> <span class="st">"csv"</span><span class="op">},</span></span>
+<span id="cb19-553"><a href="#cb19-553" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"time_key"</span><span class="op">,</span> <span class="st">"cam_clock"</span><span class="op">}}</span></span>
+<span id="cb19-554"><a href="#cb19-554" aria-hidden="true" tabindex="-1"></a>                            <span class="op">.</span>dump<span class="op">(),</span></span>
+<span id="cb19-555"><a href="#cb19-555" aria-hidden="true" tabindex="-1"></a>                    ctx1<span class="op">)</span></span>
+<span id="cb19-556"><a href="#cb19-556" aria-hidden="true" tabindex="-1"></a>                    <span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-557"><a href="#cb19-557" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-558"><a href="#cb19-558" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>executeSingleCommand<span class="op">(</span></span>
+<span id="cb19-559"><a href="#cb19-559" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"ChangeImageSize"</span><span class="op">,</span></span>
+<span id="cb19-560"><a href="#cb19-560" aria-hidden="true" tabindex="-1"></a>                    nlohmann<span class="op">::</span>json<span class="op">{{</span><span class="st">"data_key"</span><span class="op">,</span> <span class="st">"pts"</span><span class="op">},</span></span>
+<span id="cb19-561"><a href="#cb19-561" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"original_width"</span><span class="op">,</span> <span class="dv">100</span><span class="op">},</span></span>
+<span id="cb19-562"><a href="#cb19-562" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"original_height"</span><span class="op">,</span> <span class="dv">100</span><span class="op">},</span></span>
+<span id="cb19-563"><a href="#cb19-563" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"width"</span><span class="op">,</span> <span class="dv">200</span><span class="op">},</span></span>
+<span id="cb19-564"><a href="#cb19-564" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"height"</span><span class="op">,</span> <span class="dv">200</span><span class="op">}}</span></span>
+<span id="cb19-565"><a href="#cb19-565" aria-hidden="true" tabindex="-1"></a>                            <span class="op">.</span>dump<span class="op">(),</span></span>
+<span id="cb19-566"><a href="#cb19-566" aria-hidden="true" tabindex="-1"></a>                    ctx1<span class="op">)</span></span>
+<span id="cb19-567"><a href="#cb19-567" aria-hidden="true" tabindex="-1"></a>                    <span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-568"><a href="#cb19-568" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-569"><a href="#cb19-569" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>executeSingleCommand<span class="op">(</span></span>
+<span id="cb19-570"><a href="#cb19-570" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"SaveData"</span><span class="op">,</span></span>
+<span id="cb19-571"><a href="#cb19-571" aria-hidden="true" tabindex="-1"></a>                    nlohmann<span class="op">::</span>json<span class="op">{{</span><span class="st">"data_key"</span><span class="op">,</span> <span class="st">"pts"</span><span class="op">},</span></span>
+<span id="cb19-572"><a href="#cb19-572" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"format"</span><span class="op">,</span> <span class="st">"csv"</span><span class="op">},</span></span>
+<span id="cb19-573"><a href="#cb19-573" aria-hidden="true" tabindex="-1"></a>                                   <span class="op">{</span><span class="st">"path"</span><span class="op">,</span> out_csv<span class="op">.</span>string<span class="op">()}}</span></span>
+<span id="cb19-574"><a href="#cb19-574" aria-hidden="true" tabindex="-1"></a>                            <span class="op">.</span>dump<span class="op">(),</span></span>
+<span id="cb19-575"><a href="#cb19-575" aria-hidden="true" tabindex="-1"></a>                    ctx1<span class="op">)</span></span>
+<span id="cb19-576"><a href="#cb19-576" aria-hidden="true" tabindex="-1"></a>                    <span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-577"><a href="#cb19-577" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-578"><a href="#cb19-578" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>recorder<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">4</span><span class="op">);</span></span>
+<span id="cb19-579"><a href="#cb19-579" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-580"><a href="#cb19-580" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Export portable sequence with relative paths</span></span>
+<span id="cb19-581"><a href="#cb19-581" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> recorded_seq <span class="op">=</span> recorder<span class="op">.</span>toSequence<span class="op">(</span><span class="st">"session_replay"</span><span class="op">);</span></span>
+<span id="cb19-582"><a href="#cb19-582" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> portable_seq <span class="op">=</span> relativizeSequencePaths<span class="op">(</span>recorded_seq<span class="op">,</span> temp_dir<span class="op">);</span></span>
+<span id="cb19-583"><a href="#cb19-583" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-584"><a href="#cb19-584" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> portable_json <span class="op">=</span> nlohmann<span class="op">::</span>json<span class="op">::</span>parse<span class="op">(</span>rfl<span class="op">::</span>json<span class="op">::</span>write<span class="op">(</span>portable_seq<span class="op">));</span></span>
+<span id="cb19-585"><a href="#cb19-585" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>portable_json<span class="op">[</span><span class="st">"commands"</span><span class="op">][</span><span class="dv">0</span><span class="op">][</span><span class="st">"parameters"</span><span class="op">][</span><span class="st">"filepath"</span><span class="op">]</span> <span class="op">==</span> <span class="st">"session_clock.bin"</span><span class="op">);</span></span>
+<span id="cb19-586"><a href="#cb19-586" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>portable_json<span class="op">[</span><span class="st">"commands"</span><span class="op">][</span><span class="dv">1</span><span class="op">][</span><span class="st">"parameters"</span><span class="op">][</span><span class="st">"filepath"</span><span class="op">]</span> <span class="op">==</span> <span class="st">"test_points.csv"</span><span class="op">);</span></span>
+<span id="cb19-587"><a href="#cb19-587" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>portable_json<span class="op">[</span><span class="st">"commands"</span><span class="op">][</span><span class="dv">3</span><span class="op">][</span><span class="st">"parameters"</span><span class="op">][</span><span class="st">"path"</span><span class="op">]</span> <span class="op">==</span> <span class="st">"scaled_out.csv"</span><span class="op">);</span></span>
+<span id="cb19-588"><a href="#cb19-588" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-589"><a href="#cb19-589" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove output CSV, then replay portable JSON into a completely fresh DataManager</span></span>
+<span id="cb19-590"><a href="#cb19-590" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::remove<span class="op">(</span>out_csv<span class="op">);</span></span>
+<span id="cb19-591"><a href="#cb19-591" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-592"><a href="#cb19-592" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> parsed_back <span class="op">=</span> rfl<span class="op">::</span>json<span class="op">::</span>read<span class="op">&lt;</span>CommandSequenceDescriptor<span class="op">&gt;(</span>portable_json<span class="op">.</span>dump<span class="op">());</span></span>
+<span id="cb19-593"><a href="#cb19-593" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>parsed_back<span class="op">);</span></span>
+<span id="cb19-594"><a href="#cb19-594" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-595"><a href="#cb19-595" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> resolved_seq <span class="op">=</span> resolveSequenceRelativePaths<span class="op">(</span>parsed_back<span class="op">.</span>value<span class="op">(),</span> temp_dir<span class="op">);</span></span>
+<span id="cb19-596"><a href="#cb19-596" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm2 <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb19-597"><a href="#cb19-597" aria-hidden="true" tabindex="-1"></a>    CommandContext ctx2<span class="op">;</span></span>
+<span id="cb19-598"><a href="#cb19-598" aria-hidden="true" tabindex="-1"></a>    ctx2<span class="op">.</span>data_manager <span class="op">=</span> dm2<span class="op">;</span></span>
+<span id="cb19-599"><a href="#cb19-599" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-600"><a href="#cb19-600" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> replay <span class="op">=</span> executeSequence<span class="op">(</span>resolved_seq<span class="op">,</span> ctx2<span class="op">);</span></span>
+<span id="cb19-601"><a href="#cb19-601" aria-hidden="true" tabindex="-1"></a>    INFO<span class="op">(</span>replay<span class="op">.</span>result<span class="op">.</span>error_message<span class="op">);</span></span>
+<span id="cb19-602"><a href="#cb19-602" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>replay<span class="op">.</span>result<span class="op">.</span>success<span class="op">);</span></span>
+<span id="cb19-603"><a href="#cb19-603" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm2<span class="op">-&gt;</span>getTime<span class="op">(</span>TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">))</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-604"><a href="#cb19-604" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm2<span class="op">-&gt;</span>getTime<span class="op">(</span>TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">))-&gt;</span>getTotalFrameCount<span class="op">()</span> <span class="op">==</span> <span class="dv">11</span><span class="op">);</span></span>
+<span id="cb19-605"><a href="#cb19-605" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>dm2<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">)</span> <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb19-606"><a href="#cb19-606" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm2<span class="op">-&gt;</span>getTimeKey<span class="op">(</span><span class="st">"pts"</span><span class="op">)</span> <span class="op">==</span> TimeKey<span class="op">(</span><span class="st">"cam_clock"</span><span class="op">));</span></span>
+<span id="cb19-607"><a href="#cb19-607" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>dm2<span class="op">-&gt;</span>getData<span class="op">&lt;</span>PointData<span class="op">&gt;(</span><span class="st">"pts"</span><span class="op">)-&gt;</span>getImageSize<span class="op">().</span>width <span class="op">==</span> <span class="dv">200</span><span class="op">);</span></span>
+<span id="cb19-608"><a href="#cb19-608" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span><span class="bu">std::</span>filesystem::exists<span class="op">(</span>out_csv<span class="op">));</span></span>
+<span id="cb19-609"><a href="#cb19-609" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-610"><a href="#cb19-610" aria-hidden="true" tabindex="-1"></a>    cleanupTempDir<span class="op">(</span>temp_dir<span class="op">);</span></span>
+<span id="cb19-611"><a href="#cb19-611" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-07 at 13:47:41 +0000</p>
+<p>Updated on 2026-12-07 at 16:02:05 +0000</p>
 
 
 </section>
