@@ -13,7 +13,7 @@
 [[nodiscard]] ParameterSchema getSpike2ProcessingOptionsSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for Spike2SonPyLoaderOptions.
+ * @brief Build the annotated ParameterSchema for Spike2SonPyLoadFormat.
  */
 [[nodiscard]] ParameterSchema getSpike2SonPyLoaderSchema();
 

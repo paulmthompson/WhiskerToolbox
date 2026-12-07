@@ -7,6 +7,7 @@
 #define SPIKE2_PYTHON_FORMAT_LOADER_HPP
 
 #include "IO/core/IFormatLoader.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 
 #include <optional>
 #include <string>
@@ -23,10 +24,19 @@ struct Spike2ProcessingOptions {
 };
 
 /**
- * @brief Loader options for Spike2/SonPy JSON entries.
+ * @brief Path-free format options for Spike2/SonPy loader entries.
  *
- * Each JSON ``data[]`` entry selects one channel and output type. Use ``channel``,
- * optional ``processing``, and optional ``threshold`` for ADC-derived outputs.
+ * Each entry selects one channel and output type. Use ``channel``,
+ * ``processing``, and optional ``threshold`` for ADC-derived outputs.
+ */
+struct Spike2SonPyLoadFormat {
+    std::optional<parameter_schema::NonNegativeInt> channel;
+    Spike2ProcessingOptions processing;
+    std::optional<float> threshold;
+};
+
+/**
+ * @brief Legacy loader options for Spike2/SonPy JSON entries (bundles filepath).
  */
 struct Spike2SonPyLoaderOptions {
     std::string filepath;

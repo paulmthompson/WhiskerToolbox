@@ -156,7 +156,7 @@ TEST_CASE("Spike2PythonFormatLoader converts fake interval payload", "[io][spike
 TEST_CASE("Spike2PythonFormatLoader schemas are annotated", "[io][spike2]") {
     Spike2PythonFormatLoader const loader(engine());
 
-    SECTION("Spike2SonPyLoaderOptions via getLoaderInfo") {
+    SECTION("Spike2SonPyLoadFormat via getLoaderInfo") {
         auto infos = loader.getLoaderInfo();
         REQUIRE(infos.size() == 3);
 
@@ -165,12 +165,49 @@ TEST_CASE("Spike2PythonFormatLoader schemas are annotated", "[io][spike2]") {
             CHECK(info.supports_batch);
             CHECK_FALSE(info.is_directory);
             CHECK(info.file_filter.find("*.smr") != std::string::npos);
-            REQUIRE(info.schema.fields.size() == 4);
+
+            // Path-free: 3 fields (channel, processing, threshold) — no filepath
+            REQUIRE(info.schema.fields.size() == 3);
+            CHECK(info.schema.field("filepath") == nullptr);
             for (auto const & field: info.schema.fields) {
                 INFO("Checking tooltip for field: " << field.name);
                 CHECK_FALSE(field.tooltip.empty());
             }
+
+            auto const * channel = info.schema.field("channel");
+            REQUIRE(channel != nullptr);
+            CHECK(channel->is_optional);
+            CHECK(channel->type_name == "int");
+            CHECK(channel->min_value == std::optional<double>{0.0});
+
+            // processing renders natively via nested_schema
+            auto const * processing = info.schema.field("processing");
+            REQUIRE(processing != nullptr);
+            CHECK(processing->type_name == "struct");
+            REQUIRE(processing->nested_schema.get() != nullptr);
+            REQUIRE(processing->nested_schema->fields.size() == 2);
+            for (auto const & nested: processing->nested_schema->fields) {
+                INFO("Checking nested tooltip for field: " << nested.name);
+                CHECK_FALSE(nested.tooltip.empty());
+            }
+
+            auto const * threshold = info.schema.field("threshold");
+            REQUIRE(threshold != nullptr);
+            CHECK(threshold->is_optional);
+            CHECK(threshold->type_name == "float");
         }
+    }
+
+    SECTION("Spike2SonPyLoadFormat rejects invalid options before invoking Python") {
+        auto const neg_channel = loader.loadBatch(
+                "fake.smrx", DM_DataType::Analog,
+                nlohmann::json{{"channel", -1}});
+        CHECK_FALSE(neg_channel.success);
+
+        auto const bad_processing = loader.loadBatch(
+                "fake.smrx", DM_DataType::Analog,
+                nlohmann::json{{"channel", 0}, {"processing", "not_an_object"}});
+        CHECK_FALSE(bad_processing.success);
     }
 
     SECTION("Spike2ProcessingOptions schema factory") {

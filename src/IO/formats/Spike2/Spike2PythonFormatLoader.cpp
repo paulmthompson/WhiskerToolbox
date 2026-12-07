@@ -11,9 +11,12 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <pybind11/embed.h>
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
 
 #include <filesystem>
 #include <optional>
@@ -256,6 +259,17 @@ std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
 BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string const & filepath,
                                                                 DM_DataType dataType,
                                                                 nlohmann::json const & config) const {
+    nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+    auto const fmt_result = rfl::json::read<Spike2SonPyLoadFormat, rfl::DefaultIfMissing>(obj.dump());
+    if (!fmt_result) {
+        auto const err = fmt_result.error();
+        return BatchLoadResult::error("Spike2SonPyLoader parsing failed: " +
+                                      std::string(err ? err->what() : "unknown error"));
+    }
+    if (auto err = parameter_schema::detail::validateFields(fmt_result.value())) {
+        return BatchLoadResult::error("Spike2SonPyLoader validation failed: " + *err);
+    }
+
     if (!_engine.isInitialized()) {
         return BatchLoadResult::error("Spike2 import requires the embedded Python interpreter, but Python is not initialized.");
     }
