@@ -56,7 +56,7 @@ MaskInspector::MaskInspector(
 }
 
 MaskInspector::~MaskInspector() {
-    removeCallbacks();
+    MaskInspector::removeCallbacks();
     // Remove DataManager-level observer
     if (dataManager() && _dm_observer_id != -1) {
         dataManager()->removeObserver(_dm_observer_id);
@@ -208,8 +208,8 @@ void MaskInspector::_connectSignals() {
             } catch (std::exception const & e) {
                 QMessageBox::critical(this, "Export Error",
                                       QString("Failed to create output directory: %1\n%2")
-                                              .arg(QString::fromStdString(options.image_save_dir))
-                                              .arg(QString::fromStdString(e.what())));
+                                              .arg(QString::fromStdString(options.image_save_dir),
+                                                   QString::fromStdString(e.what())));
                 return;
             }
 
@@ -222,8 +222,8 @@ void MaskInspector::_connectSignals() {
             QMessageBox::information(this, "Media Export",
                                      QString("Exported %1 media frames to: %2/%3")
                                              .arg(frames_exported)
-                                             .arg(QString::fromStdString(options.image_save_dir))
-                                             .arg(QString::fromStdString(options.image_folder)));
+                                             .arg(QString::fromStdString(options.image_save_dir),
+                                                  QString::fromStdString(options.image_folder)));
         }
     };
     connect(ui->image_mask_saver_widget, &ImageMaskSaver_Widget::saveImageMaskRequested,

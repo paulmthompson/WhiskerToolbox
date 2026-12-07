@@ -58,9 +58,8 @@ LoadResult OpenCVFormatLoader::save(std::string const & filepath,
 
         auto fmt_result = Neuralyzer::Reflection::parseJson<ImageMaskSaveFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("OpenCV image mask save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -120,9 +119,8 @@ LoadResult OpenCVFormatLoader::loadMaskDataImage(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = Neuralyzer::Reflection::parseJson<ImageMaskLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("OpenCV image mask load parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();

@@ -36,7 +36,7 @@ AnalogTimeSeriesInspector::AnalogTimeSeriesInspector(
 }
 
 AnalogTimeSeriesInspector::~AnalogTimeSeriesInspector() {
-    removeCallbacks();
+    AnalogTimeSeriesInspector::removeCallbacks();
     delete ui;
 }
 

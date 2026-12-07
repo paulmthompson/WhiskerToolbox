@@ -571,7 +571,7 @@ private:
             auto params = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
             if (!params) {
                 throw std::runtime_error("Failed to parse reduction parameters: " +
-                                         std::string(params.error()->what()));
+                                         std::string(params.error().what()));
             }
             return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
                     reduction, std::move(*params));
@@ -584,7 +584,7 @@ private:
                 auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
                 if (!result) {
                     throw std::runtime_error("Failed to parse parameters: " +
-                                             std::string(result.error()->what()));
+                                             std::string(result.error().what()));
                 }
                 return std::any{std::move(*result)};
             };

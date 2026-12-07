@@ -29,7 +29,7 @@ MaskTableView::MaskTableView(
 }
 
 MaskTableView::~MaskTableView() {
-    removeCallbacks();
+    MaskTableView::removeCallbacks();
 }
 
 void MaskTableView::setActiveKey(std::string const & key) {

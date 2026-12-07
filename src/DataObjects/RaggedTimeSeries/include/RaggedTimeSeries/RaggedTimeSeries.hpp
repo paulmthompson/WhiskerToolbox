@@ -750,7 +750,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return true if the data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
+    bool clearByEntityId(EntityId entity_id, NotifyObservers notify) {
         _invalidateStorageCache();
         bool const removed = _storage.removeByEntityId(entity_id);
         _updateStorageCache();
@@ -793,7 +793,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return true if data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
+    bool clearAtTime(TimeIndexAndFrame const & time_index_and_frame, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -813,7 +813,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
         auto [start, end] = _storage.getTimeRange(time);
         int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
@@ -840,7 +840,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData const & data, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -858,7 +858,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
         auto [start, end] = _storage.getTimeRange(time);
         int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
@@ -885,7 +885,7 @@ public:
      * @param notify Whether to notify observers after the operation
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
-    [[nodiscard]] EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify) {
+    EntityId addAtTime(TimeIndexAndFrame const & time_index_and_frame, TData && data, NotifyObservers notify) {
         TimeFrameIndex const converted_time = convert_time_index(time_index_and_frame.index,
                                                                  time_index_and_frame.time_frame,
                                                                  _time_frame.get());
@@ -1424,7 +1424,7 @@ protected:
      * @param notify Whether to notify observers after the operation
      * @return true if data was found and cleared, false otherwise
      */
-    [[nodiscard]] bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
+    bool _clearAtTime(TimeFrameIndex time, NotifyObservers notify) {
         _invalidateStorageCache();
         size_t const removed = _storage.removeAtTime(time);
         _updateStorageCache();
@@ -1508,12 +1508,18 @@ public:
 
     auto begin() const {
         ensureView();
-        return _cached_view->begin();
+        if (_cached_view.has_value()) {
+            return _cached_view->begin();
+        }
+        return std::ranges::iterator_t<ElementsView>{};
     }
 
     auto end() const {
         ensureView();
-        return _cached_view->end();
+        if (_cached_view.has_value()) {
+            return _cached_view->end();
+        }
+        return std::ranges::sentinel_t<ElementsView>{};
     }
 
     // Convenience method for explicit flattening

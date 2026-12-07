@@ -53,7 +53,8 @@ MediaToolStrip_Widget::MediaToolStrip_Widget(QWidget * parent)
 
 void MediaToolStrip_Widget::_uncheckAllButtons() {
     _button_group->setExclusive(false);
-    for (auto * button: _button_group->buttons()) {
+    auto const buttons = _button_group->buttons();
+    for (auto * button: buttons) {
         button->setChecked(false);
     }
     _button_group->setExclusive(true);

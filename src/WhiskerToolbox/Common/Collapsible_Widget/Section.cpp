@@ -71,7 +71,8 @@ Section::Section(QWidget * parent, QString const & title, int const animationDur
     mainLayout->addWidget(contentArea, row, 0, 1, 3);
     setLayout(mainLayout);
 
-    for (QWidget * widget: this->findChildren<QWidget *>()) {
+    auto const internal_widgets = this->findChildren<QWidget *>();
+    for (QWidget * widget: internal_widgets) {
         widget->setProperty("internal", true);
     }
 
@@ -99,7 +100,8 @@ void Section::setContentLayout(QLayout & contentLayout) {
 void Section::autoSetContentLayout() {
     auto * layout = new QVBoxLayout();
     int added = 0;
-    for (QWidget * widget: this->findChildren<QWidget *>()) {
+    auto const child_widgets = this->findChildren<QWidget *>();
+    for (QWidget * widget: child_widgets) {
         if (widget->property("internal").toBool() || widget->parent() != this) {
             continue;
         }

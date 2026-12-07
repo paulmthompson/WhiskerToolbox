@@ -93,7 +93,6 @@ Assignment HungarianAssigner::solve(
 
     // 1. Build the cost matrix with integer costs for the Munkres library.
     int const cost_scaling_factor = 1000;
-    int const max_cost = static_cast<int>(max_assignment_distance_ * cost_scaling_factor);
     std::vector<std::vector<int>> cost_matrix(observations.size(), std::vector<int>(predictions.size()));
     // Track per-observation best candidate for fallback when solver yields no assignment (single prediction case)
     std::vector<int> best_col_for_row(observations.size(), -1);

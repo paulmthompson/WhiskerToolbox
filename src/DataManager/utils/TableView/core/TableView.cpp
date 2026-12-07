@@ -325,9 +325,8 @@ ColumnDataVariant TableView::getColumnDataVariant(std::string const & name) {
         using ElementType = std::decay_t<decltype(type_instance)>;
         
         if (!result.has_value() && type_index == std::type_index(typeid(ElementType))) {
-            // Found matching element type, get the vector data
-            auto vectorData = getColumnValues<ElementType>(name);
-            result = vectorData;  // This will construct the variant with the correct vector type
+            // Found matching element type, construct the variant directly from the const ref
+            result = getColumnValues<ElementType>(name);
         }
     });
 

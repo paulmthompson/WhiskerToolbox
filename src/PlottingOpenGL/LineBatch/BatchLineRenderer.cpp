@@ -144,7 +144,7 @@ BatchLineRenderer::BatchLineRenderer(
 
 BatchLineRenderer::~BatchLineRenderer()
 {
-    cleanup();
+    BatchLineRenderer::cleanup();
 }
 
 // ── IBatchRenderer ─────────────────────────────────────────────────────

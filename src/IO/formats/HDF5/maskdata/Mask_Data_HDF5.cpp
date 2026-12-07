@@ -15,7 +15,7 @@ std::shared_ptr<MaskData> load(std::string const & filepath, HDF5MaskLoadFormat 
 
     for (std::size_t i = 0; i < frames.size(); i++) {
         if (i < x_coords.size() && i < y_coords.size()) {
-            auto mask = Mask2D(std::move(x_coords[i]), std::move(y_coords[i]));
+            auto mask = Mask2D(x_coords[i], y_coords[i]);
             mask_data_ptr->addAtTime(TimeFrameIndex(frames[i]),
                                      std::move(mask),
                                      NotifyObservers::No);

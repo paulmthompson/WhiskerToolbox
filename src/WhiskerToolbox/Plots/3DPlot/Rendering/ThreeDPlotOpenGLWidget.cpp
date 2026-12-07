@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QShowEvent>
 #include <QWheelEvent>
+#include <cmath>
 #include <utility>
 
 ThreeDPlotOpenGLWidget::ThreeDPlotOpenGLWidget(QWidget * parent)
@@ -440,11 +441,13 @@ void ThreeDPlotOpenGLWidget::_initializeGridBuffers() {
     float const grid_min = -2000.0f;
     float const grid_max = 2000.0f;
     float const z_pos = 0.0f;
+    int const grid_steps = static_cast<int>(std::lround((grid_max - grid_min) / grid_spacing));
 
     _grid_data.clear();
 
     // Vertical lines (constant x)
-    for (float x = grid_min; x <= grid_max; x += grid_spacing) {
+    for (int i = 0; i <= grid_steps; ++i) {
+        float const x = grid_min + static_cast<float>(i) * grid_spacing;
         _grid_data.push_back(x);
         _grid_data.push_back(grid_min);
         _grid_data.push_back(z_pos);
@@ -454,7 +457,8 @@ void ThreeDPlotOpenGLWidget::_initializeGridBuffers() {
     }
 
     // Horizontal lines (constant y)
-    for (float y = grid_min; y <= grid_max; y += grid_spacing) {
+    for (int i = 0; i <= grid_steps; ++i) {
+        float const y = grid_min + static_cast<float>(i) * grid_spacing;
         _grid_data.push_back(grid_min);
         _grid_data.push_back(y);
         _grid_data.push_back(z_pos);

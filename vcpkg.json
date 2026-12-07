@@ -216,6 +216,10 @@
             "version": "3.11.3"
         },
         {
+            "name": "openblas",
+            "version": "0.3.33"
+        },
+        {
             "name": "opencv4",
             "version": "4.8.0"
         },
@@ -226,6 +230,10 @@
         {
             "name": "python3",
             "version": "3.12.9"
+        },
+        {
+            "name": "reflectcpp",
+            "version": "0.20.0"
         },
         {
             "name": "vcpkg-make",

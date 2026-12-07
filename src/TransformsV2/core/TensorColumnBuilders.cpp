@@ -90,11 +90,9 @@ std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> buildPipelineValueRo
             auto pipeline_result = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(
                     binding.source_pipeline_json);
             if (!pipeline_result) {
-                auto const error = pipeline_result.error();
-                auto const error_message = error ? std::string(error->what()) : std::string("unknown error");
                 throw std::runtime_error(
                         "pipeline_value_bindings: failed to load source_pipeline_json for '" +
-                        binding.source_key + "': " + error_message);
+                        binding.source_key + "': " + pipeline_result.error().what());
             }
             binding_variant = executePipeline(binding_variant, *pipeline_result);
         }
@@ -512,11 +510,9 @@ ColumnProviderFn buildProviderFromRecipe(
         if (!identity_pipeline) {
             auto pipeline_result = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(recipe.pipeline_json);
             if (!pipeline_result) {
-                auto const error = pipeline_result.error();
-                auto const error_message = error ? std::string(error->what()) : std::string("unknown error");
                 throw std::runtime_error(
                         "buildProviderFromRecipe: failed to load pipeline from JSON: " +
-                        error_message);
+                        pipeline_result.error().what());
             }
             pipeline = std::move(pipeline_result.value());
         }
@@ -578,11 +574,9 @@ ColumnProviderFn buildProviderFromRecipe(
     if (!Neuralyzer::Gather::isIdentityRowPipelineJson(recipe.pipeline_json)) {
         auto pipeline_result = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(recipe.pipeline_json);
         if (!pipeline_result) {
-            auto const error = pipeline_result.error();
-            auto const error_message = error ? std::string(error->what()) : std::string("unknown error");
             throw std::runtime_error(
                     "buildProviderFromRecipe: failed to load pipeline from JSON: " +
-                    error_message);
+                    pipeline_result.error().what());
         }
         pipeline = std::move(pipeline_result.value());
     }

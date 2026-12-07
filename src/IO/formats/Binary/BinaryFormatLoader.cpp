@@ -154,9 +154,8 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
         auto fmt_result = parseJson<BinaryAnalogLoadFormat>(obj);
 
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return BatchLoadResult::error("BinaryAnalogLoader parsing failed: " +
-                                          std::string(err ? err->what() : "unknown error"));
+                                          std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -211,9 +210,8 @@ LoadResult BinaryFormatLoader::loadDigitalEvent(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<BinaryDigitalLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return {"BinaryEventLoader parsing failed: " +
-                    std::string(err ? err->what() : "unknown error")};
+                    std::string(fmt_result.error().what())};
         }
 
         auto const & fmt = fmt_result.value();
@@ -238,9 +236,8 @@ LoadResult BinaryFormatLoader::loadDigitalInterval(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<BinaryDigitalLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return {"BinaryIntervalLoader parsing failed: " +
-                    std::string(err ? err->what() : "unknown error")};
+                    std::string(fmt_result.error().what())};
         }
 
         auto const & fmt = fmt_result.value();

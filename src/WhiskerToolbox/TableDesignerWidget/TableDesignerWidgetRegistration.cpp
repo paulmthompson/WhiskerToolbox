@@ -21,7 +21,7 @@ void registerTypes(EditorRegistry * registry, std::shared_ptr<DataManager> data_
     }
 
     // Capture data_manager for use in factory lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
 
     registry->registerType({
         .type_id = QStringLiteral("TableDesignerWidget"),

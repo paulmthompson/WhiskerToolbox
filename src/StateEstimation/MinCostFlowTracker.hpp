@@ -375,9 +375,7 @@ private:
             return {};
         }
         int const start_meta_index = pos_opt->start_meta_index;
-        size_t const start_member_index = pos_opt->start_member_index;
         int const end_meta_index = pos_opt->end_meta_index;
-        size_t const end_member_index = pos_opt->end_member_index;
 
         int const num_meta = static_cast<int>(meta_nodes_trimmed.size());
         int const source_node = num_meta;
@@ -581,9 +579,6 @@ private:
             if (_logger) _logger->error("Min-cost flow requires anchors at both start and end frames.");
             return {};
         }
-
-        auto start_anchors = start_anchors_it->second;
-        auto end_anchors = end_anchors_it->second;
 
         // 1) Build greedy meta-nodes (cheap consecutive links) independent of groups
         auto meta_nodes = build_meta_nodes(frame_lookup, start_frame, end_frame, progress);
@@ -804,10 +799,9 @@ private:
                                 }
                             }
 
-                            // Each chain gets its own copy of 'used' to explore independently
-                            std::set<std::pair<long long, EntityId>> chain_used = used;
+                            // run_n_scan_lookahead takes 'used' by value so each chain explores independently
                             auto [n_scan_path, path_cost] = run_n_scan_lookahead(chain, viable_candidates, f, end_frame,
-                                                                                 frame_lookup, chain_used);
+                                                                                 frame_lookup, used);
 
                             if (!n_scan_path.empty()) {
                                 n_scan_results[chain_idx] = {n_scan_path, path_cost};
@@ -1021,7 +1015,6 @@ private:
                         // Check if this chain was ambiguous but N-scan failed
                         if (ambiguous_chain_indices.count(chain_idx) > 0) {
                             auto & chain = active_chains[chain_idx];
-                            auto & node = meta_nodes[chain.meta_node_idx];
 
                             // N-scan failed - terminate chain
                             // Finalize chain into a meta-node upon termination
@@ -1236,6 +1229,7 @@ private:
             // Compute statistics on meta-node lengths
             if (!meta_nodes.empty()) {
                 std::vector<int> lengths;
+                lengths.reserve(meta_nodes.size());
                 for (auto const & mn: meta_nodes) {
                     lengths.push_back(static_cast<int>(mn.members.size()));
                 }
@@ -1318,12 +1312,10 @@ private:
         // Check condition 2: multiple chains compete for same candidate
         for (size_t cand_idx = 0; cand_idx < num_candidates; ++cand_idx) {
             int count_below_threshold = 0;
-            size_t competing_chain = 0;
             for (size_t chain_idx = 0; chain_idx < num_chains; ++chain_idx) {
                 if (cost_matrix(static_cast<Eigen::Index>(chain_idx),
                                 static_cast<Eigen::Index>(cand_idx)) < threshold) {
                     ++count_below_threshold;
-                    competing_chain = chain_idx;
                 }
             }
             if (count_below_threshold >= 2) {

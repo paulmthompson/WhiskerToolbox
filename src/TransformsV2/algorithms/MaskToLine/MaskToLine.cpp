@@ -38,7 +38,7 @@ Line2D maskToLineWithContext(
 
     ctx.reportProgress(0);
 
-    auto const result = maskToLine(mask, params);
+    auto result = maskToLine(mask, params);
 
     if (ctx.shouldCancel()) {
         return {};

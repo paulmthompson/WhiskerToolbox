@@ -262,9 +262,8 @@ BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string cons
     nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
     auto const fmt_result = rfl::json::read<Spike2SonPyLoadFormat, rfl::DefaultIfMissing>(obj.dump());
     if (!fmt_result) {
-        auto const err = fmt_result.error();
         return BatchLoadResult::error("Spike2SonPyLoader parsing failed: " +
-                                      std::string(err ? err->what() : "unknown error"));
+                                      std::string(fmt_result.error().what()));
     }
     if (auto err = parameter_schema::detail::validateFields(fmt_result.value())) {
         return BatchLoadResult::error("Spike2SonPyLoader validation failed: " + *err);

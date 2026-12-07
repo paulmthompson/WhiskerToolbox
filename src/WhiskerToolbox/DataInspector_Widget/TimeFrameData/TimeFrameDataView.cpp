@@ -21,7 +21,7 @@ TimeFrameDataView::TimeFrameDataView(
 }
 
 TimeFrameDataView::~TimeFrameDataView() {
-    removeCallbacks();
+    TimeFrameDataView::removeCallbacks();
 }
 
 void TimeFrameDataView::setActiveKey(std::string const & key) {
@@ -39,7 +39,11 @@ void TimeFrameDataView::removeCallbacks() {
 }
 
 void TimeFrameDataView::updateView() {
-    if (_active_key.empty() || !_table_model) {
+    if (!_table_model) {
+        return;
+    }
+
+    if (_active_key.empty()) {
         _table_model->setTimeValues({}, {}, nullptr);
         _info_label->setText(QStringLiteral("No TimeFrame selected"));
         _info_label->setVisible(true);

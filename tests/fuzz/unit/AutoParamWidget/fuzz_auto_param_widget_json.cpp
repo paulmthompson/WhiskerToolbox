@@ -196,7 +196,7 @@ void FuzzWidgetValuesToJsonValid(WidgetFuzzInput const & in) {
     auto typed_parsed = rfl::json::read<KitchenSinkParams>(json1);
     ASSERT_TRUE(static_cast<bool>(typed_parsed))
             << "AutoParamWidget::toJson() failed typed deserialization: " << json1
-            << "\nError: " << (typed_parsed.error() ? typed_parsed.error()->what() : "unknown");
+            << "\nError: " << typed_parsed.error().what();
 
     // Invariant 3: round-trip idempotence (fromJson(j1) -> toJson() == j1)
     ASSERT_TRUE(widget.fromJson(json1));

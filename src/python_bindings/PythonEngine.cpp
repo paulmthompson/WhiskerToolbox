@@ -69,7 +69,7 @@ std::filesystem::path PythonEngine::executableDirectory() {
 }
 
 static std::filesystem::path findPythonHome() {
-    auto const exe_dir = PythonEngine::executableDirectory();
+    auto exe_dir = PythonEngine::executableDirectory();
 
     // Helper: verify the candidate directory actually contains the Python
     // standard library.  We probe for the 'encodings' package because
@@ -530,7 +530,7 @@ std::string PythonEngine::activateVenv(std::filesystem::path const & venv_path) 
     }
 
     // Validate first
-    auto const error = validateVenv(venv_path);
+    auto error = validateVenv(venv_path);
     if (!error.empty()) {
         return error;
     }

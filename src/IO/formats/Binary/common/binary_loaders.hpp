@@ -167,6 +167,7 @@ std::vector<int> extractDigitalData(std::vector<T> const & data, int channel) {
     std::cout << "Extracting digital data from " << data.size() << " samples" << std::endl;
 
     std::vector<int> digital_data;
+    digital_data.reserve(data.size());
     for (auto & d: data) {
         digital_data.push_back((ttl_mask & d) > 0);
     }

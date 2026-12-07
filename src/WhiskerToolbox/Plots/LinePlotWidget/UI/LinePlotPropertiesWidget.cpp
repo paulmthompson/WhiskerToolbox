@@ -212,7 +212,7 @@ void LinePlotPropertiesWidget::_onAddSeriesClicked()
     }
 
     // Use the series key as the name (could be made more sophisticated)
-    QString series_name = series_key;
+    QString const & series_name = series_key;
     _state->addPlotSeries(series_name, series_key);
 }
 

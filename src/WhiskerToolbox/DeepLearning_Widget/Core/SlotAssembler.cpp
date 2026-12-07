@@ -709,11 +709,11 @@ assembleInputs(
 
 /// @brief Verify the output data key is configured and already present in DataManager.
 void assertOutputDataKeyReady(
-        DataManager & dm,
+        DataManager const & dm,
         std::string const & data_key) {
     assert(!data_key.empty() &&
            "writeDecodedGeometryToDataManager: data_key must be set before inference");
-    assert(dm.getDataVariant(data_key).has_value() &&
+    assert(dm.getType(data_key) != DM_DataType::Unknown &&
            "writeDecodedGeometryToDataManager: data_key must exist in DataManager");
 }
 

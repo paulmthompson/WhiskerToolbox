@@ -201,7 +201,7 @@ std::vector<SaverInfo> LoaderRegistry::getSupportedSaveFormats() const {
 std::vector<SaverInfo> LoaderRegistry::getSupportedSaveFormats(DM_DataType dataType) const {
     std::vector<SaverInfo> filtered;
     for (auto const & loader: m_loaders) {
-        for (auto info: loader->getSaverInfo()) {
+        for (auto & info: loader->getSaverInfo()) {
             if (info.data_type == dataType) {
                 filtered.push_back(std::move(info));
             }
@@ -224,7 +224,7 @@ std::vector<LoaderInfo> LoaderRegistry::getSupportedLoadFormats() const {
 std::vector<LoaderInfo> LoaderRegistry::getSupportedLoadFormats(DM_DataType dataType) const {
     std::vector<LoaderInfo> filtered;
     for (auto const & loader: m_loaders) {
-        for (auto info: loader->getLoaderInfo()) {
+        for (auto & info: loader->getLoaderInfo()) {
             if (info.data_type == dataType) {
                 filtered.push_back(std::move(info));
             }

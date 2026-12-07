@@ -88,14 +88,21 @@ void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */)
     double tick_interval = computeTickInterval(zoomed_range);
 
     // Find first tick position
-    double first_tick = std::ceil(visible_min / tick_interval) * tick_interval;
+    double const first_tick = std::ceil(visible_min / tick_interval) * tick_interval;
+    int const tick_steps = (first_tick <= visible_max)
+                                   ? static_cast<int>(std::ceil((visible_max - first_tick) / tick_interval)) + 1
+                                   : 0;
 
     // Draw ticks and labels
     QFont font = painter.font();
     font.setPointSize(8);
     painter.setFont(font);
 
-    for (double t = first_tick; t <= visible_max; t += tick_interval) {
+    for (int i = 0; i < tick_steps; ++i) {
+        double const t = first_tick + static_cast<double>(i) * tick_interval;
+        if (t > visible_max) {
+            break;
+        }
         int px = timeToPixelX(t, view_state);
 
         // Check if this is a major tick (at wider intervals) or at zero

@@ -269,9 +269,8 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
         if (is_multi_file) {
             auto fmt_result = parseJson<CSVMultiFileLineLoadFormat>(obj);
             if (!fmt_result) {
-                auto const err = fmt_result.error();
                 return LoadResult("CSVMultiFileLineLoader parsing failed: " +
-                                  std::string(err ? err->what() : "unknown error"));
+                                  std::string(fmt_result.error().what()));
             }
 
             auto const & fmt = fmt_result.value();
@@ -285,9 +284,8 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
         } else {
             auto fmt_result = parseJson<CSVSingleFileLineLoadFormat>(obj);
             if (!fmt_result) {
-                auto const err = fmt_result.error();
                 return LoadResult("CSVSingleFileLineLoader parsing failed: " +
-                                  std::string(err ? err->what() : "unknown error"));
+                                  std::string(fmt_result.error().what()));
             }
 
             auto const & fmt = fmt_result.value();
@@ -339,9 +337,8 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
         if (is_multi) {
             auto fmt_result = parseJson<CSVMultiFileLineSaveFormat>(normalized);
             if (!fmt_result) {
-                auto const err = fmt_result.error();
                 return LoadResult("CSV multi-file line save parsing failed: " +
-                                  std::string(err ? err->what() : "unknown error"));
+                                  std::string(fmt_result.error().what()));
             }
 
             auto const & fmt = fmt_result.value();
@@ -358,9 +355,8 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
         } else if (save_type == "single") {
             auto fmt_result = parseJson<CSVSingleFileLineSaveFormat>(normalized);
             if (!fmt_result) {
-                auto const err = fmt_result.error();
                 return LoadResult("CSV line save parsing failed: " +
-                                  std::string(err ? err->what() : "unknown error"));
+                                  std::string(fmt_result.error().what()));
             }
 
             auto const & fmt = fmt_result.value();
@@ -401,9 +397,8 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVPointLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSVPointLoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -440,9 +435,8 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("DLCPointLoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -499,9 +493,8 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return BatchLoadResult::error("DLCPointLoader parsing failed: " +
-                                          std::string(err ? err->what() : "unknown error"));
+                                          std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -543,9 +536,8 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVPointSaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV point save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -579,9 +571,8 @@ LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
         auto fmt_result = parseJson<CSVAnalogLoadFormat>(obj);
 
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSVAnalogLoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -612,9 +603,8 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVAnalogSaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV analog save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -647,9 +637,8 @@ LoadResult CSVLoader::loadDigitalEventCSV(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV digital event parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto fmt = fmt_result.value();
@@ -685,10 +674,9 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
         if (is_multi_file) {
             auto fmt_result = parseJson<CSVEventMultiFileLoadFormat>(obj);
             if (!fmt_result) {
-                auto const err = fmt_result.error();
                 return BatchLoadResult::error(
                         "CSV digital event multi-file parsing failed: " +
-                        std::string(err ? err->what() : "unknown error"));
+                        std::string(fmt_result.error().what()));
             }
 
             auto const & fmt = fmt_result.value();
@@ -727,9 +715,8 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
 
         auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return BatchLoadResult::error("CSV digital event batch parsing failed: " +
-                                          std::string(err ? err->what() : "unknown error"));
+                                          std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -768,9 +755,8 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVEventSaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV digital event save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -817,9 +803,8 @@ LoadResult CSVLoader::loadDigitalIntervalCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVIntervalLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV digital interval parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -847,9 +832,8 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVIntervalSaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV digital interval save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -882,9 +866,8 @@ LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepat
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<MultiColumnBinaryCSVLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -915,9 +898,8 @@ LoadResult CSVLoader::loadTimeFrameBinaryStateCSV(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<MultiColumnBinaryCSVTimeFrameFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("MultiColumnBinaryCSVTimeFrame parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -1005,9 +987,8 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<CSVMaskRLELoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSVMaskRLELoader parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -1050,9 +1031,8 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVMaskRLESaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV mask RLE save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -1233,9 +1213,8 @@ LoadResult CSVLoader::loadTensorDataCSV(std::string const & filepath,
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = parseJson<CSVTensorLoadFormat>(obj);
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV tensor loading parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();
@@ -1265,9 +1244,8 @@ LoadResult CSVLoader::saveTensorDataCSV(std::string const & filepath,
 
         auto fmt_result = parseJson<CSVTensorSaveFormat>(normalizeSaveConfig(config));
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("CSV tensor save parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto const & fmt = fmt_result.value();

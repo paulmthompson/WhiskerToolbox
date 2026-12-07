@@ -19,10 +19,10 @@ AnalogTimeSeries::AnalogTimeSeries()
     _cacheOptimizationPointers();
 }
 
-AnalogTimeSeries::AnalogTimeSeries(std::map<int, float> analog_map)
+AnalogTimeSeries::AnalogTimeSeries(std::map<int, float> const & analog_map)
     : _data_storage(),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
-    setData(std::move(analog_map));
+    setData(analog_map);
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, std::vector<TimeFrameIndex> time_vector)

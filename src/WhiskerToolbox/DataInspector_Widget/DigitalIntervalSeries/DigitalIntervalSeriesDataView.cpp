@@ -29,7 +29,7 @@ DigitalIntervalSeriesDataView::DigitalIntervalSeriesDataView(
 }
 
 DigitalIntervalSeriesDataView::~DigitalIntervalSeriesDataView() {
-    removeCallbacks();
+    DigitalIntervalSeriesDataView::removeCallbacks();
     if (_group_manager) {
         disconnect(_group_manager, nullptr, this, nullptr);
     }

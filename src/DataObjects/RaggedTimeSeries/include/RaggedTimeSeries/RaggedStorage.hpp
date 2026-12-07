@@ -672,8 +672,6 @@ public:
         _buildLocalIndices();
     }
 
-    virtual ~LazyRaggedStorage() = default;
-
     // ========== CRTP Implementation ==========
 
     [[nodiscard]] size_t sizeImpl() const { return _num_elements; }
@@ -686,7 +684,7 @@ public:
     [[nodiscard]] TData const & getDataImpl(size_t idx) const {
         auto element = _view[idx];
         // Handle both std::cref<TData> and TData directly
-        if constexpr (requires { element; std::get<2>(element).get(); }) {
+        if constexpr (requires { std::get<2>(element).get(); }) {
             // std::reference_wrapper case
             _cached_data = std::get<2>(element).get();
         } else {

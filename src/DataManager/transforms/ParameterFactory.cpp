@@ -75,7 +75,7 @@ void ParameterFactory::initializeDefaultSetters() {
                                 try {
                                     // Parse the filter specification from JSON
                                     auto spec = FilterSpecification::fromJson(json_value);
-                                    filterParams->filter_specification = std::move(spec);
+                                    filterParams->filter_specification = spec;
                                     return true;
                                 } catch (std::exception const & e) {
                                     std::cerr << "Failed to parse filter specification: " << e.what() << std::endl;

@@ -21,6 +21,8 @@
 #include <QListWidgetItem>
 #include <QDialogButtonBox>
 
+#include <utility>
+
 GroupManagementWidget::GroupManagementWidget(GroupManager * group_manager, QWidget * parent)
     : QWidget(parent),
       m_group_manager(group_manager),
@@ -365,7 +367,7 @@ void GroupManagementWidget::deleteSelectedGroupAndEntities() {
     std::vector<std::pair<int, QString>> selected_groups;
     int total_members = 0;
     
-    for (auto const & index : selected_rows) {
+    for (auto const & index : std::as_const(selected_rows)) {
         int const group_id = getGroupIdForRow(index.row());
         if (group_id != -1) {
             auto group = m_group_manager->getGroup(group_id);
@@ -425,7 +427,7 @@ void GroupManagementWidget::showMergeDialog() {
 
     // Get group information for selected rows
     std::vector<std::pair<int, QString>> selected_groups;
-    for (auto const & index : selected_rows) {
+    for (auto const & index : std::as_const(selected_rows)) {
         int const group_id = getGroupIdForRow(index.row());
         if (group_id != -1) {
             auto group = m_group_manager->getGroup(group_id);

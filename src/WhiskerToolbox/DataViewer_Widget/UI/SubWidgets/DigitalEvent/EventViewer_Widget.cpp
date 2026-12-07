@@ -97,7 +97,7 @@ void EventViewer_Widget::_openColorDialog() {
     if (opts) {
         currentColor = QColor(QString::fromStdString(opts->hex_color()));
     } else {
-        currentColor = QColor("#FF0000");
+        currentColor = QColor(0xFF, 0x00, 0x00);
     }
 
     // Open color dialog

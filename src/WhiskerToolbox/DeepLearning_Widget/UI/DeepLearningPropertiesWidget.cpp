@@ -663,6 +663,11 @@ void DeepLearningPropertiesWidget::_rebuildSlotPanels() {
         _current_info = info;
     }
 
+    if (!_current_info) {
+        _dynamic_layout->addStretch();
+        return;
+    }
+
     auto const & effective_outputs = _current_info->outputs;
 
     // ── Outputs ──
@@ -1156,8 +1161,8 @@ void DeepLearningPropertiesWidget::_onPredictCurrentFrame() {
         return;
     }
 
-    _syncBindingsFromUi();
     int const frame =
             static_cast<int>(_current_time_position->index.getValue());
+    _syncBindingsFromUi();
     _inference_controller->runSingleFrame(frame);
 }

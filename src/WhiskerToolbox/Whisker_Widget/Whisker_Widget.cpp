@@ -36,6 +36,10 @@ whisker::Line2D & convert_to_whisker_Line2D(Line2D & line) {
     return reinterpret_cast<whisker::Line2D &>(line);
 }
 
+whisker::Line2D const & convert_to_whisker_Line2D(Line2D const & line) {
+    return reinterpret_cast<whisker::Line2D const &>(line);
+}
+
 std::vector<whisker::Line2D> & convert_to_whisker_Line2D(std::vector<Line2D> & lines) {
     return reinterpret_cast<std::vector<whisker::Line2D> &>(lines);
 }
@@ -657,7 +661,7 @@ void order_whiskers_by_position(
     std::vector<int> assigned_ids(whiskers.size(), -1);
 
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
-        for (auto [prev_key, prev_whisker]: previous_whiskers) {
+        for (auto const & [prev_key, prev_whisker]: previous_whiskers) {
             if (matched_previous[prev_key]) continue;
 
             float const similarity = whisker::fast_discrete_frechet_matrix(

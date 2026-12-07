@@ -67,7 +67,7 @@ LoadResult OpenCVLoader::loadMaskData(
         }
 
         // The file_path should be a directory containing image files
-        std::string directory_path = file_path;
+        std::string const & directory_path = file_path;
 
         // Validate directory
         if (!std::filesystem::exists(directory_path) || !std::filesystem::is_directory(directory_path)) {

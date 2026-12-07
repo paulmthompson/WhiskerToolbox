@@ -1048,26 +1048,26 @@ std::optional<MediaTimeFallbackCandidate> selectMediaForTimeFallback(DataManager
         }
     }
     if (!video_pool.empty()) {
-        if (video_pool.size() > 1) {
-            auto const chosen = pick_best(video_pool);
+        auto const chosen = pick_best(video_pool);
+        if (video_pool.size() > 1 && chosen.has_value()) {
             spdlog::warn(
                     "ensureDefaultTimeFrameFallback: multiple video media keys found; using '{}' "
                     "({} frames) for default 'time' TimeFrame",
                     chosen->key,
                     chosen->frame_count);
         }
-        return pick_best(video_pool);
+        return chosen;
     }
 
-    if (candidates.size() > 1) {
-        auto const chosen = pick_best(candidates);
+    auto const chosen = pick_best(candidates);
+    if (candidates.size() > 1 && chosen.has_value()) {
         spdlog::warn(
                 "ensureDefaultTimeFrameFallback: multiple media keys found; using '{}' "
                 "({} frames) for default 'time' TimeFrame",
                 chosen->key,
                 chosen->frame_count);
     }
-    return pick_best(candidates);
+    return chosen;
 }
 
 }// namespace
@@ -1507,7 +1507,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
             continue;
         }
 
-        std::string const file_path = file_exists.value();
+        std::string const & file_path = file_exists.value();
 
         switch (data_type) {
             case DM_DataType::Video: {

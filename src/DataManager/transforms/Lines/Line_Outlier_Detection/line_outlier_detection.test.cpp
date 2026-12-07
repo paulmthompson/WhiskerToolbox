@@ -41,7 +41,6 @@ public:
         // Create LineData
         line_data = std::make_shared<LineData>();
         data_manager->setData<LineData>("test_lines", line_data, TimeKey("test_timeframe"));
-        auto registry = data_manager->getEntityRegistry();
 
         // Create two groups
         group1_id = group_manager->createGroup("Group1", "Normal trajectory group 1");
@@ -232,16 +231,6 @@ TEST_CASE_METHOD(LineOutlierDetectionTestFixture, "Data Transform: LineOutlierDe
         if (outlier_group_id.has_value()) {
             auto outliers_detected = group_manager->getEntitiesInGroup(*outlier_group_id);
             INFO("Outliers detected in group 1: " << outliers_detected.size());
-
-            // All detected outliers should be from group 1
-            for (auto entity_id: outliers_detected) {
-                // Check if this entity was originally in group 1
-                bool in_group1 = (group1_entities.find(0) != group1_entities.end() &&
-                                  std::find_if(group1_entities.begin(), group1_entities.end(),
-                                               [entity_id](auto const & p) { return p.second == entity_id; }) != group1_entities.end()) ||
-                                 std::find(outlier_entities.begin(), outlier_entities.end(), entity_id) != outlier_entities.end();
-                // Note: This is a simplified check; in practice we'd track which group each outlier came from
-            }
         }
     }
 

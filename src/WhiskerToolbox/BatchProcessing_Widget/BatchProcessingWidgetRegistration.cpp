@@ -17,7 +17,7 @@ void registerTypes(EditorRegistry * registry,
         return;
     }
 
-    auto dm = data_manager;
+    auto const & dm = data_manager;
 
     registry->registerType({.type_id = QStringLiteral("BatchProcessingWidget"),
                             .display_name = QStringLiteral("Batch Processing"),

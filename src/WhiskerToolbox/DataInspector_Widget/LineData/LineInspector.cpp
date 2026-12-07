@@ -74,7 +74,7 @@ LineInspector::LineInspector(
 }
 
 LineInspector::~LineInspector() {
-    removeCallbacks();
+    LineInspector::removeCallbacks();
     // Remove DataManager-level observer
     if (dataManager() && _dm_observer_id != -1) {
         dataManager()->removeObserver(_dm_observer_id);
@@ -236,8 +236,8 @@ void LineInspector::_connectSignals() {
                                       QString("Failed to create output directory: "
                                               "%1\n%2")
                                               .arg(QString::fromStdString(
-                                                      options.image_save_dir))
-                                              .arg(QString::fromStdString(e.what())));
+                                                           options.image_save_dir),
+                                                   QString::fromStdString(e.what())));
                 return;
             }
 
@@ -251,8 +251,8 @@ void LineInspector::_connectSignals() {
                     this, "Media Export",
                     QString("Exported %1 media frames to: %2/%3")
                             .arg(frames_exported)
-                            .arg(QString::fromStdString(options.image_save_dir))
-                            .arg(QString::fromStdString(options.image_folder)));
+                            .arg(QString::fromStdString(options.image_save_dir),
+                                 QString::fromStdString(options.image_folder)));
         }
     };
 

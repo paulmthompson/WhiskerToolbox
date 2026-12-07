@@ -576,7 +576,7 @@ void DataTransform_Widget::resizeEvent(QResizeEvent * event) {
 
     // Maintain scroll position during resize if preventing scrolling
     if (_preventScrolling) {
-        QTimer::singleShot(0, [this]() {
+        QTimer::singleShot(0, this, [this]() {
             verticalScrollBar()->setValue(_savedScrollPosition);
         });
     }
@@ -724,7 +724,7 @@ void DataTransform_Widget::_validateJsonSyntax() {
     }
 
     QJsonParseError error;
-    QJsonDocument const doc = QJsonDocument::fromJson(jsonText.toUtf8(), &error);
+    static_cast<void>(QJsonDocument::fromJson(jsonText.toUtf8(), &error));
 
     if (error.error != QJsonParseError::NoError) {
         _jsonStatusLabel->setText("JSON Error: " + error.errorString());

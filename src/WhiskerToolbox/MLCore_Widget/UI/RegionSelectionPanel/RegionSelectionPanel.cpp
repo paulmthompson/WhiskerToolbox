@@ -199,46 +199,47 @@ void RegionSelectionPanel::_setupConnections() {
 
     // React to external state changes (e.g., from JSON restore)
     if (_state) {
+        auto on_region_key_changed = [this](QString const & key) {
+            if (key.isEmpty()) {
+                ui->allFramesCheckBox->blockSignals(true);
+                ui->allFramesCheckBox->setChecked(true);
+                ui->allFramesCheckBox->blockSignals(false);
+                ui->regionComboBox->setEnabled(false);
+                _updateRegionInfo();
+                return;
+            }
+
+            ui->allFramesCheckBox->blockSignals(true);
+            ui->allFramesCheckBox->setChecked(false);
+            ui->allFramesCheckBox->blockSignals(false);
+            ui->regionComboBox->setEnabled(true);
+
+            // Find and select the matching item
+            for (int i = 0; i < ui->regionComboBox->count(); ++i) {
+                QVariant const data = ui->regionComboBox->itemData(i);
+                if (data.isValid() && data.toString() == key) {
+                    ui->regionComboBox->blockSignals(true);
+                    ui->regionComboBox->setCurrentIndex(i);
+                    ui->regionComboBox->blockSignals(false);
+                    _updateRegionInfo();
+                    return;
+                }
+            }
+            // Key not found — may need refresh
+            refreshRegionList();
+        };
+
         // Pick the right signal for this panel's mode
-        void (MLCoreWidgetState::*state_changed_signal)(QString const &) = nullptr;
         if (_mode == RegionMode::Training) {
-            state_changed_signal = &MLCoreWidgetState::trainingRegionKeyChanged;
+            connect(_state.get(), &MLCoreWidgetState::trainingRegionKeyChanged,
+                    this, on_region_key_changed);
         } else if (_mode == RegionMode::Validation) {
-            state_changed_signal = &MLCoreWidgetState::validationRegionKeyChanged;
+            connect(_state.get(), &MLCoreWidgetState::validationRegionKeyChanged,
+                    this, on_region_key_changed);
         } else {
-            state_changed_signal = &MLCoreWidgetState::predictionRegionKeyChanged;
+            connect(_state.get(), &MLCoreWidgetState::predictionRegionKeyChanged,
+                    this, on_region_key_changed);
         }
-
-        connect(_state.get(), state_changed_signal,
-                this, [this](QString const & key) {
-                    if (key.isEmpty()) {
-                        ui->allFramesCheckBox->blockSignals(true);
-                        ui->allFramesCheckBox->setChecked(true);
-                        ui->allFramesCheckBox->blockSignals(false);
-                        ui->regionComboBox->setEnabled(false);
-                        _updateRegionInfo();
-                        return;
-                    }
-
-                    ui->allFramesCheckBox->blockSignals(true);
-                    ui->allFramesCheckBox->setChecked(false);
-                    ui->allFramesCheckBox->blockSignals(false);
-                    ui->regionComboBox->setEnabled(true);
-
-                    // Find and select the matching item
-                    for (int i = 0; i < ui->regionComboBox->count(); ++i) {
-                        QVariant const data = ui->regionComboBox->itemData(i);
-                        if (data.isValid() && data.toString() == key) {
-                            ui->regionComboBox->blockSignals(true);
-                            ui->regionComboBox->setCurrentIndex(i);
-                            ui->regionComboBox->blockSignals(false);
-                            _updateRegionInfo();
-                            return;
-                        }
-                    }
-                    // Key not found — may need refresh
-                    refreshRegionList();
-                });
     }
 }
 

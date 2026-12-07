@@ -93,14 +93,16 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows the PSTH plot to navigate to a specific time position
                                 if (reg) {
                                     QObject::connect(view, &PSTHWidget::timePositionSelected,
-                                                     [reg](const TimePosition& position) {
+                                                     reg, [reg](const TimePosition& position) {
                                                          // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                          reg->setCurrentTime(position);
                                                      });
                                 }
 
                                 // Register the state
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

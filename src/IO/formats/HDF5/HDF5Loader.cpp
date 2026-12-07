@@ -38,9 +38,8 @@ std::optional<std::string> parseAndValidateFormat(
     nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
     auto res = rfl::json::read<Format, rfl::DefaultIfMissing>(obj.dump());
     if (!res) {
-        auto const err = res.error();
         return std::string(loader_name) + " parsing failed: " +
-               std::string(err ? err->what() : "unknown error");
+               std::string(res.error().what());
     }
     if (auto err = parameter_schema::detail::validateFields(res.value())) {
         return std::string(loader_name) + " validation failed: " + *err;

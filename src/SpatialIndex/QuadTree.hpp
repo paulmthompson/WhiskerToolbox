@@ -147,7 +147,7 @@ QuadTree<T>::QuadTree(BoundingBox const & bounds, int depth)
 
 template<typename T>
 QuadTree<T>::QuadTree(QuadTree && other) noexcept
-    : _bounds(std::move(other._bounds)),
+    : _bounds(other._bounds),
       _depth(other._depth),
       _points(std::move(other._points)) {
     for (int i = 0; i < 4; ++i) {
@@ -158,7 +158,7 @@ QuadTree<T>::QuadTree(QuadTree && other) noexcept
 template<typename T>
 QuadTree<T> & QuadTree<T>::operator=(QuadTree && other) noexcept {
     if (this != &other) {
-        _bounds = std::move(other._bounds);
+        _bounds = other._bounds;
         _depth = other._depth;
         _points = std::move(other._points);
         for (int i = 0; i < 4; ++i) {

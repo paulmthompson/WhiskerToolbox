@@ -274,7 +274,7 @@ std::shared_ptr<TensorData> extractWaveformSnippetsImpl(
     auto out_time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(accepted_timestamps));
     auto out_tensor = std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(
-                    std::move(flat_features),
+                    flat_features,
                     accepted_rows,
                     num_feature_cols,
                     out_time_storage,

@@ -554,8 +554,6 @@ public:
         _buildLocalIndices();
     }
 
-    virtual ~LazyRaggedAnalogStorage() = default;
-
     // ========== CRTP Implementation ==========
 
     [[nodiscard]] size_t sizeImpl() const { return _num_elements; }

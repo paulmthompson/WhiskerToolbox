@@ -13,7 +13,7 @@ PolyLineRenderer::PolyLineRenderer(std::string shader_base_path)
 }
 
 PolyLineRenderer::~PolyLineRenderer() {
-    cleanup();
+    PolyLineRenderer::cleanup();
 }
 
 bool PolyLineRenderer::initialize() {
@@ -67,7 +67,7 @@ void PolyLineRenderer::cleanup() {
     }
     m_gpu_buffer_capacity = 0;
     m_initialized = false;
-    clearData();
+    PolyLineRenderer::clearData();
 }
 
 bool PolyLineRenderer::isInitialized() const {

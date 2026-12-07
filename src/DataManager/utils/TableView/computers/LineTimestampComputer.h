@@ -74,8 +74,8 @@ public:
             } else {
                 // Lines exist at this timestamp
                 // Prefer direct entity access if entity index is present
-                if (entityIdx[r].has_value()) {
-                    entityIds.push_back(this_time_entityIds[*entityIdx[r]]);
+                if (auto const opt_entity_idx = entityIdx[r]; opt_entity_idx.has_value()) {
+                    entityIds.push_back(this_time_entityIds[*opt_entity_idx]);
                 } else {
                     // Use first entity if no specific entity index
                     entityIds.push_back(this_time_entityIds[0]);

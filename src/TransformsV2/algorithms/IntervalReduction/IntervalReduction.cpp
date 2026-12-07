@@ -160,7 +160,6 @@ std::shared_ptr<TensorData> analogIntervalReduction(
     ctx.reportProgress(5);
 
     // Resolve range reduction
-    auto & registry = RangeReductionRegistry::instance();
     std::string const reduction_name = params.reduction_name;
     std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 
@@ -238,7 +237,6 @@ std::shared_ptr<TensorData> eventIntervalReduction(
     ctx.reportProgress(5);
 
     // Resolve range reduction
-    auto & registry = RangeReductionRegistry::instance();
     std::string const reduction_name = params.reduction_name;
     std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 
@@ -319,7 +317,6 @@ std::shared_ptr<TensorData> intervalOverlapReduction(
     ctx.reportProgress(5);
 
     // Resolve range reduction
-    auto & registry = RangeReductionRegistry::instance();
     std::string const reduction_name = params.reduction_name;
     std::any reduction_params = ensureReductionParams(params.reduction_params_json);
 

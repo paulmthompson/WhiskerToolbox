@@ -37,7 +37,7 @@ namespace {
 [[nodiscard]] rfl::Result<std::string> readFileToString(std::filesystem::path const & filepath) {
     std::ifstream file(filepath);
     if (!file.is_open()) {
-        return rfl::Error("Failed to open file: " + filepath.string());
+        return rfl::error("Failed to open file: " + filepath.string());
     }
 
     std::ostringstream buffer;
@@ -56,7 +56,7 @@ rfl::Result<std::filesystem::path> ensureUserPipelineDirectory(
     auto const dir = defaultUserPipelineDirectory(config_dir);
     std::error_code error;
     if (!std::filesystem::create_directories(dir, error) && error) {
-        return rfl::Error("Failed to create pipeline directory '" + dir.string() +
+        return rfl::error("Failed to create pipeline directory '" + dir.string() +
                           "': " + error.message());
     }
     return rfl::Result<std::filesystem::path>(dir);
@@ -143,7 +143,7 @@ rfl::Result<PipelineDescriptor> loadPipelineDescriptorFromFile(
         std::filesystem::path const & filepath) {
     auto const result = loadPipelineDescriptorFromJsonFile(filepath.string());
     if (!result) {
-        return rfl::Error(result.error()->what());
+        return rfl::error(result.error());
     }
     return rfl::Result<PipelineDescriptor>(result.value());
 }
@@ -153,7 +153,7 @@ rfl::Result<rfl::Nothing> savePipelineDescriptorToFile(
         PipelineDescriptor const & descriptor) {
     auto const result = savePipelineToFile(filepath.string(), descriptor);
     if (!result) {
-        return rfl::Error(result.error()->what());
+        return rfl::error(result.error());
     }
     return rfl::Result<rfl::Nothing>(rfl::Nothing{});
 }
@@ -161,11 +161,11 @@ rfl::Result<rfl::Nothing> savePipelineDescriptorToFile(
 rfl::Result<rfl::Nothing> deletePipelineFile(std::filesystem::path const & filepath) {
     std::error_code error;
     if (!std::filesystem::exists(filepath, error)) {
-        return rfl::Error("Pipeline file does not exist: " + filepath.string());
+        return rfl::error("Pipeline file does not exist: " + filepath.string());
     }
 
     if (!std::filesystem::remove(filepath, error)) {
-        return rfl::Error("Failed to delete pipeline file '" + filepath.string() + "': " +
+        return rfl::error("Failed to delete pipeline file '" + filepath.string() + "': " +
                           error.message());
     }
 

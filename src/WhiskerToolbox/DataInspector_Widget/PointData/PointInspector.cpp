@@ -115,8 +115,8 @@ PointInspector::PointInspector(
                                 } catch (std::exception const & e) {
                                     QMessageBox::critical(this, "Export Error",
                                                           QString("Failed to create output directory: %1\n%2")
-                                                                  .arg(QString::fromStdString(media_opts.image_save_dir))
-                                                                  .arg(QString::fromStdString(e.what())));
+                                                                  .arg(QString::fromStdString(media_opts.image_save_dir),
+                                                                       QString::fromStdString(e.what())));
                                     return;
                                 }
 
@@ -129,8 +129,8 @@ PointInspector::PointInspector(
                                 QMessageBox::information(this, "Media Export",
                                                          QString("Exported %1 media frames to: %2/%3")
                                                                  .arg(frames_exported)
-                                                                 .arg(QString::fromStdString(media_opts.image_save_dir))
-                                                                 .arg(QString::fromStdString(media_opts.image_folder)));
+                                                                 .arg(QString::fromStdString(media_opts.image_save_dir),
+                                                                      QString::fromStdString(media_opts.image_folder)));
                             }
                         } else {
                             QMessageBox::information(this, "No Frames",
@@ -178,7 +178,7 @@ PointInspector::PointInspector(
 }
 
 PointInspector::~PointInspector() {
-    removeCallbacks();
+    PointInspector::removeCallbacks();
     // Remove DataManager-level observer
     if (dataManager() && _dm_observer_id != -1) {
         dataManager()->removeObserver(_dm_observer_id);

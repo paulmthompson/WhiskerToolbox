@@ -241,9 +241,9 @@ auto tensorTemporalNeighbors(
                     out_data,
                     out_rows,
                     total_out_cols,
-                    out_time_storage,
+                    std::move(out_time_storage),
                     row_desc.timeFrame(),
-                    out_col_names));
+                    std::move(out_col_names)));
 }
 
 void annotateTensorTemporalNeighborsSchema(ParameterSchema & schema) {

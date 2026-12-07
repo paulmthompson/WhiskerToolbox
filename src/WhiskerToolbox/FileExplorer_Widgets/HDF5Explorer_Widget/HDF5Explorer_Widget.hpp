@@ -49,10 +49,10 @@ class HDF5Explorer_Widget;
 struct HDF5ObjectInfo {
     QString name;           ///< Object name
     QString full_path;      ///< Full path in the HDF5 file
-    bool is_group;          ///< True if group, false if dataset
+    bool is_group = false;  ///< True if group, false if dataset
     QString data_type;      ///< Dataset type (e.g., "float32", "int64")
     QStringList dimensions; ///< Dataset dimensions as strings
-    int num_attributes;     ///< Number of attributes
+    int num_attributes = 0; ///< Number of attributes
 };
 
 /**

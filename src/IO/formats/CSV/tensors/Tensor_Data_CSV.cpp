@@ -39,7 +39,7 @@ RowType detectRowType(std::string const & first_cell) {
 
     // Try parsing as integer → TimeFrameIndex
     try {
-        std::stoll(first_cell);
+        static_cast<void>(std::stoll(first_cell));
         return RowType::TimeFrameIndex;
     } catch (...) {
         return RowType::Ordinal;

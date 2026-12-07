@@ -12,6 +12,9 @@
  * It is a port heavily based on http://csclab.murraystate.edu/~bob.pilgrim/445/munkres.html
  * 
  * This version is written by Fernando B. Giannasi */
+// Local modifications (WhiskerToolbox):
+// - Zero-initialized path_row_0 / path_col_0 in hungarian() and hungarian_with_assignment()
+//   to satisfy clangsa core.CallAndMessage.
 
 #include <algorithm>
 #include <cmath>
@@ -475,7 +478,8 @@ hungarian(Container<Container<T, Args...>> const & original,
     std::vector<int> RowCover(sz, 0);
     std::vector<int> ColCover(sz, 0);
 
-    int path_row_0, path_col_0;//temporary to hold the smallest uncovered value
+    int path_row_0 = 0;
+    int path_col_0 = 0;//temporary to hold the smallest uncovered value
 
     // Array for the augmenting path algorithm
     // Path can potentially alternate between starred and primed zeros up to 2*sz length
@@ -544,7 +548,8 @@ hungarian_with_assignment(Container<Container<T, Args...>> const & original,
     std::vector<int> RowCover(sz, 0);
     std::vector<int> ColCover(sz, 0);
 
-    int path_row_0, path_col_0;//temporary to hold the smallest uncovered value
+    int path_row_0 = 0;
+    int path_col_0 = 0;//temporary to hold the smallest uncovered value
 
     // Array for the augmenting path algorithm
     // Path can potentially alternate between starred and primed zeros up to 2*sz length

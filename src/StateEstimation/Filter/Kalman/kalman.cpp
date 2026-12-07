@@ -91,7 +91,7 @@ void KalmanFilter::update(Eigen::VectorXd const & y) {
     t += dt;
 }
 
-void KalmanFilter::update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const A) {
+void KalmanFilter::update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const & A) {
 
     this->A = A;
     this->dt = dt;

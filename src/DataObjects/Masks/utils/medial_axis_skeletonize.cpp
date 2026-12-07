@@ -301,7 +301,7 @@ std::vector<uint8_t> medial_axis_skeletonize(
 }
 
 Image medial_axis_skeletonize(Image const & image) {
-    auto const result_data = medial_axis_skeletonize(
+    auto result_data = medial_axis_skeletonize(
             image.data,
             static_cast<size_t>(image.size.height),
             static_cast<size_t>(image.size.width));

@@ -40,7 +40,7 @@ TensorInspector::TensorInspector(
 }
 
 TensorInspector::~TensorInspector() {
-    removeCallbacks();
+    TensorInspector::removeCallbacks();
 }
 
 void TensorInspector::setActiveKey(std::string const & key) {

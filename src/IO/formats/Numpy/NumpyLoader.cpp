@@ -43,9 +43,8 @@ LoadResult NumpyLoader::loadTensorData(
         nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         auto fmt_result = rfl::json::read<NpyTensorLoadFormat, rfl::DefaultIfMissing>(obj.dump());
         if (!fmt_result) {
-            auto const err = fmt_result.error();
             return LoadResult("Numpy TensorData config parsing failed: " +
-                              std::string(err ? err->what() : "unknown error"));
+                              std::string(fmt_result.error().what()));
         }
 
         auto tensor_data = load(file_path, fmt_result.value());

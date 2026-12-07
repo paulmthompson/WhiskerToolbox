@@ -21,7 +21,7 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
     auto reg = registry;
 
     registry->registerType({.type_id = QStringLiteral("SpectrogramWidget"),
@@ -94,14 +94,16 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows the spectrogram to navigate to a specific time position
                                 if (reg) {
                                     QObject::connect(view, &SpectrogramWidget::timePositionSelected,
-                                                     [reg](TimePosition position) {
+                                                     reg, [reg](TimePosition position) {
                                                          // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                          reg->setCurrentTime(position);
                                                      });
                                 }
 
                                 // Register the state
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

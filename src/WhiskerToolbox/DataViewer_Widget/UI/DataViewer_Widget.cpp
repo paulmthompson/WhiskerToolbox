@@ -994,16 +994,18 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     layout_file.version = 2;
     layout_file.mode = LaneLayoutLoadMode::Merge;
 
+    if (_state == nullptr) {
+        return rfl::json::write(layout_file);
+    }
+
     std::unordered_map<std::string, int> visual_orders;
-    if (_state != nullptr) {
-        if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
-            auto const & lanes = axis_state->lanes();
-            int const n = static_cast<int>(lanes.size());
-            for (int i = n - 1; i >= 0; --i) {
-                int const visual_idx = (n - 1) - i;
-                visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
-                        (n - visual_idx) * kDerivedLaneOrderStep;
-            }
+    if (auto * axis_state = _state->multiLaneAxisState(); axis_state != nullptr) {
+        auto const & lanes = axis_state->lanes();
+        int const n = static_cast<int>(lanes.size());
+        for (int i = n - 1; i >= 0; --i) {
+            int const visual_idx = (n - 1) - i;
+            visual_orders[lanes[static_cast<size_t>(i)].lane_id] =
+                    (n - visual_idx) * kDerivedLaneOrderStep;
         }
     }
 
@@ -1042,7 +1044,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
 
     auto const & options = _state->seriesOptions();
-    for (auto const & qkey: options.keys<AnalogSeriesOptionsData>()) {
+    auto const analog_keys = options.keys<AnalogSeriesOptionsData>();
+    for (auto const & qkey: analog_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<AnalogSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1053,7 +1056,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
         add_lane_series(makeAnalogProfileEntry(key, *opts), lane_id, lane_order, true);
     }
 
-    for (auto const & qkey: options.keys<DigitalIntervalSeriesOptionsData>()) {
+    auto const interval_keys = options.keys<DigitalIntervalSeriesOptionsData>();
+    for (auto const & qkey: interval_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalIntervalSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -1071,7 +1075,8 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
     };
     std::vector<DeferredEventLane> deferred_event_lanes;
 
-    for (auto const & qkey: options.keys<DigitalEventSeriesOptionsData>()) {
+    auto const event_keys = options.keys<DigitalEventSeriesOptionsData>();
+    for (auto const & qkey: event_keys) {
         std::string const key = qkey.toStdString();
         auto const * opts = options.get<DigitalEventSeriesOptionsData>(qkey);
         if (opts == nullptr) {
@@ -2036,11 +2041,8 @@ void DataViewer_Widget::_handleSeriesRelativePlacement(QString const & source_ke
     }
 
     int const src_visual_idx = static_cast<int>(src_it - visual_order.begin());
-    int const tgt_visual_idx = static_cast<int>(tgt_it - visual_order.begin());
 
     // Build new visual order: remove source, insert adjacent to target.
-    // Insert at tgt_visual_idx for "above", tgt_visual_idx+1 for "below"
-    // (adjusting for the removal of source which may shift indices).
     std::vector<std::string> new_visual_order;
     new_visual_order.reserve(static_cast<size_t>(n));
     for (int i = 0; i < n; ++i) {

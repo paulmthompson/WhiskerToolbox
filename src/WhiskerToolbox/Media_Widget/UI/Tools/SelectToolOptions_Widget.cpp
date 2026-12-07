@@ -37,7 +37,8 @@ struct EnabledFeatureItem {
 
     std::vector<EnabledFeatureItem> items;
     for (QString const & data_type: k_data_types) {
-        for (QString const & key: state.enabledFeatures(data_type)) {
+        auto const enabled_keys = state.enabledFeatures(data_type);
+        for (QString const & key: enabled_keys) {
             items.push_back({key, data_type});
         }
     }

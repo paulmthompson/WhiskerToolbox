@@ -43,7 +43,7 @@ TensorDataView::~TensorDataView() {
     if (dataManager() && _dm_observer_id != -1) {
         dataManager()->removeObserver(_dm_observer_id);
     }
-    removeCallbacks();
+    TensorDataView::removeCallbacks();
 }
 
 void TensorDataView::setActiveKey(std::string const & key) {

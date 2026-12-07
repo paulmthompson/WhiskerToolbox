@@ -237,5 +237,8 @@ private slots:
     void openDataSynthesizerWidget();
     void openCommandLogWidget();
     void openKeybindingEditor();
+
+    void _onPipelineExecuted(QString const & json);
+    void _onTableCreated(QString const & table_id);
 };
 #endif// MAINWINDOW_HPP
