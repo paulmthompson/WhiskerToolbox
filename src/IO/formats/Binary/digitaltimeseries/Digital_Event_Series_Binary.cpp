@@ -75,24 +75,3 @@ std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(std::string const
     auto events = loadBinaryEvents(filepath, format);
     return std::make_shared<DigitalEventSeries>(std::move(events));
 }
-
-std::vector<TimeFrameIndex> load(BinaryEventLoaderOptions const & options) {
-    auto const transition = parseBinaryTransitionType(options.transition_type);
-    if (!transition) {
-        std::cerr << "Error: Invalid transition type '" << options.transition_type
-                  << "'. Must be 'rising' or 'falling'" << std::endl;
-        return {};
-    }
-
-    BinaryDigitalLoadFormat fmt;
-    fmt.header_size_bytes = options.header_size_bytes;
-    fmt.data_type_bytes = options.data_type_bytes;
-    fmt.channel = options.channel;
-    fmt.transition_type = *transition;
-    return loadBinaryEvents(options.filepath, fmt);
-}
-
-std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(BinaryEventLoaderOptions const & options) {
-    auto events = load(options);
-    return std::make_shared<DigitalEventSeries>(std::move(events));
-}

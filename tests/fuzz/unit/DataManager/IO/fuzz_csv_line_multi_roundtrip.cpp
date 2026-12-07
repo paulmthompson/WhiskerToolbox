@@ -93,30 +93,28 @@ void FuzzCsvLineMultiRoundTrip(
     std::filesystem::remove_all(temp_dir);
     std::filesystem::create_directories(temp_dir);
 
-    CSVMultiFileLineSaverOptions save_opts;
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "X,Y";
-    save_opts.precision = 4;
-    save_opts.frame_id_padding = 7;
-    save_opts.overwrite_existing = true;
+    CSVMultiFileLineSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "X,Y";
+    save_fmt.precision = 4;
+    save_fmt.frame_id_padding = 7;
+    save_fmt.overwrite_existing = true;
 
-    bool const save_ok = save(&line_data, save_opts);
+    bool const save_ok = save(temp_dir.string(), &line_data, save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back
-    CSVMultiFileLineLoaderOptions load_opts;
-    load_opts.parent_dir = temp_dir.string();
-    load_opts.delimiter = ",";
-    load_opts.x_column = 0;
-    load_opts.y_column = 1;
-    load_opts.has_header = true;
+    CSVMultiFileLineLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.x_column = 0;
+    load_fmt.y_column = 1;
+    load_fmt.has_header = true;
 
-    auto const loaded = load(load_opts);
+    auto const loaded = load(temp_dir.string(), load_fmt);
     std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
     for (auto const & [t, l]: loaded) {
         loaded_map[t].push_back(l);

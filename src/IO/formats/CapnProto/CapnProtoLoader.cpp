@@ -34,10 +34,8 @@ LoadResult CapnProtoLoader::loadData(
 LoadResult CapnProtoLoader::loadLineData(std::string const & file_path, nlohmann::json const & config) const {
     try {
         // Use existing CapnProto loading functionality
-        BinaryLineLoaderOptions opts;
-        opts.file_path = file_path;
-
-        auto loaded_line_data = ::load(opts);
+        CapnProtoLineFormat const fmt;
+        auto loaded_line_data = ::load(file_path, fmt);
         if (!loaded_line_data) {
             return LoadResult("Failed to load CapnProto LineData from: " + file_path);
         }

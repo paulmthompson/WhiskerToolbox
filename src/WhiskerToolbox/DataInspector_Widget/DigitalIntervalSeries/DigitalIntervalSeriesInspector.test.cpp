@@ -362,13 +362,12 @@ TEST_CASE("DigitalIntervalSeriesInspector saves data from DataManager", "[Digita
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check intervals
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.has_header = true;
-        load_opts.start_column = 0;
-        load_opts.end_column = 1;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.has_header = true;
+        load_fmt.start_column = 0;
+        load_fmt.end_column = 1;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(filepath.string(), load_fmt);
         REQUIRE(loaded_intervals.size() == 3);
         REQUIRE(loaded_intervals[0].start == TimeFrameIndex(10));
         REQUIRE(loaded_intervals[0].end == TimeFrameIndex(20));

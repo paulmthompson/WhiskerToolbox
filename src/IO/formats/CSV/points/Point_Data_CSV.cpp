@@ -29,41 +29,6 @@ inline void strip_cr(std::string & s) {
     }
 }
 
-std::optional<std::string> validate(CSVPointLoaderOptions const & opts) {
-    if (opts.frame_column < 0) {
-        return "Invalid frame_column: " + std::to_string(opts.frame_column) + ". Must be >= 0";
-    }
-    if (opts.x_column < 0) {
-        return "Invalid x_column: " + std::to_string(opts.x_column) + ". Must be >= 0";
-    }
-    if (opts.y_column < 0) {
-        return "Invalid y_column: " + std::to_string(opts.y_column) + ". Must be >= 0";
-    }
-    if (opts.height.has_value() && *opts.height < 1) {
-        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
-    }
-    if (opts.width.has_value() && *opts.width < 1) {
-        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
-    }
-    return std::nullopt;
-}
-
-std::optional<std::string> validate(DLCPointLoaderOptions const & opts) {
-    if (opts.frame_column < 0) {
-        return "Invalid frame_column: " + std::to_string(opts.frame_column) + ". Must be >= 0";
-    }
-    if (opts.likelihood_threshold < 0.0f) {
-        return "Invalid likelihood_threshold: must be >= 0.0";
-    }
-    if (opts.height.has_value() && *opts.height < 1) {
-        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
-    }
-    if (opts.width.has_value() && *opts.width < 1) {
-        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
-    }
-    return std::nullopt;
-}
-
 std::map<TimeFrameIndex, Point2D<float>> load(std::string const & filepath,
                                               CSVPointLoadFormat const & format) {
     std::string csv_line;
@@ -118,22 +83,6 @@ std::map<TimeFrameIndex, Point2D<float>> load(std::string const & filepath,
     line_output.insert(csv_vector.begin(), csv_vector.end());
 
     return line_output;
-}
-
-std::map<TimeFrameIndex, Point2D<float>> load(CSVPointLoaderOptions const & opts) {
-    CSVPointLoadFormat fmt;
-    fmt.frame_column = opts.frame_column;
-    fmt.x_column = opts.x_column;
-    fmt.y_column = opts.y_column;
-    fmt.delimiter = opts.column_delim;
-    fmt.nan_handling = opts.nan_handling;
-    if (opts.height.has_value()) {
-        fmt.height = *opts.height;
-    }
-    if (opts.width.has_value()) {
-        fmt.width = *opts.width;
-    }
-    return load(opts.filepath, fmt);
 }
 
 std::map<std::string, std::map<TimeFrameIndex, Point2D<float>>> load_multiple_points_from_csv(std::string const & filename, int const frame_column) {
@@ -213,17 +162,6 @@ bool save(std::string const & filepath,
         std::cout << "Successfully saved points to " << target_path << std::endl;
     }
     return ok;
-}
-
-bool save(PointData const * point_data, CSVPointSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVPointSaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.line_delim = opts.line_delim;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    fmt.nan_handling = opts.nan_handling;
-    return save(target_path.string(), point_data, fmt);
 }
 
 std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
@@ -380,20 +318,6 @@ load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format) {
     }
 
     return data;
-}
-
-std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
-load_dlc_csv(DLCPointLoaderOptions const & opts) {
-    DLCPointLoadFormat fmt;
-    fmt.frame_column = opts.frame_column;
-    fmt.likelihood_threshold = opts.likelihood_threshold;
-    if (opts.height.has_value()) {
-        fmt.height = *opts.height;
-    }
-    if (opts.width.has_value()) {
-        fmt.width = *opts.width;
-    }
-    return load_dlc_csv(opts.filepath, fmt);
 }
 
 std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_dlc(std::string const & file_path, nlohmann::basic_json<> const & item) {

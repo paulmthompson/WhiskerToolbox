@@ -81,21 +81,16 @@ void FuzzCapnProtoLineRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_capnproto_line";
     std::filesystem::create_directories(temp_dir);
 
-    BinaryLineSaverOptions save_opts;
-    save_opts.filename = "fuzz_lines.capnp";
-    save_opts.parent_dir = temp_dir.string();
+    auto const filepath = (temp_dir / "fuzz_lines.capnp").string();
 
-    bool const save_ok = save(line_data, save_opts);
+    bool const save_ok = save(filepath, line_data, CapnProtoLineFormat{});
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back
-    BinaryLineLoaderOptions load_opts;
-    load_opts.file_path = (temp_dir / "fuzz_lines.capnp").string();
-
-    auto loaded = ::load(load_opts);
+    auto loaded = ::load(filepath, CapnProtoLineFormat{});
     ASSERT_NE(loaded, nullptr);
 
     // Compare: same number of frames

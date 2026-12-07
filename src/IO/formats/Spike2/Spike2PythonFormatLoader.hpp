@@ -36,16 +36,6 @@ struct Spike2SonPyLoadFormat {
 };
 
 /**
- * @brief Legacy loader options for Spike2/SonPy JSON entries (bundles filepath).
- */
-struct Spike2SonPyLoaderOptions {
-    std::string filepath;
-    std::optional<int> channel;
-    Spike2ProcessingOptions processing;
-    std::optional<float> threshold;
-};
-
-/**
  * @brief Optional format loader for Spike2 files via Python SonPy.
  *
  * Phase 2 is a registration and dependency skeleton: it supports discovery,

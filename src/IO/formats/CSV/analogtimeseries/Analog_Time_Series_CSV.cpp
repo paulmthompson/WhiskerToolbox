@@ -39,19 +39,6 @@ std::vector<float> load_analog_series_from_csv(std::string const & filename) {
     return output;
 }
 
-std::optional<std::string> validate(CSVAnalogLoaderOptions const & options) {
-    if (options.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (options.time_column < 0) {
-        return "Invalid time_column: " + std::to_string(options.time_column) + ". Must be >= 0";
-    }
-    if (options.data_column < 0) {
-        return "Invalid data_column: " + std::to_string(options.data_column) + ". Must be >= 0";
-    }
-    return std::nullopt;
-}
-
 std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
                                        CSVAnalogLoadFormat const & format) {
     std::ifstream file(filepath);
@@ -113,16 +100,6 @@ std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
     return std::make_shared<AnalogTimeSeries>(data_values, time_values);
 }
 
-std::shared_ptr<AnalogTimeSeries> load(CSVAnalogLoaderOptions const & options) {
-    CSVAnalogLoadFormat format;
-    format.delimiter = options.delimiter;
-    format.has_header = options.has_header;
-    format.single_column_format = options.single_column_format;
-    format.time_column = options.time_column;
-    format.data_column = options.data_column;
-    return load(options.filepath, format);
-}
-
 bool save(std::string const & filepath,
           AnalogTimeSeries const * analog_data,
           CSVAnalogSaveFormat const & format) {
@@ -150,16 +127,4 @@ bool save(std::string const & filepath,
         std::cout << "Successfully saved analog data to " << target_path << std::endl;
     }
     return ok;
-}
-
-bool save(AnalogTimeSeries const * analog_data,
-          CSVAnalogSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVAnalogSaveFormat format;
-    format.delimiter = opts.delimiter;
-    format.line_delim = opts.line_delim;
-    format.has_header = opts.save_header;
-    format.header = opts.header;
-    format.precision = opts.precision;
-    return save(target_path.string(), analog_data, format);
 }

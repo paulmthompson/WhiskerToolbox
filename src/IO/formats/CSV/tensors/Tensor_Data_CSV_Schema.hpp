@@ -8,12 +8,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVTensorLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVTensorLoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVTensorLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVTensorSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVTensorSaveFormat.
  */
 [[nodiscard]] ParameterSchema getCSVTensorSaverSchema();
 

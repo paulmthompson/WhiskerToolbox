@@ -125,11 +125,10 @@ TEST_CASE("SaveData round-trips DigitalIntervalSeries through CSV",
     REQUIRE(result.success);
 
     // Load back using the CSV loader
-    CSVIntervalLoaderOptions load_opts;
-    load_opts.filepath = filepath;
-    load_opts.has_header = true;// default saver includes header
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.has_header = true;// default saver includes header
 
-    auto loaded_intervals = load(load_opts);
+    auto loaded_intervals = load(filepath, load_fmt);
     REQUIRE(loaded_intervals.size() == 3);
 
     // Verify all original intervals are present

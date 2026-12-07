@@ -93,18 +93,17 @@ void FuzzOpenCVMaskSave(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_opencv_mask";
     std::filesystem::create_directories(temp_dir);
 
-    ImageMaskSaverOptions save_opts;
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.image_format = "PNG";
-    save_opts.filename_prefix = "mask_";
-    save_opts.frame_number_padding = 4;
-    save_opts.image_width = image_width;
-    save_opts.image_height = image_height;
-    save_opts.background_value = 0;
-    save_opts.mask_value = 255;
-    save_opts.overwrite_existing = true;
+    ImageMaskSaveFormat save_fmt;
+    save_fmt.image_format = MaskImageFormat::PNG;
+    save_fmt.filename_prefix = "mask_";
+    save_fmt.frame_number_padding = 4;
+    save_fmt.image_width = image_width;
+    save_fmt.image_height = image_height;
+    save_fmt.background_value = 0;
+    save_fmt.mask_value = 255;
+    save_fmt.overwrite_existing = true;
 
-    bool const save_ok = save(mask_data.get(), save_opts);
+    bool const save_ok = save(temp_dir.string(), mask_data.get(), save_fmt);
 
     if (save_ok) {
         // Verify output files exist and have non-zero size
@@ -191,17 +190,29 @@ void FuzzOpenCVMaskSaveFormats(
         return;
     }
 
+    MaskImageFormat img_fmt = MaskImageFormat::PNG;
+    if (image_format == "PNG") {
+        img_fmt = MaskImageFormat::PNG;
+    } else if (image_format == "BMP") {
+        img_fmt = MaskImageFormat::BMP;
+    } else if (image_format == "TIFF") {
+        img_fmt = MaskImageFormat::TIFF;
+    } else if (image_format == "JPG") {
+        img_fmt = MaskImageFormat::JPG;
+    } else {
+        return;
+    }
+
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_opencv_mask_fmt";
     std::filesystem::create_directories(temp_dir);
 
-    ImageMaskSaverOptions save_opts;
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.image_format = image_format;
-    save_opts.image_width = img_w;
-    save_opts.image_height = img_h;
-    save_opts.overwrite_existing = true;
+    ImageMaskSaveFormat save_fmt;
+    save_fmt.image_format = img_fmt;
+    save_fmt.image_width = img_w;
+    save_fmt.image_height = img_h;
+    save_fmt.overwrite_existing = true;
 
-    bool const save_ok = save(mask_data.get(), save_opts);
+    bool const save_ok = save(temp_dir.string(), mask_data.get(), save_fmt);
 
     if (save_ok) {
         // Verify files exist

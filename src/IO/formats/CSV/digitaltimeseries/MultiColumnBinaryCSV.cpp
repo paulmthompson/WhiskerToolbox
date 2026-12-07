@@ -131,41 +131,6 @@ std::vector<std::string> getColumnNames(
 }
 
 
-std::optional<std::string> validate(MultiColumnBinaryCSVLoaderOptions const & opts) {
-    if (opts.header_lines_to_skip < 0) {
-        return "Invalid header_lines_to_skip: " + std::to_string(opts.header_lines_to_skip) + ". Must be >= 0";
-    }
-    if (opts.time_column < 0) {
-        return "Invalid time_column: " + std::to_string(opts.time_column) + ". Must be >= 0";
-    }
-    if (opts.data_column < 0) {
-        return "Invalid data_column: " + std::to_string(opts.data_column) + ". Must be >= 0";
-    }
-    if (opts.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (opts.sampling_rate < 0.0) {
-        return "Invalid sampling_rate: must be >= 0.0";
-    }
-    return std::nullopt;
-}
-
-std::optional<std::string> validate(MultiColumnBinaryCSVTimeFrameOptions const & opts) {
-    if (opts.header_lines_to_skip < 0) {
-        return "Invalid header_lines_to_skip: " + std::to_string(opts.header_lines_to_skip) + ". Must be >= 0";
-    }
-    if (opts.time_column < 0) {
-        return "Invalid time_column: " + std::to_string(opts.time_column) + ". Must be >= 0";
-    }
-    if (opts.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (opts.sampling_rate < 0.0) {
-        return "Invalid sampling_rate: must be >= 0.0";
-    }
-    return std::nullopt;
-}
-
 std::shared_ptr<DigitalIntervalSeries> load(std::string const & filepath,
                                             MultiColumnBinaryCSVLoadFormat const & format) {
     std::ifstream file(filepath);
@@ -235,17 +200,6 @@ std::shared_ptr<DigitalIntervalSeries> load(std::string const & filepath,
     std::cout << "Extracted " << intervals.size() << " intervals from binary data" << std::endl;
 
     return std::make_shared<DigitalIntervalSeries>(intervals);
-}
-
-std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions const & opts) {
-    MultiColumnBinaryCSVLoadFormat fmt;
-    fmt.header_lines_to_skip = opts.header_lines_to_skip;
-    fmt.time_column = opts.time_column;
-    fmt.data_column = opts.data_column;
-    fmt.delimiter = opts.delimiter;
-    fmt.sampling_rate = opts.sampling_rate;
-    fmt.binary_threshold = opts.binary_threshold;
-    return load(opts.filepath, fmt);
 }
 
 std::shared_ptr<TimeFrame> load(std::string const & filepath,
@@ -320,13 +274,4 @@ std::shared_ptr<TimeFrame> load(std::string const & filepath,
     }
 
     return std::make_shared<TimeFrame>(time_values);
-}
-
-std::shared_ptr<TimeFrame> load(MultiColumnBinaryCSVTimeFrameOptions const & opts) {
-    MultiColumnBinaryCSVTimeFrameFormat fmt;
-    fmt.header_lines_to_skip = opts.header_lines_to_skip;
-    fmt.time_column = opts.time_column;
-    fmt.delimiter = opts.delimiter;
-    fmt.sampling_rate = opts.sampling_rate;
-    return load(opts.filepath, fmt);
 }

@@ -10,12 +10,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVLoaderOptions.
+ * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVLoadFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getMultiColumnBinaryCSVLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVTimeFrameOptions.
+ * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVTimeFrameFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getMultiColumnBinaryCSVTimeFrameSchema();
 

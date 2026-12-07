@@ -8,12 +8,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVIntervalLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVIntervalLoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVIntervalLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVIntervalSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVIntervalSaveFormat.
  */
 [[nodiscard]] ParameterSchema getCSVIntervalSaverSchema();
 

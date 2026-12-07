@@ -10,12 +10,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for NpyTensorLoaderOptions.
+ * @brief Build the annotated ParameterSchema for NpyTensorLoadFormat.
  */
 [[nodiscard]] DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for NpyTensorSaverOptions.
+ * @brief Build the annotated ParameterSchema for NpyTensorSaveFormat.
  */
 [[nodiscard]] DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorSaverSchema();
 

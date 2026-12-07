@@ -123,12 +123,11 @@ TEST_CASE("SaveData round-trips DigitalEventSeries through CSV",
     REQUIRE(result.success);
 
     // Load back using the CSV loader
-    CSVEventLoaderOptions load_opts;
-    load_opts.filepath = filepath;
-    load_opts.has_header = true;// default saver includes header
-    load_opts.event_column = 0;
+    CSVEventLoadFormat load_fmt;
+    load_fmt.has_header = true;// default saver includes header
+    load_fmt.event_column = 0;
 
-    auto loaded_series = load(load_opts);
+    auto loaded_series = load(filepath, load_fmt);
     REQUIRE(loaded_series.size() == 1);
 
     auto const & loaded = *loaded_series[0];

@@ -8,17 +8,17 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVEventLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVEventLoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVEventLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVEventMultiFileLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVEventMultiFileLoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVEventMultiFileLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVEventSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVEventSaveFormat.
  */
 [[nodiscard]] ParameterSchema getCSVEventSaverSchema();
 

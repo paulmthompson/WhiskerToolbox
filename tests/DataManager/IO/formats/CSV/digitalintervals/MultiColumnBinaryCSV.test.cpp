@@ -3,6 +3,7 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp"
 #include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -50,14 +51,13 @@ TEST_CASE("MultiColumnBinaryCSV - Load intervals from real file", "[DataManager]
         SKIP("Test file not found: " << test_file);
     }
 
-    MultiColumnBinaryCSVLoaderOptions opts;
-    opts.filepath = test_file;
-    opts.header_lines_to_skip = 5;
-    opts.data_column = 1;// v0 column (second column after Time)
-    opts.delimiter = "\t";
-    opts.binary_threshold = 0.5;
+    MultiColumnBinaryCSVLoadFormat fmt;
+    fmt.header_lines_to_skip = 5;
+    fmt.data_column = 1;// v0 column (second column after Time)
+    fmt.delimiter = "\t";
+    fmt.binary_threshold = 0.5;
 
-    auto result = load(opts);
+    auto result = load(test_file, fmt);
 
     REQUIRE(result != nullptr);
 
@@ -76,14 +76,13 @@ TEST_CASE("MultiColumnBinaryCSV - Load TimeFrame from real file", "[DataManager]
     }
 
     SECTION("With sampling rate") {
-        MultiColumnBinaryCSVTimeFrameOptions opts;
-        opts.filepath = test_file;
-        opts.header_lines_to_skip = 5;
-        opts.time_column = 0;
-        opts.delimiter = "\t";
-        opts.sampling_rate = 14000.0;// 14kHz
+        MultiColumnBinaryCSVTimeFrameFormat fmt;
+        fmt.header_lines_to_skip = 5;
+        fmt.time_column = 0;
+        fmt.delimiter = "\t";
+        fmt.sampling_rate = 14000.0;// 14kHz
 
-        auto result = load(opts);
+        auto result = load(test_file, fmt);
 
         REQUIRE(result != nullptr);
 
@@ -95,14 +94,13 @@ TEST_CASE("MultiColumnBinaryCSV - Load TimeFrame from real file", "[DataManager]
     }
 
     SECTION("Check time progression") {
-        MultiColumnBinaryCSVTimeFrameOptions opts;
-        opts.filepath = test_file;
-        opts.header_lines_to_skip = 5;
-        opts.time_column = 0;
-        opts.delimiter = "\t";
-        opts.sampling_rate = 1000.0;// 1kHz for easier values
+        MultiColumnBinaryCSVTimeFrameFormat fmt;
+        fmt.header_lines_to_skip = 5;
+        fmt.time_column = 0;
+        fmt.delimiter = "\t";
+        fmt.sampling_rate = 1000.0;// 1kHz for easier values
 
-        auto result = load(opts);
+        auto result = load(test_file, fmt);
 
         REQUIRE(result != nullptr);
 
@@ -124,14 +122,13 @@ TEST_CASE("MultiColumnBinaryCSV - Zero column (no intervals)", "[DataManager][Di
         SKIP("Test file not found: " << test_file);
     }
 
-    MultiColumnBinaryCSVLoaderOptions opts;
-    opts.filepath = test_file;
-    opts.header_lines_to_skip = 5;
-    opts.data_column = 2;// v1 column (should be all zeros)
-    opts.delimiter = "\t";
-    opts.binary_threshold = 0.5;
+    MultiColumnBinaryCSVLoadFormat fmt;
+    fmt.header_lines_to_skip = 5;
+    fmt.data_column = 2;// v1 column (should be all zeros)
+    fmt.delimiter = "\t";
+    fmt.binary_threshold = 0.5;
 
-    auto result = load(opts);
+    auto result = load(test_file, fmt);
 
     REQUIRE(result != nullptr);
 
@@ -141,28 +138,26 @@ TEST_CASE("MultiColumnBinaryCSV - Zero column (no intervals)", "[DataManager][Di
 
 
 TEST_CASE("MultiColumnBinaryCSV - Options defaults", "[DataManager][DigitalInterval][MultiColumnBinary]") {
-    MultiColumnBinaryCSVLoaderOptions opts;
-    opts.filepath = "test.dat";
+    MultiColumnBinaryCSVLoadFormat fmt;
 
-    CHECK(opts.header_lines_to_skip == 5);
-    CHECK(opts.time_column == 0);
-    CHECK(opts.data_column == 1);
-    CHECK(opts.delimiter == "\t");
-    CHECK(opts.sampling_rate == 0.0);
-    CHECK(opts.binary_threshold == 0.5);
-    CHECK_FALSE(validate(opts).has_value());
+    CHECK(fmt.header_lines_to_skip.value == 5);
+    CHECK(fmt.time_column.value == 0);
+    CHECK(fmt.data_column.value == 1);
+    CHECK(fmt.delimiter.value == "\t");
+    CHECK(fmt.sampling_rate.value == 0.0);
+    CHECK(fmt.binary_threshold == 0.5);
+    CHECK_FALSE(parameter_schema::detail::validateFields(fmt).has_value());
 }
 
 
 TEST_CASE("MultiColumnBinaryCSV - TimeFrame options defaults", "[DataManager][DigitalInterval][MultiColumnBinary]") {
-    MultiColumnBinaryCSVTimeFrameOptions opts;
-    opts.filepath = "test.dat";
+    MultiColumnBinaryCSVTimeFrameFormat fmt;
 
-    CHECK(opts.header_lines_to_skip == 5);
-    CHECK(opts.time_column == 0);
-    CHECK(opts.delimiter == "\t");
-    CHECK(opts.sampling_rate == 1.0);
-    CHECK_FALSE(validate(opts).has_value());
+    CHECK(fmt.header_lines_to_skip.value == 5);
+    CHECK(fmt.time_column.value == 0);
+    CHECK(fmt.delimiter.value == "\t");
+    CHECK(fmt.sampling_rate.value == 1.0);
+    CHECK_FALSE(parameter_schema::detail::validateFields(fmt).has_value());
 }
 
 TEST_CASE("MultiColumnBinaryCSV - Schema annotations", "[DataManager][DigitalInterval][MultiColumnBinary]") {

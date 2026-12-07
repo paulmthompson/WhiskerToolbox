@@ -69,30 +69,29 @@ void FuzzCsvAnalogRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_analog";
     std::filesystem::create_directories(temp_dir);
 
-    CSVAnalogSaverOptions save_opts;
-    save_opts.filename = "fuzz_analog.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Time,Data";
-    save_opts.precision = 6;
+    auto const filepath = (temp_dir / "fuzz_analog.csv").string();
 
-    bool const save_ok = save(analog_data.get(), save_opts);
+    CSVAnalogSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Time,Data";
+    save_fmt.precision = 6;
+
+    bool const save_ok = save(filepath, analog_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVAnalogLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_analog.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.single_column_format = false;
-    load_opts.time_column = 0;
-    load_opts.data_column = 1;
+    CSVAnalogLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.single_column_format = false;
+    load_fmt.time_column = 0;
+    load_fmt.data_column = 1;
 
-    auto const loaded_data = load(load_opts);
+    auto const loaded_data = load(filepath, load_fmt);
     ASSERT_NE(loaded_data, nullptr);
 
     // Compare: same number of samples
@@ -179,28 +178,27 @@ void FuzzCsvAnalogRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_analog_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVAnalogSaverOptions save_opts;
-    save_opts.filename = "fuzz_analog_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = delimiter;
-    save_opts.save_header = false;
-    save_opts.precision = 6;
+    auto const filepath = (temp_dir / "fuzz_analog_delim.csv").string();
 
-    bool const save_ok = save(analog_data.get(), save_opts);
+    CSVAnalogSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.has_header = false;
+    save_fmt.precision = 6;
+
+    bool const save_ok = save(filepath, analog_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVAnalogLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_analog_delim.csv").string();
-    load_opts.delimiter = delimiter.substr(0, 1);
-    load_opts.has_header = false;
-    load_opts.single_column_format = false;
-    load_opts.time_column = 0;
-    load_opts.data_column = 1;
+    CSVAnalogLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter.substr(0, 1);
+    load_fmt.has_header = false;
+    load_fmt.single_column_format = false;
+    load_fmt.time_column = 0;
+    load_fmt.data_column = 1;
 
-    auto const loaded_data = load(load_opts);
+    auto const loaded_data = load(filepath, load_fmt);
     ASSERT_NE(loaded_data, nullptr);
 
     if (delimiter.size() == 1) {

@@ -48,25 +48,22 @@ protected:
         }
     }
 
-    [[nodiscard]] CSVMaskRLESaverOptions defaultSaveOpts() const {
-        CSVMaskRLESaverOptions opts;
-        opts.filename = csv_filename;
-        opts.parent_dir = test_dir.string();
-        opts.delimiter = ",";
-        opts.rle_delimiter = ",";
-        opts.save_header = true;
-        opts.header = "Frame,RLE";
-        return opts;
+    [[nodiscard]] CSVMaskRLESaveFormat defaultSaveFormat() const {
+        CSVMaskRLESaveFormat fmt;
+        fmt.delimiter = ",";
+        fmt.rle_delimiter = ",";
+        fmt.has_header = true;
+        fmt.header = "Frame,RLE";
+        return fmt;
     }
 
-    [[nodiscard]] CSVMaskRLELoaderOptions defaultLoadOpts() const {
-        CSVMaskRLELoaderOptions opts;
-        opts.filepath = csv_filepath.string();
-        opts.delimiter = ",";
-        opts.rle_delimiter = ",";
-        opts.has_header = true;
-        opts.header_identifier = "Frame";
-        return opts;
+    [[nodiscard]] CSVMaskRLELoadFormat defaultLoadFormat() const {
+        CSVMaskRLELoadFormat fmt;
+        fmt.delimiter = ",";
+        fmt.rle_delimiter = ",";
+        fmt.has_header = true;
+        fmt.header_identifier = "Frame";
+        return fmt;
     }
 
     /// Compare two masks by sorting points (y,x) and checking equality
@@ -102,11 +99,11 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
         mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         REQUIRE(std::filesystem::exists(csv_filepath));
 
-        auto loaded_map = load(defaultLoadOpts());
+        auto loaded_map = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_map.size() == 1);
         REQUIRE(loaded_map.count(TimeFrameIndex(0)) == 1);
         REQUIRE(loaded_map[TimeFrameIndex(0)].size() == 1);
@@ -127,10 +124,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
         Mask2D mask100({{100, 200}});
         mask_data->addAtTime(TimeFrameIndex(100), std::move(mask100), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
-        auto loaded_map = load(defaultLoadOpts());
+        auto loaded_map = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_map.size() == 3);
 
         // Frame 0: 3 pixels
@@ -151,12 +148,12 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
     SECTION("Empty MaskData save returns true") {
         auto mask_data = std::make_shared<MaskData>();
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         REQUIRE(std::filesystem::exists(csv_filepath));
 
         // Loading should return empty map (only header in the file)
-        auto loaded_map = load(defaultLoadOpts());
+        auto loaded_map = load(csv_filepath.string(), defaultLoadFormat());
         CHECK(loaded_map.empty());
     }
 
@@ -165,10 +162,10 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
         Mask2D mask({{500, 400}, {501, 400}, {502, 400}, {800, 900}, {801, 900}, {802, 900}, {803, 900}});
         mask_data->addAtTime(TimeFrameIndex(42), std::move(mask), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
-        auto loaded_map = load(defaultLoadOpts());
+        auto loaded_map = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_map.size() == 1);
         REQUIRE(loaded_map[TimeFrameIndex(42)].size() == 1);
 
@@ -181,16 +178,16 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
         Mask2D mask({{3, 7}, {4, 7}});
         mask_data->addAtTime(TimeFrameIndex(1), std::move(mask), NotifyObservers::No);
 
-        auto save_opts = defaultSaveOpts();
-        save_opts.save_header = false;
+        auto save_fmt = defaultSaveFormat();
+        save_fmt.has_header = false;
 
-        bool const save_ok = save(mask_data.get(), save_opts);
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), save_fmt);
         REQUIRE(save_ok);
 
-        auto load_opts = defaultLoadOpts();
-        load_opts.has_header = false;
+        auto load_fmt = defaultLoadFormat();
+        load_fmt.has_header = false;
 
-        auto loaded_map = load(load_opts);
+        auto loaded_map = load(csv_filepath.string(), load_fmt);
         REQUIRE(loaded_map.size() == 1);
         REQUIRE(loaded_map[TimeFrameIndex(1)].size() == 1);
         CHECK(loaded_map[TimeFrameIndex(1)][0].size() == 2);
@@ -202,7 +199,7 @@ TEST_CASE_METHOD(MaskCSVRLEUnitTestFixture,
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
         mask_data->addAtTime(TimeFrameIndex(7), std::move(mask), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
         std::ifstream file(csv_filepath);

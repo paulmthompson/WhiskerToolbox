@@ -44,18 +44,17 @@ protected:
         }
     }
 
-    [[nodiscard]] ImageMaskSaverOptions defaultSaveOpts() const {
-        ImageMaskSaverOptions opts;
-        opts.parent_dir = test_dir.string();
-        opts.image_format = "PNG";
-        opts.filename_prefix = "mask_";
-        opts.frame_number_padding = 4;
-        opts.image_width = 64;
-        opts.image_height = 64;
-        opts.background_value = 0;
-        opts.mask_value = 255;
-        opts.overwrite_existing = true;
-        return opts;
+    [[nodiscard]] ImageMaskSaveFormat defaultSaveFormat() const {
+        ImageMaskSaveFormat fmt;
+        fmt.image_format = MaskImageFormat::PNG;
+        fmt.filename_prefix = "mask_";
+        fmt.frame_number_padding = 4;
+        fmt.image_width = 64;
+        fmt.image_height = 64;
+        fmt.background_value = 0;
+        fmt.mask_value = 255;
+        fmt.overwrite_existing = true;
+        return fmt;
     }
 
     /// Count PNG files in the test directory
@@ -83,7 +82,7 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         Mask2D mask({{10, 5}, {11, 5}, {12, 5}});
         mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(test_dir.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         CHECK(countImageFiles() == 1);
 
@@ -106,7 +105,7 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         Mask2D mask42({{20, 30}});
         mask_data->addAtTime(TimeFrameIndex(42), std::move(mask42), NotifyObservers::No);
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(test_dir.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         CHECK(countImageFiles() == 3);
 
@@ -118,13 +117,13 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
     SECTION("Empty MaskData save returns true with no files") {
         auto mask_data = std::make_shared<MaskData>();
 
-        bool const save_ok = save(mask_data.get(), defaultSaveOpts());
+        bool const save_ok = save(test_dir.string(), mask_data.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         CHECK(countImageFiles() == 0);
     }
 
     SECTION("Null pointer returns false") {
-        bool const save_ok = save(nullptr, defaultSaveOpts());
+        bool const save_ok = save(test_dir.string(), nullptr, defaultSaveFormat());
         CHECK_FALSE(save_ok);
     }
 
@@ -134,11 +133,11 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         Mask2D mask({{10, 10}});
         mask_data->addAtTime(TimeFrameIndex(7), std::move(mask), NotifyObservers::No);
 
-        auto opts = defaultSaveOpts();
-        opts.filename_prefix = "frame";
-        opts.frame_number_padding = 6;
+        auto fmt = defaultSaveFormat();
+        fmt.filename_prefix = "frame";
+        fmt.frame_number_padding = 6;
 
-        bool const save_ok = save(mask_data.get(), opts);
+        bool const save_ok = save(test_dir.string(), mask_data.get(), fmt);
         REQUIRE(save_ok);
         CHECK(std::filesystem::exists(test_dir / "frame000007.png"));
     }
@@ -150,9 +149,9 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         mask_data->addAtTime(TimeFrameIndex(0), std::move(mask), NotifyObservers::No);
 
         // First save
-        auto opts = defaultSaveOpts();
-        opts.overwrite_existing = false;
-        bool save_ok = save(mask_data.get(), opts);
+        auto fmt = defaultSaveFormat();
+        fmt.overwrite_existing = false;
+        bool save_ok = save(test_dir.string(), mask_data.get(), fmt);
         REQUIRE(save_ok);
         CHECK(countImageFiles() == 1);
 
@@ -167,7 +166,7 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         mask_data2->addAtTime(TimeFrameIndex(0), std::move(mask2), NotifyObservers::No);
 
         // With overwrite_existing = false, existing file is skipped (not an error)
-        save_ok = save(mask_data2.get(), opts);
+        save_ok = save(test_dir.string(), mask_data2.get(), fmt);
         // File should be unchanged
         CHECK(std::filesystem::file_size(file_path) == original_size);
         CHECK(std::filesystem::last_write_time(file_path) == original_time);
@@ -179,10 +178,10 @@ TEST_CASE_METHOD(MaskOpenCVUnitTestFixture,
         Mask2D mask({{5, 5}, {6, 5}});
         mask_data->addAtTime(TimeFrameIndex(1), std::move(mask), NotifyObservers::No);
 
-        auto opts = defaultSaveOpts();
-        opts.image_format = "BMP";
+        auto fmt = defaultSaveFormat();
+        fmt.image_format = MaskImageFormat::BMP;
 
-        bool const save_ok = save(mask_data.get(), opts);
+        bool const save_ok = save(test_dir.string(), mask_data.get(), fmt);
         REQUIRE(save_ok);
         CHECK(countImageFiles(".bmp") == 1);
         CHECK(std::filesystem::exists(test_dir / "mask_0001.bmp"));

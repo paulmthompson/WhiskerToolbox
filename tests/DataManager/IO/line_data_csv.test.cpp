@@ -76,13 +76,11 @@ protected:
     }
 
     bool saveCSVLineData() {
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = csv_filename;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 2;
-        save_opts.save_header = true;
+        CSVSingleFileLineSaveFormat save_fmt;
+        save_fmt.precision = 2;
+        save_fmt.has_header = true;
 
-        save(original_line_data.get(), save_opts);
+        save(csv_filepath.string(), original_line_data.get(), save_fmt);
         return std::filesystem::exists(csv_filepath);
     }
 
@@ -188,14 +186,13 @@ TEST_CASE_METHOD(LineDataCSVTestFixture, "DM - IO - LineData - CSV save and load
         REQUIRE(saveCSVLineData());
 
         // Load using CSV loader
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = csv_filepath.string();
-        load_opts.delimiter = ",";
-        load_opts.coordinate_delimiter = ",";
-        load_opts.has_header = true;
-        load_opts.header_identifier = "Frame";
+        CSVSingleFileLineLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.coordinate_delimiter = ",";
+        load_fmt.has_header = true;
+        load_fmt.header_identifier = "Frame";
 
-        auto line_map = load(load_opts);
+        auto line_map = load(csv_filepath.string(), load_fmt);
         auto loaded_line_data = std::make_shared<LineData>(line_map);
         REQUIRE(loaded_line_data != nullptr);
 

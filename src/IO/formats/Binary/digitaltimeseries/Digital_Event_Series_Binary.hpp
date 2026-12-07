@@ -31,27 +31,4 @@ DATAMANAGERIO_EXPORT std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSer
         std::string const & filepath,
         BinaryDigitalLoadFormat const & format = {});
 
-/**
- * @struct BinaryEventLoaderOptions
- *
- * @brief Legacy options struct for loading DigitalEventSeries data from binary files (bundles filepath).
- */
-struct BinaryEventLoaderOptions {
-    std::string filepath;
-    std::size_t header_size_bytes = 0;
-    int data_type_bytes = 2;// 1=uint8, 2=uint16, 4=uint32, 8=uint64
-    int channel = 0;
-    std::string transition_type = "rising";
-};
-
-/**
- * @brief Load digital event timestamps from a binary file using legacy options.
- */
-DATAMANAGERIO_EXPORT std::vector<TimeFrameIndex> load(BinaryEventLoaderOptions const & options);
-
-/**
- * @brief Load digital event series data into a DigitalEventSeries object using legacy options.
- */
-DATAMANAGERIO_EXPORT std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(BinaryEventLoaderOptions const & options);
-
 #endif// DIGITAL_EVENT_SERIES_BINARY_HPP

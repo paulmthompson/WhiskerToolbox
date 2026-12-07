@@ -99,22 +99,6 @@ Mask2D decode_mask_rle(std::string const & rle_str, std::string const & rle_deli
     return Mask2D(std::move(points));
 }
 
-std::optional<std::string> validate(CSVMaskRLELoaderOptions const & opts) {
-    if (opts.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (opts.rle_delimiter.empty()) {
-        return "Invalid rle_delimiter: must not be empty";
-    }
-    if (opts.height.has_value() && *opts.height < 1) {
-        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
-    }
-    if (opts.width.has_value() && *opts.width < 1) {
-        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
-    }
-    return std::nullopt;
-}
-
 std::map<TimeFrameIndex, std::vector<Mask2D>> load(std::string const & filepath,
                                                    CSVMaskRLELoadFormat const & format) {
     std::map<TimeFrameIndex, std::vector<Mask2D>> data_map;
@@ -178,21 +162,6 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(std::string const & filepath,
     return data_map;
 }
 
-std::map<TimeFrameIndex, std::vector<Mask2D>> load(CSVMaskRLELoaderOptions const & opts) {
-    CSVMaskRLELoadFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.rle_delimiter = opts.rle_delimiter;
-    fmt.has_header = opts.has_header;
-    fmt.header_identifier = opts.header_identifier;
-    if (opts.height.has_value()) {
-        fmt.height = *opts.height;
-    }
-    if (opts.width.has_value()) {
-        fmt.width = *opts.width;
-    }
-    return load(opts.filepath, fmt);
-}
-
 bool save(std::string const & filepath,
           MaskData const * mask_data,
           CSVMaskRLESaveFormat const & format) {
@@ -216,14 +185,4 @@ bool save(std::string const & filepath,
         std::cout << "Successfully saved mask data (RLE) to " << target_path << std::endl;
     }
     return ok;
-}
-
-bool save(MaskData const * mask_data, CSVMaskRLESaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVMaskRLESaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.rle_delimiter = opts.rle_delimiter;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    return save(target_path.string(), mask_data, fmt);
 }

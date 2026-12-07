@@ -175,9 +175,8 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check line data
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        auto loaded = load(load_opts);
+        CSVSingleFileLineLoadFormat const load_fmt;
+        auto loaded = load(filepath.string(), load_fmt);
         std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
         for (auto const & [t, l]: loaded) {
             loaded_map[t].push_back(l);

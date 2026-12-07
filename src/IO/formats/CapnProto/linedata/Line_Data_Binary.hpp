@@ -39,23 +39,4 @@ DATAMANAGERIO_CAPNPROTO_EXPORT bool save(
         LineData const & data,
         CapnProtoLineFormat const & format = {});
 
-/**
- * @brief Legacy loader options struct (bundles file_path).
- */
-struct BinaryLineLoaderOptions {
-    std::string file_path;
-};
-
-DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts);
-
-/**
- * @brief Legacy saver options struct (bundles filename/parent_dir).
- */
-struct BinaryLineSaverOptions {
-    std::string filename;
-    std::string parent_dir = ".";
-};
-
-DATAMANAGERIO_CAPNPROTO_EXPORT bool save(LineData const & data, BinaryLineSaverOptions const & opts);
-
 #endif// LINE_DATA_BINARY_HPP

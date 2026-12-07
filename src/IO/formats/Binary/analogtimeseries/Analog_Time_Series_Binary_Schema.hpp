@@ -1,6 +1,6 @@
 /**
  * @file Analog_Time_Series_Binary_Schema.hpp
- * @brief ParameterSchema factory for BinaryAnalogLoaderOptions.
+ * @brief ParameterSchema factory for BinaryAnalogLoadFormat.
  */
 #ifndef ANALOG_TIME_SERIES_BINARY_SCHEMA_HPP
 #define ANALOG_TIME_SERIES_BINARY_SCHEMA_HPP
@@ -8,7 +8,7 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for BinaryAnalogLoaderOptions.
+ * @brief Build the annotated ParameterSchema for BinaryAnalogLoadFormat.
  */
 [[nodiscard]] ParameterSchema getBinaryAnalogLoaderSchema();
 

@@ -212,14 +212,13 @@ TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeS
         auto const filepath = temp_dir / "saved_analog.csv";
         REQUIRE(std::filesystem::exists(filepath));
 
-        CSVAnalogLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.has_header = true;
-        load_opts.single_column_format = false;
-        load_opts.time_column = 0;
-        load_opts.data_column = 1;
+        CSVAnalogLoadFormat load_fmt;
+        load_fmt.has_header = true;
+        load_fmt.single_column_format = false;
+        load_fmt.time_column = 0;
+        load_fmt.data_column = 1;
 
-        auto loaded_series = load(load_opts);
+        auto loaded_series = load(filepath.string(), load_fmt);
         REQUIRE(loaded_series != nullptr);
         REQUIRE(loaded_series->getNumSamples() == 5);
 

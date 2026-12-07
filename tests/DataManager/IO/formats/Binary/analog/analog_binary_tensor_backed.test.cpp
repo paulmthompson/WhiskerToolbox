@@ -110,12 +110,11 @@ TEST_CASE("Tensor-backed binary loading - basic multi-channel",
     auto binary_path = temp_dir.getFilePath("two_channel.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_tensor_backed = true;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
 
     SECTION("TensorData is created") {
         REQUIRE(result.tensor != nullptr);
@@ -162,12 +161,11 @@ TEST_CASE("Tensor-backed binary loading - zero-copy verification",
     auto binary_path = temp_dir.getFilePath("four_channel.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 4;
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 4;
+    fmt.use_tensor_backed = true;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
     REQUIRE(result.channels.size() == 4);
 
@@ -200,19 +198,18 @@ TEST_CASE("Tensor-backed binary loading - values match legacy path",
     auto binary_path = temp_dir.getFilePath("four_channel_compare.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 4;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 4;
 
     // Legacy path
-    opts.use_tensor_backed = false;
-    auto legacy = loadTensorBacked(opts);
+    fmt.use_tensor_backed = false;
+    auto legacy = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(legacy.tensor == nullptr);
     REQUIRE(legacy.channels.size() == 4);
 
     // Tensor-backed path
-    opts.use_tensor_backed = true;
-    auto tensor_backed = loadTensorBacked(opts);
+    fmt.use_tensor_backed = true;
+    auto tensor_backed = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(tensor_backed.tensor != nullptr);
     REQUIRE(tensor_backed.channels.size() == 4);
 
@@ -241,13 +238,12 @@ TEST_CASE("Tensor-backed binary loading - float32 data type dispatch",
     auto binary_path = temp_dir.getFilePath("float32_multichannel.bin");
     REQUIRE(writeBinaryFloat32MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.binary_data_type = "float32";
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.binary_data_type = BinaryAnalogDataType::float32;
+    fmt.use_tensor_backed = true;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
     REQUIRE(result.channels.size() == 2);
 
@@ -273,13 +269,12 @@ TEST_CASE("Binary data type dispatch fix - float32 multi-channel in-memory",
     auto binary_path = temp_dir.getFilePath("float32_legacy.bin");
     REQUIRE(writeBinaryFloat32MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.binary_data_type = "float32";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.binary_data_type = BinaryAnalogDataType::float32;
     // use_tensor_backed = false (default)
 
-    auto channels = load(opts);
+    auto channels = load(binary_path.string(), fmt);
     REQUIRE(channels.size() == 2);
 
     // Float32 should preserve exact values
@@ -304,12 +299,11 @@ TEST_CASE("Tensor-backed binary loading - single channel fallback",
     auto binary_path = temp_dir.getFilePath("single_channel.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16(original.get(), binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 1;
-    opts.use_tensor_backed = true;// Should be ignored for single channel
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 1;
+    fmt.use_tensor_backed = true;// Should be ignored for single channel
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
 
     // Single channel → no tensor, just the channel
     REQUIRE(result.tensor == nullptr);
@@ -330,14 +324,13 @@ TEST_CASE("Tensor-backed binary loading - mmap uses block-cached path",
     auto binary_path = temp_dir.getFilePath("mmap_tensor.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_memory_mapped = true;
-    opts.use_tensor_backed = true;
-    opts.binary_data_type = "int16";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_memory_mapped = true;
+    fmt.use_tensor_backed = true;
+    fmt.binary_data_type = BinaryAnalogDataType::int16;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
 
     // Phase 2: mmap + tensor_backed → block-cached mmap with tensor
     REQUIRE(result.tensor != nullptr);
@@ -406,12 +399,11 @@ TEST_CASE("Tensor-backed binary loading - column names",
     auto binary_path = temp_dir.getFilePath("col_names.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_tensor_backed = true;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
     REQUIRE(result.tensor->hasNamedColumns());
 
@@ -422,23 +414,22 @@ TEST_CASE("Tensor-backed binary loading - column names",
 }
 
 //=============================================================================
-// Test: JSON round-trip for BinaryAnalogLoaderOptions with use_tensor_backed
+// Test: JSON round-trip for BinaryAnalogLoadFormat with use_tensor_backed
 //=============================================================================
 
-TEST_CASE("BinaryAnalogLoaderOptions - use_tensor_backed JSON round-trip",
+TEST_CASE("BinaryAnalogLoadFormat - use_tensor_backed JSON round-trip",
           "[analog][binary][tensor_backed][reflection]") {
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = "test.bin";
-    opts.num_channels = 4;
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 4;
+    fmt.use_tensor_backed = true;
 
-    auto json_str = rfl::json::write(opts);
-    auto parsed = rfl::json::read<BinaryAnalogLoaderOptions>(json_str);
+    auto json_str = rfl::json::write(fmt);
+    auto parsed = rfl::json::read<BinaryAnalogLoadFormat>(json_str);
 
     REQUIRE(parsed);
     REQUIRE(parsed.value().use_tensor_backed == true);
-    REQUIRE(parsed.value().num_channels == 4);
+    REQUIRE(parsed.value().num_channels.value == 4);
 }
 
 //=============================================================================
@@ -454,21 +445,20 @@ TEST_CASE("Block-cached mmap - values match legacy mmap path",
     auto binary_path = temp_dir.getFilePath("block_cached_compare.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 4;
-    opts.binary_data_type = "int16";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 4;
+    fmt.binary_data_type = BinaryAnalogDataType::int16;
 
     // Legacy mmap path (per-channel independent mmaps)
-    opts.use_memory_mapped = true;
-    opts.use_tensor_backed = false;
-    auto legacy = loadTensorBacked(opts);
+    fmt.use_memory_mapped = true;
+    fmt.use_tensor_backed = false;
+    auto legacy = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(legacy.tensor == nullptr);
     REQUIRE(legacy.channels.size() == 4);
 
     // Block-cached mmap path
-    opts.use_tensor_backed = true;
-    auto block_cached = loadTensorBacked(opts);
+    fmt.use_tensor_backed = true;
+    auto block_cached = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(block_cached.tensor != nullptr);
     REQUIRE(block_cached.channels.size() == 4);
 
@@ -496,14 +486,13 @@ TEST_CASE("Block-cached mmap - TensorData shape and column access",
     auto binary_path = temp_dir.getFilePath("block_cached_tensor.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_memory_mapped = true;
-    opts.use_tensor_backed = true;
-    opts.binary_data_type = "int16";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_memory_mapped = true;
+    fmt.use_tensor_backed = true;
+    fmt.binary_data_type = BinaryAnalogDataType::int16;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
 
     auto const num_samples = signals[0]->getNumSamples();
@@ -556,14 +545,13 @@ TEST_CASE("Block-cached mmap - non-contiguous storage properties",
     auto binary_path = temp_dir.getFilePath("block_cached_props.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_memory_mapped = true;
-    opts.use_tensor_backed = true;
-    opts.binary_data_type = "int16";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_memory_mapped = true;
+    fmt.use_tensor_backed = true;
+    fmt.binary_data_type = BinaryAnalogDataType::int16;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
 
     // MmapTensorStorage is not contiguous
@@ -590,14 +578,13 @@ TEST_CASE("Block-cached mmap - float32 data type",
     auto binary_path = temp_dir.getFilePath("block_cached_f32.bin");
     REQUIRE(writeBinaryFloat32MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 2;
-    opts.use_memory_mapped = true;
-    opts.use_tensor_backed = true;
-    opts.binary_data_type = "float32";
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 2;
+    fmt.use_memory_mapped = true;
+    fmt.use_tensor_backed = true;
+    fmt.binary_data_type = BinaryAnalogDataType::float32;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
     REQUIRE(result.channels.size() == 2);
 
@@ -625,12 +612,11 @@ TEST_CASE("Tensor-backed binary loading - asArmadilloMatrix succeeds",
     auto binary_path = temp_dir.getFilePath("arma_matrix_test.bin");
     REQUIRE(analog_scenarios::writeBinaryInt16MultiChannel(signals, binary_path.string()));
 
-    BinaryAnalogLoaderOptions opts;
-    opts.filepath = binary_path.string();
-    opts.num_channels = 4;
-    opts.use_tensor_backed = true;
+    BinaryAnalogLoadFormat fmt;
+    fmt.num_channels = 4;
+    fmt.use_tensor_backed = true;
 
-    auto result = loadTensorBacked(opts);
+    auto result = loadTensorBacked(binary_path.string(), fmt);
     REQUIRE(result.tensor != nullptr);
 
     // Storage should report Armadillo type

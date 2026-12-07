@@ -72,19 +72,6 @@ bool save(std::string const & filepath,
     return ok;
 }
 
-bool save(
-        LineData const * line_data,
-        CSVSingleFileLineSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVSingleFileLineSaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.line_delim = opts.line_delim;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    fmt.precision = opts.precision;
-    return save(target_path.string(), line_data, fmt);
-}
-
 bool save(std::string const & parent_dir,
           LineData const * line_data,
           CSVMultiFileLineSaveFormat const & format) {
@@ -145,20 +132,6 @@ bool save(std::string const & parent_dir,
     return !any_failure;
 }
 
-bool save(
-        LineData const * line_data,
-        CSVMultiFileLineSaverOptions const & opts) {
-    CSVMultiFileLineSaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.line_delim = opts.line_delim;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    fmt.precision = opts.precision;
-    fmt.frame_id_padding = opts.frame_id_padding;
-    fmt.overwrite_existing = opts.overwrite_existing;
-    return save(opts.parent_dir, line_data, fmt);
-}
-
 std::vector<float> parse_string_to_float_vector(std::string_view str, std::string const & delimiter) {
     std::vector<float> result;
 
@@ -188,41 +161,6 @@ std::vector<float> parse_string_to_float_vector(std::string_view str, std::strin
         }
     }
     return result;
-}
-
-std::optional<std::string> validate(CSVMultiFileLineLoaderOptions const & opts) {
-    if (opts.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (opts.x_column < 0) {
-        return "Invalid x_column: " + std::to_string(opts.x_column) + ". Must be >= 0";
-    }
-    if (opts.y_column < 0) {
-        return "Invalid y_column: " + std::to_string(opts.y_column) + ". Must be >= 0";
-    }
-    if (opts.height.has_value() && *opts.height < 1) {
-        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
-    }
-    if (opts.width.has_value() && *opts.width < 1) {
-        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
-    }
-    return std::nullopt;
-}
-
-std::optional<std::string> validate(CSVSingleFileLineLoaderOptions const & opts) {
-    if (opts.delimiter.empty()) {
-        return "Invalid delimiter: must not be empty";
-    }
-    if (opts.coordinate_delimiter.empty()) {
-        return "Invalid coordinate_delimiter: must not be empty";
-    }
-    if (opts.height.has_value() && *opts.height < 1) {
-        return "Invalid height: " + std::to_string(*opts.height) + ". Must be >= 1";
-    }
-    if (opts.width.has_value() && *opts.width < 1) {
-        return "Invalid width: " + std::to_string(*opts.width) + ". Must be >= 1";
-    }
-    return std::nullopt;
 }
 
 std::vector<std::pair<TimeFrameIndex, Line2D>> load(std::string const & filepath,
@@ -327,28 +265,8 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(std::string const & filepath
     return frame_data;
 }
 
-std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptions const & opts) {
-    CSVSingleFileLineLoadFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.coordinate_delimiter = opts.coordinate_delimiter;
-    fmt.has_header = opts.has_header;
-    fmt.header_identifier = opts.header_identifier;
-    if (opts.height.has_value()) {
-        fmt.height = *opts.height;
-    }
-    if (opts.width.has_value()) {
-        fmt.width = *opts.width;
-    }
-    return load(opts.filepath, fmt);
-}
-
 std::vector<std::pair<TimeFrameIndex, Line2D>> load_line_csv(std::string const & filepath) {
-    // Wrapper function for backward compatibility
-    // Uses the new options-based load function with default settings
-    CSVSingleFileLineLoaderOptions opts;
-    opts.filepath = filepath;
-    // All other options use their default values which match the original hardcoded behavior
-    return load(opts);
+    return load(filepath, CSVSingleFileLineLoadFormat{});
 }
 
 Line2D load_line_from_csv(std::string const & filename) {
@@ -505,20 +423,4 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(std::string const & parent_d
     std::cout << std::endl;
 
     return frame_data;
-}
-
-std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVMultiFileLineLoaderOptions const & opts) {
-    CSVMultiFileLineLoadFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.x_column = opts.x_column;
-    fmt.y_column = opts.y_column;
-    fmt.has_header = opts.has_header;
-    fmt.file_pattern = opts.file_pattern;
-    if (opts.height.has_value()) {
-        fmt.height = *opts.height;
-    }
-    if (opts.width.has_value()) {
-        fmt.width = *opts.width;
-    }
-    return load(opts.parent_dir, fmt);
 }

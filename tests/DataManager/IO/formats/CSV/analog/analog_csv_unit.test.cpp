@@ -7,7 +7,7 @@
  * in analog_csv_integration.test.cpp.
  *
  * Tests include:
- * 1. Direct save/load via CSVAnalogSaverOptions/CSVAnalogLoaderOptions
+ * 1. Direct save/load via CSVAnalogSaveFormat/CSVAnalogLoadFormat
  * 2. Single column format loading via direct function
  * 3. Legacy load_analog_series_from_csv function
  */
@@ -52,27 +52,25 @@ protected:
     void createTestAnalogData() {
         // Create test data with time and values
         std::vector<float> const test_values = {
-                                                1.5f, 2.3f, 3.7f, 4.1f, 5.9f, 6.2f, 7.8f, 8.4f, 9.1f, 10.6f};
+                1.5f, 2.3f, 3.7f, 4.1f, 5.9f, 6.2f, 7.8f, 8.4f, 9.1f, 10.6f};
 
         std::vector<TimeFrameIndex> const test_times = {
-                                                        TimeFrameIndex(0), TimeFrameIndex(10), TimeFrameIndex(20),
-                                                        TimeFrameIndex(30), TimeFrameIndex(40), TimeFrameIndex(50),
-                                                        TimeFrameIndex(60), TimeFrameIndex(70), TimeFrameIndex(80),
-                                                        TimeFrameIndex(90)};
+                TimeFrameIndex(0), TimeFrameIndex(10), TimeFrameIndex(20),
+                TimeFrameIndex(30), TimeFrameIndex(40), TimeFrameIndex(50),
+                TimeFrameIndex(60), TimeFrameIndex(70), TimeFrameIndex(80),
+                TimeFrameIndex(90)};
 
         original_analog_data = std::make_shared<AnalogTimeSeries>(test_values, test_times);
     }
 
     bool saveCSVAnalogData() {
-        CSVAnalogSaverOptions save_opts;
-        save_opts.filename = csv_filename;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 2;
-        save_opts.save_header = true;
-        save_opts.header = "Time,Data";
-        save_opts.delimiter = ",";
+        CSVAnalogSaveFormat save_fmt;
+        save_fmt.precision = 2;
+        save_fmt.has_header = true;
+        save_fmt.header = "Time,Data";
+        save_fmt.delimiter = ",";
 
-        save(original_analog_data.get(), save_opts);
+        save(csv_filepath.string(), original_analog_data.get(), save_fmt);
         return std::filesystem::exists(csv_filepath);
     }
 
@@ -153,15 +151,14 @@ TEST_CASE_METHOD(AnalogTimeSeriesCSVUnitTestFixture,
         REQUIRE(saveCSVAnalogData());
 
         // Load using CSV loader
-        CSVAnalogLoaderOptions load_opts;
-        load_opts.filepath = csv_filepath.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
-        load_opts.single_column_format = false;
-        load_opts.time_column = 0;
-        load_opts.data_column = 1;
+        CSVAnalogLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
+        load_fmt.single_column_format = false;
+        load_fmt.time_column = 0;
+        load_fmt.data_column = 1;
 
-        auto loaded_analog_data = load(load_opts);
+        auto loaded_analog_data = load(csv_filepath.string(), load_fmt);
         REQUIRE(loaded_analog_data != nullptr);
 
         // Verify the loaded data matches the original
@@ -176,13 +173,12 @@ TEST_CASE_METHOD(AnalogTimeSeriesCSVUnitTestFixture,
         single_col_file.close();
 
         // Load using single column format
-        CSVAnalogLoaderOptions load_opts;
-        load_opts.filepath = single_col_filepath.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = false;
-        load_opts.single_column_format = true;
+        CSVAnalogLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = false;
+        load_fmt.single_column_format = true;
 
-        auto loaded_analog_data = load(load_opts);
+        auto loaded_analog_data = load(single_col_filepath.string(), load_fmt);
         REQUIRE(loaded_analog_data != nullptr);
         REQUIRE(loaded_analog_data->getNumSamples() == 5);
 
@@ -231,38 +227,37 @@ TEST_CASE("DM - IO - AnalogTimeSeries - CSV round-trip edge cases",
     std::filesystem::create_directories(test_dir);
 
     auto roundtrip = [&](AnalogTimeSeries const & original,
-                         CSVAnalogSaverOptions const & save_opts,
+                         std::filesystem::path const & filepath,
+                         CSVAnalogSaveFormat const & save_fmt,
                          bool expected_header) {
-        bool const ok = save(&original, save_opts);
+        bool const ok = save(filepath.string(), &original, save_fmt);
         REQUIRE(ok);
 
-        CSVAnalogLoaderOptions load_opts;
-        load_opts.filepath = (std::filesystem::path(save_opts.parent_dir) / save_opts.filename).string();
-        load_opts.delimiter = save_opts.delimiter;
-        load_opts.has_header = expected_header;
-        load_opts.single_column_format = false;
-        load_opts.time_column = 0;
-        load_opts.data_column = 1;
+        CSVAnalogLoadFormat load_fmt;
+        load_fmt.delimiter = save_fmt.delimiter;
+        load_fmt.has_header = expected_header;
+        load_fmt.single_column_format = false;
+        load_fmt.time_column = 0;
+        load_fmt.data_column = 1;
 
-        auto loaded = load(load_opts);
+        auto loaded = load(filepath.string(), load_fmt);
         REQUIRE(loaded != nullptr);
         return loaded;
     };
 
-    CSVAnalogSaverOptions base_opts;
-    base_opts.parent_dir = test_dir.string();
-    base_opts.delimiter = ",";
-    base_opts.save_header = true;
-    base_opts.header = "Time,Data";
-    base_opts.precision = 6;
+    CSVAnalogSaveFormat base_fmt;
+    base_fmt.delimiter = ",";
+    base_fmt.has_header = true;
+    base_fmt.header = "Time,Data";
+    base_fmt.precision = 6;
 
     SECTION("Single sample round-trip") {
-        base_opts.filename = "single.csv";
+        auto const filepath = test_dir / "single.csv";
         auto single_sample_vec = std::vector<float>{42.5f};
         auto single_sample_time = std::vector<TimeFrameIndex>{TimeFrameIndex(100)};
         AnalogTimeSeries const original(single_sample_vec, single_sample_time);
 
-        auto loaded = roundtrip(original, base_opts, true);
+        auto loaded = roundtrip(original, filepath, base_fmt, true);
         REQUIRE(loaded->getNumSamples() == 1);
 
         auto samples = loaded->getAllSamples();
@@ -272,14 +267,14 @@ TEST_CASE("DM - IO - AnalogTimeSeries - CSV round-trip edge cases",
     }
 
     SECTION("Multiple samples round-trip") {
-        base_opts.filename = "multi.csv";
+        auto const filepath = test_dir / "multi.csv";
         std::vector<float> const values = {1.5f, 2.3f, 3.7f, 4.1f, 5.9f};
         std::vector<TimeFrameIndex> const times = {
-                                                   TimeFrameIndex(0), TimeFrameIndex(10), TimeFrameIndex(20),
-                                                   TimeFrameIndex(30), TimeFrameIndex(40)};
+                TimeFrameIndex(0), TimeFrameIndex(10), TimeFrameIndex(20),
+                TimeFrameIndex(30), TimeFrameIndex(40)};
         AnalogTimeSeries const original(values, times);
 
-        auto loaded = roundtrip(original, base_opts, true);
+        auto loaded = roundtrip(original, filepath, base_fmt, true);
         REQUIRE(loaded->getNumSamples() == 5);
 
         auto orig_samples = original.getAllSamples();
@@ -295,13 +290,13 @@ TEST_CASE("DM - IO - AnalogTimeSeries - CSV round-trip edge cases",
     }
 
     SECTION("Negative values round-trip") {
-        base_opts.filename = "negative.csv";
+        auto const filepath = test_dir / "negative.csv";
         std::vector<float> const values = {-3.14f, 0.0f, -100.5f, 999.999f};
         std::vector<TimeFrameIndex> const times = {
-                                                   TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2), TimeFrameIndex(3)};
+                TimeFrameIndex(0), TimeFrameIndex(1), TimeFrameIndex(2), TimeFrameIndex(3)};
         AnalogTimeSeries const original(values, times);
 
-        auto loaded = roundtrip(original, base_opts, true);
+        auto loaded = roundtrip(original, filepath, base_fmt, true);
         REQUIRE(loaded->getNumSamples() == 4);
 
         auto loaded_samples = loaded->getAllSamples();
@@ -316,16 +311,16 @@ TEST_CASE("DM - IO - AnalogTimeSeries - CSV round-trip edge cases",
     }
 
     SECTION("Space-delimited round-trip") {
-        base_opts.filename = "space_delim.csv";
-        base_opts.delimiter = " ";
-        base_opts.save_header = false;
+        auto const filepath = test_dir / "space_delim.csv";
+        base_fmt.delimiter = " ";
+        base_fmt.has_header = false;
 
         std::vector<float> const values = {10.0f, 20.0f, 30.0f};
         std::vector<TimeFrameIndex> const times = {
-                                                   TimeFrameIndex(5), TimeFrameIndex(10), TimeFrameIndex(15)};
+                TimeFrameIndex(5), TimeFrameIndex(10), TimeFrameIndex(15)};
         AnalogTimeSeries const original(values, times);
 
-        auto loaded = roundtrip(original, base_opts, false);
+        auto loaded = roundtrip(original, filepath, base_fmt, false);
         REQUIRE(loaded->getNumSamples() == 3);
 
         auto orig_samples = original.getAllSamples();
@@ -341,13 +336,13 @@ TEST_CASE("DM - IO - AnalogTimeSeries - CSV round-trip edge cases",
     }
 
     SECTION("Save returns true on success") {
-        base_opts.filename = "success_check.csv";
+        auto const filepath = test_dir / "success_check.csv";
         auto single_sample_vec = std::vector<float>{1.0f};
         auto single_sample_time = std::vector<TimeFrameIndex>{TimeFrameIndex(0)};
         AnalogTimeSeries const original(single_sample_vec, single_sample_time);
-        bool const ok = save(&original, base_opts);
+        bool const ok = save(filepath.string(), &original, base_fmt);
         CHECK(ok);
-        CHECK(std::filesystem::exists(test_dir / "success_check.csv"));
+        CHECK(std::filesystem::exists(filepath));
     }
 
     std::filesystem::remove_all(test_dir);

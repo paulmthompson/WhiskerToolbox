@@ -53,18 +53,16 @@ TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CS
 
         LineData const line_data(input);
 
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = "single_point.csv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 2;
+        auto const filepath = (test_dir / "single_point.csv").string();
+        CSVSingleFileLineSaveFormat save_fmt;
+        save_fmt.precision = 2;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(filepath, &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "single_point.csv").string();
+        CSVSingleFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(filepath, load_fmt));
         REQUIRE(loaded.size() == 1);
         REQUIRE(loaded.count(TimeFrameIndex(5)) == 1);
         REQUIRE(loaded[TimeFrameIndex(5)].size() == 1);
@@ -78,18 +76,16 @@ TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CS
 
         LineData const line_data(input);
 
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = "multi_points.csv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 1;
+        auto const filepath = (test_dir / "multi_points.csv").string();
+        CSVSingleFileLineSaveFormat save_fmt;
+        save_fmt.precision = 1;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(filepath, &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "multi_points.csv").string();
+        CSVSingleFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(filepath, load_fmt));
         REQUIRE(loaded.size() == 1);
         REQUIRE(loaded[TimeFrameIndex(0)].size() == 1);
         verifyLineMatch(line, loaded[TimeFrameIndex(0)][0]);
@@ -103,18 +99,16 @@ TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CS
 
         LineData const line_data(input);
 
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = "multi_frame.csv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 1;
+        auto const filepath = (test_dir / "multi_frame.csv").string();
+        CSVSingleFileLineSaveFormat save_fmt;
+        save_fmt.precision = 1;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(filepath, &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "multi_frame.csv").string();
+        CSVSingleFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(filepath, load_fmt));
         REQUIRE(loaded.size() == 2);
         REQUIRE(loaded[TimeFrameIndex(0)].size() == 2);
         REQUIRE(loaded[TimeFrameIndex(5)].size() == 1);
@@ -128,17 +122,15 @@ TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CS
         std::map<TimeFrameIndex, std::vector<Line2D>> const input;
         LineData const line_data(input);
 
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = "empty.csv";
-        save_opts.parent_dir = test_dir.string();
+        auto const filepath = (test_dir / "empty.csv").string();
+        CSVSingleFileLineSaveFormat save_fmt;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(filepath, &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "empty.csv").string();
+        CSVSingleFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(filepath, load_fmt));
         REQUIRE(loaded.empty());
     }
 
@@ -148,18 +140,16 @@ TEST_CASE("DM - IO - LineData CSV Unit - Single file round-trip", "[LineData][CS
 
         LineData const line_data(input);
 
-        CSVSingleFileLineSaverOptions save_opts;
-        save_opts.filename = "negative.csv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 2;
+        auto const filepath = (test_dir / "negative.csv").string();
+        CSVSingleFileLineSaveFormat save_fmt;
+        save_fmt.precision = 2;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(filepath, &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "negative.csv").string();
+        CSVSingleFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(filepath, load_fmt));
         REQUIRE(loaded.size() == 1);
         verifyLineMatch(input[TimeFrameIndex(1)][0], loaded[TimeFrameIndex(1)][0]);
     }
@@ -180,21 +170,19 @@ TEST_CASE("DM - IO - LineData CSV Unit - Multi file round-trip", "[LineData][CSV
 
         LineData const line_data(input);
 
-        CSVMultiFileLineSaverOptions save_opts;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 2;
-        save_opts.overwrite_existing = true;
+        CSVMultiFileLineSaveFormat save_fmt;
+        save_fmt.precision = 2;
+        save_fmt.overwrite_existing = true;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(test_dir.string(), &line_data, save_fmt);
         REQUIRE(ok);
 
         // Verify file was created
         REQUIRE(std::filesystem::exists(test_dir / "0000042.csv"));
 
-        CSVMultiFileLineLoaderOptions load_opts;
-        load_opts.parent_dir = test_dir.string();
+        CSVMultiFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(test_dir.string(), load_fmt));
         REQUIRE(loaded.size() == 1);
         REQUIRE(loaded.count(TimeFrameIndex(42)) == 1);
         REQUIRE(loaded[TimeFrameIndex(42)].size() == 1);
@@ -212,21 +200,19 @@ TEST_CASE("DM - IO - LineData CSV Unit - Multi file round-trip", "[LineData][CSV
 
         LineData const line_data(input);
 
-        CSVMultiFileLineSaverOptions save_opts;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.precision = 1;
-        save_opts.overwrite_existing = true;
+        CSVMultiFileLineSaveFormat save_fmt;
+        save_fmt.precision = 1;
+        save_fmt.overwrite_existing = true;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(test_dir.string(), &line_data, save_fmt);
         REQUIRE(ok);
 
         REQUIRE(std::filesystem::exists(test_dir / "0000000.csv"));
         REQUIRE(std::filesystem::exists(test_dir / "0000100.csv"));
 
-        CSVMultiFileLineLoaderOptions load_opts;
-        load_opts.parent_dir = test_dir.string();
+        CSVMultiFileLineLoadFormat load_fmt;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(test_dir.string(), load_fmt));
         REQUIRE(loaded.size() == 2);
         verifyLineMatch(input[TimeFrameIndex(0)][0], loaded[TimeFrameIndex(0)][0]);
         verifyLineMatch(input[TimeFrameIndex(100)][0], loaded[TimeFrameIndex(100)][0]);
@@ -241,20 +227,18 @@ TEST_CASE("DM - IO - LineData CSV Unit - Multi file round-trip", "[LineData][CSV
 
         LineData const line_data(input);
 
-        CSVMultiFileLineSaverOptions save_opts;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.save_header = false;
-        save_opts.precision = 1;
-        save_opts.overwrite_existing = true;
+        CSVMultiFileLineSaveFormat save_fmt;
+        save_fmt.has_header = false;
+        save_fmt.precision = 1;
+        save_fmt.overwrite_existing = true;
 
-        bool const ok = save(&line_data, save_opts);
+        bool const ok = save(test_dir.string(), &line_data, save_fmt);
         REQUIRE(ok);
 
-        CSVMultiFileLineLoaderOptions load_opts;
-        load_opts.parent_dir = test_dir.string();
-        load_opts.has_header = false;
+        CSVMultiFileLineLoadFormat load_fmt;
+        load_fmt.has_header = false;
 
-        auto loaded = to_map(load(load_opts));
+        auto loaded = to_map(load(test_dir.string(), load_fmt));
         REQUIRE(loaded.size() == 1);
         verifyLineMatch(input[TimeFrameIndex(7)][0], loaded[TimeFrameIndex(7)][0]);
     }

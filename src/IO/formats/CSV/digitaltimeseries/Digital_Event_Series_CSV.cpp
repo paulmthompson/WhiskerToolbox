@@ -291,38 +291,3 @@ bool save(std::string const & filepath,
     }
     return ok;
 }
-
-std::vector<std::shared_ptr<DigitalEventSeries>> load(CSVEventLoaderOptions const & options) {
-    CSVEventLoadFormat fmt;
-    fmt.delimiter = options.delimiter;
-    fmt.has_header = options.has_header;
-    fmt.event_column = options.event_column;
-    fmt.identifier_column = options.identifier_column;
-    fmt.base_name = options.base_name;
-    fmt.scale = options.scale;
-    fmt.scale_divide = options.scale_divide;
-    return load(options.filepath, fmt);
-}
-
-std::vector<CSVEventMultiFileLoadEntry> load(CSVEventMultiFileLoaderOptions const & options) {
-    CSVEventMultiFileLoadFormat fmt;
-    fmt.delimiter = options.delimiter;
-    fmt.has_header = options.has_header;
-    fmt.event_column = options.event_column;
-    fmt.base_name = options.base_name;
-    fmt.scale = options.scale;
-    fmt.scale_divide = options.scale_divide;
-    fmt.file_pattern = options.file_pattern;
-    return load(options.parent_dir, fmt);
-}
-
-bool save(DigitalEventSeries const * event_data, CSVEventSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVEventSaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.line_delim = opts.line_delim;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    fmt.precision = opts.precision;
-    return save(target_path.string(), event_data, fmt);
-}

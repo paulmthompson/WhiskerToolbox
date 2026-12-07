@@ -152,14 +152,13 @@ TEST_CASE("PointInspector saves data from DataManager", "[PointInspector][save]"
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check point data
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath.string(), load_fmt);
         REQUIRE(loaded.size() == 3);
         REQUIRE(loaded.at(TimeFrameIndex(10)).x == Catch::Approx(100.5f));
         REQUIRE(loaded.at(TimeFrameIndex(10)).y == Catch::Approx(200.5f));

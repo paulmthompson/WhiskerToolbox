@@ -28,11 +28,3 @@ std::shared_ptr<MaskData> load(std::string const & filepath, HDF5MaskLoadFormat 
 
     return mask_data_ptr;
 }
-
-std::shared_ptr<MaskData> load(HDF5MaskLoaderOptions & opts) {
-    HDF5MaskLoadFormat fmt;
-    fmt.frame_key = opts.frame_key;
-    fmt.x_key = opts.x_key;
-    fmt.y_key = opts.y_key;
-    return load(opts.filename, fmt);
-}

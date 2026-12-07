@@ -405,12 +405,11 @@ TEST_CASE("DigitalEventSeriesInspector saves data from DataManager", "[DigitalEv
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check event times
-        CSVEventLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.has_header = true;
-        load_opts.event_column = 0;
+        CSVEventLoadFormat load_fmt;
+        load_fmt.has_header = true;
+        load_fmt.event_column = 0;
 
-        auto loaded_series = load(load_opts);
+        auto loaded_series = load(filepath.string(), load_fmt);
         REQUIRE(loaded_series.size() == 1);
         REQUIRE(loaded_series[0]->size() == 3);
 

@@ -32,16 +32,6 @@ std::string formatExtension(MaskImageFormat fmt) {
     return ".png";
 }
 
-MaskImageFormat parseLegacyImageFormat(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-        return static_cast<char>(std::toupper(c));
-    });
-    if (s == "BMP") return MaskImageFormat::BMP;
-    if (s == "TIFF" || s == "TIF") return MaskImageFormat::TIFF;
-    if (s == "JPG" || s == "JPEG") return MaskImageFormat::JPG;
-    return MaskImageFormat::PNG;
-}
-
 }// namespace
 
 std::shared_ptr<MaskData> load(std::string const & directory_path,
@@ -182,16 +172,6 @@ std::shared_ptr<MaskData> load(std::string const & directory_path,
     return mask_data;
 }
 
-std::shared_ptr<MaskData> load(ImageMaskLoaderOptions const & opts) {
-    ImageMaskLoadFormat fmt;
-    fmt.file_pattern = opts.file_pattern;
-    fmt.filename_prefix = opts.filename_prefix;
-    fmt.frame_number_padding = opts.frame_number_padding;
-    fmt.threshold_value = opts.threshold_value;
-    fmt.invert_mask = opts.invert_mask;
-    return load(opts.directory_path, fmt);
-}
-
 bool save(std::string const & parent_dir,
           MaskData const * mask_data,
           ImageMaskSaveFormat const & format) {
@@ -290,17 +270,4 @@ bool save(std::string const & parent_dir,
                  files_saved, files_skipped);
 
     return !had_error;
-}
-
-bool save(MaskData const * mask_data, ImageMaskSaverOptions const & opts) {
-    ImageMaskSaveFormat fmt;
-    fmt.image_format = parseLegacyImageFormat(opts.image_format);
-    fmt.filename_prefix = opts.filename_prefix;
-    fmt.frame_number_padding = opts.frame_number_padding;
-    fmt.image_width = opts.image_width;
-    fmt.image_height = opts.image_height;
-    fmt.background_value = opts.background_value;
-    fmt.mask_value = opts.mask_value;
-    fmt.overwrite_existing = opts.overwrite_existing;
-    return save(opts.parent_dir, mask_data, fmt);
 }

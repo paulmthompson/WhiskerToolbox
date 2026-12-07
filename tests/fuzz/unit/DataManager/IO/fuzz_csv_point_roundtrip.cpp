@@ -66,28 +66,27 @@ void FuzzCsvPointRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_point";
     std::filesystem::create_directories(temp_dir);
 
-    CSVPointSaverOptions save_opts;
-    save_opts.filename = "fuzz_points.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "frame,x,y";
+    auto const filepath = (temp_dir / "fuzz_points.csv").string();
 
-    bool const save_ok = save(&point_data, save_opts);
+    CSVPointSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "frame,x,y";
+
+    bool const save_ok = save(filepath, &point_data, save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVPointLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_points.csv").string();
-    load_opts.frame_column = 0;
-    load_opts.x_column = 1;
-    load_opts.y_column = 2;
-    load_opts.column_delim = ",";
+    CSVPointLoadFormat load_fmt;
+    load_fmt.frame_column = 0;
+    load_fmt.x_column = 1;
+    load_fmt.y_column = 2;
+    load_fmt.delimiter = ",";
 
-    auto const loaded_map = load(load_opts);
+    auto const loaded_map = load(filepath, load_fmt);
 
     // Compare: same number of frames
     ASSERT_EQ(loaded_map.size(), input_map.size());
@@ -162,27 +161,26 @@ void FuzzCsvPointRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_point_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVPointSaverOptions save_opts;
-    save_opts.filename = "fuzz_points_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = delimiter;
-    save_opts.save_header = false;// Skip header to avoid delimiter in header mismatch
+    auto const filepath = (temp_dir / "fuzz_points_delim.csv").string();
 
-    bool const save_ok = save(&point_data, save_opts);
+    CSVPointSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.has_header = false;// Skip header to avoid delimiter in header mismatch
+
+    bool const save_ok = save(filepath, &point_data, save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVPointLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_points_delim.csv").string();
-    load_opts.frame_column = 0;
-    load_opts.x_column = 1;
-    load_opts.y_column = 2;
+    CSVPointLoadFormat load_fmt;
+    load_fmt.frame_column = 0;
+    load_fmt.x_column = 1;
+    load_fmt.y_column = 2;
     // The loader takes a single char delimiter
-    load_opts.column_delim = delimiter.substr(0, 1);
+    load_fmt.delimiter = delimiter.substr(0, 1);
 
-    auto const loaded_map = load(load_opts);
+    auto const loaded_map = load(filepath, load_fmt);
 
     // With single-char delimiter only, we should get the same data back
     if (delimiter.size() == 1) {

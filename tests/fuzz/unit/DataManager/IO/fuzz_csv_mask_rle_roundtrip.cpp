@@ -85,29 +85,28 @@ void FuzzCsvMaskRleRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_mask_rle";
     std::filesystem::create_directories(temp_dir);
 
-    CSVMaskRLESaverOptions save_opts;
-    save_opts.filename = "fuzz_mask_rle.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.rle_delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Frame,RLE";
+    auto const filepath = (temp_dir / "fuzz_mask_rle.csv").string();
 
-    bool const save_ok = save(mask_data.get(), save_opts);
+    CSVMaskRLESaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.rle_delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Frame,RLE";
+
+    bool const save_ok = save(filepath, mask_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVMaskRLELoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_mask_rle.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.rle_delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.header_identifier = "Frame";
+    CSVMaskRLELoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.rle_delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.header_identifier = "Frame";
 
-    auto loaded_map = load(load_opts);
+    auto loaded_map = load(filepath, load_fmt);
 
     // Collect original frames and their masks for comparison
     std::map<int64_t, std::vector<Point2D<uint32_t>>> original_masks;
@@ -235,26 +234,25 @@ void FuzzCsvMaskRleRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_mask_rle_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVMaskRLESaverOptions save_opts;
-    save_opts.filename = "fuzz_mask_rle_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.rle_delimiter = rle_delimiter;
-    save_opts.save_header = false;
+    auto const filepath = (temp_dir / "fuzz_mask_rle_delim.csv").string();
 
-    bool const save_ok = save(mask_data.get(), save_opts);
+    CSVMaskRLESaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.rle_delimiter = rle_delimiter;
+    save_fmt.has_header = false;
+
+    bool const save_ok = save(filepath, mask_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVMaskRLELoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_mask_rle_delim.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.rle_delimiter = rle_delimiter;
-    load_opts.has_header = false;
+    CSVMaskRLELoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.rle_delimiter = rle_delimiter;
+    load_fmt.has_header = false;
 
-    auto loaded_map = load(load_opts);
+    auto loaded_map = load(filepath, load_fmt);
 
     // Collect original masks
     std::map<int64_t, size_t> original_pixel_counts;

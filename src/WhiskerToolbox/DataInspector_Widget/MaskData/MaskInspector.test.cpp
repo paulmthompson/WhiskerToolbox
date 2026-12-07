@@ -264,10 +264,8 @@ TEST_CASE("MaskInspector saves data from DataManager", "[MaskInspector][save]") 
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check mask data
-        CSVMaskRLELoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-
-        auto loaded = load(load_opts);
+        CSVMaskRLELoadFormat const load_fmt;
+        auto loaded = load(filepath.string(), load_fmt);
         REQUIRE(loaded.size() == 2);// Frames 0 and 10
         REQUIRE(loaded.count(TimeFrameIndex(0)) == 1);
         REQUIRE(loaded.count(TimeFrameIndex(10)) == 1);

@@ -1761,30 +1761,30 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                 if (item["format"] == "multi_column_binary") {
                     // Load TimeFrame from multi-column binary CSV file
-                    MultiColumnBinaryCSVTimeFrameOptions opts;
-                    opts.filepath = file_path;
+                    MultiColumnBinaryCSVTimeFrameFormat fmt;
 
                     // Parse optional fields from JSON
                     if (item.contains("header_lines_to_skip")) {
-                        opts.header_lines_to_skip = item["header_lines_to_skip"].get<int>();
+                        fmt.header_lines_to_skip = item["header_lines_to_skip"].get<int>();
                     }
                     if (item.contains("time_column")) {
-                        opts.time_column = item["time_column"].get<int>();
+                        fmt.time_column = item["time_column"].get<int>();
                     }
                     if (item.contains("delimiter")) {
-                        opts.delimiter = item["delimiter"].get<std::string>();
+                        fmt.delimiter = item["delimiter"].get<std::string>();
                     }
                     if (item.contains("sampling_rate")) {
-                        opts.sampling_rate = item["sampling_rate"].get<double>();
+                        fmt.sampling_rate = item["sampling_rate"].get<double>();
                     }
 
-                    if (auto err = validate(opts)) {
+                    if (fmt.header_lines_to_skip.value < 0 || fmt.time_column.value < 0 ||
+                        fmt.delimiter.value.empty() || fmt.sampling_rate.value < 0.0) {
                         std::cerr << "Error: Invalid multi-column binary CSV options for "
-                                  << name << ": " << *err << std::endl;
-                    } else if (auto timeframe = load(opts)) {
+                                  << name << std::endl;
+                    } else if (auto timeframe = load(file_path, fmt)) {
                         dm->setTime(TimeKey(name), timeframe, true);
                         std::cout << "Created TimeFrame '" << name << "' from multi-column binary CSV "
-                                  << "(sampling rate: " << opts.sampling_rate << " Hz)" << std::endl;
+                                  << "(sampling rate: " << fmt.sampling_rate.value << " Hz)" << std::endl;
                     } else {
                         std::cerr << "Error: Failed to create TimeFrame from multi-column binary CSV for "
                                   << name << std::endl;
