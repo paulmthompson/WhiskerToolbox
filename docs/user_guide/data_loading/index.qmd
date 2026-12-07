@@ -9,28 +9,29 @@ Neuralyzer supports loading diverse data types commonly used in systems neurosci
 
 Data can be loaded through:
 
-1. **Data Import Widget** - Unified interface for importing all data types via **Modules → Data Import**
-2. **JSON configuration files** - Reproducible, scriptable data loading for batch workflows
+1. **Data Import Widget** - Unified, schema-driven interface for importing `TimeFrame` clocks and all standard data types via **File → Import Data**
+2. **Command Sequence & JSON files** - Reproducible, portable JSON workflows recorded from the GUI via **Modules → Command Log** or written manually (see [Recording & Replaying Data Sessions](command_recording_replay.qmd) and [JSON Loading](JSON_loading.qmd))
 
 ## Using the Data Import Widget
 
-The **Data Import Widget** provides a unified interface for loading all supported data types. Access it via **Modules → Data Import** from the main menu.
+The **Data Import Widget** provides a unified interface for loading `TimeFrame` clocks and all supported data types. Access it via **File → Import Data** from the main menu.
 
 ### Features
 
-- **Type Selection**: Choose the data type you want to import (Lines, Masks, Points, Analog, Events, Intervals, Tensors)
-- **Format Selection**: Each data type supports multiple file formats (CSV, HDF5, Binary, LMDB, etc.)
-- **Preview**: Many loaders show a preview of the data before importing
-- **Scaling Options**: Apply coordinate scaling for spatial data types
-- **State Persistence**: The widget remembers your last used directory and format preferences
+- **Type Selection**: Choose `Time Frame`, `Analog Time Series`, `Digital Event Series`, `Digital Interval Series`, `Line Data`, `Mask Data`, `Point Data`, or `Tensor Data`
+- **Time Frame Clock Selection**: Associate imported data with any loaded `TimeFrame` clock (kept automatically synchronized as new clocks are loaded)
+- **Format Selection**: Dynamically lists all registered formats for the selected type (CSV, Multi-File CSV, Binary, HDF5, CapnProto, OpenCV images, NumPy, Spike2, etc.) with auto-generated format options
+- **Scaling Options**: Apply coordinate scaling for spatial data types (`Points`, `Lines`, `Masks`) via a recorded `ChangeImageSize` command
+- **Automatic Command Recording**: Every import and scaling action is recorded in **Modules → Command Log** so your session can be saved and replayed
 
 ### Workflow
 
-1. Open the widget via **Modules → Data Import**
-2. Select your data type from the dropdown
-3. Choose the appropriate file format
-4. Configure format-specific options (columns, datasets, scaling)
-5. Click "Import" to load the data into the DataManager
+1. Open the widget via **File → Import Data**
+2. Select your data type from the dropdown (import a **Time Frame** first if your signals use a custom clock)
+3. Enter a **Data Key**, select the target **Time Frame** (for non-TimeFrame data), and choose the **Format**
+4. Click **Browse...** to select the input file or directory and configure format-specific options
+5. Optionally enable coordinate scaling for spatial types (`Points`, `Lines`, `Masks`)
+6. Click **Load Data** to import into the DataManager
 
 ::: {.callout-tip}
 ## Passive Type Awareness

@@ -32,6 +32,13 @@ src/WhiskerToolbox/CommandLog_Widget/
   via `rfl::json::write()`, and copies to the system clipboard. The resulting
   JSON is a valid `CommandSequenceDescriptor` that can be pasted into a
   Catch2 golden trace test.
+- **Save JSON...**: Prompts for a `.json` destination, calls
+  `commands::relativizeSequencePaths()` against the target directory so paths inside
+  that folder become portable relative paths, and writes pretty-printed JSON.
+- **Replay JSON...**: Prompts for a `CommandSequenceDescriptor` `.json` file, calls
+  `commands::resolveSequenceRelativePaths()` against the file's parent directory,
+  and executes the sequence against the injected `DataManager` via
+  `commands::executeSequence()`.
 - **Clear**: Resets the recorder and clears the displayed list.
 - **Auto-refresh**: A 500ms poll timer incrementally appends new entries
   without rebuilding the entire list.
@@ -46,8 +53,9 @@ The widget follows the standard EditorState registration pattern:
 
 - `CommandLogState` is a minimal `EditorState` subclass with no meaningful
   persistent configuration beyond instance identity.
-- `CommandLogWidget` takes a non-owning `CommandRecorder*` (from `MainWindow`)
-  and polls it for new entries.
+- `CommandLogWidget` takes a non-owning `CommandRecorder*` and an optional
+  `std::shared_ptr<DataManager>` (from `MainWindow`) for sequence replay, and
+  polls the recorder for new entries.
 - Registration uses `Zone::Right`, single-instance, no properties panel.
 
 ## Relationship to Action Journal

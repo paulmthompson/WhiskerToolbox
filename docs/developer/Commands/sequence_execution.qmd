@@ -117,6 +117,32 @@ Static variable `whisker` is resolved from `variables`. Runtime variables `start
 `end_frame` come from `CommandContext::runtime_variables` (e.g., populated by the triage
 session).
 
+## Portable Path Helpers
+
+```cpp
+CommandSequenceDescriptor resolveSequenceRelativePaths(
+    CommandSequenceDescriptor const & seq,
+    std::filesystem::path const & base_dir);
+
+CommandSequenceDescriptor relativizeSequencePaths(
+    CommandSequenceDescriptor const & seq,
+    std::filesystem::path const & base_dir);
+```
+
+Individual commands (`LoadData`, `SaveData`) and format loaders/savers always take
+concrete file/directory paths and never know about `base_dir`. Portability is handled
+exclusively at the sequence boundary:
+
+- **`resolveSequenceRelativePaths(seq, base_dir)`** rewrites relative `LoadData.filepath`
+  and `SaveData.path` values (including nested `ForEachKey` sub-commands) against `base_dir`
+  (typically the parent directory of the loaded `.json` file). Used by
+  `MainWindow::_loadJSONFromFile()`, `CommandLogWidget`, and `JsonPipelineRunner`.
+- **`relativizeSequencePaths(seq, base_dir)`** converts absolute paths that lie inside
+  `base_dir` into portable relative paths (leaving external paths untouched). Used by
+  `CommandLogWidget` when exporting recorded sessions via **Save JSON...**.
+- Both helpers leave strings containing `${...}` template placeholders untouched so
+  variable-templated sequences continue to work via `seq.variables` / `ctx.runtime_variables`.
+
 ## Tests
 
 Test file: `src/Commands/Core/VariableSubstitution.test.cpp`
