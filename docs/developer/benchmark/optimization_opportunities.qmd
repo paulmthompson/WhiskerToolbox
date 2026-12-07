@@ -1,0 +1,61 @@
+---
+title: "Benchmark-Identified Optimization Opportunities"
+format: html
+---
+
+This document records concrete performance and asymptotic-complexity improvements surfaced by the `benchmark/` regression suite, along with measurement hygiene lessons learned while building it.
+
+## Benchmarking Hygiene Rule: Always Attach `EntityRegistry`
+
+> [!IMPORTANT]
+> Any benchmark or complexity contract that constructs `RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`) or `DigitalEventSeries` / `DigitalIntervalSeries` **must attach an `EntityRegistry`** via `setIdentityContext("bench_key", &registry)` (or create the object through `DataManager`).
+
+**Why:** Without an attached `EntityRegistry`, `addAtTime()` / `addEvent()` assigns `EntityId(0)` to every single entry. That causes the internal `_entity_to_index` (`std::unordered_map<EntityId, size_t>`) to overwrite key `0` repeatedly and stay at size `1`, completely hiding map node allocations and rehashes.
+
+In our Phase 1 run (`N = 16,384` monotonic `Point2D<float>` appends):
+- `PointData::addAtTime` **without** `EntityRegistry`: **3.94 ms** (~241 ns/entry)
+- `OwningRaggedStorage::append` **with** unique `EntityId`s: **17.04 ms** (~1,040 ns/entry) — **4.3× slower!**
+
+Always attach a real `EntityRegistry` so benchmarks reflect actual `DataManager` workload costs.
+
+---
+
+## Optimization Opportunities Backlog
+
+### 1. Monotonic Append Fast Path (`emplace_hint`) in Ragged Storage ($O(N \log N) \to O(N)$)
+
+- **Locations:**
+  - `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedStorage.hpp` (`OwningRaggedStorage::_insertEntry`)
+  - `src/DataObjects/AnalogTimeSeries/storage/RaggedAnalogStorage.hpp` (`OwningRaggedAnalogStorage::_insertValuesAtTime`)
+- **Current behavior:** Every monotonic `append()` performs **three separate $O(\log N)$ tree lookups** into `std::map<TimeFrameIndex, std::pair<size_t, size_t>> _time_ranges`:
+  1. `_resolveInsertIndex(time)` calls `_time_ranges.find(time)`
+  2. `_time_ranges.find(time)` is called a second time after `push_back`
+  3. `_time_ranges[time] = {insert_idx, insert_idx + count}` performs a third lookup + insertion
+- **Proposed optimization:**
+  - Fast path for monotonic append: check `if (_time_ranges.empty() || time > _time_ranges.rbegin()->first)` in $O(1)$ and insert with `_time_ranges.emplace_hint(_time_ranges.end(), time, ...)` — **amortized $O(1)$ per insert** ($O(N)$ total for monotonic loads!).
+  - Fast path for same-as-last time: `if (!_time_ranges.empty() && time == _time_ranges.rbegin()->first)` extends `_time_ranges.rbegin()->second.second` in $O(1)$ with zero tree traversal.
+  - Non-monotonic path: keep a single `_time_ranges.find(time)` iterator instead of repeating lookups.
+- **Expected impact:** Drops `BM_RaggedAnalog_AppendMonotonic`, `BM_RaggedStorage_AppendMonotonic`, and `BM_PointData_AddMonotonic` from `NlgN` to `N` (and enables tightening their ceilings in `benchmark/check_complexity.py` to `"N"`).
+
+### 2. Monotonic Tail Check in `OwningDigitalEventStorage::addEvent`
+
+- **Location:** `src/DataObjects/DigitalTimeSeries/storage/OwningDigitalEventStorage.cpp` (`addEvent`)
+- **Current behavior:** Calls `std::ranges::lower_bound(_events, time)` ($O(\log N)$) on every single insert, even when loading events in strictly ascending timestamp order.
+- **Proposed optimization:** Check `if (_events.empty() || time > _events.back())` first to append directly in $O(1)$ without binary search.
+
+### 3. `_entity_to_index` (`std::unordered_map`) Overhead on Ragged & Event Bulk Inserts
+
+- **Locations:**
+  - `OwningRaggedStorage::_entity_to_index` (`std::unordered_map<EntityId, size_t>`)
+  - `OwningDigitalEventStorage::_entity_id_to_index` (`std::unordered_map<EntityId, size_t>`)
+  - `OwningDigitalIntervalStorage::_entity_id_to_index`
+- **Finding:** Accounted for **~77% of total insert time** in `BM_RaggedStorage_AppendMonotonic` (~13.1 ms of 17.0 ms for 16,384 unique `EntityId`s) due to 1 heap node allocation per element + bucket rehashes.
+- **Options to explore:**
+  1. **Lazy index construction:** Build `_entity_to_index` on demand on the first `getByEntityId` / `removeByEntityId` lookup (most load/plot/transform workflows only iterate sequentially or query by time and never look up by `EntityId`).
+  2. **Flat / open-addressed hash map** (e.g. `absl::flat_hash_map` or `ankerl::unordered_dense::map`) to eliminate per-entry node allocations while keeping eager $O(1)$ lookups.
+
+### 4. `ObserverData::notifyObservers` Map Copy Overhead
+
+- **Location:** `src/Observer/Observer_Data.cpp` (`ObserverData::notifyObservers`)
+- **Finding:** `BM_ObserverData_NotifyFanOut` scales cleanly as $O(N)$ (`234.69 N`, 2.5% RMS), but the constant factor (~235 ns per empty callback) is dominated by copying the entire `std::map<CallbackID, std::function<void()>>` (allocating $N$ tree nodes on every notification for re-entrancy safety).
+- **Proposed optimization:** Store observers in a flat `std::vector<std::pair<CallbackID, std::function<void()>>>` — still $O(N)$, still copy-safe for re-entrancy, with 1 contiguous snapshot allocation instead of $N$ tree-node allocations (~5–10× lower constant factor).

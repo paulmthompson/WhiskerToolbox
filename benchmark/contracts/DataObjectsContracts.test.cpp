@@ -19,6 +19,7 @@
 #include "CoreGeometry/points.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalEventStorage.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -288,19 +289,25 @@ TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
-    auto run_add = [](std::size_t n) {
-        PointData points;
-        for (std::size_t i = 0; i < n; ++i) {
-            points.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
-                    Point2D<float>{static_cast<float>(i), static_cast<float>(i) * 0.5f},
-                    NotifyObservers::No);
-        }
-        return points;
+    auto measure_for = [](std::size_t n) {
+        // Always attach an EntityRegistry so entries receive unique EntityIds
+        // (matching real DataManager usage instead of colliding on EntityId(0)).
+        EntityRegistry registry;
+        return measureAllocations([&] {
+            PointData points;
+            points.setIdentityContext("bench_points", &registry);
+            for (std::size_t i = 0; i < n; ++i) {
+                points.addAtTime(
+                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        Point2D<float>{static_cast<float>(i), static_cast<float>(i) * 0.5f},
+                        NotifyObservers::No);
+            }
+            return points;
+        });
     };
 
-    auto const small = measureAllocations([&] { return run_add(kSmallN); });
-    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+    auto const small = measure_for(kSmallN);
+    auto const large = measure_for(kLargeN);
 
     double const bytes_ratio =
             static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
@@ -317,20 +324,24 @@ TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
-    auto run_add = [](std::size_t n) {
-        LineData lines;
-        for (std::size_t i = 0; i < n; ++i) {
-            Line2D line({Point2D<float>{0.0f, 0.0f}, Point2D<float>{1.0f, 1.0f}});
-            lines.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
-                    std::move(line),
-                    NotifyObservers::No);
-        }
-        return lines;
+    auto measure_for = [](std::size_t n) {
+        EntityRegistry registry;
+        return measureAllocations([&] {
+            LineData lines;
+            lines.setIdentityContext("bench_lines", &registry);
+            for (std::size_t i = 0; i < n; ++i) {
+                Line2D line({Point2D<float>{0.0f, 0.0f}, Point2D<float>{1.0f, 1.0f}});
+                lines.addAtTime(
+                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        std::move(line),
+                        NotifyObservers::No);
+            }
+            return lines;
+        });
     };
 
-    auto const small = measureAllocations([&] { return run_add(kSmallN); });
-    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+    auto const small = measure_for(kSmallN);
+    auto const large = measure_for(kLargeN);
 
     double const bytes_ratio =
             static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
@@ -347,20 +358,24 @@ TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
-    auto run_add = [](std::size_t n) {
-        MaskData masks;
-        for (std::size_t i = 0; i < n; ++i) {
-            Mask2D mask({Point2D<uint32_t>{1, 2}, Point2D<uint32_t>{3, 4}});
-            masks.addAtTime(
-                    TimeFrameIndex{static_cast<std::int64_t>(i)},
-                    std::move(mask),
-                    NotifyObservers::No);
-        }
-        return masks;
+    auto measure_for = [](std::size_t n) {
+        EntityRegistry registry;
+        return measureAllocations([&] {
+            MaskData masks;
+            masks.setIdentityContext("bench_masks", &registry);
+            for (std::size_t i = 0; i < n; ++i) {
+                Mask2D mask({Point2D<uint32_t>{1, 2}, Point2D<uint32_t>{3, 4}});
+                masks.addAtTime(
+                        TimeFrameIndex{static_cast<std::int64_t>(i)},
+                        std::move(mask),
+                        NotifyObservers::No);
+            }
+            return masks;
+        });
     };
 
-    auto const small = measureAllocations([&] { return run_add(kSmallN); });
-    auto const large = measureAllocations([&] { return run_add(kLargeN); });
+    auto const small = measure_for(kSmallN);
+    auto const large = measure_for(kLargeN);
 
     double const bytes_ratio =
             static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);

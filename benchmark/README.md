@@ -28,4 +28,5 @@ Enabled via `-DENABLE_BENCHMARK=ON`. Designed to run locally in **under 10 secon
 ## Adding a New Target
 
 1. **Allocation / copy contract:** Add a `TEST_CASE` under `benchmark/contracts/` using `wt_benchmark::measureAllocations` or `wt_benchmark::CountedValue`.
-2. **Time scaling contract:** Add a `BENCHMARK(...)` under `benchmark/scaling/` using `->RangeMultiplier(4)->Range(64, 16384)->Complexity()` and `state.SetComplexityN(n)`. If the expected ceiling is tighter than `NlgN` (e.g. `N`), register it in `BENCHMARK_CEILINGS` inside `benchmark/check_complexity.py`.
+2. **Time scaling contract:** Add a `BENCHMARK(...)` under `benchmark/scaling/` using `->RangeMultiplier(4)->Range(64, 16384)->Complexity()` and `state.SetComplexityN(n)`. Register every benchmark's explicit Big-O ceiling in `BENCHMARK_CEILINGS` inside `benchmark/check_complexity.py`.
+3. **Always attach an `EntityRegistry`:** When benchmarking `PointData`, `LineData`, `MaskData`, or digital series, call `setIdentityContext("bench_key", &registry)` so every entry receives a unique `EntityId` (matching real `DataManager` workloads rather than colliding on `EntityId(0)`).

@@ -27,11 +27,21 @@ BIG_O_RANK: dict[str, int] = {
     "N^3": 5,
 }
 
-# Optional per-benchmark maximum allowed Big-O overrides (defaults to "NlgN").
+# Explicit maximum allowed Big-O class per benchmark.
+# Every benchmark should be listed here so ceilings are intentional and visible.
 DEFAULT_MAX_BIG_O = "NlgN"
 BENCHMARK_CEILINGS: dict[str, str] = {
+    # Strict O(N) contracts (flat vector / sequential loops with no tree/binary search)
+    "BM_RaggedAnalog_AppendSameTime": "N",
     "BM_AnalogTimeSeries_SpanSum": "N",
     "BM_ObserverData_NotifyFanOut": "N",
+    # O(N lg N) contracts (std::map _time_ranges or lower_bound binary search per insert)
+    "BM_RaggedAnalog_AppendMonotonic": "NlgN",
+    "BM_RaggedStorage_AppendMonotonic": "NlgN",
+    "BM_RaggedStorage_QueryByTime": "NlgN",
+    "BM_DigitalEvent_AddMonotonic": "NlgN",
+    "BM_DigitalInterval_AddMonotonic": "NlgN",
+    "BM_PointData_AddMonotonic": "NlgN",
 }
 
 

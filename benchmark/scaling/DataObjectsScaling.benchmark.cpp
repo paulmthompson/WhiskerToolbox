@@ -13,6 +13,7 @@
 #include "CoreGeometry/points.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalEventStorage.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -141,7 +142,12 @@ BENCHMARK(BM_DigitalInterval_AddMonotonic)
 void BM_PointData_AddMonotonic(benchmark::State & state) {
     auto const n = state.range(0);
     for (auto _: state) {
+        // Attach an EntityRegistry so every entry gets a unique EntityId,
+        // matching real DataManager usage (without it, all entries collide on
+        // EntityId(0) and hide _entity_to_index map growth).
+        EntityRegistry registry;
         PointData points;
+        points.setIdentityContext("bench_points", &registry);
         for (std::int64_t i = 0; i < n; ++i) {
             points.addAtTime(
                     TimeFrameIndex{i},

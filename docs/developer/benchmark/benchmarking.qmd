@@ -72,7 +72,10 @@ static void BM_MyOperation(benchmark::State & state) {
 BENCHMARK(BM_MyOperation)->RangeMultiplier(4)->Range(64, 16384)->Complexity();
 ```
 
-Register the new `.cpp` in `benchmark/CMakeLists.txt` (and add an entry to `BENCHMARK_CEILINGS` in `benchmark/check_complexity.py` if the contract is tighter than `NlgN`, e.g. `N`).
+Register the new `.cpp` in `benchmark/CMakeLists.txt` (and add an entry to `BENCHMARK_CEILINGS` in `benchmark/check_complexity.py` so every benchmark has an explicit contract).
+
+> [!IMPORTANT]
+> **Always attach an `EntityRegistry`** when benchmarking `RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`) or digital series via `setIdentityContext("bench_key", &registry)`. Without it, all entries collide on `EntityId(0)` and hide `_entity_to_index` map growth (see [optimization_opportunities.qmd](optimization_opportunities.qmd)).
 
 ## Google Benchmark Features
 
