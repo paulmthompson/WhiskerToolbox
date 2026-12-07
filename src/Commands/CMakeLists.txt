@@ -55,6 +55,8 @@ set(COMMAND_SOURCES
         IO/SavePathResolver.cpp
         IO/LoadData.hpp
         IO/LoadData.cpp
+        IO/LoadConfigBuilder.hpp
+        IO/LoadConfigBuilder.cpp
 
 )
 
