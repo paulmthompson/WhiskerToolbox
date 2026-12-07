@@ -39,10 +39,12 @@ public:
     void updatePreview(std::string const & filepath,
                        DM_DataType data_type,
                        std::string const & format,
+                       ParameterSchema const & schema,
                        nlohmann::json const & format_options) override {
         last_filepath = filepath;
         last_data_type = data_type;
         last_format = format;
+        last_schema = schema;
         last_options = format_options;
         ++update_count;
     }
@@ -61,6 +63,7 @@ public:
     std::string last_filepath;
     DM_DataType last_data_type = DM_DataType::Unknown;
     std::string last_format;
+    ParameterSchema last_schema;
     nlohmann::json last_options;
     int update_count = 0;
     int clear_count = 0;
@@ -118,11 +121,14 @@ TEST_CASE("ImportPreviewRegistry supports multi-format aliases, instantiation, a
     REQUIRE(mock != nullptr);
     CHECK(mock->tag() == "csv_panel");
 
-    mock->updatePreview("/tmp/test.csv", DM_DataType::Points, "dlc_csv", nlohmann::json{{"delimiter", ","}});
+    ParameterSchema sample_schema;
+    sample_schema.params_type_name = "TestCSVParams";
+    mock->updatePreview("/tmp/test.csv", DM_DataType::Points, "dlc_csv", sample_schema, nlohmann::json{{"delimiter", ","}});
     CHECK(mock->update_count == 1);
     CHECK(mock->last_filepath == "/tmp/test.csv");
     CHECK(mock->last_data_type == DM_DataType::Points);
     CHECK(mock->last_format == "dlc_csv");
+    CHECK(mock->last_schema.params_type_name == "TestCSVParams");
     CHECK(mock->last_options["delimiter"] == ",");
 
     nlohmann::json received_patch;

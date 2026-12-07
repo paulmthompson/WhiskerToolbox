@@ -7,6 +7,7 @@
  */
 
 #include "DataTypeEnum/DM_DataType.hpp"
+#include "ParameterSchema/ParameterSchema.hpp"
 
 #include <QWidget>
 #include <nlohmann/json.hpp>
@@ -16,12 +17,13 @@
 namespace ImportPreview {
 
 /**
- * @brief Base interface for embedded, format-specific file preview panels inside GenericDataImport_Widget.
+ * @brief Base interface for embedded, format-specific file preview panels inside DataImportViewWidget.
  *
  * Format libraries (CSV, Binary, NumPy, Directory, optional HDF5, etc.) subclass this widget
- * to provide Excel-style live file inspection driven by the current filepath and AutoParamWidget
- * JSON configuration. Panels may also emit suggestedParametersChanged() to push interactive
- * picks (e.g. HDF5 dataset paths or clicked columns) back into AutoParamWidget.
+ * to provide Excel-style live file inspection driven by the current filepath, active
+ * ParameterSchema, and AutoParamWidget JSON configuration. Panels may also emit
+ * suggestedParametersChanged() to push interactive picks (e.g. HDF5 dataset paths or clicked
+ * columns) back into AutoParamWidget.
  */
 class IImportPreviewPanel : public QWidget {
     Q_OBJECT
@@ -36,11 +38,14 @@ public:
      * @param filepath       Path to the input file or directory.
      * @param data_type      Target DM_DataType being imported.
      * @param format         LoaderRegistry format identifier (e.g. "csv", "binary", "hdf5").
+     * @param schema         ParameterSchema of the active format loader (enables schema-driven
+     *                       column/dataset highlighting and two-way field assignment).
      * @param format_options Current JSON parameters from AutoParamWidget.
      */
     virtual void updatePreview(std::string const & filepath,
                                DM_DataType data_type,
                                std::string const & format,
+                               ParameterSchema const & schema,
                                nlohmann::json const & format_options) = 0;
 
     /**

@@ -6,9 +6,14 @@
 #include "DataImport_Widget/GenericDataImport_Widget.hpp"
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
+#include "DataImport_Widget/DataImportViewWidget.hpp"
+#include "DataImport_Widget/DataImportWidgetRegistration.hpp"
 #include "DataImport_Widget/DataImportWidgetState.hpp"
 #include "DataImport_Widget/DataImport_Widget.hpp"
+#include "DataInspector_Widget/Inspectors/BaseDataView.hpp"
+#include "DataInspector_Widget/PointData/PointTableView.hpp"
 #include "DataManager/DataManager.hpp"
+#include "EditorState/EditorRegistry.hpp"
 #include "EditorState/SelectionContext.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
@@ -22,6 +27,8 @@
 #include <QCheckBox>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTabWidget>
+#include <QTableView>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -87,7 +94,7 @@ TEST_CASE("GenericDataImport_Widget populates all 8 standard data types from Loa
 
     for (auto const & spec: kSpecs) {
         INFO("Data type: " << spec.name);
-        GenericDataImport_Widget widget(spec.dm_type, QString::fromLatin1(spec.name), dm);
+        GenericDataImport_Widget const widget(spec.dm_type, QString::fromLatin1(spec.name), dm);
 
         auto const expected_formats =
                 LoaderRegistry::getInstance().getSupportedLoadFormats(spec.dm_type);
@@ -137,7 +144,7 @@ TEST_CASE("GenericDataImport_Widget imports TimeFrame and records LoadData comma
     widget.setDataKey(QStringLiteral("master_clock"));
     widget.setFilePath(QString::fromStdString(bin_path.string()));
 
-    QSignalSpy spy(&widget, &GenericDataImport_Widget::importCompleted);
+    QSignalSpy const spy(&widget, &GenericDataImport_Widget::importCompleted);
     REQUIRE(widget.executeImport());
 
     REQUIRE(spy.count() == 1);
@@ -232,7 +239,7 @@ TEST_CASE("DataImport_Widget routes standard types to GenericDataImport_Widget a
     SelectionContext selection_context;
     commands::CommandRecorder recorder;
 
-    DataImport_Widget container(state, dm, &selection_context, nullptr, &recorder);
+    DataImport_Widget const container(state, dm, &selection_context, nullptr, &recorder);
     state->setSelectedImportType(QStringLiteral("AnalogTimeSeries"));
 
     auto * generic = container.currentGenericWidget();
@@ -242,7 +249,7 @@ TEST_CASE("DataImport_Widget routes standard types to GenericDataImport_Widget a
     generic->setFilePath(QString::fromStdString(csv_path.string()));
     REQUIRE(generic->autoParamWidget()->fromJson(R"({"delimiter": ",", "has_header": false, "single_column_format": false, "time_column": 0, "data_column": 1})"));
 
-    QSignalSpy spy(&container, &DataImport_Widget::importCompleted);
+    QSignalSpy const spy(&container, &DataImport_Widget::importCompleted);
     REQUIRE(generic->executeImport());
 
     REQUIRE(spy.count() == 1);
@@ -252,8 +259,8 @@ TEST_CASE("DataImport_Widget routes standard types to GenericDataImport_Widget a
     CHECK(recorder.trace().at(0).command_name == "LoadData");
 }
 
-TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges suggested parameters",
-          "[DataImport_Widget][GenericDataImport_Widget][ImportPreview]") {
+TEST_CASE("DataImportViewWidget hosts cached source preview panels with schema and merges suggestions",
+          "[DataImport_Widget][DataImportViewWidget][ImportPreview]") {
     class MockPanel : public ImportPreview::IImportPreviewPanel {
     public:
         using IImportPreviewPanel::IImportPreviewPanel;
@@ -261,10 +268,12 @@ TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges sugge
         void updatePreview(std::string const & filepath,
                            DM_DataType data_type,
                            std::string const & format,
+                           ParameterSchema const & schema,
                            nlohmann::json const & format_options) override {
             last_filepath = filepath;
             last_type = data_type;
             last_format = format;
+            last_schema = schema;
             last_options = format_options;
             ++update_count;
         }
@@ -281,6 +290,7 @@ TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges sugge
         std::string last_filepath;
         DM_DataType last_type = DM_DataType::Unknown;
         std::string last_format;
+        ParameterSchema last_schema;
         nlohmann::json last_options;
         int update_count = 0;
         int clear_count = 0;
@@ -302,21 +312,31 @@ TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges sugge
     registerInternalLoaders();
     auto dm = std::make_shared<DataManager>();
     GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm);
-    REQUIRE(widget.selectFormat(QStringLiteral("csv")));
+    DataImportViewWidget view;
 
-    // Empty filepath -> preview stays hidden and panel is cleared
-    CHECK_FALSE(widget.isPreviewVisible());
-    auto * panel_csv = dynamic_cast<MockPanel *>(widget.activePreviewPanel());
+    QObject::connect(&widget, &GenericDataImport_Widget::previewContextChanged,
+                     &view, &DataImportViewWidget::updateSourcePreview);
+    QObject::connect(&view, &DataImportViewWidget::suggestedParametersChanged,
+                     &widget, &GenericDataImport_Widget::applySuggestedParameters);
+
+    REQUIRE(widget.selectFormat(QStringLiteral("csv")));
+    widget.refreshPreviewNow();
+
+    // Empty filepath -> placeholder shown and panel cleared
+    CHECK_FALSE(view.isSourcePreviewActive());
+    auto * panel_csv = dynamic_cast<MockPanel *>(view.activePreviewPanel());
     REQUIRE(panel_csv != nullptr);
 
-    // Set filepath -> immediate refresh displays preview and passes options
+    // Set filepath -> immediate refresh activates preview panel and passes ParameterSchema + options
     widget.setFilePath(QStringLiteral("/tmp/example_points.csv"));
     widget.refreshPreviewNow();
-    CHECK(widget.isPreviewVisible());
+    CHECK(view.isSourcePreviewActive());
+    CHECK(view.tabWidget()->currentIndex() == 0);
     CHECK(panel_csv->update_count >= 1);
     CHECK(panel_csv->last_filepath == "/tmp/example_points.csv");
     CHECK(panel_csv->last_type == DM_DataType::Points);
     CHECK(panel_csv->last_format == "csv");
+    CHECK_FALSE(panel_csv->last_schema.fields.empty());
 
     // Two-way suggestion merges into AutoParamWidget without triggering a feedback loop
     int const updates_before = panel_csv->update_count;
@@ -331,12 +351,12 @@ TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges sugge
 
     // Switching to another format under the same panel_id reuses the cached panel instance
     REQUIRE(widget.selectFormat(QStringLiteral("dlc_csv")));
-    CHECK(widget.activePreviewPanel() == panel_csv);
+    CHECK(view.activePreviewPanel() == panel_csv);
     CHECK(panel_csv->last_format == "dlc_csv");
 }
 
-TEST_CASE("GenericDataImport_Widget testParameters runs dry-run without mutating DataManager or CommandRecorder",
-          "[DataImport_Widget][GenericDataImport_Widget][TestParameters]") {
+TEST_CASE("GenericDataImport_Widget testParameters populates DataImportViewWidget Data Preview without mutating DataManager",
+          "[DataImport_Widget][DataImportViewWidget][TestParameters]") {
     registerInternalLoaders();
     TempDirGuard const temp("test_params");
     auto const csv_path = temp.dir / "sample_pts.csv";
@@ -351,13 +371,19 @@ TEST_CASE("GenericDataImport_Widget testParameters runs dry-run without mutating
     auto const initial_key_count = dm->getAllKeys().size();
     commands::CommandRecorder recorder;
     GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+    DataImportViewWidget view;
+
+    QObject::connect(&widget, &GenericDataImport_Widget::testResultReady,
+                     &view, &DataImportViewWidget::showTestResult);
+    QObject::connect(&widget, &GenericDataImport_Widget::testFailed,
+                     &view, &DataImportViewWidget::showTestError);
 
     REQUIRE(widget.selectFormat(QStringLiteral("csv")));
     widget.setDataKey(QStringLiteral("dry_run_pts"));
     widget.setFilePath(QString::fromStdString(csv_path.string()));
     REQUIRE(widget.autoParamWidget()->fromJson(R"({"delimiter": ","})"));
 
-    // Valid dry run succeeds and reports parsed counts without mutating DM or recorder
+    // Valid dry run succeeds, switches view to Data Preview tab, and binds detached PointTableView
     REQUIRE(widget.testParameters());
     CHECK(widget.statusText().contains(QStringLiteral("Test OK")));
     CHECK(widget.statusText().contains(QStringLiteral("3 point(s)")));
@@ -365,10 +391,36 @@ TEST_CASE("GenericDataImport_Widget testParameters runs dry-run without mutating
     CHECK_FALSE(dm->getDataVariant("dry_run_pts").has_value());
     CHECK(recorder.empty());
 
-    // Nonexistent file fails cleanly with error banner and leaves DM untouched
+    CHECK(view.tabWidget()->currentIndex() == 1);
+    CHECK(view.batchObjectCount() == 1);
+    auto * pt_view = dynamic_cast<PointTableView *>(view.activeDataView());
+    REQUIRE(pt_view != nullptr);
+    CHECK(pt_view->isDetached());
+    CHECK(pt_view->displayLabel() == "dry_run_pts");
+    CHECK(pt_view->tableView()->model()->rowCount() == 3);
+
+    // Multi-object batch switching works cleanly on DataImportViewWidget
+    auto pts_a = std::make_shared<PointData>();
+    pts_a->addAtTime(TimeFrameIndex(0), Point2D<float>{1.0F, 2.0F}, NotifyObservers::No);
+    auto pts_b = std::make_shared<PointData>();
+    pts_b->addAtTime(TimeFrameIndex(0), Point2D<float>{3.0F, 4.0F}, NotifyObservers::No);
+    pts_b->addAtTime(TimeFrameIndex(1), Point2D<float>{5.0F, 6.0F}, NotifyObservers::No);
+    std::vector<LoadResult> batch_items;
+    batch_items.emplace_back(LoadedDataVariant{pts_a}, "nose");
+    batch_items.emplace_back(LoadedDataVariant{pts_b}, "tail");
+    view.showTestResult(DM_DataType::Points, BatchLoadResult::fromVector(std::move(batch_items)));
+    CHECK(view.batchObjectCount() == 2);
+    CHECK(pt_view->tableView()->model()->rowCount() == 1);
+    view.selectBatchObject(1);
+    CHECK(pt_view->displayLabel() == "tail");
+    CHECK(pt_view->tableView()->model()->rowCount() == 2);
+
+    // Nonexistent file fails cleanly with error banner and clears Data Preview view
     widget.setFilePath(QString::fromStdString((temp.dir / "missing_file.csv").string()));
     CHECK_FALSE(widget.testParameters());
     CHECK(widget.statusText().startsWith(QStringLiteral("\u2717")));
+    CHECK(view.activeDataView() == nullptr);
+    CHECK(view.dataPreviewStatusText().startsWith(QStringLiteral("\u2717")));
     CHECK(dm->getAllKeys().size() == initial_key_count);
     CHECK(recorder.empty());
 
@@ -376,4 +428,32 @@ TEST_CASE("GenericDataImport_Widget testParameters runs dry-run without mutating
     widget.setFilePath(QString());
     CHECK_FALSE(widget.testParameters());
     CHECK(widget.statusText().startsWith(QStringLiteral("\u2717")));
+}
+
+TEST_CASE("DataImportWidgetModule registers Center View + Right Properties split",
+          "[DataImport_Widget][Registration]") {
+    registerInternalLoaders();
+    auto dm = std::make_shared<DataManager>();
+    commands::CommandRecorder recorder;
+    EditorRegistry registry;
+    DataImportWidgetModule::registerTypes(&registry, dm, &recorder);
+
+    auto const type_info = registry.typeInfo(EditorLib::EditorTypeId(QStringLiteral("DataImportWidget")));
+    CHECK(type_info.preferred_zone == Zone::Center);
+    CHECK(type_info.properties_zone == Zone::Right);
+
+    auto instance = registry.createEditor(EditorLib::EditorTypeId(QStringLiteral("DataImportWidget")));
+    REQUIRE(instance.state != nullptr);
+    auto * view = dynamic_cast<DataImportViewWidget *>(instance.view);
+    auto * props = dynamic_cast<DataImport_Widget *>(instance.properties);
+    REQUIRE(view != nullptr);
+    REQUIRE(props != nullptr);
+
+    // Switching data type in Right properties pushes preview context into Center view
+    props->state()->setSelectedImportType(QStringLiteral("PointData"));
+    REQUIRE(props->currentGenericWidget() != nullptr);
+    CHECK(view->sourcePlaceholderText().contains(QStringLiteral("No live source-file preview")));
+
+    delete instance.view;
+    delete instance.properties;
 }

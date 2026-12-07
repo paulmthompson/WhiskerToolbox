@@ -15,8 +15,6 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/core/LoaderRegistry.hpp"
-#include "ImportPreview/IImportPreviewPanel.hpp"
-#include "ImportPreview/ImportPreviewRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
@@ -37,8 +35,6 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSplitter>
-#include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -231,10 +227,8 @@ void GenericDataImport_Widget::_buildUi() {
 
     root_layout->addLayout(_header_form);
 
-    // === Vertical Splitter: Options (top) + Live Preview (bottom) ===
-    _body_splitter = new QSplitter(Qt::Vertical, this);
-
-    auto * scroll_area = new QScrollArea(_body_splitter);
+    // === Scrollable Format Options + Optional Spatial Scaling ===
+    auto * scroll_area = new QScrollArea(this);
     scroll_area->setWidgetResizable(true);
     scroll_area->setFrameShape(QFrame::NoFrame);
 
@@ -258,19 +252,7 @@ void GenericDataImport_Widget::_buildUi() {
 
     scroll_layout->addStretch(1);
     scroll_area->setWidget(scroll_content);
-    _body_splitter->addWidget(scroll_area);
-
-    _preview_group = new QGroupBox(tr("File Preview"), _body_splitter);
-    auto * preview_layout = new QVBoxLayout(_preview_group);
-    preview_layout->setContentsMargins(4, 4, 4, 4);
-    _preview_stack = new QStackedWidget(_preview_group);
-    preview_layout->addWidget(_preview_stack);
-    _preview_group->setVisible(false);
-    _body_splitter->addWidget(_preview_group);
-    _body_splitter->setStretchFactor(0, 1);
-    _body_splitter->setStretchFactor(1, 1);
-
-    root_layout->addWidget(_body_splitter, 1);
+    root_layout->addWidget(scroll_area, 1);
 
     // === Action Footer ===
     auto * action_layout = new QHBoxLayout();
@@ -468,12 +450,24 @@ QString GenericDataImport_Widget::statusText() const {
     return _status_label ? _status_label->text() : QString{};
 }
 
-ImportPreview::IImportPreviewPanel * GenericDataImport_Widget::activePreviewPanel() const {
-    return _active_preview_panel;
-}
+ImportPreviewContext GenericDataImport_Widget::currentPreviewContext() const {
+    ImportPreviewContext ctx;
+    ctx.filepath = filePath().toStdString();
+    ctx.data_type = _dm_data_type;
 
-bool GenericDataImport_Widget::isPreviewVisible() const {
-    return _preview_group != nullptr && !_preview_group->isHidden();
+    if (_active_loader_index >= 0 &&
+        static_cast<std::size_t>(_active_loader_index) < _loaders.size()) {
+        auto const & info = _loaders[static_cast<std::size_t>(_active_loader_index)];
+        ctx.format = info.format;
+        ctx.schema = info.schema;
+        if (!info.schema.fields.empty() && _param_widget != nullptr) {
+            auto parsed = nlohmann::json::parse(_param_widget->toJson(), nullptr, false);
+            if (!parsed.is_discarded() && parsed.is_object()) {
+                ctx.format_options = std::move(parsed);
+            }
+        }
+    }
+    return ctx;
 }
 
 void GenericDataImport_Widget::refreshPreviewNow() {
@@ -590,67 +584,10 @@ void GenericDataImport_Widget::_schedulePreviewUpdate() {
 }
 
 void GenericDataImport_Widget::_refreshPreview() {
-    if (_active_loader_index < 0 ||
-        static_cast<std::size_t>(_active_loader_index) >= _loaders.size()) {
-        if (_active_preview_panel != nullptr) {
-            _active_preview_panel->clearPreview();
-        }
-        _active_preview_panel = nullptr;
-        _preview_group->setVisible(false);
-        return;
-    }
-
-    auto const & info = _loaders[static_cast<std::size_t>(_active_loader_index)];
-    auto const & preview_registry = ImportPreview::ImportPreviewRegistry::instance();
-    auto const panel_id = preview_registry.panelIdFor(info.format);
-
-    if (!panel_id.has_value()) {
-        if (_active_preview_panel != nullptr) {
-            _active_preview_panel->clearPreview();
-        }
-        _active_preview_panel = nullptr;
-        _preview_group->setVisible(false);
-        return;
-    }
-
-    // Retrieve or lazily construct cached preview panel for this logical panel_id
-    auto it = _preview_panels.find(*panel_id);
-    if (it == _preview_panels.end()) {
-        auto * created = preview_registry.createPreviewFor(info.format, _preview_stack);
-        if (created == nullptr) {
-            _active_preview_panel = nullptr;
-            _preview_group->setVisible(false);
-            return;
-        }
-        _preview_stack->addWidget(created);
-        connect(created, &ImportPreview::IImportPreviewPanel::suggestedParametersChanged,
-                this, &GenericDataImport_Widget::_applyPreviewSuggestion);
-        it = _preview_panels.emplace(*panel_id, created).first;
-    }
-
-    _active_preview_panel = it->second;
-    _preview_stack->setCurrentWidget(_active_preview_panel);
-
-    QString const path = filePath();
-    if (path.isEmpty()) {
-        _active_preview_panel->clearPreview();
-        _preview_group->setVisible(false);
-        return;
-    }
-
-    nlohmann::json opts = nlohmann::json::object();
-    if (!info.schema.fields.empty()) {
-        auto parsed = nlohmann::json::parse(_param_widget->toJson(), nullptr, false);
-        if (!parsed.is_discarded() && parsed.is_object()) {
-            opts = std::move(parsed);
-        }
-    }
-
-    _preview_group->setVisible(true);
-    _active_preview_panel->updatePreview(path.toStdString(), _dm_data_type, info.format, opts);
+    emit previewContextChanged(currentPreviewContext());
 }
 
-void GenericDataImport_Widget::_applyPreviewSuggestion(nlohmann::json const & patch) {
+void GenericDataImport_Widget::applySuggestedParameters(nlohmann::json const & patch) {
     if (_applying_suggestion || !patch.is_object() || patch.empty() || _param_widget == nullptr) {
         return;
     }
@@ -679,6 +616,7 @@ bool GenericDataImport_Widget::testParameters() {
     auto reportTestError = [&](QString const & message) {
         _status_label->setText(QStringLiteral("\u2717 ") + message);
         _status_label->setVisible(true);
+        emit testFailed(message);
         return false;
     };
 
@@ -715,20 +653,24 @@ bool GenericDataImport_Widget::testParameters() {
 
     if (_dm_data_type != DM_DataType::Time &&
         registry.isBatchLoadingSupported(info.format, _dm_data_type)) {
-        auto const batch = registry.tryLoadBatch(info.format, _dm_data_type, filepath_str, config);
+        auto batch = registry.tryLoadBatch(info.format, _dm_data_type, filepath_str, config);
         if (!batch.success) {
             return reportTestError(QString::fromStdString(batch.error_message));
         }
         if (batch.results.empty()) {
             return reportTestError(tr("Loader returned 0 objects."));
         }
+        if (batch.results.size() == 1 && batch.results[0].name.empty()) {
+            batch.results[0].name = dataKey().toStdString();
+        }
         _status_label->setText(
                 QStringLiteral("\u2713 Test OK: %1").arg(summarizeBatchResults(batch.results)));
         _status_label->setVisible(true);
+        emit testResultReady(_dm_data_type, batch);
         return true;
     }
 
-    auto const result = registry.tryLoad(info.format, _dm_data_type, filepath_str, config);
+    auto result = registry.tryLoad(info.format, _dm_data_type, filepath_str, config);
     if (!result.success) {
         return reportTestError(QString::fromStdString(result.error_message));
     }
@@ -736,6 +678,13 @@ bool GenericDataImport_Widget::testParameters() {
     _status_label->setText(
             QStringLiteral("\u2713 Test OK: %1").arg(summarizeLoadedVariant(result.data)));
     _status_label->setVisible(true);
+
+    if (result.name.empty()) {
+        result.name = dataKey().toStdString();
+    }
+    std::vector<LoadResult> single_vec;
+    single_vec.push_back(std::move(result));
+    emit testResultReady(_dm_data_type, BatchLoadResult::fromVector(std::move(single_vec)));
     return true;
 }
 

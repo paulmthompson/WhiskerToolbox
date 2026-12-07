@@ -6,7 +6,9 @@
 #define GENERIC_DATA_IMPORT_WIDGET_HPP
 
 #include "DataTypeEnum/DM_DataType.hpp"
+#include "IO/core/IFormatLoader.hpp"
 #include "IO/core/LoaderInfo.hpp"
+#include "ImportPreviewContext.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -27,17 +29,11 @@ class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QSplitter;
-class QStackedWidget;
 class QTimer;
 
 namespace commands {
 class CommandRecorder;
 }// namespace commands
-
-namespace ImportPreview {
-class IImportPreviewPanel;
-}// namespace ImportPreview
 
 /**
  * @brief Generic, registry-driven import widget for a single DM_DataType.
@@ -157,24 +153,19 @@ public:
     [[nodiscard]] QString statusText() const;
 
     /**
-     * @brief Access the currently active embedded preview panel, or nullptr if none.
+     * @brief Build a snapshot of the current file/format/schema/options for DataImportViewWidget.
      */
-    [[nodiscard]] ImportPreview::IImportPreviewPanel * activePreviewPanel() const;
+    [[nodiscard]] ImportPreviewContext currentPreviewContext() const;
 
     /**
-     * @brief Whether the preview container is currently visible (i.e. a panel is registered and filepath is non-empty).
-     */
-    [[nodiscard]] bool isPreviewVisible() const;
-
-    /**
-     * @brief Immediately refresh the active preview panel (canceling any pending debounce timer).
+     * @brief Immediately emit previewContextChanged (canceling any pending debounce timer).
      */
     void refreshPreviewNow();
 
     /**
      * @brief Run a dry-run parse using the selected loader and current parameters without mutating DataManager or CommandRecorder.
      *
-     * Updates the inline status label with a per-type summary on success or the loader error on failure.
+     * Updates the inline status label and emits testResultReady() on success or testFailed() on error.
      *
      * @return true if parsing succeeded, false on validation or I/O error
      */
@@ -188,6 +179,13 @@ public:
      */
     bool executeImport(bool show_error_dialog = false);
 
+public slots:
+    /**
+     * @brief Deep-merge suggested parameter overrides from DataImportViewWidget's preview panel
+     *        into AutoParamWidget without triggering a feedback loop.
+     */
+    void applySuggestedParameters(nlohmann::json const & patch);
+
 signals:
     /**
      * @brief Emitted when an import operation completes successfully.
@@ -195,6 +193,23 @@ signals:
      * @param data_type Canonical data type string (e.g., "PointData", "TimeFrame")
      */
     void importCompleted(QString const & data_key, QString const & data_type);
+
+    /**
+     * @brief Emitted (debounced on parameter/path edits, immediate on format changes)
+     *        to update the Center-zone DataImportViewWidget Source File tab.
+     */
+    void previewContextChanged(ImportPreviewContext const & context);
+
+    /**
+     * @brief Emitted when testParameters() succeeds so DataImportViewWidget can render
+     *        the dry-run result through DataViews without touching DataManager.
+     */
+    void testResultReady(DM_DataType data_type, BatchLoadResult const & result);
+
+    /**
+     * @brief Emitted when testParameters() fails validation or loading.
+     */
+    void testFailed(QString const & error_message);
 
 private slots:
     void _onFormatComboChanged(int index);
@@ -207,7 +222,6 @@ private slots:
 private:
     void _buildUi();
     void _applySelectedFormat(int index);
-    void _applyPreviewSuggestion(nlohmann::json const & patch);
     [[nodiscard]] static bool _isSpatialType(DM_DataType type);
 
     DM_DataType _dm_data_type;
@@ -219,8 +233,6 @@ private:
     std::vector<LoaderInfo> _loaders{};
     int _active_loader_index{-1};
     std::map<std::string, std::string> _format_json_cache{};
-    std::map<std::string, ImportPreview::IImportPreviewPanel *> _preview_panels{};
-    ImportPreview::IImportPreviewPanel * _active_preview_panel{nullptr};
     bool _applying_suggestion{false};
 
     QFormLayout * _header_form{nullptr};
@@ -231,12 +243,9 @@ private:
     QLabel * _path_label{nullptr};
     QLineEdit * _path_edit{nullptr};
     QPushButton * _browse_btn{nullptr};
-    QSplitter * _body_splitter{nullptr};
     QGroupBox * _options_group{nullptr};
     AutoParamWidget * _param_widget{nullptr};
     Scaling_Widget * _scaling_widget{nullptr};
-    QGroupBox * _preview_group{nullptr};
-    QStackedWidget * _preview_stack{nullptr};
     QTimer * _preview_timer{nullptr};
     QPushButton * _test_btn{nullptr};
     QPushButton * _load_btn{nullptr};

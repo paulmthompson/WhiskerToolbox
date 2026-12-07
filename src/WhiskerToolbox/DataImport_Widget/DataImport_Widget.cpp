@@ -146,6 +146,12 @@ GenericDataImport_Widget * DataImport_Widget::currentGenericWidget() const {
     return qobject_cast<GenericDataImport_Widget *>(ui->stackedWidget->currentWidget());
 }
 
+void DataImport_Widget::applySuggestedParameters(nlohmann::json const & patch) const {
+    if (auto * generic = currentGenericWidget()) {
+        generic->applySuggestedParameters(patch);
+    }
+}
+
 void DataImport_Widget::_setupDataTypeCombo() {
     ui->dataTypeCombo->clear();
 
@@ -182,16 +188,23 @@ void DataImport_Widget::_switchToDataType(QString const & data_type) {
     if (data_type.isEmpty()) {
         // Show placeholder/empty state
         ui->stackedWidget->setCurrentWidget(ui->emptyPage);
+        emit clearPreviewRequested();
         return;
     }
 
     QWidget * widget = _getOrCreateWidgetForType(data_type);
     if (widget) {
         ui->stackedWidget->setCurrentWidget(widget);
+        if (auto * generic = qobject_cast<GenericDataImport_Widget *>(widget)) {
+            emit previewContextChanged(generic->currentPreviewContext());
+        } else {
+            emit clearPreviewRequested();
+        }
     } else {
         // Type not registered - show placeholder
         ui->stackedWidget->setCurrentWidget(ui->emptyPage);
         ui->emptyLabel->setText(tr("No import widget available for type: %1").arg(data_type));
+        emit clearPreviewRequested();
     }
 }
 
@@ -216,6 +229,24 @@ QWidget * DataImport_Widget::_getOrCreateWidgetForType(QString const & data_type
                     this);
             connect(generic_widget, &GenericDataImport_Widget::importCompleted,
                     this, &DataImport_Widget::importCompleted);
+            connect(generic_widget, &GenericDataImport_Widget::previewContextChanged,
+                    this, [this, generic_widget](ImportPreviewContext const & ctx) {
+                        if (currentGenericWidget() == generic_widget) {
+                            emit previewContextChanged(ctx);
+                        }
+                    });
+            connect(generic_widget, &GenericDataImport_Widget::testResultReady,
+                    this, [this, generic_widget](DM_DataType dt, BatchLoadResult const & res) {
+                        if (currentGenericWidget() == generic_widget) {
+                            emit testResultReady(dt, res);
+                        }
+                    });
+            connect(generic_widget, &GenericDataImport_Widget::testFailed,
+                    this, [this, generic_widget](QString const & err) {
+                        if (currentGenericWidget() == generic_widget) {
+                            emit testFailed(err);
+                        }
+                    });
             widget = generic_widget;
         }
     }

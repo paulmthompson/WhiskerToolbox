@@ -26,6 +26,7 @@ target_link_libraries(ImportPreview_Core
         Qt6::Widgets
         Qt6::Core
         DataTypeEnum
+        WhiskerToolbox::ParameterSchema
         nlohmann_json::nlohmann_json
 )
 
