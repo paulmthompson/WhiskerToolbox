@@ -82,9 +82,7 @@ void ExportLoadConfigDialog::_setupUi() {
     main_layout->setSpacing(8);
 
     auto * intro_label = new QLabel(
-            QStringLiteral("Select the loaded items to include in a reusable JSON load configuration. "
-                           "You can replay this file later via File \u2192 Load Data \u2192 Load JSON Config "
-                           "or headless DataManagerPipelineRunner."),
+            QStringLiteral("Select loaded items to export as a reusable JSON load configuration."),
             this);
     intro_label->setWordWrap(true);
     main_layout->addWidget(intro_label);
@@ -128,7 +126,7 @@ void ExportLoadConfigDialog::_setupUi() {
     _items_table->setAlternatingRowColors(true);
     _items_table->verticalHeader()->setVisible(false);
     _items_table->horizontalHeader()->setStretchLastSection(true);
-    _items_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    _items_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     _items_table->setMinimumHeight(130);
     top_layout->addWidget(_items_table);
 
@@ -275,6 +273,7 @@ void ExportLoadConfigDialog::_populateTable() {
     }
 
     _updating_table = false;
+    _items_table->resizeColumnsToContents();
     _empty_state_label->setVisible(_items.empty());
 }
 
