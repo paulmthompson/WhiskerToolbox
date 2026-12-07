@@ -60,6 +60,7 @@ set(IO_CORE_SOURCES
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary.cpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.hpp
     formats/Binary/analogtimeseries/Analog_Time_Series_Binary_Schema.cpp
+    formats/Binary/digitaltimeseries/Binary_Digital_Load_Format.hpp
     formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp
     formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.cpp
     formats/Binary/digitaltimeseries/Digital_Event_Series_Binary_Schema.hpp

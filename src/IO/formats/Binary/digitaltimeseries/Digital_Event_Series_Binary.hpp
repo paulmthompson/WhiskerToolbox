@@ -7,6 +7,7 @@
 
 #include "datamanagerio_export.h"
 
+#include "Binary_Digital_Load_Format.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <cstddef>
@@ -17,28 +18,23 @@
 class DigitalEventSeries;
 
 /**
+ * @brief Load digital event timestamps from a binary file using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::vector<TimeFrameIndex> loadBinaryEvents(
+        std::string const & filepath,
+        BinaryDigitalLoadFormat const & format = {});
+
+/**
+ * @brief Load digital event series data into a DigitalEventSeries object using path-free format options.
+ */
+DATAMANAGERIO_EXPORT std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(
+        std::string const & filepath,
+        BinaryDigitalLoadFormat const & format = {});
+
+/**
  * @struct BinaryEventLoaderOptions
  *
- * @brief Options for loading DigitalEventSeries data from binary files.
- *        Binary files contain packed digital data where each bit represents a channel.
- *
- * @var BinaryEventLoaderOptions::filepath
- * The path to the binary file to load.
- *
- * @var BinaryEventLoaderOptions::header_size_bytes
- * Number of bytes to skip at the beginning of the file (header). Defaults to 0.
- *
- * @var BinaryEventLoaderOptions::data_type_bytes
- * Size of each data sample in bytes (1, 2, 4, or 8). Defaults to 2 (uint16_t).
- *
- * @var BinaryEventLoaderOptions::channel
- * The channel (bit position) to extract events from. Defaults to 0.
- *
- * @var BinaryEventLoaderOptions::transition_type
- * The type of transition that triggers an event:
- * - "rising": low->high transition records an event timestamp
- * - "falling": high->low transition records an event timestamp
- * Defaults to "rising".
+ * @brief Legacy options struct for loading DigitalEventSeries data from binary files (bundles filepath).
  */
 struct BinaryEventLoaderOptions {
     std::string filepath;
@@ -49,18 +45,12 @@ struct BinaryEventLoaderOptions {
 };
 
 /**
- * @brief Load digital event timestamps from a binary file using specified options.
- *
- * @param options Configuration options for loading
- * @return Vector of event TimeFrameIndex values loaded from the binary file
+ * @brief Load digital event timestamps from a binary file using legacy options.
  */
 DATAMANAGERIO_EXPORT std::vector<TimeFrameIndex> load(BinaryEventLoaderOptions const & options);
 
 /**
- * @brief Load digital event series data into a DigitalEventSeries object.
- *
- * @param options Configuration options for loading
- * @return Shared pointer to DigitalEventSeries object
+ * @brief Load digital event series data into a DigitalEventSeries object using legacy options.
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(BinaryEventLoaderOptions const & options);
 

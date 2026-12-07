@@ -217,7 +217,7 @@ TEST_CASE("LoaderInfo supports_batch flag is preserved through registry", "[Load
 // BinaryFormatLoader::getLoaderInfo() schema verification
 // ============================================================================
 
-TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoaderOptions schema",
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryDigitalLoadFormat interval schema",
           "[LoaderRegistry][BinaryFormatLoader]") {
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<BinaryFormatLoader>());
@@ -230,28 +230,73 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryIntervalLoad
     CHECK(info.data_type == DM_DataType::DigitalInterval);
     CHECK_FALSE(info.supports_batch);
 
-    REQUIRE(info.schema.fields.size() == 5);
-
-    auto const * filepath = info.schema.field("filepath");
-    REQUIRE(filepath != nullptr);
-    CHECK_FALSE(filepath->tooltip.empty());
+    REQUIRE(info.schema.fields.size() == 4);
+    CHECK(info.schema.field("filepath") == nullptr);
 
     auto const * header_size = info.schema.field("header_size_bytes");
     REQUIRE(header_size != nullptr);
     CHECK_FALSE(header_size->tooltip.empty());
+    CHECK(header_size->min_value == std::optional<double>{0.0});
 
     auto const * data_type_bytes = info.schema.field("data_type_bytes");
     REQUIRE(data_type_bytes != nullptr);
     CHECK_FALSE(data_type_bytes->tooltip.empty());
+    CHECK(data_type_bytes->min_value == std::optional<double>{1.0});
+    CHECK(data_type_bytes->max_value == std::optional<double>{8.0});
 
     auto const * channel = info.schema.field("channel");
     REQUIRE(channel != nullptr);
     CHECK_FALSE(channel->tooltip.empty());
+    CHECK(channel->min_value == std::optional<double>{0.0});
 
     auto const * transition_type = info.schema.field("transition_type");
     REQUIRE(transition_type != nullptr);
     CHECK_FALSE(transition_type->tooltip.empty());
+    CHECK(transition_type->type_name == "enum");
     CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+
+    SECTION("BinaryDigitalLoadFormat loads and validates intervals via LoaderRegistry") {
+        auto const tmp_dir =
+                std::filesystem::temp_directory_path() / "whisker_binary_interval_fmt_test";
+        std::filesystem::remove_all(tmp_dir);
+        std::filesystem::create_directories(tmp_dir);
+
+        auto const bin_path = (tmp_dir / "intervals.bin").string();
+        {
+            std::ofstream f(bin_path, std::ios::binary);
+            std::vector<uint16_t> const words = {0, 0, 4, 4, 4, 0, 0, 4, 0};
+            f.write(reinterpret_cast<char const *>(words.data()),
+                    static_cast<std::streamsize>(words.size() * sizeof(uint16_t)));
+        }
+
+        auto const result = registry.tryLoad(
+                "binary", DM_DataType::DigitalInterval, bin_path,
+                nlohmann::json{{"data_type_bytes", 2}, {"channel", 2}, {"transition_type", "rising"}});
+        REQUIRE(result.success);
+        auto series = std::get<std::shared_ptr<DigitalIntervalSeries>>(result.data);
+        REQUIRE(series != nullptr);
+        REQUIRE(series->size() == 2);
+        CHECK(series->getStoredInterval(0).start == TimeFrameIndex(2));
+        CHECK(series->getStoredInterval(0).end == TimeFrameIndex(5));
+        CHECK(series->getStoredInterval(1).start == TimeFrameIndex(7));
+        CHECK(series->getStoredInterval(1).end == TimeFrameIndex(8));
+
+        // Validation rejects invalid enum, invalid word width, negative/out-of-range channel
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalInterval, bin_path,
+                                     nlohmann::json{{"transition_type", "both"}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalInterval, bin_path,
+                                     nlohmann::json{{"data_type_bytes", 3}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalInterval, bin_path,
+                                     nlohmann::json{{"channel", -1}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalInterval, bin_path,
+                                     nlohmann::json{{"data_type_bytes", 1}, {"channel", 8}})
+                            .success);
+
+        std::filesystem::remove_all(tmp_dir);
+    }
 }
 
 TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoadFormat schema",
@@ -338,7 +383,7 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryAnalogLoadFo
     }
 }
 
-TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderOptions schema",
+TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryDigitalLoadFormat event schema",
           "[LoaderRegistry][BinaryFormatLoader]") {
     LoaderRegistry registry;
     registry.registerLoader(std::make_unique<BinaryFormatLoader>());
@@ -351,7 +396,8 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderO
     CHECK(info.data_type == DM_DataType::DigitalEvent);
     CHECK_FALSE(info.supports_batch);
 
-    REQUIRE(info.schema.fields.size() == 5);
+    REQUIRE(info.schema.fields.size() == 4);
+    CHECK(info.schema.field("filepath") == nullptr);
     for (auto const & field: info.schema.fields) {
         INFO("Checking tooltip for field: " << field.name);
         CHECK_FALSE(field.tooltip.empty());
@@ -359,7 +405,51 @@ TEST_CASE("BinaryFormatLoader getLoaderInfo returns annotated BinaryEventLoaderO
 
     auto const * transition_type = info.schema.field("transition_type");
     REQUIRE(transition_type != nullptr);
+    CHECK(transition_type->type_name == "enum");
     CHECK(transition_type->allowed_values == std::vector<std::string>{"rising", "falling"});
+
+    auto const * data_type_bytes = info.schema.field("data_type_bytes");
+    REQUIRE(data_type_bytes != nullptr);
+    CHECK(data_type_bytes->min_value == std::optional<double>{1.0});
+    CHECK(data_type_bytes->max_value == std::optional<double>{8.0});
+
+    SECTION("BinaryDigitalLoadFormat loads and validates events via LoaderRegistry") {
+        auto const tmp_dir =
+                std::filesystem::temp_directory_path() / "whisker_binary_event_fmt_test";
+        std::filesystem::remove_all(tmp_dir);
+        std::filesystem::create_directories(tmp_dir);
+
+        auto const bin_path = (tmp_dir / "events.bin").string();
+        {
+            std::ofstream f(bin_path, std::ios::binary);
+            std::vector<uint8_t> const words = {0, 8, 8, 0, 8};
+            f.write(reinterpret_cast<char const *>(words.data()),
+                    static_cast<std::streamsize>(words.size()));
+        }
+
+        auto const result = registry.tryLoad(
+                "binary", DM_DataType::DigitalEvent, bin_path,
+                nlohmann::json{{"data_type_bytes", 1}, {"channel", 3}, {"transition_type", "rising"}});
+        REQUIRE(result.success);
+        auto series = std::get<std::shared_ptr<DigitalEventSeries>>(result.data);
+        REQUIRE(series != nullptr);
+        REQUIRE(series->size() == 2);
+        CHECK(series->getStoredEvent(0) == TimeFrameIndex(1));
+        CHECK(series->getStoredEvent(1) == TimeFrameIndex(4));
+
+        // Validation rejects invalid enum, word width, and out-of-range channel
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalEvent, bin_path,
+                                     nlohmann::json{{"transition_type", "edge"}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalEvent, bin_path,
+                                     nlohmann::json{{"data_type_bytes", 6}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad("binary", DM_DataType::DigitalEvent, bin_path,
+                                     nlohmann::json{{"data_type_bytes", 1}, {"channel", 8}})
+                            .success);
+
+        std::filesystem::remove_all(tmp_dir);
+    }
 }
 
 // ============================================================================

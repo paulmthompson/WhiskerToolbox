@@ -250,6 +250,37 @@ target_link_options(fuzz_binary_analog_loader
 
 add_fuzz_test(fuzz_binary_analog_loader)
 
+# Binary DigitalEventSeries / DigitalIntervalSeries loader fuzz test
+
+add_executable(fuzz_binary_digital_loader
+    fuzz_binary_digital_loader.cpp
+)
+
+add_fuzz_test_with_instantiations(fuzz_binary_digital_loader)
+
+target_link_libraries(fuzz_binary_digital_loader
+    PRIVATE
+        DataManager
+        DataManagerIO
+        NEURALYZER_GEOMETRY
+        gtest
+        fuzztest::fuzztest
+        fuzztest::fuzztest_gtest_main
+        WhiskerToolbox::DigitalTimeSeries
+)
+
+target_compile_options(fuzz_binary_digital_loader
+    PRIVATE
+        -fsanitize=address
+)
+
+target_link_options(fuzz_binary_digital_loader
+    PRIVATE
+        -fsanitize=address
+)
+
+add_fuzz_test(fuzz_binary_digital_loader)
+
 # CapnProto LineData round-trip fuzz test
 
 if(ENABLE_CAPNPROTO)
