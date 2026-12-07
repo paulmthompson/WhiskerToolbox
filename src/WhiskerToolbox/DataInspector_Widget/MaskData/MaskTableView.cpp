@@ -2,9 +2,9 @@
 
 #include "MaskTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataInspector_Widget/utils/InspectorTableSort.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
@@ -33,14 +33,18 @@ MaskTableView::~MaskTableView() {
 }
 
 void MaskTableView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<MaskData>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<MaskData>(key)) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto mask_data = dataManager()->getData<MaskData>(_active_key);
+    auto mask_data = _resolveData();
     if (mask_data) {
         _table_model->setMasks(mask_data.get());
         _callback_id = mask_data->addObserver([this]() { _onDataChanged(); });
@@ -49,13 +53,39 @@ void MaskTableView::setActiveKey(std::string const & key) {
     }
 }
 
+void MaskTableView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                      std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<MaskData>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        _table_model->setMasks(_detached_data.get());
+    }
+}
+
 void MaskTableView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<MaskData> MaskTableView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<MaskData>(_active_key);
 }
 
 void MaskTableView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto mask_data = dataManager()->getData<MaskData>(_active_key);
+    if (_table_model) {
+        auto mask_data = _resolveData();
         _table_model->setMasks(mask_data.get());
     }
 }
@@ -162,11 +192,14 @@ void MaskTableView::_connectSignals() {
 
 void MaskTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<MaskData>(_active_key)->getTimeFrame();
+        auto mask_data = _resolveData();
+        if (!mask_data) {
+            return;
+        }
+        auto tf = mask_data->getTimeFrame();
         if (!tf) {
             std::cout << "MaskTableView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
         auto const row_data = _table_model->getRowData(index.row());
@@ -186,6 +219,9 @@ void MaskTableView::_onGroupChanged() {
 }
 
 void MaskTableView::_showContextMenu(QPoint const & position) {
+    if (_is_detached || !dataManager() || _active_key.empty()) {
+        return;
+    }
     QModelIndex const index = _table_view->indexAt(position);
     if (!index.isValid()) {
         return;
@@ -202,7 +238,8 @@ void MaskTableView::_showContextMenu(QPoint const & position) {
         emit copyMasksRequested(target_key);
     };
 
-    add_move_copy_submenus<MaskData>(&context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
+    DataViews::addMoveCopySubmenus<MaskData>(
+            &context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
 
     // Add group management options
     if (_group_manager) {
@@ -214,14 +251,14 @@ void MaskTableView::_showContextMenu(QPoint const & position) {
         _populateGroupSubmenu(move_to_group_menu, true);
 
         // Add "Remove from Group" action
-        QAction * remove_from_group_action = group_menu->addAction("Remove from Group");
+        QAction const * remove_from_group_action = group_menu->addAction("Remove from Group");
         connect(remove_from_group_action, &QAction::triggered,
                 this, &MaskTableView::removeMasksFromGroupRequested);
     }
 
     // Add separator and delete operation
     context_menu.addSeparator();
-    QAction * delete_action = context_menu.addAction("Delete Selected Mask");
+    QAction const * delete_action = context_menu.addAction("Delete Selected Mask");
     connect(delete_action, &QAction::triggered,
             this, &MaskTableView::deleteMasksRequested);
 
@@ -241,7 +278,7 @@ void MaskTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
             if (index.isValid()) {
                 auto const row_data = _table_model->getRowData(index.row());
                 if (row_data.entity_id != EntityId(0)) {
-                    int current_group = _group_manager->getEntityGroup(row_data.entity_id);
+                    int const current_group = _group_manager->getEntityGroup(row_data.entity_id);
                     if (current_group != -1) {
                         current_groups.insert(current_group);
                     }
@@ -252,15 +289,15 @@ void MaskTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
 
     auto groups = _group_manager->getGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it) {
-        int group_id = it.key();
-        QString group_name = it.value().name;
+        int const group_id = it.key();
+        QString const group_name = it.value().name;
 
         // Skip current groups when moving
         if (for_moving && current_groups.find(group_id) != current_groups.end()) {
             continue;
         }
 
-        QAction * action = menu->addAction(group_name);
+        QAction const * action = menu->addAction(group_name);
         connect(action, &QAction::triggered, this, [this, group_id]() {
             emit moveMasksToGroupRequested(group_id);
         });

@@ -2,9 +2,9 @@
 
 #include "EventTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataInspector_Widget/utils/InspectorTableSort.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
@@ -36,14 +36,18 @@ DigitalEventSeriesDataView::~DigitalEventSeriesDataView() {
 }
 
 void DigitalEventSeriesDataView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<DigitalEventSeries>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<DigitalEventSeries>(key)) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
+    auto event_data = _resolveData();
     if (event_data) {
         _table_model->setEvents(event_data.get());
         _callback_id = event_data->addObserver([this]() { _onDataChanged(); });
@@ -52,13 +56,39 @@ void DigitalEventSeriesDataView::setActiveKey(std::string const & key) {
     }
 }
 
+void DigitalEventSeriesDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                                   std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<DigitalEventSeries>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        _table_model->setEvents(_detached_data.get());
+    }
+}
+
 void DigitalEventSeriesDataView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<DigitalEventSeries> DigitalEventSeriesDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<DigitalEventSeries>(_active_key);
 }
 
 void DigitalEventSeriesDataView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto event_data = dataManager()->getData<DigitalEventSeries>(_active_key);
+    if (_table_model) {
+        auto event_data = _resolveData();
         _table_model->setEvents(event_data.get());
     }
 }
@@ -122,11 +152,14 @@ void DigitalEventSeriesDataView::_connectSignals() {
 
 void DigitalEventSeriesDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-
-        auto tf = dataManager()->getData<DigitalEventSeries>(_active_key)->getTimeFrame();
+        auto event_data = _resolveData();
+        if (!event_data) {
+            return;
+        }
+        auto tf = event_data->getTimeFrame();
         if (!tf) {
             std::cout << "DigitalEventSeriesDataView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
 
@@ -166,6 +199,9 @@ std::vector<EntityId> DigitalEventSeriesDataView::getSelectedEntityIds() const {
 }
 
 void DigitalEventSeriesDataView::_showContextMenu(QPoint const & position) {
+    if (_is_detached || !dataManager() || _active_key.empty()) {
+        return;
+    }
     QModelIndex const index = _table_view->indexAt(position);
     if (!index.isValid()) {
         return;
@@ -182,7 +218,8 @@ void DigitalEventSeriesDataView::_showContextMenu(QPoint const & position) {
         emit copyEventsRequested(target_key);
     };
 
-    add_move_copy_submenus<DigitalEventSeries>(&context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
+    DataViews::addMoveCopySubmenus<DigitalEventSeries>(
+            &context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
 
     // Add group management options
     if (_group_manager) {
@@ -194,14 +231,14 @@ void DigitalEventSeriesDataView::_showContextMenu(QPoint const & position) {
         _populateGroupSubmenu(move_to_group_menu, true);
 
         // Add "Remove from Group" action
-        QAction * remove_from_group_action = group_menu->addAction("Remove from Group");
+        QAction const * remove_from_group_action = group_menu->addAction("Remove from Group");
         connect(remove_from_group_action, &QAction::triggered,
                 this, &DigitalEventSeriesDataView::removeEventsFromGroupRequested);
     }
 
     // Add separator and delete operation
     context_menu.addSeparator();
-    QAction * delete_action = context_menu.addAction("Delete Selected Event");
+    QAction const * delete_action = context_menu.addAction("Delete Selected Event");
     connect(delete_action, &QAction::triggered,
             this, &DigitalEventSeriesDataView::deleteEventsRequested);
 
@@ -221,7 +258,7 @@ void DigitalEventSeriesDataView::_populateGroupSubmenu(QMenu * menu, bool for_mo
             if (index.isValid()) {
                 auto const row_data = _table_model->getRowData(index.row());
                 if (row_data.entity_id != EntityId(0)) {
-                    int current_group = _group_manager->getEntityGroup(row_data.entity_id);
+                    int const current_group = _group_manager->getEntityGroup(row_data.entity_id);
                     if (current_group != -1) {
                         current_groups.insert(current_group);
                     }
@@ -232,15 +269,15 @@ void DigitalEventSeriesDataView::_populateGroupSubmenu(QMenu * menu, bool for_mo
 
     auto groups = _group_manager->getGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it) {
-        int group_id = it.key();
-        QString group_name = it.value().name;
+        int const group_id = it.key();
+        QString const group_name = it.value().name;
 
         // Skip current groups when moving
         if (for_moving && current_groups.find(group_id) != current_groups.end()) {
             continue;
         }
 
-        QAction * action = menu->addAction(group_name);
+        QAction const * action = menu->addAction(group_name);
         connect(action, &QAction::triggered, this, [this, group_id]() {
             emit moveEventsToGroupRequested(group_id);
         });

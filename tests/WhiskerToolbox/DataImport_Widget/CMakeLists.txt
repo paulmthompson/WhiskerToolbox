@@ -90,6 +90,7 @@ target_link_libraries(GenericDataImport_Widget_test
         DataManager
         DataManagerIO
         Scaling_Widget
+        WhiskerToolbox::ImportPreview_Core
         WhiskerToolbox::PointData
 )
 

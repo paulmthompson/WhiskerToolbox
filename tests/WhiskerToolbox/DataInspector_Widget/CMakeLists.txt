@@ -85,3 +85,51 @@ endif()
 set_target_compiler_warnings(test_data_inspector_widget)
 
 enable_whiskertoolbox_shared_test_pch(test_data_inspector_widget)
+
+# =============================================================================
+# Standalone DataViews test — verifies DataViews builds and runs without
+# DataInspector_Widget, TransformsV2, DeepLearning, or DataSynthesizer.
+# =============================================================================
+add_executable(DataViews_test
+    ${CMAKE_SOURCE_DIR}/tests/WhiskerToolbox/DataInspector_Widget/DataViews.test.cpp
+)
+
+target_link_libraries(DataViews_test PRIVATE
+    Catch2::Catch2WithMain
+    WhiskerToolbox::DataViews
+    DataManager
+    WhiskerToolbox::AnalogTimeSeries
+    WhiskerToolbox::DigitalTimeSeries
+    WhiskerToolbox::LineData
+    WhiskerToolbox::MaskData
+    WhiskerToolbox::MediaData
+    WhiskerToolbox::PointData
+    WhiskerToolbox::TensorData
+    Qt6::Widgets
+    Qt6::Core
+    Qt6::Test
+)
+
+target_include_directories(DataViews_test PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DataManager>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"
+)
+
+set_target_properties(DataViews_test PROPERTIES
+    AUTOMOC ON
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(DataViews_test
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+    )
+else()
+    add_test(NAME DataViews_test_all
+        COMMAND DataViews_test
+    )
+    set_property(TEST DataViews_test_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
+
+set_target_compiler_warnings(DataViews_test)
+enable_whiskertoolbox_shared_test_pch(DataViews_test)

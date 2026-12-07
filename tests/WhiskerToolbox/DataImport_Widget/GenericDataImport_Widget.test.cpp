@@ -12,6 +12,8 @@
 #include "EditorState/SelectionContext.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "ImportPreview/IImportPreviewPanel.hpp"
+#include "ImportPreview/ImportPreviewRegistry.hpp"
 #include "Points/Point_Data.hpp"
 #include "Scaling_Widget/Scaling_Widget.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -248,4 +250,130 @@ TEST_CASE("DataImport_Widget routes standard types to GenericDataImport_Widget a
     CHECK(spy.at(0).at(1).toString() == QStringLiteral("AnalogTimeSeries"));
     REQUIRE(recorder.size() == 1);
     CHECK(recorder.trace().at(0).command_name == "LoadData");
+}
+
+TEST_CASE("GenericDataImport_Widget hosts cached preview panels and merges suggested parameters",
+          "[DataImport_Widget][GenericDataImport_Widget][ImportPreview]") {
+    class MockPanel : public ImportPreview::IImportPreviewPanel {
+    public:
+        using IImportPreviewPanel::IImportPreviewPanel;
+
+        void updatePreview(std::string const & filepath,
+                           DM_DataType data_type,
+                           std::string const & format,
+                           nlohmann::json const & format_options) override {
+            last_filepath = filepath;
+            last_type = data_type;
+            last_format = format;
+            last_options = format_options;
+            ++update_count;
+        }
+
+        void clearPreview() override {
+            last_filepath.clear();
+            ++clear_count;
+        }
+
+        void emitPatch(nlohmann::json const & patch) {
+            emit suggestedParametersChanged(patch);
+        }
+
+        std::string last_filepath;
+        DM_DataType last_type = DM_DataType::Unknown;
+        std::string last_format;
+        nlohmann::json last_options;
+        int update_count = 0;
+        int clear_count = 0;
+    };
+
+    struct CleanupGuard {
+        ~CleanupGuard() {
+            ImportPreview::ImportPreviewRegistry::instance().unregisterPanel("mock_csv_test");
+        }
+    } const guard;
+
+    ImportPreview::ImportPreviewRegistry::instance().registerPanel(
+            "mock_csv_test",
+            {"csv", "dlc_csv"},
+            [](QWidget * parent) -> ImportPreview::IImportPreviewPanel * {
+                return new MockPanel(parent);
+            });
+
+    registerInternalLoaders();
+    auto dm = std::make_shared<DataManager>();
+    GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm);
+    REQUIRE(widget.selectFormat(QStringLiteral("csv")));
+
+    // Empty filepath -> preview stays hidden and panel is cleared
+    CHECK_FALSE(widget.isPreviewVisible());
+    auto * panel_csv = dynamic_cast<MockPanel *>(widget.activePreviewPanel());
+    REQUIRE(panel_csv != nullptr);
+
+    // Set filepath -> immediate refresh displays preview and passes options
+    widget.setFilePath(QStringLiteral("/tmp/example_points.csv"));
+    widget.refreshPreviewNow();
+    CHECK(widget.isPreviewVisible());
+    CHECK(panel_csv->update_count >= 1);
+    CHECK(panel_csv->last_filepath == "/tmp/example_points.csv");
+    CHECK(panel_csv->last_type == DM_DataType::Points);
+    CHECK(panel_csv->last_format == "csv");
+
+    // Two-way suggestion merges into AutoParamWidget without triggering a feedback loop
+    int const updates_before = panel_csv->update_count;
+    panel_csv->emitPatch(nlohmann::json{{"frame_column", 2}, {"delimiter", ";"}});
+    CHECK(panel_csv->update_count == updates_before + 1);
+    CHECK(panel_csv->last_options["frame_column"] == 2);
+    CHECK(panel_csv->last_options["delimiter"] == ";");
+
+    auto const merged = nlohmann::json::parse(widget.autoParamWidget()->toJson());
+    CHECK(merged["frame_column"] == 2);
+    CHECK(merged["delimiter"] == ";");
+
+    // Switching to another format under the same panel_id reuses the cached panel instance
+    REQUIRE(widget.selectFormat(QStringLiteral("dlc_csv")));
+    CHECK(widget.activePreviewPanel() == panel_csv);
+    CHECK(panel_csv->last_format == "dlc_csv");
+}
+
+TEST_CASE("GenericDataImport_Widget testParameters runs dry-run without mutating DataManager or CommandRecorder",
+          "[DataImport_Widget][GenericDataImport_Widget][TestParameters]") {
+    registerInternalLoaders();
+    TempDirGuard const temp("test_params");
+    auto const csv_path = temp.dir / "sample_pts.csv";
+    {
+        std::ofstream f(csv_path);
+        f << "0,10.5,20.5\n";
+        f << "1,30.0,40.0\n";
+        f << "2,50.0,60.0\n";
+    }
+
+    auto dm = std::make_shared<DataManager>();
+    auto const initial_key_count = dm->getAllKeys().size();
+    commands::CommandRecorder recorder;
+    GenericDataImport_Widget widget(DM_DataType::Points, QStringLiteral("PointData"), dm, &recorder);
+
+    REQUIRE(widget.selectFormat(QStringLiteral("csv")));
+    widget.setDataKey(QStringLiteral("dry_run_pts"));
+    widget.setFilePath(QString::fromStdString(csv_path.string()));
+    REQUIRE(widget.autoParamWidget()->fromJson(R"({"delimiter": ","})"));
+
+    // Valid dry run succeeds and reports parsed counts without mutating DM or recorder
+    REQUIRE(widget.testParameters());
+    CHECK(widget.statusText().contains(QStringLiteral("Test OK")));
+    CHECK(widget.statusText().contains(QStringLiteral("3 point(s)")));
+    CHECK(dm->getAllKeys().size() == initial_key_count);
+    CHECK_FALSE(dm->getDataVariant("dry_run_pts").has_value());
+    CHECK(recorder.empty());
+
+    // Nonexistent file fails cleanly with error banner and leaves DM untouched
+    widget.setFilePath(QString::fromStdString((temp.dir / "missing_file.csv").string()));
+    CHECK_FALSE(widget.testParameters());
+    CHECK(widget.statusText().startsWith(QStringLiteral("\u2717")));
+    CHECK(dm->getAllKeys().size() == initial_key_count);
+    CHECK(recorder.empty());
+
+    // Empty filepath fails cleanly
+    widget.setFilePath(QString());
+    CHECK_FALSE(widget.testParameters());
+    CHECK(widget.statusText().startsWith(QStringLiteral("\u2717")));
 }

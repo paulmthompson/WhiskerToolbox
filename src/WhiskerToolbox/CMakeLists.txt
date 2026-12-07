@@ -43,6 +43,10 @@ add_subdirectory(Scaling_Widget) # Qt, CoreGeometry - shared widget for image sc
 
 add_subdirectory(DataExport_Widget) # Qt, DataManager, Scaling_Widget
 
+# Qt, DataManager, EditorState, GroupManagementWidget, nlohmann_json
+# DataViews (lightweight shared views) + DataInspector_Widget (View/Properties split)
+add_subdirectory(DataInspector_Widget)
+
 # Qt, DataTypeEnum, nlohmann_json - modular embedded import preview framework
 add_subdirectory(ImportPreview)
 
@@ -57,10 +61,6 @@ add_subdirectory(FileExplorer_Widgets)
 # IO_Widget, Collapsible_Widget, Entity,
 # GroupManagementWidget, nlohmann_json
 add_subdirectory(DataManager_Widget)
-
-# Qt, DataManager, EditorState, GroupManagementWidget, nlohmann_json
-# Data inspection widget with View/Properties split
-add_subdirectory(DataInspector_Widget)
 
 # Qt, DataManager, glm, Boost,
 # DataViewer, Feature_Tree_Widget, PlottingOpenGL,
@@ -283,6 +283,7 @@ target_link_libraries(WhiskerToolbox PRIVATE Collapsible_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE ColorAlphaControls)
 target_link_libraries(WhiskerToolbox PRIVATE DataExport_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE DataImport_Widget)
+target_link_libraries(WhiskerToolbox PRIVATE WhiskerToolbox::ImportPreview_Registration)
 target_link_libraries(WhiskerToolbox PRIVATE DataViewer_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE Media_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE TableViewerWidget)

@@ -8,6 +8,8 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "IO/core/LoaderInfo.hpp"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <QString>
 #include <QWidget>
 
@@ -25,10 +27,17 @@ class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QSplitter;
+class QStackedWidget;
+class QTimer;
 
 namespace commands {
 class CommandRecorder;
 }// namespace commands
+
+namespace ImportPreview {
+class IImportPreviewPanel;
+}// namespace ImportPreview
 
 /**
  * @brief Generic, registry-driven import widget for a single DM_DataType.
@@ -148,6 +157,30 @@ public:
     [[nodiscard]] QString statusText() const;
 
     /**
+     * @brief Access the currently active embedded preview panel, or nullptr if none.
+     */
+    [[nodiscard]] ImportPreview::IImportPreviewPanel * activePreviewPanel() const;
+
+    /**
+     * @brief Whether the preview container is currently visible (i.e. a panel is registered and filepath is non-empty).
+     */
+    [[nodiscard]] bool isPreviewVisible() const;
+
+    /**
+     * @brief Immediately refresh the active preview panel (canceling any pending debounce timer).
+     */
+    void refreshPreviewNow();
+
+    /**
+     * @brief Run a dry-run parse using the selected loader and current parameters without mutating DataManager or CommandRecorder.
+     *
+     * Updates the inline status label with a per-type summary on success or the loader error on failure.
+     *
+     * @return true if parsing succeeded, false on validation or I/O error
+     */
+    bool testParameters();
+
+    /**
      * @brief Execute the configured import via commands::LoadData (and optional ChangeImageSize).
      *
      * @param show_error_dialog When true, displays a QMessageBox::warning on error
@@ -166,22 +199,29 @@ signals:
 private slots:
     void _onFormatComboChanged(int index);
     void _onBrowseClicked();
+    void _onTestClicked();
     void _onLoadClicked();
+    void _schedulePreviewUpdate();
+    void _refreshPreview();
 
 private:
     void _buildUi();
     void _applySelectedFormat(int index);
+    void _applyPreviewSuggestion(nlohmann::json const & patch);
     [[nodiscard]] static bool _isSpatialType(DM_DataType type);
 
     DM_DataType _dm_data_type;
-    QString _data_type_name;
+    QString _data_type_name{};
     std::shared_ptr<DataManager> _data_manager;
     commands::CommandRecorder * _command_recorder{nullptr};
     int _dm_observer_id{-1};
 
-    std::vector<LoaderInfo> _loaders;
+    std::vector<LoaderInfo> _loaders{};
     int _active_loader_index{-1};
-    std::map<std::string, std::string> _format_json_cache;
+    std::map<std::string, std::string> _format_json_cache{};
+    std::map<std::string, ImportPreview::IImportPreviewPanel *> _preview_panels{};
+    ImportPreview::IImportPreviewPanel * _active_preview_panel{nullptr};
+    bool _applying_suggestion{false};
 
     QFormLayout * _header_form{nullptr};
     QLineEdit * _data_key_edit{nullptr};
@@ -191,9 +231,14 @@ private:
     QLabel * _path_label{nullptr};
     QLineEdit * _path_edit{nullptr};
     QPushButton * _browse_btn{nullptr};
+    QSplitter * _body_splitter{nullptr};
     QGroupBox * _options_group{nullptr};
     AutoParamWidget * _param_widget{nullptr};
     Scaling_Widget * _scaling_widget{nullptr};
+    QGroupBox * _preview_group{nullptr};
+    QStackedWidget * _preview_stack{nullptr};
+    QTimer * _preview_timer{nullptr};
+    QPushButton * _test_btn{nullptr};
     QPushButton * _load_btn{nullptr};
     QLabel * _status_label{nullptr};
 };

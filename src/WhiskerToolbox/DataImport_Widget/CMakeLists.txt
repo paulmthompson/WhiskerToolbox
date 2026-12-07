@@ -48,6 +48,7 @@ target_link_libraries(DataImport_Widget
         reflectcpp::reflectcpp
     PRIVATE
         AutoParamWidget
+        WhiskerToolbox::ImportPreview_Core
         WhiskerToolbox::StateManagement
         DataManagerIO # Loader registry
 )

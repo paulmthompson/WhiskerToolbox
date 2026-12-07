@@ -33,6 +33,7 @@
 #include "CommandLog_Widget/CommandLogWidgetRegistration.hpp"
 #include "DataImport_Widget/DataImportWidgetRegistration.hpp"
 #include "DataImport_Widget/ExportLoadConfigDialog.hpp"
+#include "ImportPreview/ImportPreviewRegistration.hpp"
 #include "DataInspector_Widget/DataInspectorWidgetRegistration.hpp"
 #include "DataManager_Widget/DataManagerWidgetRegistration.hpp"
 #include "DataSynthesizer_Widget/DataSynthesizerWidgetRegistration.hpp"
@@ -41,6 +42,7 @@
 #include "DeepLearning_Widget/DeepLearningWidgetRegistration.hpp"
 #include "Export_Widgets/Export_Video_Widget/ExportVideoWidgetRegistration.hpp"
 #include "GroupManagementWidget/GroupManagementWidgetRegistration.hpp"
+#include "ImportPreview/ImportPreviewRegistration.hpp"
 #include "KeybindingEditor/KeybindingEditorRegistration.hpp"
 #include "MLCore_Widget/MLCoreWidgetRegistration.hpp"
 #include "Media_Widget/MediaWidgetRegistration.hpp"
@@ -1069,6 +1071,7 @@ void MainWindow::_registerEditorTypes() {
 
     TriageSessionWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder(), _keymap_manager);
 
+    ImportPreview::registerImportPreviewPanels();
     DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
 
     TestWidgetModule::registerTypes(_editor_registry.get(), _data_manager);

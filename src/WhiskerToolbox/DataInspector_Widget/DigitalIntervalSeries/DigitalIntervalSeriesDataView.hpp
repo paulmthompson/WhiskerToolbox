@@ -42,7 +42,7 @@ class DigitalIntervalSeriesDataView : public BaseDataView {
 
 public:
     explicit DigitalIntervalSeriesDataView(
-            std::shared_ptr<DataManager> data_manager,
+            std::shared_ptr<DataManager> data_manager = nullptr,
             QWidget * parent = nullptr);
 
     ~DigitalIntervalSeriesDataView() override;
@@ -112,6 +112,10 @@ signals:
      */
     void removeIntervalsFromGroupRequested();
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
     void _onDataChanged();
@@ -122,11 +126,13 @@ private:
     void _setupUi();
     void _connectSignals();
     void _populateGroupSubmenu(QMenu * menu, bool for_moving);
+    [[nodiscard]] std::shared_ptr<DigitalIntervalSeries> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     IntervalTableModel * _table_model{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<DigitalIntervalSeries> _detached_data;
     int _callback_id{-1};
 };
 
