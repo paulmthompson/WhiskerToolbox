@@ -3,26 +3,26 @@
 #include "DigitalEventSeriesDataView.hpp"
 #include "EventTableModel.hpp"
 
-#include "DataExport_Widget/DigitalTimeSeries/CSV/CSVEventSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QAbstractItemModel>
 #include <QApplication>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPushButton>
-#include <QTimer>
-#include <QComboBox>
-#include <QTableView>
-#include <QAbstractItemModel>
 #include <QModelIndex>
+#include <QPushButton>
+#include <QTableView>
+#include <QTimer>
 #include <QVariant>
 
 #include <algorithm>
@@ -35,8 +35,7 @@
 namespace {
 // Ensures a QApplication exists for the process. Must be called before using any Qt widgets/signals.
 // Uses a leaked pointer intentionally - QApplication must outlive all Qt objects in tests.
-void ensureQApplication()
-{
+void ensureQApplication() {
     if (!QApplication::instance()) {
         static int argc = 1;
         static char app_name[] = "test";
@@ -46,8 +45,7 @@ void ensureQApplication()
 }
 
 struct RegistryInitializer {
-    RegistryInitializer()
-    {
+    RegistryInitializer() {
         static bool initialized = false;
         if (!initialized) {
             registerInternalLoaders();
@@ -58,15 +56,13 @@ struct RegistryInitializer {
 
 [[maybe_unused]] RegistryInitializer const g_registry_init{};
 
-std::filesystem::path makeTempDir()
-{
+std::filesystem::path makeTempDir() {
     auto dir = std::filesystem::temp_directory_path() / "whisker_digital_event_inspector_save_test";
     std::filesystem::create_directories(dir);
     return dir;
 }
 
-void cleanupTempDir(std::filesystem::path const & dir)
-{
+void cleanupTempDir(std::filesystem::path const & dir) {
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
@@ -143,8 +139,8 @@ TEST_CASE("DigitalEventSeriesInspector has expected UI", "[DigitalEventSeriesIns
         DigitalEventSeriesInspector inspector(data_manager, nullptr, nullptr);
 
         // Find export-related widgets
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
+        auto * path_edit = inspector.findChild<QLineEdit *>("save_path_edit");
+        REQUIRE(path_edit != nullptr);
 
         auto * export_type_combo = inspector.findChild<QComboBox *>("export_type_combo");
         REQUIRE(export_type_combo != nullptr);
@@ -172,7 +168,7 @@ TEST_CASE("DigitalEventSeriesInspector data manipulation", "[DigitalEventSeriesI
 
         // Create event series with some events
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -251,7 +247,7 @@ TEST_CASE("DigitalEventSeriesInspector data manipulation", "[DigitalEventSeriesI
 
         // Create event series with events at 10, 20, 30
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -302,7 +298,7 @@ TEST_CASE("DigitalEventSeriesInspector data manipulation", "[DigitalEventSeriesI
 
         // Create event series with events at 10, 20, 30
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -385,7 +381,7 @@ TEST_CASE("DigitalEventSeriesInspector saves data from DataManager", "[DigitalEv
         data_manager->setTime(TimeKey("time"), tf, true);
 
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(42)};
+                TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(42)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -394,21 +390,12 @@ TEST_CASE("DigitalEventSeriesInspector saves data from DataManager", "[DigitalEv
 
         app->processEvents();
 
-        // Set filename for export
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_events.csv"));
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QStringLiteral("saved_events.csv"));
 
-        // Schedule dialog dismissal before clicking save (QMessageBox blocks)
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * csv_saver = inspector.findChild<CSVEventSaver_Widget *>("csv_event_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -418,18 +405,17 @@ TEST_CASE("DigitalEventSeriesInspector saves data from DataManager", "[DigitalEv
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check event times
-        CSVEventLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.has_header = true;
-        load_opts.event_column = 0;
+        CSVEventLoadFormat load_fmt;
+        load_fmt.has_header = true;
+        load_fmt.event_column = 0;
 
-        auto loaded_series = load(load_opts);
+        auto loaded_series = load(filepath.string(), load_fmt);
         REQUIRE(loaded_series.size() == 1);
         REQUIRE(loaded_series[0]->size() == 3);
 
         auto view = loaded_series[0]->view();
         std::vector<int64_t> loaded_times;
-        for (auto const & ev : view) {
+        for (auto const & ev: view) {
             loaded_times.push_back(ev.time().getValue());
         }
         std::sort(loaded_times.begin(), loaded_times.end());
@@ -533,11 +519,11 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with initial events
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -565,11 +551,11 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with initial events
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20)};
+                TimeFrameIndex(10), TimeFrameIndex(20)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -604,11 +590,11 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with initial events
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -642,7 +628,7 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with initial events
         std::vector<TimeFrameIndex> event_times = {TimeFrameIndex(10)};
@@ -689,11 +675,11 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with initial events
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
+                TimeFrameIndex(10), TimeFrameIndex(20), TimeFrameIndex(30)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 
@@ -733,7 +719,7 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create two event series
         std::vector<TimeFrameIndex> event_times_1 = {TimeFrameIndex(10), TimeFrameIndex(20)};
@@ -741,7 +727,7 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         data_manager->setData<DigitalEventSeries>("events_1", event_series_1, TimeKey("time"));
 
         std::vector<TimeFrameIndex> event_times_2 = {
-            TimeFrameIndex(30), TimeFrameIndex(40), TimeFrameIndex(50)};
+                TimeFrameIndex(30), TimeFrameIndex(40), TimeFrameIndex(50)};
         auto event_series_2 = std::make_shared<DigitalEventSeries>(event_times_2);
         data_manager->setData<DigitalEventSeries>("events_2", event_series_2, TimeKey("time"));
 
@@ -776,11 +762,11 @@ TEST_CASE("DigitalEventSeriesDataView table model updates on external data chang
         std::vector<int> t(kNumTimes);
         std::iota(t.begin(), t.end(), 0);
         auto tf = std::make_shared<TimeFrame>(t);
-        data_manager->setTime(TimeKey("time"), tf,true);
+        data_manager->setTime(TimeKey("time"), tf, true);
 
         // Create event series with events at specific indices
         std::vector<TimeFrameIndex> event_times = {
-            TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(42)};
+                TimeFrameIndex(10), TimeFrameIndex(25), TimeFrameIndex(42)};
         auto event_series = std::make_shared<DigitalEventSeries>(event_times);
         data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
 

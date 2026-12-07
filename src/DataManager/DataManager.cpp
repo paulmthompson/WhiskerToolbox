@@ -22,9 +22,6 @@
 #include "utils/JsonDataLoadExpansion.hpp"
 #include "utils/TableView/TableRegistry.hpp"
 
-#include "IO/formats/Binary/common/binary_loaders.hpp"              // For Time data type loading
-#include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp"// For multi-column binary loading
-
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "nlohmann/json.hpp"
@@ -1677,119 +1674,8 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
                     break;
                 }
 
-                if (item["format"] == "uint16") {
-
-                    int const channel = item["channel"];
-                    std::string const transition = item["transition"];
-
-                    int const header_size = item.value("header_size", 0);
-
-                    auto opts = Loader::BinaryAnalogOptions{.file_path = file_path,
-                                                            .header_size_bytes = static_cast<size_t>(header_size)};
-                    auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-                    auto digital_data = Loader::extractDigitalData(data, channel);
-                    auto events = Loader::extractEvents(digital_data, transition);
-
-                    // convert to int with std::transform
-                    std::vector<int> events_int;
-                    events_int.reserve(events.size());
-                    for (auto e: events) {
-                        events_int.push_back(static_cast<int>(e.getValue()));
-                    }
-                    std::cout << "Loaded " << events_int.size() << " events for " << name << std::endl;
-
-                    auto timeframe = std::make_shared<TimeFrame>(events_int);
-                    dm->setTime(TimeKey(name), timeframe, true);
-                }
-
-                if (item["format"] == "uint16_length") {
-
-                    int const header_size = item.value("header_size", 0);
-
-                    auto opts = Loader::BinaryAnalogOptions{.file_path = file_path,
-                                                            .header_size_bytes = static_cast<size_t>(header_size)};
-                    auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-                    std::vector<int> t(data.size());
-                    std::iota(std::begin(t), std::end(t), 0);
-
-                    std::cout << "Total of " << t.size() << " timestamps for " << name << std::endl;
-
-                    auto timeframe = std::make_shared<TimeFrame>(t);
-                    dm->setTime(TimeKey(name), timeframe, true);
-                }
-
-                if (item["format"] == "filename") {
-
-                    // Get required parameters
-                    std::string const & folder_path = file_path;// file path is required argument
-                    std::string const regex_pattern = item["regex_pattern"];
-
-                    // Get optional parameters with defaults
-                    std::string const file_extension = item.value("file_extension", "");
-                    std::string const mode_str = item.value("mode", "found_values");
-                    bool const sort_ascending = item.value("sort_ascending", true);
-
-                    // Convert mode string to enum
-                    FilenameTimeFrameMode mode = FilenameTimeFrameMode::FOUND_VALUES;
-                    if (mode_str == "zero_to_max") {
-                        mode = FilenameTimeFrameMode::ZERO_TO_MAX;
-                    } else if (mode_str == "min_to_max") {
-                        mode = FilenameTimeFrameMode::MIN_TO_MAX;
-                    }
-
-                    // Create options
-                    FilenameTimeFrameOptions options;
-                    options.folder_path = folder_path;
-                    options.file_extension = file_extension;
-                    options.regex_pattern = regex_pattern;
-                    options.mode = mode;
-                    options.sort_ascending = sort_ascending;
-
-                    // Create TimeFrame from filenames
-                    auto timeframe = createTimeFrameFromFilenames(options);
-                    if (timeframe) {
-                        dm->setTime(TimeKey(name), timeframe, true);
-                        std::cout << "Created TimeFrame '" << name << "' from filenames in "
-                                  << folder_path << std::endl;
-                    } else {
-                        std::cerr << "Error: Failed to create TimeFrame from filenames for "
-                                  << name << std::endl;
-                    }
-                }
-
-                if (item["format"] == "multi_column_binary") {
-                    // Load TimeFrame from multi-column binary CSV file
-                    MultiColumnBinaryCSVTimeFrameOptions opts;
-                    opts.filepath = file_path;
-
-                    // Parse optional fields from JSON
-                    if (item.contains("header_lines_to_skip")) {
-                        opts.header_lines_to_skip = item["header_lines_to_skip"].get<int>();
-                    }
-                    if (item.contains("time_column")) {
-                        opts.time_column = item["time_column"].get<int>();
-                    }
-                    if (item.contains("delimiter")) {
-                        opts.delimiter = item["delimiter"].get<std::string>();
-                    }
-                    if (item.contains("sampling_rate")) {
-                        opts.sampling_rate = item["sampling_rate"].get<double>();
-                    }
-
-                    if (auto err = validate(opts)) {
-                        std::cerr << "Error: Invalid multi-column binary CSV options for "
-                                  << name << ": " << *err << std::endl;
-                    } else if (auto timeframe = load(opts)) {
-                        dm->setTime(TimeKey(name), timeframe, true);
-                        std::cout << "Created TimeFrame '" << name << "' from multi-column binary CSV "
-                                  << "(sampling rate: " << opts.sampling_rate << " Hz)" << std::endl;
-                    } else {
-                        std::cerr << "Error: Failed to create TimeFrame from multi-column binary CSV for "
-                                  << name << std::endl;
-                    }
-                }
+                std::cerr << "Error: Failed to load TimeFrame from " << file_path
+                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
                 break;
             }
             default:

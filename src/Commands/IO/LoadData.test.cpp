@@ -105,7 +105,7 @@ TEST_CASE("createCommand creates LoadData with format_options",
         "data_type": "PointData",
         "filepath": "/tmp/test.csv",
         "format": "csv",
-        "format_options": {"column_delim": ";"}
+        "format_options": {"delimiter": ";"}
     })";
     auto const generic = rfl::json::read<rfl::Generic>(json).value();
     auto cmd = createCommand("LoadData", generic);

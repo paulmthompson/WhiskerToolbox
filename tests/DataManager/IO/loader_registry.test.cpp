@@ -1301,7 +1301,7 @@ TEST_CASE("CSV loader and saver delimiter fields provide allowed_value_labels ma
 
     auto checkDelimiterFields = [](ParameterSchema const & schema) {
         for (auto const & field: schema.fields) {
-            if (field.name == "delimiter" || field.name == "column_delim" ||
+            if (field.name == "delimiter" ||
                 field.name == "coordinate_delimiter" || field.name == "rle_delimiter" ||
                 field.name == "line_delim") {
                 INFO("Checking delimiter field: " << field.name);
@@ -1386,12 +1386,12 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(loaded != nullptr);
         CHECK(loaded->shape() == std::vector<std::size_t>{2, 2});
 
-        // Legacy "save_header": false still works
+        // Canonical "has_header": false round-trip
         auto const no_hdr_path = (tmp_dir / "pilot_tensor_nohdr.csv").string();
-        auto const legacy_res = registry.trySave(
+        auto const no_hdr_res = registry.trySave(
                 "csv", DM_DataType::Tensor, no_hdr_path,
-                nlohmann::json{{"delimiter", ","}, {"save_header", false}}, &tensor);
-        REQUIRE(legacy_res.success);
+                nlohmann::json{{"delimiter", ","}, {"has_header", false}}, &tensor);
+        REQUIRE(no_hdr_res.success);
         auto const reload_no_hdr = registry.tryLoad(
                 "csv", DM_DataType::Tensor, no_hdr_path,
                 nlohmann::json{{"delimiter", ","}, {"has_header", false}});
@@ -1407,7 +1407,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         CHECK_FALSE(bad_delim.success);
     }
 
-    SECTION("CSVAnalog save, load, legacy save_header, and validation") {
+    SECTION("CSVAnalog save, load, headerless save, and validation") {
         auto const csv_path = (tmp_dir / "pilot_analog.csv").string();
         std::vector<float> const vals = {10.25f, 20.5f, 30.75f};
         std::vector<TimeFrameIndex> const times = {
@@ -1438,12 +1438,12 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(loaded != nullptr);
         CHECK(loaded->getNumSamples() == 3);
 
-        // Legacy "save_header": false still works
+        // Canonical "has_header": false round-trip
         auto const no_hdr_path = (tmp_dir / "pilot_analog_nohdr.csv").string();
-        auto const legacy_res = registry.trySave(
+        auto const no_hdr_res = registry.trySave(
                 "csv", DM_DataType::Analog, no_hdr_path,
-                nlohmann::json{{"delimiter", ","}, {"save_header", false}}, &analog);
-        REQUIRE(legacy_res.success);
+                nlohmann::json{{"delimiter", ","}, {"has_header", false}}, &analog);
+        REQUIRE(no_hdr_res.success);
 
         // Validation catches negative column index
         auto const bad_col = registry.tryLoad(
@@ -1452,7 +1452,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         CHECK_FALSE(bad_col.success);
     }
 
-    SECTION("CSVEvent single-file and csv_multi directory round-trip, legacy save_header, and validation") {
+    SECTION("CSVEvent single-file and csv_multi directory round-trip, headerless save, and validation") {
         auto const csv_path = (tmp_dir / "pilot_events.csv").string();
         std::vector<TimeFrameIndex> const times = {
                 TimeFrameIndex{5}, TimeFrameIndex{100}, TimeFrameIndex{420}};
@@ -1484,7 +1484,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
             CHECK(loaded->getStoredEvent(i) == times[i]);
         }
 
-        // Legacy "save_header": false still works
+        // Headerless saves for multi-file directory load
         auto const multi_dir = tmp_dir / "multi_events";
         std::filesystem::create_directories(multi_dir);
         auto const f1 = (multi_dir / "ch_a.csv").string();
@@ -1492,7 +1492,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         DigitalEventSeries const events_b({TimeFrameIndex{10}, TimeFrameIndex{20}});
 
         REQUIRE(registry.trySave("csv", DM_DataType::DigitalEvent, f1,
-                                 nlohmann::json{{"save_header", false}}, &events)
+                                 nlohmann::json{{"has_header", false}}, &events)
                         .success);
         REQUIRE(registry.trySave("csv", DM_DataType::DigitalEvent, f2,
                                  nlohmann::json{{"has_header", false}}, &events_b)
@@ -1523,7 +1523,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
                             .success);
     }
 
-    SECTION("CSVInterval round-trip, start/end columns, legacy keys, csv_binary_state, and validation") {
+    SECTION("CSVInterval round-trip, start/end columns, headerless save, csv_binary_state, and validation") {
         auto const csv_path = (tmp_dir / "pilot_intervals.csv").string();
         std::vector<TimeFrameInterval> const intervals = {
                 {TimeFrameIndex{10}, TimeFrameIndex{25}},
@@ -1577,16 +1577,16 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         CHECK(custom_loaded->getStoredInterval(0).start == TimeFrameIndex{10});
         CHECK(custom_loaded->getStoredInterval(0).end == TimeFrameIndex{25});
 
-        // Legacy "save_header" / "skip_header" compatibility
-        auto const legacy_path = (tmp_dir / "legacy_intervals.csv").string();
-        REQUIRE(registry.trySave("csv", DM_DataType::DigitalInterval, legacy_path,
-                                 nlohmann::json{{"save_header", false}}, &series)
+        // Headerless save & load round-trip
+        auto const no_hdr_path = (tmp_dir / "nohdr_intervals.csv").string();
+        REQUIRE(registry.trySave("csv", DM_DataType::DigitalInterval, no_hdr_path,
+                                 nlohmann::json{{"has_header", false}}, &series)
                         .success);
-        auto const legacy_load = registry.tryLoad(
-                "csv", DM_DataType::DigitalInterval, legacy_path,
-                nlohmann::json{{"skip_header", false}});
-        REQUIRE(legacy_load.success);
-        CHECK(std::get<std::shared_ptr<DigitalIntervalSeries>>(legacy_load.data)->size() == 3);
+        auto const no_hdr_load = registry.tryLoad(
+                "csv", DM_DataType::DigitalInterval, no_hdr_path,
+                nlohmann::json{{"has_header", false}});
+        REQUIRE(no_hdr_load.success);
+        CHECK(std::get<std::shared_ptr<DigitalIntervalSeries>>(no_hdr_load.data)->size() == 3);
 
         // Validation catches negative column index and empty delimiter
         CHECK_FALSE(registry.tryLoad("csv", DM_DataType::DigitalInterval, csv_path,
@@ -1631,6 +1631,18 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         auto tf_loaded = std::get<std::shared_ptr<TimeFrame>>(tf_res.data);
         REQUIRE(tf_loaded != nullptr);
         CHECK(tf_loaded->getTotalFrameCount() == 4);
+
+        // Format alias "multi_column_binary" also routes through CSVLoader
+        auto const tf_alias_res = registry.tryLoad(
+                "multi_column_binary", DM_DataType::Time, bin_path,
+                nlohmann::json{{"header_lines_to_skip", 1},
+                               {"time_column", 0},
+                               {"delimiter", "\t"},
+                               {"sampling_rate", 10.0}});
+        REQUIRE(tf_alias_res.success);
+        auto tf_alias_loaded = std::get<std::shared_ptr<TimeFrame>>(tf_alias_res.data);
+        REQUIRE(tf_alias_loaded != nullptr);
+        CHECK(tf_alias_loaded->getTotalFrameCount() == 4);
     }
 
     SECTION("CSVLine single-file and csv_multi directory round-trip and validation") {
@@ -1738,10 +1750,10 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         REQUIRE(loaded->getAtTime(TimeFrameIndex{9}).size() == 1);
         CHECK(loaded->getAtTime(TimeFrameIndex{9})[0].size() == 3);
 
-        // Legacy "save_header": false
+        // Headerless save & load round-trip
         auto const no_hdr_path = (tmp_dir / "pilot_masks_nohdr.csv").string();
         REQUIRE(registry.trySave("csv", DM_DataType::Mask, no_hdr_path,
-                                 nlohmann::json{{"save_header", false}}, &mask_data)
+                                 nlohmann::json{{"has_header", false}}, &mask_data)
                         .success);
         auto const no_hdr_res = registry.tryLoad(
                 "csv", DM_DataType::Mask, no_hdr_path, nlohmann::json{{"has_header", false}});
@@ -1756,7 +1768,7 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
                             .success);
     }
 
-    SECTION("CSVPoint round-trip, nan_handling fix, legacy column_delim, and validation") {
+    SECTION("CSVPoint round-trip, nan_handling fix, delimiter, and validation") {
         float const nan_val = std::numeric_limits<float>::quiet_NaN();
         std::map<TimeFrameIndex, Point2D<float>> pts;
         pts[TimeFrameIndex{0}] = Point2D<float>{nan_val, 5.0f};
@@ -1790,12 +1802,12 @@ TEST_CASE("Pilot path-free Format structs round-trip via LoaderRegistry trySave/
         CHECK(std::isnan(loaded_include->getAtTime(TimeFrameIndex{0})[0].x));
         CHECK(loaded_include->getAtTime(TimeFrameIndex{1}).size() == 1);
 
-        // Legacy "column_delim" still works, default nan_handling skips NaN row
-        auto const legacy_res = registry.tryLoad(
+        // Default nan_handling skips NaN row
+        auto const skip_res = registry.tryLoad(
                 "csv", DM_DataType::Points, pt_path,
-                nlohmann::json{{"column_delim", "\t"}});
-        REQUIRE(legacy_res.success);
-        auto loaded_skip = std::get<std::shared_ptr<PointData>>(legacy_res.data);
+                nlohmann::json{{"delimiter", "\t"}});
+        REQUIRE(skip_res.success);
+        auto loaded_skip = std::get<std::shared_ptr<PointData>>(skip_res.data);
         REQUIRE(loaded_skip != nullptr);
         CHECK(loaded_skip->getAtTime(TimeFrameIndex{0}).empty());
         CHECK(loaded_skip->getAtTime(TimeFrameIndex{1}).size() == 1);

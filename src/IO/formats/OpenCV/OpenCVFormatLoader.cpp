@@ -67,13 +67,7 @@ LoadResult OpenCVFormatLoader::save(std::string const & filepath,
             return LoadResult("OpenCV image mask save validation failed: " + *err);
         }
 
-        // Honor filepath (directory) directly; preserve legacy parent_dir override if provided
-        std::string const target_dir =
-                (obj.contains("parent_dir") && obj["parent_dir"].is_string())
-                        ? obj["parent_dir"].get<std::string>()
-                        : filepath;
-
-        if (::save(target_dir, mask_data, fmt)) {
+        if (::save(filepath, mask_data, fmt)) {
             LoadResult result;
             result.success = true;
             return result;

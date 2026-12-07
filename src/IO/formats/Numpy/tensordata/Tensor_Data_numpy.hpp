@@ -17,8 +17,6 @@
 
 #include "datamanagerio_numpy_export.h"
 
-#include "IO/core/LoaderOptionsConcepts.hpp"
-
 #include <memory>
 #include <string>
 
@@ -70,36 +68,5 @@ DATAMANAGERIO_NUMPY_EXPORT bool save(
         std::string const & filepath,
         TensorData const * tensor,
         NpyTensorSaveFormat const & format = {});
-
-/**
- * @brief Legacy options struct for loading TensorData from a .npy file (includes filepath).
- * @note Retained as a forwarding adapter for existing direct C++ callers.
- */
-struct NpyTensorLoaderOptions {
-    std::string filepath;
-    std::string row_type = "ordinal";
-};
-
-static_assert(Neuralyzer::ValidLoaderOptions<NpyTensorLoaderOptions>,
-              "NpyTensorLoaderOptions must satisfy ValidLoaderOptions");
-
-/**
- * @brief Legacy options struct for saving TensorData to a .npy file (includes filename/parent_dir).
- * @note Retained as a forwarding adapter for existing direct C++ callers.
- */
-struct NpyTensorSaverOptions {
-    std::string filename;
-    std::string parent_dir = ".";
-};
-
-/**
- * @brief Load a TensorData from a .npy file (legacy adapter).
- */
-DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options);
-
-/**
- * @brief Save a TensorData to a .npy file (legacy adapter).
- */
-DATAMANAGERIO_NUMPY_EXPORT bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts);
 
 #endif// NEURALYZER_TENSOR_DATA_NUMPY_HPP

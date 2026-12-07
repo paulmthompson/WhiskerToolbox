@@ -175,13 +175,6 @@ std::shared_ptr<TensorData> load(std::string const & filepath,
     throw std::runtime_error("Unknown row type detected in CSV file: " + filepath);
 }
 
-std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options) {
-    CSVTensorLoadFormat format;
-    format.delimiter = options.delimiter;
-    format.has_header = options.has_header;
-    return load(options.filepath, format);
-}
-
 bool save(std::string const & filepath,
           TensorData const * tensor,
           CSVTensorSaveFormat const & format) {
@@ -250,13 +243,4 @@ bool save(std::string const & filepath,
         std::cout << "Successfully saved tensor data to " << target_path << std::endl;
     }
     return ok;
-}
-
-bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVTensorSaveFormat format;
-    format.delimiter = opts.delimiter;
-    format.has_header = opts.save_header;
-    format.precision = opts.precision;
-    return save(target_path.string(), tensor, format);
 }

@@ -20,8 +20,8 @@
  */
 
 #include "DataInspector_Widget/Inspectors/BaseInspector.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <memory>
 #include <string>
@@ -30,7 +30,7 @@ namespace Ui {
 class PointInspector;
 }
 
-class CSVPointSaver_Widget;
+class GenericDataSaver_Widget;
 class MediaData;
 class PointTableView;
 
@@ -51,9 +51,9 @@ public:
      * @param parent Parent widget
      */
     explicit PointInspector(
-        std::shared_ptr<DataManager> data_manager,
-        GroupManager * group_manager = nullptr,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager,
+            GroupManager * group_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~PointInspector() override;
 
@@ -62,6 +62,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -89,12 +90,12 @@ private:
     void _populateGroupFilterCombo();
 
     Ui::PointInspector * ui;
+    GenericDataSaver_Widget * _saver_widget{nullptr};
     PointTableView * _table_view{nullptr};
     int _previous_frame{0};
-    int _dm_observer_id{-1};  ///< Callback ID for DataManager-level observer
+    int _dm_observer_id{-1};///< Callback ID for DataManager-level observer
 
 private slots:
-    void _onExportTypeChanged(int index);
     void _onExportMediaFramesCheckboxToggled(bool checked);
     void _onApplyImageSizeClicked();
     void _onCopyImageSizeClicked();
@@ -107,4 +108,4 @@ private slots:
     void _onDeletePointsRequested();
 };
 
-#endif // POINT_INSPECTOR_HPP
+#endif// POINT_INSPECTOR_HPP

@@ -72,3 +72,76 @@ endif()
 set_target_compiler_warnings(DataImportTypeRegistry_test)
 
 enable_whiskertoolbox_shared_test_pch(DataImportTypeRegistry_test)
+
+# === GenericDataImport_Widget Unit & Integration Tests ===
+add_executable(GenericDataImport_Widget_test
+    GenericDataImport_Widget.test.cpp
+)
+
+target_link_libraries(GenericDataImport_Widget_test
+    PRIVATE
+        Catch2::Catch2WithMain
+        Qt6::Test
+        Qt6::Widgets
+        Qt6::Core
+        AutoParamWidget
+        Commands
+        DataImport_Widget
+        DataManager
+        DataManagerIO
+        Scaling_Widget
+        WhiskerToolbox::PointData
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(GenericDataImport_Widget_test
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+    )
+else()
+    add_test(NAME GenericDataImport_Widget_test_all
+        COMMAND GenericDataImport_Widget_test
+    )
+    set_property(TEST GenericDataImport_Widget_test_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
+
+set_target_compiler_warnings(GenericDataImport_Widget_test)
+
+enable_whiskertoolbox_shared_test_pch(GenericDataImport_Widget_test)
+
+# === End-to-End IO Record, Portable JSON Export & Replay Integration Test ===
+add_executable(EndToEndIORecordReplay_test
+    EndToEndIORecordReplay.test.cpp
+)
+
+target_link_libraries(EndToEndIORecordReplay_test
+    PRIVATE
+        Catch2::Catch2WithMain
+        Qt6::Test
+        Qt6::Widgets
+        Qt6::Core
+        AutoParamWidget
+        Commands
+        DataExport_Widget
+        DataImport_Widget
+        DataManager
+        DataManagerIO
+        Scaling_Widget
+        WhiskerToolbox::AnalogTimeSeries
+        WhiskerToolbox::PointData
+        WhiskerToolbox::TensorData
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(EndToEndIORecordReplay_test
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+    )
+else()
+    add_test(NAME EndToEndIORecordReplay_test_all
+        COMMAND EndToEndIORecordReplay_test
+    )
+    set_property(TEST EndToEndIORecordReplay_test_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
+
+set_target_compiler_warnings(EndToEndIORecordReplay_test)
+
+enable_whiskertoolbox_shared_test_pch(EndToEndIORecordReplay_test)

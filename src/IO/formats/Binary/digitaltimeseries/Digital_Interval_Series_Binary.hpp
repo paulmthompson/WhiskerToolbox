@@ -27,27 +27,4 @@ DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalInter
         std::string const & filepath,
         BinaryDigitalLoadFormat const & format = {});
 
-/**
- * @struct BinaryIntervalLoaderOptions
- *
- * @brief Legacy options struct for loading DigitalIntervalSeries data from binary files (bundles filepath).
- */
-struct BinaryIntervalLoaderOptions {
-    std::string filepath;
-    std::size_t header_size_bytes = 0;
-    int data_type_bytes = 2;// 1=uint8, 2=uint16, 4=uint32, 8=uint64
-    int channel = 0;
-    std::string transition_type = "rising";
-};
-
-/**
- * @brief Load digital interval series data from binary file using legacy options.
- */
-DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(BinaryIntervalLoaderOptions const & options);
-
-/**
- * @brief Load digital interval series data into a DigitalIntervalSeries object using legacy options.
- */
-DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(BinaryIntervalLoaderOptions const & options);
-
 #endif// DIGITAL_INTERVAL_SERIES_BINARY_HPP

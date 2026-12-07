@@ -31,8 +31,8 @@
  * @see DataFocusAware for passive awareness pattern
  */
 
-#include "EditorState/DataFocusAware.hpp"
 #include "DataImportWidgetState.hpp"
+#include "EditorState/DataFocusAware.hpp"
 
 #include <QWidget>
 
@@ -40,10 +40,15 @@
 #include <memory>
 
 class DataManager;
+class GenericDataImport_Widget;
 class SelectionContext;
 class QStackedWidget;
 class QComboBox;
 class QLabel;
+
+namespace commands {
+class CommandRecorder;
+}// namespace commands
 
 namespace Ui {
 class DataImport_Widget;
@@ -82,10 +87,11 @@ public:
      * @param parent Parent widget
      */
     explicit DataImport_Widget(
-        std::shared_ptr<DataImportWidgetState> state,
-        std::shared_ptr<DataManager> data_manager,
-        SelectionContext * selection_context,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataImportWidgetState> state,
+            std::shared_ptr<DataManager> data_manager,
+            SelectionContext * selection_context,
+            QWidget * parent = nullptr,
+            commands::CommandRecorder * recorder = nullptr);
 
     ~DataImport_Widget() override;
 
@@ -110,6 +116,18 @@ public:
      * @return Shared pointer to state
      */
     [[nodiscard]] std::shared_ptr<DataImportWidgetState> state() const { return _state; }
+
+    /**
+     * @brief Update the CommandRecorder passed to GenericDataImport_Widget instances.
+     * @param recorder Non-owning pointer to CommandRecorder (may be nullptr)
+     */
+    void setCommandRecorder(commands::CommandRecorder * recorder);
+
+    /**
+     * @brief Access the currently active GenericDataImport_Widget, if one is shown.
+     * @return Non-owning pointer to the active GenericDataImport_Widget, or nullptr
+     */
+    [[nodiscard]] GenericDataImport_Widget * currentGenericWidget() const;
 
 signals:
     /**
@@ -137,6 +155,7 @@ private:
     std::shared_ptr<DataImportWidgetState> _state;
     std::shared_ptr<DataManager> _data_manager;
     SelectionContext * _selection_context;
+    commands::CommandRecorder * _command_recorder{nullptr};
 
     /// Cached type-specific import widgets (created lazily)
     std::map<QString, QWidget *> _type_widgets;
@@ -169,4 +188,4 @@ private:
     void _updateHeader(QString const & data_type);
 };
 
-#endif // DATA_IMPORT_WIDGET_HPP
+#endif// DATA_IMPORT_WIDGET_HPP

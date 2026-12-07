@@ -4,7 +4,7 @@
 
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
-#include "DataExport_Widget/Lines/CSV/CSVLineSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DataManager/Lineage/LineageRecorder.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -160,21 +160,12 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
 
         QCoreApplication::processEvents();
 
-        // Set filename for export
-        auto * csv_saver = inspector.findChild<CSVLineSaver_Widget *>("csv_line_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * filename_edit = csv_saver->findChild<QLineEdit *>("save_filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_lines.csv"));
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QStringLiteral("saved_lines.csv"));
 
-        // Schedule dialog dismissal before clicking save (QMessageBox blocks)
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -184,9 +175,8 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
         REQUIRE(std::filesystem::exists(filepath));
 
         // Verify file content: load back and check line data
-        CSVSingleFileLineLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        auto loaded = load(load_opts);
+        CSVSingleFileLineLoadFormat const load_fmt;
+        auto loaded = load(filepath.string(), load_fmt);
         std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
         for (auto const & [t, l]: loaded) {
             loaded_map[t].push_back(l);
@@ -254,23 +244,13 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
 
         QCoreApplication::processEvents();
 
-        auto * csv_saver = inspector.findChild<CSVLineSaver_Widget *>("csv_line_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * multi_file_radio = csv_saver->findChild<QRadioButton *>("multi_file_radio");
-        REQUIRE(multi_file_radio != nullptr);
-        multi_file_radio->setChecked(true);
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv_multi")));
+        // SavePathResolver should resolve the multi-file origin directory automatically
+        REQUIRE(saver->path() == QString::fromStdString(origin_dir.string()));
 
-        auto * filename_edit = csv_saver->findChild<QLineEdit *>("save_filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("line_data"));
-
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 

@@ -10,22 +10,22 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVSingleFileLineLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVSingleFileLineLoadFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getCSVSingleFileLineLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVMultiFileLineLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVMultiFileLineLoadFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getCSVMultiFileLineLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVSingleFileLineSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVSingleFileLineSaveFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getCSVSingleFileLineSaverSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVMultiFileLineSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVMultiFileLineSaveFormat.
  */
 [[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getCSVMultiFileLineSaverSchema();
 

@@ -2,42 +2,8 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
 
 set(DATAEXPORT_WIDGET_SOURCES
-        AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.cpp
-        AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.hpp
-        AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.ui
-
-        Points/CSV/CSVPointSaver_Widget.cpp
-        Points/CSV/CSVPointSaver_Widget.hpp
-        Points/CSV/CSVPointSaver_Widget.ui
-
-        Masks/HDF5/HDF5MaskSaver_Widget.cpp
-        Masks/HDF5/HDF5MaskSaver_Widget.hpp
-        Masks/HDF5/HDF5MaskSaver_Widget.ui
-        Masks/Image/ImageMaskSaver_Widget.cpp
-        Masks/Image/ImageMaskSaver_Widget.hpp
-        Masks/Image/ImageMaskSaver_Widget.ui
-
-        Masks/CSV/CSVMaskSaver_Widget.cpp
-        Masks/CSV/CSVMaskSaver_Widget.hpp
-        Masks/CSV/CSVMaskSaver_Widget.ui
-
-        Lines/CSV/CSVLineSaver_Widget.cpp
-        Lines/CSV/CSVLineSaver_Widget.hpp
-        Lines/CSV/CSVLineSaver_Widget.ui
-        Lines/Binary/BinaryLineSaver_Widget.cpp
-        Lines/Binary/BinaryLineSaver_Widget.hpp
-        Lines/Binary/BinaryLineSaver_Widget.ui
-
-        DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.cpp
-        DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.hpp
-        DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.ui
-        DigitalTimeSeries/CSV/CSVEventSaver_Widget.cpp
-        DigitalTimeSeries/CSV/CSVEventSaver_Widget.hpp
-        DigitalTimeSeries/CSV/CSVEventSaver_Widget.ui
-
-        Tensors/CSV/CSVTensorSaver_Widget.cpp
-        Tensors/CSV/CSVTensorSaver_Widget.hpp
-        Tensors/CSV/CSVTensorSaver_Widget.ui
+        GenericDataSaver_Widget.cpp
+        GenericDataSaver_Widget.hpp
 )
 
 
@@ -55,8 +21,9 @@ target_link_libraries(DataExport_Widget PRIVATE
     Qt6::Gui
 )
 
+target_link_libraries(DataExport_Widget PRIVATE AutoParamWidget)
+target_link_libraries(DataExport_Widget PRIVATE Commands)
 target_link_libraries(DataExport_Widget PRIVATE DataManager)
-target_link_libraries(DataExport_Widget PRIVATE Scaling_Widget)  # Shared library for image scaling
 target_link_libraries(DataExport_Widget PRIVATE WhiskerToolbox::StateManagement)
 target_link_libraries(DataExport_Widget PRIVATE DataManagerIO)
 

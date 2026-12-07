@@ -38,19 +38,6 @@ bool save(std::string const & filepath,
     return ok;
 }
 
-bool save(
-        DigitalIntervalSeries const * interval_data,
-        CSVIntervalSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    CSVIntervalSaveFormat fmt;
-    fmt.delimiter = opts.delimiter;
-    fmt.line_delim = opts.line_delim;
-    fmt.has_header = opts.save_header;
-    fmt.header = opts.header;
-    return save(target_path.string(), interval_data, fmt);
-}
-
-
 std::vector<TimeFrameInterval> load_digital_series_from_csv(
         std::string const & filename,
         char delimiter) {
@@ -169,13 +156,4 @@ std::vector<TimeFrameInterval> load(std::string const & filepath,
     file.close();
     std::cout << "Successfully loaded " << output.size() << " intervals from " << filepath << std::endl;
     return output;
-}
-
-std::vector<TimeFrameInterval> load(CSVIntervalLoaderOptions const & options) {
-    CSVIntervalLoadFormat fmt;
-    fmt.delimiter = options.delimiter;
-    fmt.has_header = options.has_header;
-    fmt.start_column = options.start_column;
-    fmt.end_column = options.end_column;
-    return load(options.filepath, fmt);
 }

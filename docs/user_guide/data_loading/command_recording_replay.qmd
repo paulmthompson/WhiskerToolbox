@@ -1,0 +1,46 @@
+---
+title: "Recording & Replaying Data Sessions"
+format: html
+---
+
+## Overview
+
+Every data import (**File → Import Data**), spatial coordinate rescaling, and data export
+(**Data Inspector → Export Options**) is recorded automatically as a structured command in
+**Modules → Command Log**. You can export the recorded session as a portable JSON file and
+replay it later in the GUI or headlessly on the command line.
+
+## Recording a Session
+
+1. Open **Modules → Command Log** to view commands as they are recorded.
+2. Open **File → Import Data** and load your data:
+   - Load any custom **Time Frame** clocks first (`TimeFrame`).
+   - Load your data objects (`AnalogTimeSeries`, `DigitalEventSeries`, `DigitalIntervalSeries`,
+     `LineData`, `MaskData`, `PointData`, `TensorData`), choosing the target **Time Frame** clock.
+   - For spatial data (`Points`, `Lines`, `Masks`), enabling scaling appends a composable
+     `ChangeImageSize` command immediately after `LoadData`.
+3. Optionally export modified objects from any **Data Inspector → Export Options** panel
+   (recorded as `SaveData`).
+
+## Saving a Portable JSON File
+
+Click **Save JSON...** in the **Command Log** widget and save `session.json` inside your
+experiment folder:
+
+- Paths inside the target folder (or its subdirectories) are automatically converted into
+  **relative paths** (for example, `points.csv` or `exports/scaled_points.csv`), so the
+  entire experiment folder can be moved or shared without editing the JSON.
+- Paths outside the target folder remain absolute.
+- You can also click **Copy as JSON** to copy the raw `CommandSequenceDescriptor` to your
+  clipboard.
+
+## Replaying a Saved Session
+
+Saved command-sequence JSON files can be replayed in three ways:
+
+1. **Command Log → Replay JSON...**: Resolves relative paths against the JSON file's parent
+   directory and executes every command in order against the current session.
+2. **File → Load Data → Load JSON Config**: Automatically detects `"commands"` JSON files
+   (as well as legacy `"data"` JSON configs), resolves relative paths, and runs the sequence.
+3. **Headless CLI (`DataManagerPipelineRunner`)**: Runs the exact same `"commands"` JSON
+   file without launching the GUI, resolving relative paths against the JSON file's directory.

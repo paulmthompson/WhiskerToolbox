@@ -19,10 +19,7 @@
 #include <memory>
 #include <string>
 
-class QComboBox;
-class QLineEdit;
-class QStackedWidget;
-class CSVAnalogSaver_Widget;
+class GenericDataSaver_Widget;
 
 namespace Ui {
 class AnalogTimeSeriesInspector;
@@ -55,6 +52,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -65,12 +63,8 @@ public:
     [[nodiscard]] bool supportsGroupFiltering() const override { return false; }
 
 private:
-    void _connectSignals();
-
     Ui::AnalogTimeSeriesInspector * ui;
-
-private slots:
-    void _onExportTypeChanged(int index);
+    GenericDataSaver_Widget * _saver_widget{nullptr};
 };
 
 #endif// ANALOG_TIME_SERIES_INSPECTOR_HPP

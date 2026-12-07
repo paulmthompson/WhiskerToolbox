@@ -38,6 +38,7 @@ Describes a single field in a parameter struct at runtime:
 | `min_value` / `max_value` | `std::optional<double>` | From `rfl::Validator` constraints |
 | `is_exclusive_min/max` | `bool` | Exclusive vs. inclusive bound |
 | `allowed_values` | `std::vector<std::string>` | For enum-like string fields; auto-populated for `enum class` fields |
+| `allowed_value_labels` | `std::vector<std::string>` | Optional human-readable display labels parallel to `allowed_values` (e.g., `"Tab (\\t)"` for `"\t"`); `AutoParamWidget` displays the label and serializes the raw value |
 | `default_value_json` | `std::optional<std::string>` | Default value as JSON string |
 | `tooltip` | `std::string` | UI hint (from `ParameterUIHints`) |
 | `group` | `std::string` | Grouping label for the UI |
@@ -47,8 +48,10 @@ Describes a single field in a parameter struct at runtime:
 | `is_bound` | `bool` | True if typically populated from a value store |
 | `dynamic_combo` | `bool` | If true, create QComboBox even with empty `allowed_values` |
 | `include_none_sentinel` | `bool` | If true, prepend "(None)" sentinel to combo (maps to `""` in JSON) |
-| `path_field_kind` | `PathFieldKind` | `None`, `FilePath`, or `DirectoryPath` for browse-enabled path fields |
+| `path_field_kind` | `PathFieldKind` | `None`, `FilePath`, `SaveFilePath`, or `DirectoryPath` for browse-enabled path fields |
 | `file_dialog_id` | `std::string` | AppFileDialog session id when `path_field_kind != None` |
+| `file_filter` | `std::string` | Optional Qt file dialog filter (e.g., `"CSV Files (*.csv);;All Files (*)"`) |
+| `nested_schema` | `NestedSchemaPtr` | Recursive sub-schema for plain nested reflectable structs (`type_name == "struct"`) |
 | `is_vector` | `bool` | True for `std::vector<T>` fields |
 | `vector_element_type` | `std::string` | Element type for vector fields (e.g. `"std::string"`, `"int"`, `"float"`, `"double"`) |
 | `is_variant` | `bool` | True for `rfl::TaggedUnion` fields |
@@ -371,41 +374,18 @@ and `ParameterUIHints<T>` trait can be removed.
 - [x] `CSVPointLoaderOptions`, `DLCPointLoaderOptions`, & `CSVPointSaverOptions` — plain structs in `Point_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Point_Data_CSV_Schema.hpp/.cpp`.
 - [x] `CSVTensorLoaderOptions` & `CSVTensorSaverOptions` — plain structs in `Tensor_Data_CSV.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Tensor_Data_CSV_Schema.hpp/.cpp` (`CSVLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`).
 - [x] `BinaryLineLoaderOptions` & `BinaryLineSaverOptions` — plain structs in `Line_Data_Binary.hpp` (now free of `ParameterSchema`) with colocated `Line_Data_Binary_Schema.hpp/.cpp` (`CapnProtoFormatLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`).
+- [x] `HDF5MaskLoaderOptions` — plain struct in `Mask_Data_HDF5.hpp` (now free of `ParameterSchema`) with colocated `Mask_Data_HDF5_Schema.hpp/.cpp` wired into `HDF5FormatLoader::getLoaderInfo()`.
+- [x] `NpyTensorLoaderOptions` & `NpyTensorSaverOptions` — plain structs in `Tensor_Data_numpy.hpp` (now free of `ParameterSchema`) with colocated `Tensor_Data_numpy_Schema.hpp/.cpp` wired into `NumpyFormatLoader::getLoaderInfo()`.
+- [x] `ImageMaskLoaderOptions` & `ImageMaskSaverOptions` — plain structs in `Mask_Data_Image.hpp` (now free of `ParameterSchema`) with colocated `Mask_Data_Image_Schema.hpp/.cpp` (`OpenCVFormatLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`).
+- [x] `Spike2ProcessingOptions` & `Spike2SonPyLoaderOptions` — plain structs in `Spike2PythonFormatLoader.hpp` (now free of `ParameterSchema` and `rfl`) with colocated `Spike2PythonFormatLoader_Schema.hpp/.cpp` (`Spike2PythonFormatLoader.cpp` is now 100% migrated and free of `ExtractParameterSchema.hpp`). **`src/IO` is 100% migrated!**
+- [x] `TransformsV2` `ElementRegistry.hpp` + all 7 annotated algorithms (`AnalogDifference`, `TensorCAR`, `TensorCentralDifference`, `TensorTemporalNeighbors`, `TensorWhitening`, `SpikeWaveformExtraction`, `SwindaleEventDetection`) — migrated to explicit `annotate_schema` callbacks on `TransformMetadata`/`ContainerTransformMetadata` (fixing all 5 previously silently-ignored `.cpp`-only specializations and removing `ParameterUIHints` from all `TransformsV2` algorithm headers/sources).
+- [x] `Commands` (`CommandRegistry.hpp`, `CommandUIHints.hpp`, `register_core_commands.cpp`, `RunTransformsV2PipelineUIHints.hpp`, `RunTransformsV2PipelineAtTimeUIHints.hpp`, `register_transformsv2_commands.cpp`) — migrated `registerTypedCommand` to accept an explicit `annotate_schema` callback (defaulting to `NoUIHints`) and replaced all 10 `ParameterUIHints<T>` specializations with explicit `annotate*Schema()` functions.
+- [x] `DataSynthesizer` (`Registration.hpp`) — migrated both `RegisterGenerator` constructors to accept an optional explicit `annotate_schema` callback (defaulting to `NoUIHints`).
+- [x] `MediaProcessingPipeline` (`ProcessingStepRegistry.hpp/.cpp`, `ProcessingOptionsSchema.hpp`) & `MediaProcessing_Widget.cpp` — migrated `RegisterStep` to accept an optional explicit `annotate_schema` callback, replaced all 8 `ParameterUIHints<T>` specializations with explicit `annotate*Schema()` functions, and updated all 3 direct calls in `MediaProcessing_Widget.cpp`.
+- [x] `DeepLearning` (`RegisterModelConfiguration.hpp`, `RegisterPostEncoderModule.hpp`, `GeneralEncoderParamSchemas.hpp`, `PostEncoderParamSchemas.hpp`, `EncoderParamSchemas.hpp`, `DecoderParamSchemas.hpp`, `BindingParamSchemas.hpp/.cpp`) & `DeepLearning_Widget` (`DynamicInputSlotWidget.cpp`, `MemorySlotWidget.cpp`, `OutputSlotWidget.cpp`) — migrated all registries, tagged-union form factories (including nested variant alternative annotations), and widget callers. **All production callers across the codebase are now 100% migrated!**
 
-### Known Buggy `.cpp`-Only Specializations (High Priority — ODR / Silent Fallback)
+### Migration Status
 
-These define `ParameterUIHints<T>` only inside the algorithm `.cpp`, while `extractParameterSchema<T>()` is instantiated in `src/TransformsV2/core/RegisteredTransforms.cpp`, so the hints are never visible at instantiation time:
-
-- [ ] `src/TransformsV2/algorithms/AnalogDifference/AnalogDifference.cpp` (`AnalogDifferenceParams`)
-- [ ] `src/TransformsV2/algorithms/TensorWhitening/TensorWhitening.cpp` (`TensorWhiteningParams`)
-- [ ] `src/TransformsV2/algorithms/TensorCentralDifference/TensorCentralDifference.cpp` (`TensorCentralDifferenceParams`)
-- [ ] `src/TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.cpp` (`TensorTemporalNeighborParams`)
-- [ ] `src/TransformsV2/algorithms/TensorCAR/TensorCAR.cpp` (`TensorCARParams`)
-
-### Legacy Callers by Module
-
-#### `src/IO` (Format Loaders & Savers)
-
-- [ ] `src/IO/formats/OpenCV/OpenCVFormatLoader.cpp` + `formats/OpenCV/maskdata/Mask_Data_Image.hpp` (`ImageMaskLoaderOptions`, `ImageMaskSaverOptions`)
-- [ ] `src/IO/formats/Spike2/Spike2PythonFormatLoader.cpp` + `formats/Spike2/Spike2PythonFormatLoader.hpp` (`Spike2ProcessingOptions`, `Spike2SonPyLoaderOptions`)
-- [ ] `src/IO/formats/Numpy/tensordata/Tensor_Data_numpy.hpp` (`NpyTensorLoaderOptions`, `NpyTensorSaverOptions`)
-- [ ] `src/IO/formats/HDF5/maskdata/Mask_Data_HDF5.hpp` (`HDF5MaskLoaderOptions`)
-
-#### Registries
-
-- [ ] `src/TransformsV2/core/ElementRegistry.hpp` (lines 955, 1050) + inline hints in `SpikeWaveformExtraction.hpp`, `SwindaleEventDetection.hpp` (plus the 5 `.cpp` files above)
-- [ ] `src/Commands/Core/CommandRegistry.hpp` (line 155) + `src/Commands/CommandUIHints.hpp`, `src/TransformsV2/Commands/RunTransformsV2PipelineUIHints.hpp`, `src/TransformsV2/Commands/RunTransformsV2PipelineAtTimeUIHints.hpp`
-- [ ] `src/DataSynthesizer/Registration.hpp` (lines 79, 106)
-- [ ] `src/MediaProcessingPipeline/ProcessingStepRegistry.hpp` (line 60) + `src/MediaProcessingPipeline/ProcessingOptionsSchema.hpp`
-- [ ] `src/DeepLearning/registry/RegisterModelConfiguration.hpp` (line 81) + `GeneralEncoderParamSchemas.hpp`
-- [ ] `src/DeepLearning/post_encoder/RegisterPostEncoderModule.hpp` (line 69) + `PostEncoderParamSchemas.hpp`
-
-#### Direct Widget Callers
-
-- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/MemorySlotWidget.cpp` (`StaticFrameSourceForm`, `RecurrentFrameSourceForm`)
-- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/OutputSlotWidget.cpp` (`OutputBindingForm`)
-- [ ] `src/WhiskerToolbox/DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.cpp` (`DynamicInputBindingForm`)
-  - Hints in `BindingParamSchemas.hpp/.cpp`, `EncoderParamSchemas.hpp`, `DecoderParamSchemas.hpp`
-- [ ] `src/WhiskerToolbox/Media_Widget/UI/SubWidgets/MediaProcessing_Widget/MediaProcessing_Widget.cpp` (`MagicEraserParams`, `ColormapOptions`, `MedianOptions`)
+**Complete!** All `ParameterUIHints<T>` specializations and 0-argument `extractParameterSchema<T>()` callers across `src/` and `tests/` have been migrated, and both `ParameterUIHints<T>` and the legacy 0-argument `extractParameterSchema<T>()` have been removed from `ParameterSchema.hpp` and `ExtractParameterSchema.hpp`.
 
 

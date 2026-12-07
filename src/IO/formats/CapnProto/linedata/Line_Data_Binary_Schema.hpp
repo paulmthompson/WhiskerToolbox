@@ -8,12 +8,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for BinaryLineLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CapnProtoLineFormat (load).
  */
 [[nodiscard]] ParameterSchema getBinaryLineLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for BinaryLineSaverOptions.
+ * @brief Build the annotated ParameterSchema for CapnProtoLineFormat (save).
  */
 [[nodiscard]] ParameterSchema getBinaryLineSaverSchema();
 

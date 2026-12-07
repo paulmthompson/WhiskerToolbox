@@ -51,79 +51,6 @@
        <verstretch>0</verstretch>
       </sizepolicy>
      </property>
-     <layout class="QVBoxLayout" name="exportSectionLayout">
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>0</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <layout class="QHBoxLayout" name="filenameLayout">
-        <item>
-         <widget class="QLabel" name="label_filename">
-          <property name="text">
-           <string>Output Filename:</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QLineEdit" name="filename_edit">
-          <property name="text">
-           <string>analog_output.csv</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="exportTypeLayout">
-        <item>
-         <widget class="QLabel" name="label_export_type">
-          <property name="text">
-           <string>Export Type:</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="export_type_combo">
-          <item>
-           <property name="text">
-            <string>CSV</string>
-           </property>
-          </item>
-         </widget>
-        </item>
-        <item>
-         <spacer name="exportTypeSpacer">
-          <property name="orientation">
-           <enum>Qt::Orientation::Horizontal</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>40</width>
-            <height>20</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <widget class="QStackedWidget" name="stacked_saver_options">
-        <property name="currentIndex">
-         <number>0</number>
-        </property>
-        <widget class="CSVAnalogSaver_Widget" name="csv_analog_saver_widget"/>
-       </widget>
-      </item>
-     </layout>
     </widget>
    </item>
    <item>
@@ -142,12 +69,6 @@
   </layout>
  </widget>
  <customwidgets>
-  <customwidget>
-   <class>CSVAnalogSaver_Widget</class>
-   <extends>QWidget</extends>
-   <header>DataExport_Widget/AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.hpp</header>
-   <container>1</container>
-  </customwidget>
   <customwidget>
    <class>Section</class>
    <extends>QWidget</extends>

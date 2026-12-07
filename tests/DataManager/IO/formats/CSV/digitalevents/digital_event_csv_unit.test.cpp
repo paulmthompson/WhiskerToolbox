@@ -46,26 +46,23 @@ protected:
         }
     }
 
-    [[nodiscard]] CSVEventSaverOptions defaultSaveOpts() const {
-        CSVEventSaverOptions opts;
-        opts.filename = csv_filename;
-        opts.parent_dir = test_dir.string();
-        opts.save_header = true;
-        opts.header = "Event";
-        opts.precision = 3;
-        opts.delimiter = ",";
-        return opts;
+    [[nodiscard]] CSVEventSaveFormat defaultSaveFormat() const {
+        CSVEventSaveFormat fmt;
+        fmt.has_header = true;
+        fmt.header = "Event";
+        fmt.precision = 3;
+        fmt.delimiter = ",";
+        return fmt;
     }
 
-    [[nodiscard]] CSVEventLoaderOptions defaultLoadOpts() const {
-        CSVEventLoaderOptions opts;
-        opts.filepath = csv_filepath.string();
-        opts.delimiter = ",";
-        opts.has_header = true;
-        opts.event_column = 0;
-        opts.identifier_column = -1;
-        opts.base_name = "test_events";
-        return opts;
+    [[nodiscard]] CSVEventLoadFormat defaultLoadFormat() const {
+        CSVEventLoadFormat fmt;
+        fmt.delimiter = ",";
+        fmt.has_header = true;
+        fmt.event_column = 0;
+        fmt.identifier_column = -1;
+        fmt.base_name = "test_events";
+        return fmt;
     }
 
     static void verifyEventEquality(DigitalEventSeries const & original,
@@ -91,11 +88,11 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
         std::vector<TimeFrameIndex> const times = {TimeFrameIndex(42)};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        bool const save_ok = save(original.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), original.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         REQUIRE(std::filesystem::exists(csv_filepath));
 
-        auto loaded_vec = load(defaultLoadOpts());
+        auto loaded_vec = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_vec.size() == 1);
         REQUIRE(loaded_vec[0] != nullptr);
 
@@ -108,10 +105,10 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
                 TimeFrameIndex(500), TimeFrameIndex(1000), TimeFrameIndex(9999)};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        bool const save_ok = save(original.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), original.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
-        auto loaded_vec = load(defaultLoadOpts());
+        auto loaded_vec = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_vec.size() == 1);
         verifyEventEquality(*original, *loaded_vec[0]);
     }
@@ -120,12 +117,12 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
         std::vector<TimeFrameIndex> const times = {};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        bool const save_ok = save(original.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), original.get(), defaultSaveFormat());
         REQUIRE(save_ok);
         REQUIRE(std::filesystem::exists(csv_filepath));
 
         // The loader returns empty vector when no events found
-        auto loaded_vec = load(defaultLoadOpts());
+        auto loaded_vec = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_vec.empty());
     }
 
@@ -135,10 +132,10 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
                 TimeFrameIndex(500000), TimeFrameIndex(999999)};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        bool const save_ok = save(original.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), original.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
-        auto loaded_vec = load(defaultLoadOpts());
+        auto loaded_vec = load(csv_filepath.string(), defaultLoadFormat());
         REQUIRE(loaded_vec.size() == 1);
         verifyEventEquality(*original, *loaded_vec[0]);
     }
@@ -148,18 +145,18 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
                 TimeFrameIndex(5), TimeFrameIndex(15), TimeFrameIndex(25)};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        auto save_opts = defaultSaveOpts();
-        save_opts.delimiter = " ";
-        save_opts.save_header = false;
+        auto save_fmt = defaultSaveFormat();
+        save_fmt.delimiter = " ";
+        save_fmt.has_header = false;
 
-        bool const save_ok = save(original.get(), save_opts);
+        bool const save_ok = save(csv_filepath.string(), original.get(), save_fmt);
         REQUIRE(save_ok);
 
-        auto load_opts = defaultLoadOpts();
-        load_opts.delimiter = " ";
-        load_opts.has_header = false;
+        auto load_fmt = defaultLoadFormat();
+        load_fmt.delimiter = " ";
+        load_fmt.has_header = false;
 
-        auto loaded_vec = load(load_opts);
+        auto loaded_vec = load(csv_filepath.string(), load_fmt);
         REQUIRE(loaded_vec.size() == 1);
         verifyEventEquality(*original, *loaded_vec[0]);
     }
@@ -169,7 +166,7 @@ TEST_CASE_METHOD(DigitalEventCSVUnitTestFixture,
                 TimeFrameIndex(10), TimeFrameIndex(20)};
         auto const original = std::make_shared<DigitalEventSeries>(times);
 
-        bool const save_ok = save(original.get(), defaultSaveOpts());
+        bool const save_ok = save(csv_filepath.string(), original.get(), defaultSaveFormat());
         REQUIRE(save_ok);
 
         // Verify file contents

@@ -79,28 +79,27 @@ void FuzzCsvIntervalRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_interval";
     std::filesystem::create_directories(temp_dir);
 
-    CSVIntervalSaverOptions save_opts;
-    save_opts.filename = "fuzz_intervals.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Start,End";
+    auto const filepath = (temp_dir / "fuzz_intervals.csv").string();
 
-    bool const save_ok = save(interval_data.get(), save_opts);
+    CSVIntervalSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Start,End";
+
+    bool const save_ok = save(filepath, interval_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVIntervalLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_intervals.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.start_column = 0;
-    load_opts.end_column = 1;
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.start_column = 0;
+    load_fmt.end_column = 1;
 
-    auto const loaded_intervals = load(load_opts);
+    auto const loaded_intervals = load(filepath, load_fmt);
     ASSERT_EQ(loaded_intervals.size(), intervals.size());
 
     auto const loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
@@ -165,26 +164,25 @@ void FuzzCsvIntervalRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_interval_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVIntervalSaverOptions save_opts;
-    save_opts.filename = "fuzz_intervals_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = delimiter;
-    save_opts.save_header = false;
+    auto const filepath = (temp_dir / "fuzz_intervals_delim.csv").string();
 
-    bool const save_ok = save(interval_data.get(), save_opts);
+    CSVIntervalSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.has_header = false;
+
+    bool const save_ok = save(filepath, interval_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVIntervalLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_intervals_delim.csv").string();
-    load_opts.delimiter = delimiter.substr(0, 1);
-    load_opts.has_header = false;
-    load_opts.start_column = 0;
-    load_opts.end_column = 1;
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter.substr(0, 1);
+    load_fmt.has_header = false;
+    load_fmt.start_column = 0;
+    load_fmt.end_column = 1;
 
-    auto const loaded_intervals = load(load_opts);
+    auto const loaded_intervals = load(filepath, load_fmt);
 
     if (delimiter.size() == 1) {
         ASSERT_EQ(loaded_intervals.size(), intervals.size());

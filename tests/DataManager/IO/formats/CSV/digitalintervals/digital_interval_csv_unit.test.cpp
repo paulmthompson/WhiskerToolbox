@@ -7,8 +7,8 @@
  * in digital_interval_csv_integration.test.cpp.
  * 
  * Tests include:
- * 1. Direct save via CSVIntervalSaverOptions
- * 2. Direct load via CSVIntervalLoaderOptions
+ * 1. Direct save via CSVIntervalSaveFormat
+ * 2. Direct load via CSVIntervalLoadFormat
  * 3. Legacy load_digital_series_from_csv function
  * 4. Column ordering via start_column/end_column
  * 5. Validation of invalid intervals (start > end)
@@ -58,14 +58,12 @@ protected:
     }
 
     bool saveCSVIntervalData() {
-        CSVIntervalSaverOptions save_opts;
-        save_opts.filename = csv_filename;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.save_header = true;
-        save_opts.header = "Start,End";
-        save_opts.delimiter = ",";
+        CSVIntervalSaveFormat save_fmt;
+        save_fmt.has_header = true;
+        save_fmt.header = "Start,End";
+        save_fmt.delimiter = ",";
 
-        bool const ok = save(original_interval_data.get(), save_opts);
+        bool const ok = save(csv_filepath.string(), original_interval_data.get(), save_fmt);
         return ok && std::filesystem::exists(csv_filepath);
     }
 
@@ -98,7 +96,7 @@ protected:
 };
 
 //=============================================================================
-// Direct Save Tests (CSVIntervalSaverOptions)
+// Direct Save Tests (CSVIntervalSaveFormat)
 //=============================================================================
 
 TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
@@ -131,17 +129,14 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
     }
 
     SECTION("Save with custom delimiter") {
-        CSVIntervalSaverOptions save_opts;
-        save_opts.filename = "tab_delimited.tsv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.save_header = true;
-        save_opts.header = "Start\tEnd";
-        save_opts.delimiter = "\t";
-
-        bool const ok = save(original_interval_data.get(), save_opts);
-        REQUIRE(ok);
-
         auto filepath = test_dir / "tab_delimited.tsv";
+        CSVIntervalSaveFormat save_fmt;
+        save_fmt.has_header = true;
+        save_fmt.header = "Start\tEnd";
+        save_fmt.delimiter = "\t";
+
+        bool const ok = save(filepath.string(), original_interval_data.get(), save_fmt);
+        REQUIRE(ok);
         REQUIRE(std::filesystem::exists(filepath));
 
         std::ifstream file(filepath);
@@ -155,16 +150,13 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
     }
 
     SECTION("Save without header") {
-        CSVIntervalSaverOptions save_opts;
-        save_opts.filename = "no_header.csv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.save_header = false;
-        save_opts.delimiter = ",";
-
-        bool const ok = save(original_interval_data.get(), save_opts);
-        REQUIRE(ok);
-
         auto filepath = test_dir / "no_header.csv";
+        CSVIntervalSaveFormat save_fmt;
+        save_fmt.has_header = false;
+        save_fmt.delimiter = ",";
+
+        bool const ok = save(filepath.string(), original_interval_data.get(), save_fmt);
+        REQUIRE(ok);
         REQUIRE(std::filesystem::exists(filepath));
 
         std::ifstream file(filepath);
@@ -177,24 +169,23 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
 }
 
 //=============================================================================
-// Direct Load Tests (CSVIntervalLoaderOptions)
+// Direct Load Tests (CSVIntervalLoadFormat)
 //=============================================================================
 
 TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
-                 "DigitalInterval CSV Unit - Load via CSVIntervalLoaderOptions",
+                 "DigitalInterval CSV Unit - Load via CSVIntervalLoadFormat",
                  "[digitalinterval][csv][unit][load]") {
 
     SECTION("Load with header") {
         REQUIRE(saveCSVIntervalData());
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = csv_filepath.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
-        load_opts.start_column = 0;
-        load_opts.end_column = 1;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
+        load_fmt.start_column = 0;
+        load_fmt.end_column = 1;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(csv_filepath.string(), load_fmt);
         REQUIRE(!loaded_intervals.empty());
         REQUIRE(loaded_intervals.size() == 5);
 
@@ -210,14 +201,13 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "10,25\n50,75\n100,150\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = no_header_path.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = false;
-        load_opts.start_column = 0;
-        load_opts.end_column = 1;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = false;
+        load_fmt.start_column = 0;
+        load_fmt.end_column = 1;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(no_header_path.string(), load_fmt);
         REQUIRE(loaded_intervals.size() == 3);
         REQUIRE(loaded_intervals[0].start == TimeFrameIndex(10));
         REQUIRE(loaded_intervals[0].end == TimeFrameIndex(25));
@@ -230,14 +220,13 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "End,Start\n25,10\n75,50\n150,100\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = custom_path.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
-        load_opts.start_column = 1;// Start is in column 1
-        load_opts.end_column = 0;  // End is in column 0
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
+        load_fmt.start_column = 1;// Start is in column 1
+        load_fmt.end_column = 0;  // End is in column 0
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(custom_path.string(), load_fmt);
         REQUIRE(loaded_intervals.size() == 3);
 
         REQUIRE(loaded_intervals[0].start == TimeFrameIndex(10));
@@ -255,12 +244,11 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "Start;End\n10;25\n50;75\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = semicolon_path.string();
-        load_opts.delimiter = ";";
-        load_opts.has_header = true;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ";";
+        load_fmt.has_header = true;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(semicolon_path.string(), load_fmt);
         REQUIRE(loaded_intervals.size() == 2);
         REQUIRE(loaded_intervals[0].start == TimeFrameIndex(10));
         REQUIRE(loaded_intervals[0].end == TimeFrameIndex(25));
@@ -325,14 +313,13 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "Start,End\n100,50\n200,250\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = invalid_path.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
-        load_opts.start_column = 0;
-        load_opts.end_column = 1;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
+        load_fmt.start_column = 0;
+        load_fmt.end_column = 1;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(invalid_path.string(), load_fmt);
 
         // Only the valid interval should be loaded
         REQUIRE(loaded_intervals.size() == 1);
@@ -347,12 +334,11 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "Start,End\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = empty_path.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(empty_path.string(), load_fmt);
         REQUIRE(loaded_intervals.empty());
     }
 
@@ -363,12 +349,11 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
             file << "Start,End\n100,50\n200,100\n300,200\n";
         }
 
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = all_invalid_path.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(all_invalid_path.string(), load_fmt);
         REQUIRE(loaded_intervals.empty());
     }
 }
@@ -386,12 +371,11 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
         REQUIRE(saveCSVIntervalData());
 
         // Load
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = csv_filepath.string();
-        load_opts.delimiter = ",";
-        load_opts.has_header = true;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = ",";
+        load_fmt.has_header = true;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(csv_filepath.string(), load_fmt);
         auto loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
 
         // Verify
@@ -399,24 +383,23 @@ TEST_CASE_METHOD(DigitalIntervalCSVUnitTestFixture,
     }
 
     SECTION("Round-trip with custom delimiter") {
-        // Save with tab delimiter
-        CSVIntervalSaverOptions save_opts;
-        save_opts.filename = "roundtrip_tab.tsv";
-        save_opts.parent_dir = test_dir.string();
-        save_opts.save_header = true;
-        save_opts.header = "Start\tEnd";
-        save_opts.delimiter = "\t";
+        auto const tab_path = (test_dir / "roundtrip_tab.tsv").string();
 
-        bool const ok = save(original_interval_data.get(), save_opts);
+        // Save with tab delimiter
+        CSVIntervalSaveFormat save_fmt;
+        save_fmt.has_header = true;
+        save_fmt.header = "Start\tEnd";
+        save_fmt.delimiter = "\t";
+
+        bool const ok = save(tab_path, original_interval_data.get(), save_fmt);
         REQUIRE(ok);
 
         // Load with tab delimiter
-        CSVIntervalLoaderOptions load_opts;
-        load_opts.filepath = (test_dir / "roundtrip_tab.tsv").string();
-        load_opts.delimiter = "\t";
-        load_opts.has_header = true;
+        CSVIntervalLoadFormat load_fmt;
+        load_fmt.delimiter = "\t";
+        load_fmt.has_header = true;
 
-        auto loaded_intervals = load(load_opts);
+        auto loaded_intervals = load(tab_path, load_fmt);
         auto loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
 
         verifyIntervalDataEquality(*loaded_data);

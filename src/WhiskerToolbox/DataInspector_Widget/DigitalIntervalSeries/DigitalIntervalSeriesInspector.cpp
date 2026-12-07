@@ -1,11 +1,7 @@
 #include "DigitalIntervalSeriesInspector.hpp"
 #include "ui_DigitalIntervalSeriesInspector.h"
 
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
-#include "DataExport_Widget/DigitalTimeSeries/CSV/CSVIntervalSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataInspector_Widget/DataInspectorState.hpp"
 #include "DataInspector_Widget/Inspectors/GroupFilterHelper.hpp"
 #include "DataManager.hpp"
@@ -28,13 +24,11 @@
 #include <QMessageBox>
 #include <QPoint>
 #include <QPushButton>
-#include <QStackedWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <iostream>
 #include <unordered_set>
-
-#include <rfl/json.hpp>
 
 DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
         std::shared_ptr<DataManager> data_manager,
@@ -50,17 +44,20 @@ DigitalIntervalSeriesInspector::DigitalIntervalSeriesInspector(
     // Initialize start frame label as hidden
     ui->start_frame_label->setVisible(false);
 
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::DigitalInterval, dataManager(), commandRecorder(), ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
+
     _connectSignals();
 
     // Setup collapsible export section
-    ui->export_section->autoSetContentLayout();
+    ui->export_section->setContentLayout(*export_layout);
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
-
-    _onExportTypeChanged(ui->export_type_combo->currentIndex());
-
-    // Set initial filename
-    _updateFilename();
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            ui->export_section, &Section::updateHeights);
 
     // Initialize group filter combo box
     _populateGroupFilterCombo();
@@ -88,8 +85,16 @@ void DigitalIntervalSeriesInspector::setActiveKey(std::string const & key) {
 
     _calculateIntervals();
 
-    // Update filename based on new active key
-    _updateFilename();
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
+}
+
+void DigitalIntervalSeriesInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
+    }
 }
 
 void DigitalIntervalSeriesInspector::removeCallbacks() {
@@ -163,50 +168,6 @@ void DigitalIntervalSeriesInspector::_connectSignals() {
     // New interval creation enhancements
     connect(ui->cancel_interval_button, &QPushButton::clicked, this, &DigitalIntervalSeriesInspector::_cancelIntervalButton);
     connect(ui->create_interval_button, &QPushButton::customContextMenuRequested, this, &DigitalIntervalSeriesInspector::_createIntervalContextMenuRequested);
-
-    connect(ui->export_type_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &DigitalIntervalSeriesInspector::_onExportTypeChanged);
-    connect(ui->csv_interval_saver_widget, &CSVIntervalSaver_Widget::saveIntervalCSVRequested,
-            this, [this](CSVIntervalSaverOptions options) {
-                auto filename = ui->filename_edit->text().toStdString();
-                auto const resolution = commands::resolveDefaultSavePath(
-                        *dataManager(), _active_key, "csv", filename);
-                if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                    QMessageBox::warning(this, "Warning",
-                                         "Please set an output directory in the Data Manager settings");
-                    return;
-                }
-
-                options.parent_dir = resolution.m_parent_dir;
-                options.filename = resolution.m_filename;
-
-                auto const opts_json = rfl::json::write(options);
-                auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
-
-                commands::SaveDataParams params{
-                        .data_key = _active_key,
-                        .format = "csv",
-                        .path = resolution.m_path,
-                        .backup_existing = resolution.m_using_file_origin,
-                };
-                if (format_opts) {
-                    params.format_options = format_opts.value();
-                }
-
-                commands::CommandContext ctx;
-                ctx.data_manager = dataManager();
-                ctx.recorder = commandRecorder();
-
-                auto const params_json = rfl::json::write(params);
-                auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-                if (result.success) {
-                    QMessageBox::information(this, "Success", "Intervals saved successfully to CSV");
-                } else {
-                    QMessageBox::critical(this, "Error",
-                                          QString("Failed to save: %1").arg(QString::fromStdString(result.error_message)));
-                }
-            });
 
     // Group filter signals
     connect(ui->groupFilterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -438,18 +399,6 @@ void DigitalIntervalSeriesInspector::_extendInterval() {
     }
 }
 
-void DigitalIntervalSeriesInspector::_onExportTypeChanged(int index) {
-    QString const current_text = ui->export_type_combo->itemText(index);
-    if (current_text == "CSV") {
-        ui->stacked_saver_options->setCurrentWidget(ui->csv_interval_saver_widget);
-    } else {
-        // Handle other export types if added in the future
-    }
-
-    // Update filename based on new export type
-    _updateFilename();
-}
-
 std::vector<TimeFrameInterval> DigitalIntervalSeriesInspector::_getSelectedIntervals() {
     if (_selection_provider) {
         return _selection_provider();
@@ -611,47 +560,6 @@ void DigitalIntervalSeriesInspector::_showCreateIntervalContextMenu(QPoint const
     connect(cancel_action, &QAction::triggered, this, &DigitalIntervalSeriesInspector::_cancelIntervalCreation);
 
     context_menu.exec(ui->create_interval_button->mapToGlobal(position));
-}
-
-std::string DigitalIntervalSeriesInspector::_generateFilename() const {
-    if (_active_key.empty()) {
-        return "intervals_output.csv";// Fallback default
-    }
-
-    // Sanitize the active key for filesystem safety
-    std::string sanitized_key = _active_key;
-
-    // Replace characters that might be problematic in filenames
-    std::string const invalid_chars = "<>:\"/\\|?*";
-    for (char const invalid_char: invalid_chars) {
-        std::replace(sanitized_key.begin(), sanitized_key.end(), invalid_char, '_');
-    }
-
-    // Remove leading/trailing whitespace and dots
-    auto start = sanitized_key.find_first_not_of(" \t\n\r\f\v.");
-    auto end = sanitized_key.find_last_not_of(" \t\n\r\f\v.");
-    if (start == std::string::npos) {
-        sanitized_key = "intervals_output";// Fallback if only invalid chars
-    } else {
-        sanitized_key = sanitized_key.substr(start, end - start + 1);
-    }
-
-    QString const current_export_type = ui->export_type_combo->currentText();
-    std::string extension;
-
-    if (current_export_type == "CSV") {
-        extension = ".csv";
-    }
-
-    // Future export types can be added here
-    // Example: if (current_export_type == "JSON") extension = ".json";
-
-    return sanitized_key + extension;
-}
-
-void DigitalIntervalSeriesInspector::_updateFilename() {
-    std::string const filename = _generateFilename();
-    ui->filename_edit->setText(QString::fromStdString(filename));
 }
 
 void DigitalIntervalSeriesInspector::_deleteSelectedIntervals() {

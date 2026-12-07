@@ -84,29 +84,28 @@ void FuzzCsvLineSingleRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_line_single";
     std::filesystem::create_directories(temp_dir);
 
-    CSVSingleFileLineSaverOptions save_opts;
-    save_opts.filename = "fuzz_lines.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Frame,X,Y";
-    save_opts.precision = 4;
+    auto const filepath = (temp_dir / "fuzz_lines.csv").string();
 
-    bool const save_ok = save(&line_data, save_opts);
+    CSVSingleFileLineSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Frame,X,Y";
+    save_fmt.precision = 4;
+
+    bool const save_ok = save(filepath, &line_data, save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVSingleFileLineLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_lines.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.coordinate_delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.header_identifier = "Frame";
+    CSVSingleFileLineLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.coordinate_delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.header_identifier = "Frame";
 
-    auto const loaded = load(load_opts);
+    auto const loaded = load(filepath, load_fmt);
     std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
     for (auto const & [t, l]: loaded) {
         loaded_map[t].push_back(l);

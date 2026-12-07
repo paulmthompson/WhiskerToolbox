@@ -3,7 +3,7 @@
  * @brief Unit tests for Point CSV/DLC loading functions
  * 
  * Tests the underlying loader functions directly:
- * - load_dlc_csv() with DLCPointLoaderOptions
+ * - load_dlc_csv() with DLCPointLoadFormat
  * - load_multiple_PointData_from_dlc() JSON interface
  * - Error handling for edge cases
  * 
@@ -81,11 +81,10 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
     REQUIRE(std::filesystem::exists(test_csv_path));
 
     SECTION("Load valid DLC CSV with no filtering") {
-        DLCPointLoaderOptions opts;
-        opts.filepath = test_csv_path.string();
-        opts.likelihood_threshold = 0.0f;
+        DLCPointLoadFormat fmt;
+        fmt.likelihood_threshold = 0.0f;
 
-        auto result = load_dlc_csv(opts);
+        auto result = load_dlc_csv(test_csv_path.string(), fmt);
 
         auto expected_bodyparts = getExpectedBodyparts();
         REQUIRE(result.size() == expected_bodyparts.size());
@@ -106,11 +105,10 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
     }
 
     SECTION("Load with high likelihood threshold filters bodyparts") {
-        DLCPointLoaderOptions opts;
-        opts.filepath = test_csv_path.string();
-        opts.likelihood_threshold = 0.9f;// High threshold
+        DLCPointLoadFormat fmt;
+        fmt.likelihood_threshold = 0.9f;// High threshold
 
-        auto result = load_dlc_csv(opts);
+        auto result = load_dlc_csv(test_csv_path.string(), fmt);
 
         // With 0.9 threshold, wp_post_left, wp_p_right, and cuetip should be filtered
         // wp_post_left: all frames ~0.0003 (well below 0.9)
@@ -136,11 +134,10 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
     }
 
     SECTION("Verify specific point coordinates from fixture") {
-        DLCPointLoaderOptions opts;
-        opts.filepath = test_csv_path.string();
-        opts.likelihood_threshold = 0.0f;
+        DLCPointLoadFormat fmt;
+        fmt.likelihood_threshold = 0.0f;
 
-        auto result = load_dlc_csv(opts);
+        auto result = load_dlc_csv(test_csv_path.string(), fmt);
 
         // Verify nose_tip at frame 0 has expected coordinates
         auto it_nose = std::find_if(result.begin(), result.end(), [](auto const & p) { return p.first == "nose_tip"; });
@@ -209,10 +206,9 @@ TEST_CASE_METHOD(DLCPointCSVUnitTestFixture,
                  "[DLC][CSV][Points][error][unit]") {
 
     SECTION("Missing file returns empty result") {
-        DLCPointLoaderOptions opts;
-        opts.filepath = "non_existent_file.csv";
+        DLCPointLoadFormat fmt;
 
-        auto result = load_dlc_csv(opts);
+        auto result = load_dlc_csv("non_existent_file.csv", fmt);
         REQUIRE(result.empty());
     }
 
@@ -261,14 +257,13 @@ TEST_CASE("Simple CSV Point loader - Unit tests", "[CSV][Points][unit]") {
     }
 
     SECTION("Load simple space-delimited CSV") {
-        CSVPointLoaderOptions opts;
-        opts.filepath = csv_path.string();
-        opts.frame_column = 0;
-        opts.x_column = 1;
-        opts.y_column = 2;
-        opts.column_delim = " ";
+        CSVPointLoadFormat fmt;
+        fmt.frame_column = 0;
+        fmt.x_column = 1;
+        fmt.y_column = 2;
+        fmt.delimiter = " ";
 
-        auto result = load(opts);
+        auto result = load(csv_path.string(), fmt);
 
         REQUIRE(result.size() == 3);
         REQUIRE(result.find(TimeFrameIndex(0)) != result.end());
@@ -298,23 +293,21 @@ TEST_CASE("CSV Point save-load round-trip - deterministic", "[CSV][Points][round
         };
         PointData const point_data(input);
 
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "single.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
-        save_opts.save_header = true;
-        save_opts.header = "frame,x,y";
+        auto const filepath = (temp_dir / "single.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
+        save_fmt.has_header = true;
+        save_fmt.header = "frame,x,y";
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "single.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 1);
         REQUIRE(loaded.at(TimeFrameIndex(0)).x == Catch::Approx(100.5F));
         REQUIRE(loaded.at(TimeFrameIndex(0)).y == Catch::Approx(200.5F));
@@ -328,21 +321,19 @@ TEST_CASE("CSV Point save-load round-trip - deterministic", "[CSV][Points][round
         };
         PointData const point_data(input);
 
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "multiple.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
+        auto const filepath = (temp_dir / "multiple.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "multiple.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 3);
 
         for (auto const & [frame, orig]: input) {
@@ -356,23 +347,21 @@ TEST_CASE("CSV Point save-load round-trip - deterministic", "[CSV][Points][round
     SECTION("Empty PointData saves and loads as empty") {
         PointData const point_data;
 
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "empty.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
-        save_opts.save_header = true;
-        save_opts.header = "frame,x,y";
+        auto const filepath = (temp_dir / "empty.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
+        save_fmt.has_header = true;
+        save_fmt.header = "frame,x,y";
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "empty.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.empty());
     }
 
@@ -384,21 +373,19 @@ TEST_CASE("CSV Point save-load round-trip - deterministic", "[CSV][Points][round
         };
         PointData const point_data(input);
 
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "negative.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
+        auto const filepath = (temp_dir / "negative.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "negative.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 3);
         REQUIRE(loaded.at(TimeFrameIndex(1)).x == Catch::Approx(-50.5F));
         REQUIRE(loaded.at(TimeFrameIndex(1)).y == Catch::Approx(-100.25F));
@@ -412,22 +399,20 @@ TEST_CASE("CSV Point save-load round-trip - deterministic", "[CSV][Points][round
         };
         PointData const point_data(input);
 
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "space.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = " ";
-        save_opts.save_header = false;
+        auto const filepath = (temp_dir / "space.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = " ";
+        save_fmt.has_header = false;
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "space.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = " ";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = " ";
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 2);
         REQUIRE(loaded.at(TimeFrameIndex(100)).x == Catch::Approx(1.5F));
         REQUIRE(loaded.at(TimeFrameIndex(200)).y == Catch::Approx(4.5F));
@@ -456,15 +441,14 @@ TEST_CASE("Simple CSV Point loader - NaN coordinate values", "[CSV][Points][unit
         file << "3,nan,nan,1.0\n";
     }
 
-    CSVPointLoaderOptions opts;
-    opts.filepath = csv_path.string();
-    opts.frame_column = 0;
-    opts.x_column = 1;
-    opts.y_column = 2;
-    opts.column_delim = ",";
+    CSVPointLoadFormat fmt;
+    fmt.frame_column = 0;
+    fmt.x_column = 1;
+    fmt.y_column = 2;
+    fmt.delimiter = ",";
 
     SECTION("Default (Skip): NaN rows are excluded, only valid rows loaded") {
-        auto const result = load(opts);
+        auto const result = load(csv_path.string(), fmt);
 
         // Frames 0, 1, 3 have NaN coordinates and are skipped by default
         REQUIRE(result.size() == 1);
@@ -472,27 +456,27 @@ TEST_CASE("Simple CSV Point loader - NaN coordinate values", "[CSV][Points][unit
     }
 
     SECTION("Default (Skip): valid row retains correct coordinates") {
-        auto const result = load(opts);
+        auto const result = load(csv_path.string(), fmt);
 
         REQUIRE(result.at(TimeFrameIndex(2)).x == Catch::Approx(100.5F));
         REQUIRE(result.at(TimeFrameIndex(2)).y == Catch::Approx(200.5F));
     }
 
     SECTION("Include: all data rows (including NaN) are loaded — header row is skipped") {
-        CSVPointLoaderOptions include_opts = opts;
-        include_opts.nan_handling = NaNHandling::Include;
+        CSVPointLoadFormat include_fmt = fmt;
+        include_fmt.nan_handling = NaNHandling::Include;
 
-        auto const result = load(include_opts);
+        auto const result = load(csv_path.string(), include_fmt);
 
         // Header row is skipped; all 4 data rows are present
         REQUIRE(result.size() == 4);
     }
 
     SECTION("Include: NaN rows have NaN x/y coordinates") {
-        CSVPointLoaderOptions include_opts = opts;
-        include_opts.nan_handling = NaNHandling::Include;
+        CSVPointLoadFormat include_fmt = fmt;
+        include_fmt.nan_handling = NaNHandling::Include;
 
-        auto const result = load(include_opts);
+        auto const result = load(csv_path.string(), include_fmt);
 
         REQUIRE(std::isnan(result.at(TimeFrameIndex(0)).x));
         REQUIRE(std::isnan(result.at(TimeFrameIndex(0)).y));
@@ -501,10 +485,10 @@ TEST_CASE("Simple CSV Point loader - NaN coordinate values", "[CSV][Points][unit
     }
 
     SECTION("Include: valid row retains correct coordinates") {
-        CSVPointLoaderOptions include_opts = opts;
-        include_opts.nan_handling = NaNHandling::Include;
+        CSVPointLoadFormat include_fmt = fmt;
+        include_fmt.nan_handling = NaNHandling::Include;
 
-        auto const result = load(include_opts);
+        auto const result = load(csv_path.string(), include_fmt);
 
         REQUIRE(result.at(TimeFrameIndex(2)).x == Catch::Approx(100.5F));
         REQUIRE(result.at(TimeFrameIndex(2)).y == Catch::Approx(200.5F));
@@ -520,11 +504,10 @@ TEST_CASE("Simple CSV Point loader - NaN coordinate values", "[CSV][Points][unit
             }
         }
 
-        CSVPointLoaderOptions nan_opts = opts;
-        nan_opts.filepath = all_nan_path.string();
+        CSVPointLoadFormat nan_fmt = fmt;
 
-        REQUIRE_NOTHROW(load(nan_opts));
-        auto const result = load(nan_opts);
+        REQUIRE_NOTHROW(load(all_nan_path.string(), nan_fmt));
+        auto const result = load(all_nan_path.string(), nan_fmt);
         REQUIRE(result.empty());
     }
 
@@ -538,12 +521,11 @@ TEST_CASE("Simple CSV Point loader - NaN coordinate values", "[CSV][Points][unit
             }
         }
 
-        CSVPointLoaderOptions nan_opts = opts;
-        nan_opts.filepath = all_nan_path.string();
-        nan_opts.nan_handling = NaNHandling::Include;
+        CSVPointLoadFormat nan_fmt = fmt;
+        nan_fmt.nan_handling = NaNHandling::Include;
 
-        REQUIRE_NOTHROW(load(nan_opts));
-        auto const result = load(nan_opts);
+        REQUIRE_NOTHROW(load(all_nan_path.string(), nan_fmt));
+        auto const result = load(all_nan_path.string(), nan_fmt);
         REQUIRE(result.size() == 24);
     }
 
@@ -569,22 +551,20 @@ TEST_CASE("CSV Point saver - NaN coordinate handling", "[CSV][Points][unit][nan]
     PointData const point_data(input);
 
     SECTION("Default (Skip): NaN rows are omitted from the output file") {
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "nan_skip.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
+        auto const filepath = (temp_dir / "nan_skip.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "nan_skip.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
-        load_opts.nan_handling = NaNHandling::Include;// Load everything to inspect raw file contents
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
+        load_fmt.nan_handling = NaNHandling::Include;// Load everything to inspect raw file contents
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 2);
         REQUIRE(loaded.find(TimeFrameIndex(1)) != loaded.end());
         REQUIRE(loaded.find(TimeFrameIndex(3)) != loaded.end());
@@ -593,23 +573,21 @@ TEST_CASE("CSV Point saver - NaN coordinate handling", "[CSV][Points][unit][nan]
     }
 
     SECTION("Include: NaN rows written as 'nan' entries and round-trip correctly") {
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "nan_include.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
-        save_opts.nan_handling = NaNHandling::Include;
+        auto const filepath = (temp_dir / "nan_include.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
+        save_fmt.nan_handling = NaNHandling::Include;
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "nan_include.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
-        load_opts.nan_handling = NaNHandling::Include;
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
+        load_fmt.nan_handling = NaNHandling::Include;
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 4);
         REQUIRE(std::isnan(loaded.at(TimeFrameIndex(0)).x));
         REQUIRE(std::isnan(loaded.at(TimeFrameIndex(0)).y));
@@ -619,23 +597,21 @@ TEST_CASE("CSV Point saver - NaN coordinate handling", "[CSV][Points][unit][nan]
     }
 
     SECTION("Default (Skip): round-trip skips NaN on both ends") {
-        CSVPointSaverOptions save_opts;
-        save_opts.filename = "nan_skip_rt.csv";
-        save_opts.parent_dir = temp_dir.string();
-        save_opts.delimiter = ",";
+        auto const filepath = (temp_dir / "nan_skip_rt.csv").string();
+        CSVPointSaveFormat save_fmt;
+        save_fmt.delimiter = ",";
         // nan_handling defaults to Skip
 
-        REQUIRE(save(&point_data, save_opts));
+        REQUIRE(save(filepath, &point_data, save_fmt));
 
-        CSVPointLoaderOptions load_opts;
-        load_opts.filepath = (temp_dir / "nan_skip_rt.csv").string();
-        load_opts.frame_column = 0;
-        load_opts.x_column = 1;
-        load_opts.y_column = 2;
-        load_opts.column_delim = ",";
+        CSVPointLoadFormat load_fmt;
+        load_fmt.frame_column = 0;
+        load_fmt.x_column = 1;
+        load_fmt.y_column = 2;
+        load_fmt.delimiter = ",";
         // nan_handling defaults to Skip
 
-        auto const loaded = load(load_opts);
+        auto const loaded = load(filepath, load_fmt);
         REQUIRE(loaded.size() == 2);
         REQUIRE(loaded.at(TimeFrameIndex(1)).x == Catch::Approx(10.0F));
         REQUIRE(loaded.at(TimeFrameIndex(3)).y == Catch::Approx(40.0F));

@@ -86,27 +86,3 @@ std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(std::string
     }
     return std::make_shared<DigitalIntervalSeries>();
 }
-
-std::vector<TimeFrameInterval> load(BinaryIntervalLoaderOptions const & options) {
-    auto const transition = parseBinaryTransitionType(options.transition_type);
-    if (!transition) {
-        std::cerr << "Error: Invalid transition type '" << options.transition_type
-                  << "'. Must be 'rising' or 'falling'" << std::endl;
-        return {};
-    }
-
-    BinaryDigitalLoadFormat fmt;
-    fmt.header_size_bytes = options.header_size_bytes;
-    fmt.data_type_bytes = options.data_type_bytes;
-    fmt.channel = options.channel;
-    fmt.transition_type = *transition;
-    return loadBinaryIntervals(options.filepath, fmt);
-}
-
-std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(BinaryIntervalLoaderOptions const & options) {
-    auto intervals = load(options);
-    if (!intervals.empty()) {
-        return std::make_shared<DigitalIntervalSeries>(std::move(intervals));
-    }
-    return std::make_shared<DigitalIntervalSeries>();
-}

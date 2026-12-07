@@ -36,6 +36,7 @@ class DigitalIntervalSeriesInspector;
 }
 
 class DigitalIntervalSeriesDataView;
+class GenericDataSaver_Widget;
 
 /**
  * @brief Inspector widget for DigitalIntervalSeries
@@ -64,6 +65,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -108,6 +110,7 @@ public:
 private:
     Ui::DigitalIntervalSeriesInspector * ui;
     DigitalIntervalSeriesDataView * _data_view{nullptr};
+    GenericDataSaver_Widget * _saver_widget{nullptr};
     KeymapSystem::KeyActionAdapter * _key_adapter{nullptr};
     bool _interval_epoch{false};
     int64_t _interval_start{0};
@@ -139,19 +142,6 @@ private:
      * @param position The position where the menu should appear
      */
     void _showCreateIntervalContextMenu(QPoint const & position);
-
-    /**
-     * @brief Generate appropriate filename based on active key and export type
-     * 
-     * @return String containing the filename with appropriate extension
-     * @note Returns the active key with the appropriate file extension for the current export type
-     */
-    std::string _generateFilename() const;
-
-    /**
-     * @brief Update the filename field based on current active key and export type
-     */
-    void _updateFilename();
 
     /**
      * @brief Move selected intervals to the specified target key
@@ -224,8 +214,6 @@ private slots:
     void _removeIntervalButton();
     void _flipIntervalButton();
     void _extendInterval();
-
-    void _onExportTypeChanged(int index);
 
     void _mergeIntervalsButton();
     void _cancelIntervalButton();

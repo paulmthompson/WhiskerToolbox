@@ -225,16 +225,3 @@ bool save(std::string const & filepath,
     std::cout << "Successfully saved tensor data to " << target_path << std::endl;
     return true;
 }
-
-std::shared_ptr<TensorData> load(NpyTensorLoaderOptions const & options) {
-    NpyTensorLoadFormat fmt;
-    if (options.row_type == "time") {
-        fmt.row_type = NpyRowType::time;
-    }
-    return load(options.filepath, fmt);
-}
-
-bool save(TensorData const * tensor, NpyTensorSaverOptions const & opts) {
-    auto const target_path = (std::filesystem::path(opts.parent_dir) / opts.filename).string();
-    return save(target_path, tensor, NpyTensorSaveFormat{});
-}

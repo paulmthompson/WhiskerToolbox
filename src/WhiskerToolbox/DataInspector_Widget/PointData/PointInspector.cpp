@@ -3,14 +3,9 @@
 
 #include "PointTableView.hpp"
 
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
-#include "DataExport_Widget/Points/CSV/CSVPointSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager.hpp"
 #include "Entity/EntityTypes.hpp"
-#include "IO/formats/CSV/points/Point_Data_CSV.hpp"
 #include "Inspectors/GroupFilterHelper.hpp"
 #include "Media/Media_Data.hpp"
 #include "MediaExport/MediaExport_Widget.hpp"
@@ -24,13 +19,11 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStackedWidget>
+#include <QVBoxLayout>
 
 #include <filesystem>
 #include <iostream>
 #include <unordered_set>
-
-#include <rfl/json.hpp>
 
 PointInspector::PointInspector(
         std::shared_ptr<DataManager> data_manager,
@@ -40,104 +33,67 @@ PointInspector::PointInspector(
       ui(new Ui::PointInspector) {
     ui->setupUi(this);
 
-    connect(ui->export_type_combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &PointInspector::_onExportTypeChanged);
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::Points, dataManager(), commandRecorder(), ui->export_section);
+    auto * export_layout = new QVBoxLayout();
+    export_layout->setContentsMargins(0, 0, 0, 0);
+    export_layout->addWidget(_saver_widget);
+    export_layout->addWidget(ui->export_media_frames_checkbox);
+    export_layout->addWidget(ui->media_export_options_widget);
+    export_layout->addWidget(ui->propagate_checkbox);
 
-    connect(ui->csv_point_saver_widget, &CSVPointSaver_Widget::saveCSVRequested,
-            this, [this](CSVPointSaverOptions options) {
-                if (_active_key.empty() || !dataManager()->getData<PointData>(_active_key)) {
-                    QMessageBox::warning(this, "No Data", "No active point data to save.");
+    connect(_saver_widget, &GenericDataSaver_Widget::saveCompleted,
+            this, [this](QString const & /*saved_path*/, QString const & parent_dir, QString const & /*format*/) {
+                if (!ui->export_media_frames_checkbox->isChecked()) {
+                    return;
+                }
+                auto point_data_ptr = dataManager()->getData<PointData>(_active_key);
+                if (!point_data_ptr) {
+                    return;
+                }
+                auto times_with_data = point_data_ptr->getTimesWithData();
+                std::vector<size_t> frame_ids_to_export;
+                frame_ids_to_export.reserve(times_with_data.size());
+                for (auto frame_id: times_with_data) {
+                    frame_ids_to_export.push_back(static_cast<size_t>(frame_id.getValue()));
+                }
+
+                if (frame_ids_to_export.empty()) {
+                    QMessageBox::information(this, "No Frames",
+                                             "No points found in data, so no media frames to export.");
                     return;
                 }
 
-                auto filename = options.filename;
-                auto const resolution = commands::resolveDefaultSavePath(
-                        *dataManager(), _active_key, "csv", filename);
-                if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                    QMessageBox::warning(this, "Warning",
-                                         "Please set an output directory in the Data Manager settings");
+                auto media_ptr = dataManager()->getData<MediaData>("media");
+                if (!media_ptr) {
+                    QMessageBox::warning(this, "Media Not Available",
+                                         "Could not access media for exporting frames.");
                     return;
                 }
 
-                options.parent_dir = resolution.m_parent_dir;
-                options.filename = resolution.m_filename;
+                MediaExportOptions media_opts = ui->media_export_options_widget->getOptions();
+                media_opts.image_save_dir = parent_dir.toStdString();
 
-                auto const opts_json = rfl::json::write(options);
-                auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
-
-                commands::SaveDataParams params{
-                        .data_key = _active_key,
-                        .format = "csv",
-                        .path = resolution.m_path,
-                        .backup_existing = resolution.m_using_file_origin,
-                };
-                if (format_opts) {
-                    params.format_options = format_opts.value();
-                }
-
-                commands::CommandContext ctx;
-                ctx.data_manager = dataManager();
-                ctx.recorder = commandRecorder();
-
-                auto const params_json = rfl::json::write(params);
-                auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-                if (!result.success) {
-                    QMessageBox::critical(this, "Save Error",
-                                          QString("Failed to save: %1").arg(QString::fromStdString(result.error_message)));
+                try {
+                    std::filesystem::create_directories(media_opts.image_save_dir);
+                } catch (std::exception const & e) {
+                    QMessageBox::critical(this, "Export Error",
+                                          QString("Failed to create output directory: %1\n%2")
+                                                  .arg(parent_dir, QString::fromStdString(e.what())));
                     return;
                 }
 
-                QMessageBox::information(this, "Save Successful",
-                                         QString::fromStdString("Points data saved to " + resolution.m_path));
-
-                if (ui->export_media_frames_checkbox->isChecked()) {
-                    auto point_data_ptr = dataManager()->getData<PointData>(_active_key);
-                    if (point_data_ptr) {
-                        auto times_with_data = point_data_ptr->getTimesWithData();
-                        std::vector<size_t> frame_ids_to_export;
-                        frame_ids_to_export.reserve(times_with_data.size());
-                        for (auto frame_id: times_with_data) {
-                            frame_ids_to_export.push_back(static_cast<size_t>(frame_id.getValue()));
-                        }
-
-                        if (!frame_ids_to_export.empty()) {
-                            auto media_ptr = dataManager()->getData<MediaData>("media");
-                            if (!media_ptr) {
-                                QMessageBox::warning(this, "Media Not Available",
-                                                     "Could not access media for exporting frames.");
-                            } else {
-                                MediaExportOptions media_opts = ui->media_export_options_widget->getOptions();
-                                media_opts.image_save_dir = resolution.m_parent_dir;
-
-                                try {
-                                    std::filesystem::create_directories(media_opts.image_save_dir);
-                                } catch (std::exception const & e) {
-                                    QMessageBox::critical(this, "Export Error",
-                                                          QString("Failed to create output directory: %1\n%2")
-                                                                  .arg(QString::fromStdString(media_opts.image_save_dir),
-                                                                       QString::fromStdString(e.what())));
-                                    return;
-                                }
-
-                                int frames_exported = 0;
-                                for (size_t const frame_id: frame_ids_to_export) {
-                                    save_image(media_ptr.get(), static_cast<int>(frame_id), media_opts);
-                                    frames_exported++;
-                                }
-
-                                QMessageBox::information(this, "Media Export",
-                                                         QString("Exported %1 media frames to: %2/%3")
-                                                                 .arg(frames_exported)
-                                                                 .arg(QString::fromStdString(media_opts.image_save_dir),
-                                                                      QString::fromStdString(media_opts.image_folder)));
-                            }
-                        } else {
-                            QMessageBox::information(this, "No Frames",
-                                                     "No points found in data, so no media frames to export.");
-                        }
-                    }
+                int frames_exported = 0;
+                for (size_t const frame_id: frame_ids_to_export) {
+                    save_image(media_ptr.get(), static_cast<int>(frame_id), media_opts);
+                    frames_exported++;
                 }
+
+                QMessageBox::information(this, "Media Export",
+                                         QString("Exported %1 media frames to: %2/%3")
+                                                 .arg(frames_exported)
+                                                 .arg(parent_dir,
+                                                      QString::fromStdString(media_opts.image_folder)));
             });
 
     connect(ui->export_media_frames_checkbox, &QCheckBox::toggled,
@@ -150,12 +106,14 @@ PointInspector::PointInspector(
             this, &PointInspector::_onGroupFilterChanged);
 
     // Setup collapsible export section
-    ui->export_section->autoSetContentLayout();
+    ui->export_section->setContentLayout(*export_layout);
     ui->export_section->setTitle("Export Options");
     ui->export_section->toggle(false);// Start collapsed
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            ui->export_section, &Section::updateHeights);
 
-    _onExportTypeChanged(ui->export_type_combo->currentIndex());
     ui->media_export_options_widget->setVisible(ui->export_media_frames_checkbox->isChecked());
+    ui->export_section->updateHeights();
 
     // Populate media combo box
     _populateMediaComboBox();
@@ -192,9 +150,19 @@ void PointInspector::setActiveKey(std::string const & key) {
     }
     removeCallbacks();
     _active_key = key;
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
     auto point_data = dataManager()->getData<PointData>(_active_key);
     if (point_data) {
         _updateImageSizeDisplay();
+    }
+}
+
+void PointInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
     }
 }
 
@@ -258,15 +226,9 @@ void PointInspector::setGroupManager(GroupManager * group_manager) {
     }
 }
 
-void PointInspector::_onExportTypeChanged(int index) {
-    QString const current_text = ui->export_type_combo->itemText(index);
-    if (current_text == "CSV") {
-        ui->stacked_saver_options->setCurrentWidget(ui->csv_point_saver_widget);
-    }
-}
-
 void PointInspector::_onExportMediaFramesCheckboxToggled(bool checked) {
     ui->media_export_options_widget->setVisible(checked);
+    ui->export_section->updateHeights();
 }
 
 void PointInspector::_onApplyImageSizeClicked() {

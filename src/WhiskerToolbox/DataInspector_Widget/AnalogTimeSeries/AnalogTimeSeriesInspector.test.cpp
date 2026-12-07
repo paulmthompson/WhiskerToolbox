@@ -5,13 +5,13 @@
 
 #include "AnalogTimeSeriesInspector.hpp"
 
-#include "DataExport_Widget/AnalogTimeSeries/CSV/CSVAnalogSaver_Widget.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -32,8 +32,7 @@
 using Catch::Matchers::WithinAbs;
 
 namespace {
-void ensureQApplication()
-{
+void ensureQApplication() {
     if (!QApplication::instance()) {
         static int argc = 1;
         static char app_name[] = "test";
@@ -43,8 +42,7 @@ void ensureQApplication()
 }
 
 struct RegistryInitializer {
-    RegistryInitializer()
-    {
+    RegistryInitializer() {
         static bool initialized = false;
         if (!initialized) {
             registerInternalLoaders();
@@ -55,15 +53,13 @@ struct RegistryInitializer {
 
 [[maybe_unused]] RegistryInitializer const g_registry_init{};
 
-std::filesystem::path makeTempDir()
-{
+std::filesystem::path makeTempDir() {
     auto dir = std::filesystem::temp_directory_path() / "whisker_analog_inspector_save_test";
     std::filesystem::create_directories(dir);
     return dir;
 }
 
-void cleanupTempDir(std::filesystem::path const & dir)
-{
+void cleanupTempDir(std::filesystem::path const & dir) {
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
 }
@@ -71,23 +67,20 @@ void cleanupTempDir(std::filesystem::path const & dir)
 
 // === AnalogTimeSeriesInspector Tests ===
 
-TEST_CASE("AnalogTimeSeriesInspector construction", "[AnalogTimeSeriesInspector]")
-{
+TEST_CASE("AnalogTimeSeriesInspector construction", "[AnalogTimeSeriesInspector]") {
     ensureQApplication();
 
     auto * app = QApplication::instance();
     REQUIRE(app != nullptr);
 
-    SECTION("Constructs with data manager")
-    {
+    SECTION("Constructs with data manager") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
         app->processEvents();
     }
 
-    SECTION("Constructs with nullptr group manager")
-    {
+    SECTION("Constructs with nullptr group manager") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
@@ -95,8 +88,7 @@ TEST_CASE("AnalogTimeSeriesInspector construction", "[AnalogTimeSeriesInspector]
         app->processEvents();
     }
 
-    SECTION("Returns correct data type")
-    {
+    SECTION("Returns correct data type") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
@@ -106,26 +98,23 @@ TEST_CASE("AnalogTimeSeriesInspector construction", "[AnalogTimeSeriesInspector]
     }
 }
 
-TEST_CASE("AnalogTimeSeriesInspector has expected UI", "[AnalogTimeSeriesInspector]")
-{
+TEST_CASE("AnalogTimeSeriesInspector has expected UI", "[AnalogTimeSeriesInspector]") {
     ensureQApplication();
 
     auto * app = QApplication::instance();
     REQUIRE(app != nullptr);
 
-    SECTION("Contains filename edit")
-    {
+    SECTION("Contains save path edit") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
+        auto * path_edit = inspector.findChild<QLineEdit *>("save_path_edit");
+        REQUIRE(path_edit != nullptr);
 
         app->processEvents();
     }
 
-    SECTION("Contains export section")
-    {
+    SECTION("Contains export section") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
@@ -136,31 +125,28 @@ TEST_CASE("AnalogTimeSeriesInspector has expected UI", "[AnalogTimeSeriesInspect
         app->processEvents();
     }
 
-    SECTION("Contains CSV analog saver widget with save button")
-    {
+    SECTION("Contains GenericDataSaver_Widget with save button") {
         auto data_manager = std::make_shared<DataManager>();
         AnalogTimeSeriesInspector inspector(data_manager, nullptr, nullptr);
 
-        auto * csv_saver = inspector.findChild<CSVAnalogSaver_Widget *>("csv_analog_saver_widget");
-        REQUIRE(csv_saver != nullptr);
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
 
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
-        REQUIRE(save_button->text() == QStringLiteral("Save Analog to CSV"));
+        REQUIRE(save_button->text() == QStringLiteral("Save Data"));
 
         app->processEvents();
     }
 }
 
-TEST_CASE("AnalogTimeSeriesInspector data display", "[AnalogTimeSeriesInspector]")
-{
+TEST_CASE("AnalogTimeSeriesInspector data display", "[AnalogTimeSeriesInspector]") {
     ensureQApplication();
 
     auto * app = QApplication::instance();
     REQUIRE(app != nullptr);
 
-    SECTION("Sets active key correctly")
-    {
+    SECTION("Sets active key correctly") {
         auto data_manager = std::make_shared<DataManager>();
 
         constexpr int kNumTimes = 100;
@@ -171,7 +157,7 @@ TEST_CASE("AnalogTimeSeriesInspector data display", "[AnalogTimeSeriesInspector]
 
         std::vector<float> values = {1.5f, 2.3f, 3.7f, 4.1f, 5.9f};
         std::vector<TimeFrameIndex> times = {
-            TimeFrameIndex(0), TimeFrameIndex(25), TimeFrameIndex(50), TimeFrameIndex(75), TimeFrameIndex(99)};
+                TimeFrameIndex(0), TimeFrameIndex(25), TimeFrameIndex(50), TimeFrameIndex(75), TimeFrameIndex(99)};
         auto analog_series = std::make_shared<AnalogTimeSeries>(values, times);
         data_manager->setData<AnalogTimeSeries>("test_analog", analog_series, TimeKey("time"));
 
@@ -184,15 +170,13 @@ TEST_CASE("AnalogTimeSeriesInspector data display", "[AnalogTimeSeriesInspector]
     }
 }
 
-TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeSeriesInspector][save]")
-{
+TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeSeriesInspector][save]") {
     ensureQApplication();
 
     auto * app = QApplication::instance();
     REQUIRE(app != nullptr);
 
-    SECTION("Save button exports AnalogTimeSeries to CSV")
-    {
+    SECTION("Save button exports AnalogTimeSeries to CSV") {
         auto temp_dir = makeTempDir();
         auto data_manager = std::make_shared<DataManager>();
         data_manager->setOutputPath(temp_dir.string());
@@ -205,7 +189,7 @@ TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeS
 
         std::vector<float> values = {1.5f, 2.3f, 3.7f, 4.1f, 5.9f};
         std::vector<TimeFrameIndex> times = {
-            TimeFrameIndex(0), TimeFrameIndex(25), TimeFrameIndex(50), TimeFrameIndex(75), TimeFrameIndex(99)};
+                TimeFrameIndex(0), TimeFrameIndex(25), TimeFrameIndex(50), TimeFrameIndex(75), TimeFrameIndex(99)};
         auto analog_series = std::make_shared<AnalogTimeSeries>(values, times);
         data_manager->setData<AnalogTimeSeries>("test_analog", analog_series, TimeKey("time"));
 
@@ -214,19 +198,12 @@ TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeS
 
         app->processEvents();
 
-        auto * filename_edit = inspector.findChild<QLineEdit *>("filename_edit");
-        REQUIRE(filename_edit != nullptr);
-        filename_edit->setText(QStringLiteral("saved_analog.csv"));
+        auto * saver = inspector.findChild<GenericDataSaver_Widget *>();
+        REQUIRE(saver != nullptr);
+        REQUIRE(saver->selectFormat(QStringLiteral("csv")));
+        saver->setPath(QStringLiteral("saved_analog.csv"));
 
-        QTimer::singleShot(50, []() {
-            if (auto * w = QApplication::activeModalWidget()) {
-                w->close();
-            }
-        });
-
-        auto * csv_saver = inspector.findChild<CSVAnalogSaver_Widget *>("csv_analog_saver_widget");
-        REQUIRE(csv_saver != nullptr);
-        auto * save_button = csv_saver->findChild<QPushButton *>("save_action_button");
+        auto * save_button = saver->findChild<QPushButton *>("save_action_button");
         REQUIRE(save_button != nullptr);
         save_button->click();
 
@@ -235,20 +212,19 @@ TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeS
         auto const filepath = temp_dir / "saved_analog.csv";
         REQUIRE(std::filesystem::exists(filepath));
 
-        CSVAnalogLoaderOptions load_opts;
-        load_opts.filepath = filepath.string();
-        load_opts.has_header = true;
-        load_opts.single_column_format = false;
-        load_opts.time_column = 0;
-        load_opts.data_column = 1;
+        CSVAnalogLoadFormat load_fmt;
+        load_fmt.has_header = true;
+        load_fmt.single_column_format = false;
+        load_fmt.time_column = 0;
+        load_fmt.data_column = 1;
 
-        auto loaded_series = load(load_opts);
+        auto loaded_series = load(filepath.string(), load_fmt);
         REQUIRE(loaded_series != nullptr);
         REQUIRE(loaded_series->getNumSamples() == 5);
 
         auto view = loaded_series->view();
         std::vector<std::pair<int64_t, float>> loaded_data;
-        for (auto const & sample : view) {
+        for (auto const & sample: view) {
             loaded_data.emplace_back(sample.time().getValue(), sample.value());
         }
         std::sort(loaded_data.begin(), loaded_data.end());
@@ -268,15 +244,13 @@ TEST_CASE("AnalogTimeSeriesInspector saves data from DataManager", "[AnalogTimeS
     }
 }
 
-TEST_CASE("AnalogTimeSeriesInspector callbacks", "[AnalogTimeSeriesInspector]")
-{
+TEST_CASE("AnalogTimeSeriesInspector callbacks", "[AnalogTimeSeriesInspector]") {
     ensureQApplication();
 
     auto * app = QApplication::instance();
     REQUIRE(app != nullptr);
 
-    SECTION("Removes callbacks on destruction")
-    {
+    SECTION("Removes callbacks on destruction") {
         auto data_manager = std::make_shared<DataManager>();
 
         constexpr int kNumTimes = 100;
@@ -297,8 +271,7 @@ TEST_CASE("AnalogTimeSeriesInspector callbacks", "[AnalogTimeSeriesInspector]")
         app->processEvents();
     }
 
-    SECTION("Removes callbacks explicitly")
-    {
+    SECTION("Removes callbacks explicitly") {
         auto data_manager = std::make_shared<DataManager>();
 
         constexpr int kNumTimes = 100;

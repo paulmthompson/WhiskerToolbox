@@ -2,22 +2,61 @@
 #include "ui_DataImport_Widget.h"
 
 #include "DataImportTypeRegistry.hpp"
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/SelectionContext.hpp"
+#include "GenericDataImport_Widget.hpp"
+#include "IO/core/LoaderRegistry.hpp"
 
 #include <QComboBox>
 #include <QLabel>
 #include <QStackedWidget>
 
+#include <array>
+#include <optional>
+#include <set>
+
+namespace {
+
+struct StandardImportType {
+    char const * type_id;
+    char const * display_name;
+    DM_DataType dm_type;
+};
+
+constexpr std::array<StandardImportType, 8> kStandardImportTypes = {{
+        {.type_id = "TimeFrame", .display_name = "Time Frame", .dm_type = DM_DataType::Time},
+        {.type_id = "AnalogTimeSeries", .display_name = "Analog Time Series", .dm_type = DM_DataType::Analog},
+        {.type_id = "DigitalEventSeries", .display_name = "Digital Event Series", .dm_type = DM_DataType::DigitalEvent},
+        {.type_id = "DigitalIntervalSeries", .display_name = "Digital Interval Series", .dm_type = DM_DataType::DigitalInterval},
+        {.type_id = "LineData", .display_name = "Line Data", .dm_type = DM_DataType::Line},
+        {.type_id = "MaskData", .display_name = "Mask Data", .dm_type = DM_DataType::Mask},
+        {.type_id = "PointData", .display_name = "Point Data", .dm_type = DM_DataType::Points},
+        {.type_id = "TensorData", .display_name = "Tensor Data", .dm_type = DM_DataType::Tensor},
+}};
+
+std::optional<StandardImportType> findStandardImportType(QString const & data_type) {
+    for (auto const & entry: kStandardImportTypes) {
+        if (data_type == QLatin1StringView(entry.type_id)) {
+            return entry;
+        }
+    }
+    return std::nullopt;
+}
+
+}// namespace
+
 DataImport_Widget::DataImport_Widget(
-    std::shared_ptr<DataImportWidgetState> state,
-    std::shared_ptr<DataManager> data_manager,
-    SelectionContext * selection_context,
-    QWidget * parent)
+        std::shared_ptr<DataImportWidgetState> state,
+        std::shared_ptr<DataManager> data_manager,
+        SelectionContext * selection_context,
+        QWidget * parent,
+        commands::CommandRecorder * recorder)
     : QWidget(parent),
       ui(new Ui::DataImport_Widget),
       _state(std::move(state)),
       _data_manager(std::move(data_manager)),
-      _selection_context(selection_context) {
+      _selection_context(selection_context),
+      _command_recorder(recorder) {
     ui->setupUi(this);
 
     // Connect to SelectionContext for passive awareness
@@ -48,8 +87,8 @@ DataImport_Widget::~DataImport_Widget() {
 }
 
 void DataImport_Widget::onDataFocusChanged(
-    EditorLib::SelectedDataKey const & /* data_key */,
-    QString const & data_type) {
+        EditorLib::SelectedDataKey const & /* data_key */,
+        QString const & data_type) {
     // Update state (this will trigger _onStateTypeChanged if different)
     _state->setSelectedImportType(data_type);
 }
@@ -77,19 +116,47 @@ void DataImport_Widget::_onStateTypeChanged(QString const & type) {
     ui->dataTypeCombo->blockSignals(false);
 }
 
+void DataImport_Widget::setCommandRecorder(commands::CommandRecorder * recorder) {
+    _command_recorder = recorder;
+    for (auto & [type_key, widget]: _type_widgets) {
+        (void) type_key;
+        if (auto * generic = qobject_cast<GenericDataImport_Widget *>(widget)) {
+            generic->setCommandRecorder(recorder);
+        }
+    }
+}
+
+GenericDataImport_Widget * DataImport_Widget::currentGenericWidget() const {
+    return qobject_cast<GenericDataImport_Widget *>(ui->stackedWidget->currentWidget());
+}
+
 void DataImport_Widget::_setupDataTypeCombo() {
     ui->dataTypeCombo->clear();
 
     // Add a "Select type..." placeholder
     ui->dataTypeCombo->addItem(tr("Select data type..."), QString());
 
-    // Add registered types from registry
-    auto const & registry = DataImportTypeRegistry::instance();
-    QStringList const types = registry.supportedTypes();
+    std::set<QString> added_types;
+    auto const & loader_registry = LoaderRegistry::getInstance();
 
-    for (QString const & type : types) {
-        QString const display_name = registry.displayName(type);
+    // Add all standard types backed by LoaderRegistry + GenericDataImport_Widget
+    for (auto const & entry: kStandardImportTypes) {
+        if (!loader_registry.getSupportedLoadFormats(entry.dm_type).empty()) {
+            QString const type_id = QString::fromLatin1(entry.type_id);
+            ui->dataTypeCombo->addItem(QString::fromLatin1(entry.display_name), type_id);
+            added_types.insert(type_id);
+        }
+    }
+
+    // Also include any custom types registered only in DataImportTypeRegistry
+    auto const & legacy_registry = DataImportTypeRegistry::instance();
+    for (QString const & type: legacy_registry.supportedTypes()) {
+        if (added_types.contains(type)) {
+            continue;
+        }
+        QString const display_name = legacy_registry.displayName(type);
         ui->dataTypeCombo->addItem(display_name.isEmpty() ? type : display_name, type);
+        added_types.insert(type);
     }
 }
 
@@ -119,9 +186,29 @@ QWidget * DataImport_Widget::_getOrCreateWidgetForType(QString const & data_type
         return it->second;
     }
 
-    // Create new widget from registry
-    auto const & registry = DataImportTypeRegistry::instance();
-    QWidget * widget = registry.createWidget(data_type, _data_manager, this);
+    QWidget * widget = nullptr;
+
+    // Prefer GenericDataImport_Widget for all LoaderRegistry-backed standard types
+    if (auto const std_type = findStandardImportType(data_type)) {
+        auto const formats = LoaderRegistry::getInstance().getSupportedLoadFormats(std_type->dm_type);
+        if (!formats.empty()) {
+            auto * generic_widget = new GenericDataImport_Widget(
+                    std_type->dm_type,
+                    data_type,
+                    _data_manager,
+                    _command_recorder,
+                    this);
+            connect(generic_widget, &GenericDataImport_Widget::importCompleted,
+                    this, &DataImport_Widget::importCompleted);
+            widget = generic_widget;
+        }
+    }
+
+    // Fall back to DataImportTypeRegistry for any custom/non-standard widget types
+    if (!widget) {
+        auto const & registry = DataImportTypeRegistry::instance();
+        widget = registry.createWidget(data_type, _data_manager, this);
+    }
 
     if (widget) {
         // Add to stacked widget and cache
@@ -137,8 +224,13 @@ void DataImport_Widget::_updateHeader(QString const & data_type) {
         ui->headerLabel->setText(tr("Data Import"));
         setWindowTitle(tr("Data Import"));
     } else {
-        auto const & registry = DataImportTypeRegistry::instance();
-        QString const display_name = registry.displayName(data_type);
+        QString display_name;
+        if (auto const std_type = findStandardImportType(data_type)) {
+            display_name = QString::fromLatin1(std_type->display_name);
+        } else {
+            auto const & registry = DataImportTypeRegistry::instance();
+            display_name = registry.displayName(data_type);
+        }
         QString const title = display_name.isEmpty() ? data_type : display_name;
 
         ui->headerLabel->setText(tr("Import %1").arg(title));

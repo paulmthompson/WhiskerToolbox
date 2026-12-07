@@ -8,12 +8,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for ImageMaskLoaderOptions.
+ * @brief Build the annotated ParameterSchema for ImageMaskLoadFormat.
  */
 [[nodiscard]] ParameterSchema getImageMaskLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for ImageMaskSaverOptions.
+ * @brief Build the annotated ParameterSchema for ImageMaskSaveFormat.
  */
 [[nodiscard]] ParameterSchema getImageMaskSaverSchema();
 

@@ -63,43 +63,4 @@ DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
                                DigitalIntervalSeries const * interval_data,
                                CSVIntervalSaveFormat const & format = {});
 
-/**
- * @struct CSVIntervalLoaderOptions
- *
- * @brief Legacy options for loading DigitalIntervalSeries data from a CSV file (bundles filepath).
- */
-struct CSVIntervalLoaderOptions {
-    std::string filepath;
-    std::string delimiter = ",";
-    bool has_header = false;
-    int start_column = 0;
-    int end_column = 1;
-};
-
-/**
- * @brief Load digital interval series data from CSV (legacy adapter forwarding to load(filepath, CSVIntervalLoadFormat))
- */
-DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(CSVIntervalLoaderOptions const & options);
-
-/**
- * @struct CSVIntervalSaverOptions
- *
- * @brief Legacy options for saving DigitalIntervalSeries data to a CSV file (bundles filename/parent_dir).
- */
-struct CSVIntervalSaverOptions {
-    std::string filename = "intervals_output.csv";
-    std::string parent_dir = ".";
-    std::string delimiter = ",";
-    std::string line_delim = "\n";
-    bool save_header = true;
-    std::string header = "Start,End";
-};
-
-/**
- * @brief Save DigitalIntervalSeries to a CSV file (legacy adapter forwarding to save(filepath, interval_data, CSVIntervalSaveFormat))
- * @pre interval_data must not be null.
- */
-DATAMANAGERIO_EXPORT bool save(DigitalIntervalSeries const * interval_data,
-                               CSVIntervalSaverOptions const & opts);
-
 #endif// DIGITAL_INTERVAL_SERIES_CSV_HPP

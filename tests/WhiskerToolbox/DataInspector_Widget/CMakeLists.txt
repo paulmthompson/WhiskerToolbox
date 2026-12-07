@@ -26,10 +26,13 @@ add_executable(test_data_inspector_widget
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataInspector_Widget/utils/InspectorTableSort.test.cpp
     ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataInspector_Widget/TensorData/ColumnConfigDialog.test.cpp
     ${CMAKE_SOURCE_DIR}/tests/WhiskerToolbox/DataInspector_Widget/DataInspectorTimeSync.test.cpp
+    ${CMAKE_SOURCE_DIR}/tests/WhiskerToolbox/DataInspector_Widget/GenericDataSaver_Widget.test.cpp
 )
 
 target_link_libraries(test_data_inspector_widget PRIVATE 
     Catch2::Catch2WithMain 
+    AutoParamWidget
+    DataExport_Widget
     DataInspector_Widget 
     DataManager 
     DataManagerIO

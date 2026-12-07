@@ -4,7 +4,7 @@
  *
  * Tests include:
  * 1. RLE encode/decode roundtrip for Mask2D
- * 2. Direct save/load via CSVMaskRLELoaderOptions/CSVMaskRLESaverOptions
+ * 2. Direct save/load via CSVMaskRLELoadFormat/CSVMaskRLESaveFormat
  * 3. CSVLoader factory integration for mask data
  * 4. Edge cases: empty masks, single-pixel masks, large runs
  */
@@ -154,19 +154,16 @@ TEST_CASE_METHOD(MaskCSVRLETestFixture,
                  "Save and load MaskData via CSV RLE roundtrip",
                  "[MaskCSV][RLE][File]") {
     // Save
-    CSVMaskRLESaverOptions save_opts;
-    save_opts.parent_dir = test_dir.string();
-    save_opts.filename = "test_mask_rle.csv";
-    bool const save_ok = save(original_mask_data.get(), save_opts);
+    CSVMaskRLESaveFormat save_fmt;
+    bool const save_ok = save(csv_filepath.string(), original_mask_data.get(), save_fmt);
     REQUIRE(save_ok);
 
     REQUIRE(std::filesystem::exists(csv_filepath));
 
     // Load
-    CSVMaskRLELoaderOptions load_opts;
-    load_opts.filepath = csv_filepath.string();
+    CSVMaskRLELoadFormat load_fmt;
 
-    auto loaded_map = load(load_opts);
+    auto loaded_map = load(csv_filepath.string(), load_fmt);
 
     // Verify frame count
     REQUIRE(loaded_map.size() == 3);

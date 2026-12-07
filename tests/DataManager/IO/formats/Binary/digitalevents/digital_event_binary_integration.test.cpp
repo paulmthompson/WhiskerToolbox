@@ -59,7 +59,7 @@ void writeBinaryWords(std::filesystem::path const & path,
 
 }// namespace
 
-TEST_CASE("BinaryEventLoaderOptions - rising and falling edge detection",
+TEST_CASE("BinaryDigitalLoadFormat - rising and falling edge detection",
           "[digitalevent][binary][unit]") {
     TempBinaryEventTestDir const dir;
     auto const bin_path = dir.file("events_u16.bin");
@@ -75,34 +75,32 @@ TEST_CASE("BinaryEventLoaderOptions - rising and falling edge detection",
     writeBinaryWords(bin_path, words, 16);
 
     SECTION("Rising edges") {
-        BinaryEventLoaderOptions opts;
-        opts.filepath = bin_path.string();
-        opts.header_size_bytes = 16;
-        opts.data_type_bytes = 2;
-        opts.channel = 3;
-        opts.transition_type = "rising";
+        BinaryDigitalLoadFormat fmt;
+        fmt.header_size_bytes = 16;
+        fmt.data_type_bytes = 2;
+        fmt.channel = 3;
+        fmt.transition_type = BinaryTransitionType::rising;
 
-        auto const events = load(opts);
+        auto const events = loadBinaryEvents(bin_path.string(), fmt);
         REQUIRE(events.size() == 2);
         CHECK(events[0] == TimeFrameIndex(3));
         CHECK(events[1] == TimeFrameIndex(8));
     }
 
     SECTION("Falling edges") {
-        BinaryEventLoaderOptions opts;
-        opts.filepath = bin_path.string();
-        opts.header_size_bytes = 16;
-        opts.data_type_bytes = 2;
-        opts.channel = 3;
-        opts.transition_type = "falling";
+        BinaryDigitalLoadFormat fmt;
+        fmt.header_size_bytes = 16;
+        fmt.data_type_bytes = 2;
+        fmt.channel = 3;
+        fmt.transition_type = BinaryTransitionType::falling;
 
-        auto const events = load(opts);
+        auto const events = loadBinaryEvents(bin_path.string(), fmt);
         REQUIRE(events.size() == 1);
         CHECK(events[0] == TimeFrameIndex(6));
     }
 }
 
-TEST_CASE("BinaryEventLoaderOptions - 64-bit word high channel extraction",
+TEST_CASE("BinaryDigitalLoadFormat - 64-bit word high channel extraction",
           "[digitalevent][binary][unit]") {
     TempBinaryEventTestDir const dir;
     auto const bin_path = dir.file("events_u64.bin");
@@ -114,13 +112,12 @@ TEST_CASE("BinaryEventLoaderOptions - 64-bit word high channel extraction",
     words[6] = uint64_t{1} << 40;
     writeBinaryWords(bin_path, words);
 
-    BinaryEventLoaderOptions opts;
-    opts.filepath = bin_path.string();
-    opts.data_type_bytes = 8;
-    opts.channel = 40;
-    opts.transition_type = "rising";
+    BinaryDigitalLoadFormat fmt;
+    fmt.data_type_bytes = 8;
+    fmt.channel = 40;
+    fmt.transition_type = BinaryTransitionType::rising;
 
-    auto series = loadIntoDigitalEventSeries(opts);
+    auto series = loadIntoDigitalEventSeries(bin_path.string(), fmt);
     REQUIRE(series != nullptr);
     REQUIRE(series->size() == 2);
 
@@ -136,7 +133,7 @@ TEST_CASE("DigitalEvent Binary Integration - DataManager JSON config",
     std::vector<uint8_t> const words = {0, 0, 1, 1, 0, 1, 0, 0};
     writeBinaryWords(bin_path, words, 8);
 
-    SECTION("Full explicit BinaryEventLoaderOptions JSON config") {
+    SECTION("Full explicit BinaryDigitalLoadFormat JSON config") {
         nlohmann::json const config = nlohmann::json::array({{
                 {"data_type", "digital_event"},
                 {"name", "ttl_events"},

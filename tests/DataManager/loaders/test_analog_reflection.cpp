@@ -4,9 +4,12 @@
 #include "CoreUtilities/json_reflection.hpp"
 #include "IO/formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp"
 #include "IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <nlohmann/json.hpp>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace Neuralyzer::Reflection;
 using Catch::Matchers::ContainsSubstring;
@@ -61,10 +64,8 @@ TEST_CASE("Reflect-cpp basic functionality", "[reflection][basic]") {
     }
 }
 
-TEST_CASE("BinaryAnalogLoaderOptions - Default Values1", "[reflection][analog][binary]") {
-    nlohmann::json json_obj = {
-            {"filepath", "test.bin"},
-            {"parent_dir", "/data"},
+TEST_CASE("BinaryAnalogLoadFormat - Explicit Field Parsing", "[reflection][analog][binary]") {
+    nlohmann::json const json_obj = {
             {"header_size", 256},
             {"num_channels", 4},
             {"use_memory_mapped", true},
@@ -73,113 +74,101 @@ TEST_CASE("BinaryAnalogLoaderOptions - Default Values1", "[reflection][analog][b
             {"binary_data_type", "int16"},
             {"scale_factor", 0.5f},
             {"offset_value", -1.0f},
-            {"num_samples", 10000}};
+            {"num_samples", 10000},
+            {"use_tensor_backed", true}};
 
-    auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
-
-    REQUIRE(result);
-
-    auto const opts = result.value();
-    REQUIRE(opts.filepath == "test.bin");
-    REQUIRE(opts.parent_dir == "/data");
-    REQUIRE(opts.header_size == 256);
-    REQUIRE(opts.num_channels == 4);
-    REQUIRE(opts.use_memory_mapped == true);
-    REQUIRE(opts.offset == 100);
-    REQUIRE(opts.stride == 2);
-    REQUIRE(opts.binary_data_type == "int16");
-    REQUIRE(opts.scale_factor == 0.5f);
-    REQUIRE(opts.offset_value == -1.0f);
-    REQUIRE(opts.num_samples == 10000);
-}
-
-TEST_CASE("BinaryAnalogLoaderOptions - Default Values2", "[reflection][analog][binary]") {
-    nlohmann::json const json_obj = {
-            {"filepath", "minimal.bin"}
-            // All other fields should use their C++ default values via DefaultIfMissing
-    };
-
-    auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+    auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
 
     REQUIRE(result);
 
-    auto const opts = result.value();
-    REQUIRE(opts.filepath == "minimal.bin");
-    REQUIRE(opts.parent_dir == ".");
-    REQUIRE(opts.header_size == 0);
-    REQUIRE(opts.num_channels == 1);
-    REQUIRE(opts.use_memory_mapped == false);
-    REQUIRE(opts.offset == 0);
-    REQUIRE(opts.stride == 1);
-    REQUIRE(opts.binary_data_type == "int16");
-    REQUIRE(opts.scale_factor == 1.0f);
-    REQUIRE(opts.offset_value == 0.0f);
-    REQUIRE(opts.num_samples == 0);
-    REQUIRE(opts.use_tensor_backed == false);
+    auto const fmt = result.value();
+    REQUIRE(fmt.header_size.value == 256);
+    REQUIRE(fmt.num_channels.value == 4);
+    REQUIRE(fmt.use_memory_mapped == true);
+    REQUIRE(fmt.offset == 100);
+    REQUIRE(fmt.stride.value == 2);
+    REQUIRE(fmt.binary_data_type == BinaryAnalogDataType::int16);
+    REQUIRE(fmt.scale_factor == 0.5f);
+    REQUIRE(fmt.offset_value == -1.0f);
+    REQUIRE(fmt.num_samples == 10000);
+    REQUIRE(fmt.use_tensor_backed == true);
 }
 
-TEST_CASE("BinaryAnalogLoaderOptions - Validation", "[reflection][analog][binary]") {
+TEST_CASE("BinaryAnalogLoadFormat - Default Values", "[reflection][analog][binary]") {
+    // Empty object: all fields should use their C++ default values via DefaultIfMissing
+    nlohmann::json const json_obj = nlohmann::json::object();
+
+    auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
+
+    REQUIRE(result);
+
+    auto const fmt = result.value();
+    REQUIRE(fmt.header_size.value == 0);
+    REQUIRE(fmt.num_channels.value == 1);
+    REQUIRE(fmt.use_memory_mapped == false);
+    REQUIRE(fmt.offset == 0);
+    REQUIRE(fmt.stride.value == 1);
+    REQUIRE(fmt.binary_data_type == BinaryAnalogDataType::int16);
+    REQUIRE(fmt.scale_factor == 1.0f);
+    REQUIRE(fmt.offset_value == 0.0f);
+    REQUIRE(fmt.num_samples == 0);
+    REQUIRE(fmt.use_tensor_backed == false);
+    REQUIRE_FALSE(parameter_schema::detail::validateFields(fmt).has_value());
+}
+
+TEST_CASE("BinaryAnalogLoadFormat - Validation", "[reflection][analog][binary]") {
     SECTION("Negative header_size should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.bin"},
-                {"header_size", -10}};
+        nlohmann::json const json_obj = {{"header_size", -10}};
 
-        auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 
     SECTION("Zero num_channels should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.bin"},
-                {"num_channels", 0}};
+        nlohmann::json const json_obj = {{"num_channels", 0}};
 
-        auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 
     SECTION("Zero stride should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.bin"},
-                {"stride", 0}};
+        nlohmann::json const json_obj = {{"stride", 0}};
 
-        auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 
     SECTION("Invalid binary_data_type should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.bin"},
-                {"binary_data_type", "invalid_type"}};
+        nlohmann::json const json_obj = {{"binary_data_type", "invalid_type"}};
 
-        auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
-        REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
+        REQUIRE_FALSE(result);
     }
 
     SECTION("Valid binary_data_type types should pass") {
-        std::vector<std::string> const valid_types = {"int16", "float32", "int8", "uint16", "float64"};
+        std::vector<std::pair<std::string, BinaryAnalogDataType>> const valid_types = {
+                {"int16", BinaryAnalogDataType::int16},
+                {"float32", BinaryAnalogDataType::float32},
+                {"int8", BinaryAnalogDataType::int8},
+                {"uint16", BinaryAnalogDataType::uint16},
+                {"float64", BinaryAnalogDataType::float64}};
 
-        for (auto const & type: valid_types) {
-            nlohmann::json const json_obj = {
-                    {"filepath", "test.bin"},
-                    {"binary_data_type", type}};
+        for (auto const & [type_str, expected_enum]: valid_types) {
+            nlohmann::json const json_obj = {{"binary_data_type", type_str}};
 
-            auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+            auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
             REQUIRE(result);
-            REQUIRE_FALSE(validate(result.value()).has_value());
-            REQUIRE(result.value().binary_data_type == type);
+            REQUIRE_FALSE(parameter_schema::detail::validateFields(result.value()).has_value());
+            REQUIRE(result.value().binary_data_type == expected_enum);
         }
     }
 }
 
-TEST_CASE("BinaryAnalogLoaderOptions - Serialization Round-trip", "[reflection][analog][binary]") {
-    // Create JSON directly with all fields
-    nlohmann::json json_obj = {
-            {"filepath", "roundtrip.bin"},
-            {"parent_dir", "/test"},
+TEST_CASE("BinaryAnalogLoadFormat - Serialization Round-trip", "[reflection][analog][binary]") {
+    nlohmann::json const json_obj = {
             {"header_size", 512},
             {"num_channels", 8},
             {"use_memory_mapped", true},
@@ -188,10 +177,11 @@ TEST_CASE("BinaryAnalogLoaderOptions - Serialization Round-trip", "[reflection][
             {"binary_data_type", "float32"},
             {"scale_factor", 2.5f},
             {"offset_value", 1.5f},
-            {"num_samples", 5000}};
+            {"num_samples", 5000},
+            {"use_tensor_backed", true}};
 
     // Parse
-    auto result = parseJson<BinaryAnalogLoaderOptions>(json_obj);
+    auto result = parseJson<BinaryAnalogLoadFormat>(json_obj);
     REQUIRE(result);
 
     auto original = result.value();
@@ -200,12 +190,10 @@ TEST_CASE("BinaryAnalogLoaderOptions - Serialization Round-trip", "[reflection][
     auto json_roundtrip = toJson(original);
 
     // Parse again
-    auto result2 = parseJson<BinaryAnalogLoaderOptions>(json_roundtrip);
+    auto result2 = parseJson<BinaryAnalogLoadFormat>(json_roundtrip);
     REQUIRE(result2);
 
     auto parsed = result2.value();
-    REQUIRE(parsed.filepath == original.filepath);
-    REQUIRE(parsed.parent_dir == original.parent_dir);
     REQUIRE(parsed.header_size == original.header_size);
     REQUIRE(parsed.num_channels == original.num_channels);
     REQUIRE(parsed.use_memory_mapped == original.use_memory_mapped);
@@ -215,83 +203,74 @@ TEST_CASE("BinaryAnalogLoaderOptions - Serialization Round-trip", "[reflection][
     REQUIRE(parsed.scale_factor == original.scale_factor);
     REQUIRE(parsed.offset_value == original.offset_value);
     REQUIRE(parsed.num_samples == original.num_samples);
+    REQUIRE(parsed.use_tensor_backed == original.use_tensor_backed);
 }
 
 
-TEST_CASE("CSVAnalogLoaderOptions - Basic Parsing", "[reflection][analog][csv]") {
-    nlohmann::json json_obj = {
-            {"filepath", "test.csv"},
+TEST_CASE("CSVAnalogLoadFormat - Basic Parsing", "[reflection][analog][csv]") {
+    nlohmann::json const json_obj = {
             {"delimiter", ";"},
             {"has_header", true},
             {"single_column_format", false},
             {"time_column", 1},
             {"data_column", 2}};
 
-    auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+    auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
 
     REQUIRE(result);
 
-    auto const opts = result.value();
-    REQUIRE(opts.filepath == "test.csv");
-    REQUIRE(opts.delimiter == ";");
-    REQUIRE(opts.has_header == true);
-    REQUIRE(opts.single_column_format == false);
-    REQUIRE(opts.time_column == 1);
-    REQUIRE(opts.data_column == 2);
+    auto const fmt = result.value();
+    REQUIRE(fmt.delimiter.value == ";");
+    REQUIRE(fmt.has_header == true);
+    REQUIRE(fmt.single_column_format == false);
+    REQUIRE(fmt.time_column.value == 1);
+    REQUIRE(fmt.data_column.value == 2);
 }
 
-TEST_CASE("CSVAnalogLoaderOptions - Default Values", "[reflection][analog][csv]") {
-    nlohmann::json const json_obj = {
-            {"filepath", "minimal.csv"}};
+TEST_CASE("CSVAnalogLoadFormat - Default Values", "[reflection][analog][csv]") {
+    nlohmann::json const json_obj = nlohmann::json::object();
 
-    auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+    auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
 
     REQUIRE(result);
 
-    auto const opts = result.value();
-    REQUIRE(opts.filepath == "minimal.csv");
-    REQUIRE(opts.delimiter == ",");
-    REQUIRE(opts.has_header == false);
-    REQUIRE(opts.single_column_format == true);
-    REQUIRE(opts.time_column == 0);
-    REQUIRE(opts.data_column == 1);
+    auto const fmt = result.value();
+    REQUIRE(fmt.delimiter.value == ",");
+    REQUIRE(fmt.has_header == false);
+    REQUIRE(fmt.single_column_format == true);
+    REQUIRE(fmt.time_column.value == 0);
+    REQUIRE(fmt.data_column.value == 1);
+    REQUIRE_FALSE(parameter_schema::detail::validateFields(fmt).has_value());
 }
 
-TEST_CASE("CSVAnalogLoaderOptions - Validation", "[reflection][analog][csv]") {
+TEST_CASE("CSVAnalogLoadFormat - Validation", "[reflection][analog][csv]") {
     SECTION("Negative time_column should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.csv"},
-                {"time_column", -1}};
+        nlohmann::json const json_obj = {{"time_column", -1}};
 
-        auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 
     SECTION("Negative data_column should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.csv"},
-                {"data_column", -5}};
+        nlohmann::json const json_obj = {{"data_column", -5}};
 
-        auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 
     SECTION("Empty delimiter should fail") {
-        nlohmann::json const json_obj = {
-                {"filepath", "test.csv"},
-                {"delimiter", ""}};
+        nlohmann::json const json_obj = {{"delimiter", ""}};
 
-        auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+        auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
         REQUIRE(result);
-        REQUIRE(validate(result.value()).has_value());
+        REQUIRE(parameter_schema::detail::validateFields(result.value()).has_value());
     }
 }
 
-TEST_CASE("CSVAnalogLoaderOptions - Serialization Round-trip", "[reflection][analog][csv]") {
-    CSVAnalogLoaderOptions original;
-    original.filepath = "roundtrip.csv";
+TEST_CASE("CSVAnalogLoadFormat - Serialization Round-trip", "[reflection][analog][csv]") {
+    CSVAnalogLoadFormat original;
     original.delimiter = "\t";
     original.has_header = true;
     original.single_column_format = false;
@@ -302,45 +281,13 @@ TEST_CASE("CSVAnalogLoaderOptions - Serialization Round-trip", "[reflection][ana
     auto json_obj = toJson(original);
 
     // Deserialize
-    auto result = parseJson<CSVAnalogLoaderOptions>(json_obj);
+    auto result = parseJson<CSVAnalogLoadFormat>(json_obj);
     REQUIRE(result);
 
     auto const parsed = result.value();
-    REQUIRE(parsed.filepath == original.filepath);
     REQUIRE(parsed.delimiter == original.delimiter);
     REQUIRE(parsed.has_header == original.has_header);
     REQUIRE(parsed.single_column_format == original.single_column_format);
     REQUIRE(parsed.time_column == original.time_column);
     REQUIRE(parsed.data_column == original.data_column);
 }
-
-
-// Note: Schema generation doesn't work with custom validators yet
-// TODO: Implement to_schema() for ValidDataType once reflect-cpp pattern is clearer
-/*
-TEST_CASE("JSON Schema Generation", "[reflection][analog][schema]") {
-    SECTION("BinaryAnalogLoaderOptions schema") {
-        auto schema = generateSchema<BinaryAnalogLoaderOptions>();
-        
-        REQUIRE_FALSE(schema.empty());
-        
-        // Schema should contain field names
-        REQUIRE_THAT(schema, ContainsSubstring("filename"));
-        REQUIRE_THAT(schema, ContainsSubstring("header_size"));
-        REQUIRE_THAT(schema, ContainsSubstring("num_channels"));
-        REQUIRE_THAT(schema, ContainsSubstring("data_type"));
-    }
-    
-    SECTION("CSVAnalogLoaderOptions schema") {
-        auto schema = generateSchema<CSVAnalogLoaderOptions>();
-        
-        REQUIRE_FALSE(schema.empty());
-        
-        // Schema should contain field names
-        REQUIRE_THAT(schema, ContainsSubstring("filepath"));
-        REQUIRE_THAT(schema, ContainsSubstring("delimiter"));
-        REQUIRE_THAT(schema, ContainsSubstring("time_column"));
-        REQUIRE_THAT(schema, ContainsSubstring("data_column"));
-    }
-}
-*/

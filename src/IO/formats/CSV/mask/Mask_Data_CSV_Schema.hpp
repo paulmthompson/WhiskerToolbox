@@ -8,12 +8,12 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVMaskRLELoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVMaskRLELoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVMaskRLELoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVMaskRLESaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVMaskRLESaveFormat.
  */
 [[nodiscard]] ParameterSchema getCSVMaskRLESaverSchema();
 

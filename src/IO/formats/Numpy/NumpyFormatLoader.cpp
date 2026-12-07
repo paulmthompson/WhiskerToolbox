@@ -5,7 +5,6 @@
 #include "tensordata/Tensor_Data_numpy.hpp"
 #include "tensordata/Tensor_Data_numpy_Schema.hpp"
 
-#include <filesystem>
 #include <iostream>
 
 LoadResult NumpyFormatLoader::load(std::string const & filepath,
@@ -23,7 +22,7 @@ LoadResult NumpyFormatLoader::load(std::string const & filepath,
 
 LoadResult NumpyFormatLoader::save(std::string const & filepath,
                                    DM_DataType dataType,
-                                   nlohmann::json const & config,
+                                   nlohmann::json const & /*config*/,
                                    void const * data) const {
     if (dataType != DM_DataType::Tensor) {
         return LoadResult("Numpy loader only supports saving TensorData");
@@ -34,15 +33,8 @@ LoadResult NumpyFormatLoader::save(std::string const & filepath,
 
     try {
         auto const * tensor = static_cast<TensorData const *>(data);
-        std::string target_path = filepath;
-        if (config.is_object() && (config.contains("parent_dir") || config.contains("filename"))) {
-            std::filesystem::path const p(filepath);
-            auto const parent_dir = config.value("parent_dir", p.parent_path().string());
-            auto const filename = config.value("filename", p.filename().string());
-            target_path = (std::filesystem::path(parent_dir) / filename).string();
-        }
 
-        if (!::save(target_path, tensor, NpyTensorSaveFormat{})) {
+        if (!::save(filepath, tensor, NpyTensorSaveFormat{})) {
             return LoadResult("Numpy TensorData save failed");
         }
 

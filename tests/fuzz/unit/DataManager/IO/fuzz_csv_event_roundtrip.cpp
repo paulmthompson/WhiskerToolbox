@@ -53,30 +53,29 @@ void FuzzCsvEventRoundTrip(std::vector<int> const & event_times) {
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_event";
     std::filesystem::create_directories(temp_dir);
 
-    CSVEventSaverOptions save_opts;
-    save_opts.filename = "fuzz_events.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Event";
-    save_opts.precision = 3;
+    auto const filepath = (temp_dir / "fuzz_events.csv").string();
 
-    bool const save_ok = save(event_data.get(), save_opts);
+    CSVEventSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Event";
+    save_fmt.precision = 3;
+
+    bool const save_ok = save(filepath, event_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVEventLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_events.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.event_column = 0;
-    load_opts.identifier_column = -1;
-    load_opts.base_name = "fuzz_events";
+    CSVEventLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.event_column = 0;
+    load_fmt.identifier_column = -1;
+    load_fmt.base_name = "fuzz_events";
 
-    auto const loaded_series = load(load_opts);
+    auto const loaded_series = load(filepath, load_fmt);
     ASSERT_EQ(loaded_series.size(), 1U);
     ASSERT_NE(loaded_series[0], nullptr);
 
@@ -139,27 +138,26 @@ void FuzzCsvEventRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_event_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVEventSaverOptions save_opts;
-    save_opts.filename = "fuzz_events_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = delimiter;
-    save_opts.save_header = false;
-    save_opts.precision = 3;
+    auto const filepath = (temp_dir / "fuzz_events_delim.csv").string();
 
-    bool const save_ok = save(event_data.get(), save_opts);
+    CSVEventSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.has_header = false;
+    save_fmt.precision = 3;
+
+    bool const save_ok = save(filepath, event_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVEventLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_events_delim.csv").string();
-    load_opts.delimiter = delimiter.substr(0, 1);
-    load_opts.has_header = false;
-    load_opts.event_column = 0;
-    load_opts.identifier_column = -1;
+    CSVEventLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter.substr(0, 1);
+    load_fmt.has_header = false;
+    load_fmt.event_column = 0;
+    load_fmt.identifier_column = -1;
 
-    auto const loaded_series = load(load_opts);
+    auto const loaded_series = load(filepath, load_fmt);
     ASSERT_EQ(loaded_series.size(), 1U);
     ASSERT_NE(loaded_series[0], nullptr);
 

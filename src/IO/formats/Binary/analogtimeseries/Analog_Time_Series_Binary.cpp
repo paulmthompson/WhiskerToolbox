@@ -38,16 +38,6 @@ MmapDataType toMmapDataType(BinaryAnalogDataType dtype) {
     return MmapDataType::Int16;
 }
 
-BinaryAnalogDataType parseLegacyDataType(std::string const & type_str) {
-    if (type_str == "float32" || type_str == "float") return BinaryAnalogDataType::float32;
-    if (type_str == "float64" || type_str == "double") return BinaryAnalogDataType::float64;
-    if (type_str == "int8") return BinaryAnalogDataType::int8;
-    if (type_str == "uint16") return BinaryAnalogDataType::uint16;
-    if (type_str == "int16") return BinaryAnalogDataType::int16;
-    std::cerr << "Warning: Unknown data type '" << type_str << "', defaulting to int16" << std::endl;
-    return BinaryAnalogDataType::int16;
-}
-
 /**
  * @brief Read a multi-channel interleaved binary file and convert to float.
  */
@@ -113,55 +103,7 @@ std::vector<float> readSingleChannelAsFloat(
     return convert(Loader::readBinaryFile<int16_t>(loader_opts));
 }
 
-BinaryAnalogLoadFormat toLoadFormat(BinaryAnalogLoaderOptions const & opts) {
-    BinaryAnalogLoadFormat fmt;
-    fmt.header_size = opts.header_size;
-    fmt.num_channels = opts.num_channels;
-    fmt.use_memory_mapped = opts.use_memory_mapped;
-    fmt.offset = opts.offset;
-    fmt.stride = static_cast<int>(opts.stride);
-    fmt.binary_data_type = parseLegacyDataType(opts.binary_data_type);
-    fmt.scale_factor = opts.scale_factor;
-    fmt.offset_value = opts.offset_value;
-    fmt.num_samples = opts.num_samples;
-    fmt.use_tensor_backed = opts.use_tensor_backed;
-    return fmt;
-}
-
-std::string resolveLegacyPath(BinaryAnalogLoaderOptions const & opts) {
-    if (opts.use_memory_mapped) {
-        std::filesystem::path file_path = opts.filepath;
-        if (!file_path.is_absolute()) {
-            file_path = std::filesystem::path(opts.parent_dir) / file_path;
-        }
-        return file_path.string();
-    }
-    return opts.filepath;
-}
-
 }// anonymous namespace
-
-
-std::optional<std::string> validate(BinaryAnalogLoaderOptions const & opts) {
-    if (opts.header_size < 0) {
-        return "Invalid header_size: " + std::to_string(opts.header_size) + ". Must be >= 0";
-    }
-    if (opts.num_channels < 1) {
-        return "Invalid num_channels: " + std::to_string(opts.num_channels) + ". Must be >= 1";
-    }
-    if (opts.stride < 1) {
-        return "Invalid stride: " + std::to_string(opts.stride) + ". Must be >= 1";
-    }
-    if (opts.binary_data_type != "int8" &&
-        opts.binary_data_type != "int16" &&
-        opts.binary_data_type != "uint16" &&
-        opts.binary_data_type != "float32" &&
-        opts.binary_data_type != "float64") {
-        return "Invalid binary_data_type: '" + opts.binary_data_type +
-               "'. Must be one of: int16, float32, int8, uint16, float64";
-    }
-    return std::nullopt;
-}
 
 std::vector<std::shared_ptr<AnalogTimeSeries>> load(std::string const & filepath,
                                                     BinaryAnalogLoadFormat const & format) {
@@ -231,10 +173,6 @@ std::vector<std::shared_ptr<AnalogTimeSeries>> load(std::string const & filepath
     }
 
     return analog_time_series;
-}
-
-std::vector<std::shared_ptr<AnalogTimeSeries>> load(BinaryAnalogLoaderOptions const & opts) {
-    return load(resolveLegacyPath(opts), toLoadFormat(opts));
 }
 
 BinaryAnalogLoadResult loadTensorBacked(std::string const & filepath,
@@ -359,8 +297,4 @@ BinaryAnalogLoadResult loadTensorBacked(std::string const & filepath,
               << " channels, " << num_samples << " samples" << std::endl;
 
     return BinaryAnalogLoadResult{.tensor = std::move(tensor), .channels = std::move(channels)};
-}
-
-BinaryAnalogLoadResult loadTensorBacked(BinaryAnalogLoaderOptions const & opts) {
-    return loadTensorBacked(resolveLegacyPath(opts), toLoadFormat(opts));
 }

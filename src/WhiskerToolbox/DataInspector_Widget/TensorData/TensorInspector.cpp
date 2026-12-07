@@ -4,11 +4,7 @@
 #include "TensorDesigner.hpp"
 
 #include "Common/Collapsible_Widget/Section.hpp"
-#include "Commands/Core/CommandContext.hpp"
-#include "Commands/Core/SequenceExecution.hpp"
-#include "Commands/IO/SaveData.hpp"
-#include "Commands/IO/SavePathResolver.hpp"
-#include "DataExport_Widget/Tensors/CSV/CSVTensorSaver_Widget.hpp"
+#include "DataExport_Widget/GenericDataSaver_Widget.hpp"
 #include "DataManager/DataManager.hpp"
 
 //https://stackoverflow.com/questions/72533139/libtorch-errors-when-used-with-qt-opencv-and-point-cloud-library
@@ -26,8 +22,6 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QVBoxLayout>
-
-#include <rfl/json.hpp>
 
 #include <iostream>
 
@@ -57,8 +51,20 @@ void TensorInspector::setActiveKey(std::string const & key) {
         _designer->setTensorKey(key);
     }
 
-    _updateFilename();
+    if (_saver_widget) {
+        _saver_widget->setActiveKey(key);
+    }
+    if (_view_prefix_edit && !_active_key.empty()) {
+        _view_prefix_edit->setText(QString::fromStdString(_active_key));
+    }
     _updateSectionVisibility();
+}
+
+void TensorInspector::setCommandRecorder(commands::CommandRecorder * recorder) {
+    BaseInspector::setCommandRecorder(recorder);
+    if (_saver_widget) {
+        _saver_widget->setCommandRecorder(recorder);
+    }
 }
 
 void TensorInspector::removeCallbacks() {
@@ -150,68 +156,17 @@ void TensorInspector::_setupDesignerUi() {
 
     // === Export Section (collapsible) ===
     _export_section = new Section(this, QStringLiteral("Export"));
-    auto * export_content = new QWidget(this);
-    auto * export_layout = new QVBoxLayout(export_content);
+    auto * export_layout = new QVBoxLayout();
     export_layout->setContentsMargins(0, 0, 0, 0);
 
-    // Filename row
-    auto * filename_layout = new QHBoxLayout();
-    filename_layout->addWidget(new QLabel(QStringLiteral("Filename:"), this));
-    _filename_edit = new QLineEdit(this);
-    filename_layout->addWidget(_filename_edit);
-    export_layout->addLayout(filename_layout);
-
-    // CSV saver widget
-    _csv_saver_widget = new CSVTensorSaver_Widget(this);
-    export_layout->addWidget(_csv_saver_widget);
+    _saver_widget = new GenericDataSaver_Widget(
+            DM_DataType::Tensor, dataManager(), commandRecorder(), _export_section);
+    export_layout->addWidget(_saver_widget);
 
     _export_section->setContentLayout(*export_layout);
+    connect(_saver_widget, &GenericDataSaver_Widget::layoutChanged,
+            _export_section, &Section::updateHeights);
     layout->addWidget(_export_section);
-
-    // Wire the save signal through the SaveData command
-    connect(_csv_saver_widget, &CSVTensorSaver_Widget::saveTensorCSVRequested,
-            this, [this](CSVTensorSaverOptions options) {
-                auto filename = _filename_edit->text().toStdString();
-                auto const resolution = commands::resolveDefaultSavePath(
-                        *dataManager(), _active_key, "csv", filename);
-                if (!resolution.m_using_file_origin && dataManager()->getOutputPath().empty()) {
-                    QMessageBox::warning(this, QStringLiteral("Warning"),
-                                         QStringLiteral("Please set an output directory in the Data Manager settings"));
-                    return;
-                }
-
-                options.parent_dir = resolution.m_parent_dir;
-                options.filename = resolution.m_filename;
-
-                auto const opts_json = rfl::json::write(options);
-                auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
-
-                commands::SaveDataParams params{
-                        .data_key = _active_key,
-                        .format = "csv",
-                        .path = resolution.m_path,
-                        .backup_existing = resolution.m_using_file_origin,
-                };
-                if (format_opts) {
-                    params.format_options = format_opts.value();
-                }
-
-                commands::CommandContext ctx;
-                ctx.data_manager = dataManager();
-                ctx.recorder = commandRecorder();
-
-                auto const params_json = rfl::json::write(params);
-                auto result = commands::executeSingleCommand("SaveData", params_json, ctx);
-
-                if (result.success) {
-                    QMessageBox::information(this, QStringLiteral("Success"),
-                                             QStringLiteral("Tensor saved successfully to CSV"));
-                } else {
-                    QMessageBox::critical(this, QStringLiteral("Error"),
-                                          QStringLiteral("Failed to save: %1")
-                                                  .arg(QString::fromStdString(result.error_message)));
-                }
-            });
 
     // === Populate from Analog Section (collapsible, shown when tensor is empty) ===
     _populate_section = new Section(this, QStringLiteral("Create from AnalogTimeSeries"));
@@ -280,22 +235,6 @@ void TensorInspector::_assignCallbacks() {
             std::cerr << "TensorInspector: No TensorData found for key '" << _active_key
                       << "' to attach callback." << std::endl;
         }
-    }
-}
-
-std::string TensorInspector::_generateFilename() const {
-    if (_active_key.empty()) {
-        return "tensor.csv";
-    }
-    return _active_key + ".csv";
-}
-
-void TensorInspector::_updateFilename() {
-    if (_filename_edit) {
-        _filename_edit->setText(QString::fromStdString(_generateFilename()));
-    }
-    if (_view_prefix_edit && !_active_key.empty()) {
-        _view_prefix_edit->setText(QString::fromStdString(_active_key));
     }
 }
 

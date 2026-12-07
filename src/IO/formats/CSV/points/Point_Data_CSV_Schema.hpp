@@ -8,17 +8,17 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
- * @brief Build the annotated ParameterSchema for CSVPointLoaderOptions.
+ * @brief Build the annotated ParameterSchema for CSVPointLoadFormat.
  */
 [[nodiscard]] ParameterSchema getCSVPointLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for DLCPointLoaderOptions.
+ * @brief Build the annotated ParameterSchema for DLCPointLoadFormat.
  */
 [[nodiscard]] ParameterSchema getDLCPointLoaderSchema();
 
 /**
- * @brief Build the annotated ParameterSchema for CSVPointSaverOptions.
+ * @brief Build the annotated ParameterSchema for CSVPointSaveFormat.
  */
 [[nodiscard]] ParameterSchema getCSVPointSaverSchema();
 

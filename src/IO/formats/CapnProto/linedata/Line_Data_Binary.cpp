@@ -54,11 +54,6 @@ bool save(std::string const & filepath,
     }
 }
 
-bool save(LineData const & data, BinaryLineSaverOptions const & opts) {
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
-    return save(target_path.string(), data, CapnProtoLineFormat{});
-}
-
 std::shared_ptr<LineData> load(std::string const & filepath,
                                CapnProtoLineFormat const & /*format*/) {
     try {
@@ -104,10 +99,6 @@ std::shared_ptr<LineData> load(std::string const & filepath,
         std::cerr << "Standard Exception during load: " << e.what() << std::endl;
         return nullptr;
     }
-}
-
-std::shared_ptr<LineData> load(BinaryLineLoaderOptions & opts) {
-    return load(opts.file_path, CapnProtoLineFormat{});
 }
 
 /*

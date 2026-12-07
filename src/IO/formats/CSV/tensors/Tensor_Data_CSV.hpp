@@ -16,7 +16,6 @@
 
 #include "datamanagerio_export.h"
 
-#include "IO/core/LoaderOptionsConcepts.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <memory>
@@ -72,46 +71,5 @@ DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(std::string const & filepa
 DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
                                TensorData const * tensor,
                                CSVTensorSaveFormat const & format = {});
-
-/**
- * @brief Legacy options for loading TensorData from CSV (bundles filepath).
- */
-struct CSVTensorLoaderOptions {
-    std::string filepath;
-    std::string delimiter = ",";
-    bool has_header = true;
-};
-
-static_assert(Neuralyzer::ValidLoaderOptions<CSVTensorLoaderOptions>,
-              "CSVTensorLoaderOptions must satisfy ValidLoaderOptions");
-
-/**
- * @brief Legacy options for saving TensorData to CSV (bundles parent_dir/filename).
- */
-struct CSVTensorSaverOptions {
-    std::string filename;
-    std::string parent_dir = ".";
-    std::string delimiter = ",";
-    bool save_header = true;
-    int precision = 6;
-};
-
-/**
- * @brief Load a TensorData from a CSV file (legacy adapter forwarding to load(filepath, CSVTensorLoadFormat))
- * @param options Loader options including filepath and delimiter
- * @return Shared pointer to the loaded TensorData
- * @throws std::runtime_error on file or parse errors
- */
-DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(CSVTensorLoaderOptions const & options);
-
-/**
- * @brief Save a TensorData to a CSV file (legacy adapter forwarding to save(filepath, tensor, CSVTensorSaveFormat))
- * @pre tensor must not be null
- * @pre tensor must be at least 2D
- * @param tensor Pointer to the TensorData to save (non-owning, caller retains ownership)
- * @param opts Saver options including filename, parent_dir, delimiter
- * @return true on success
- */
-DATAMANAGERIO_EXPORT bool save(TensorData const * tensor, CSVTensorSaverOptions const & opts);
 
 #endif// TENSOR_DATA_CSV_HPP
