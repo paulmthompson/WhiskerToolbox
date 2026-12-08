@@ -361,6 +361,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#public-signals" id="toc-public-signals" class="nav-link" data-scroll-target="#public-signals">Public Signals</a></li>
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
+  <li><a href="#protected-functions" id="toc-protected-functions" class="nav-link" data-scroll-target="#protected-functions">Protected Functions</a></li>
   <li><a href="#additional-inherited-members" id="toc-additional-inherited-members" class="nav-link" data-scroll-target="#additional-inherited-members">Additional inherited members</a></li>
   <li><a href="#public-signals-documentation" id="toc-public-signals-documentation" class="nav-link" data-scroll-target="#public-signals-documentation">Public Signals Documentation</a>
   <ul class="collapse">
@@ -386,6 +387,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getselectedentityids" id="toc-function-getselectedentityids" class="nav-link" data-scroll-target="#function-getselectedentityids">function getSelectedEntityIds</a></li>
   <li><a href="#function-tableview" id="toc-function-tableview" class="nav-link" data-scroll-target="#function-tableview">function tableView</a></li>
   <li><a href="#function-scrolltoframe" id="toc-function-scrolltoframe" class="nav-link" data-scroll-target="#function-scrolltoframe">function scrollToFrame</a></li>
+  </ul></li>
+  <li><a href="#protected-functions-documentation" id="toc-protected-functions-documentation" class="nav-link" data-scroll-target="#protected-functions-documentation">Protected Functions Documentation</a>
+  <ul class="collapse">
+  <li><a href="#function-setdataobjectimpl" id="toc-function-setdataobjectimpl" class="nav-link" data-scroll-target="#function-setdataobjectimpl">function setDataObjectImpl</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -464,7 +469,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classLineTableView.html#function-linetableview">LineTableView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager, QWidget * parent =[nullptr])</td>
+<td><strong><a href="../../api_generated/Classes/classLineTableView.html#function-linetableview">LineTableView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager =[nullptr], QWidget * parent =[nullptr])</td>
 </tr>
 <tr class="even">
 <td></td>
@@ -472,7 +477,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>virtual void</td>
-<td><strong><a href="../../api_generated/Classes/classLineTableView.html#function-setactivekey">setActiveKey</a></strong>(std::string const &amp; key) override<br>Set the active data key to display.</td>
+<td><strong><a href="../../api_generated/Classes/classLineTableView.html#function-setactivekey">setActiveKey</a></strong>(std::string const &amp; key) override<br>Set the active data key to display from <a href="">DataManager</a>.</td>
 </tr>
 <tr class="even">
 <td>virtual void</td>
@@ -521,6 +526,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 </section>
+<section id="protected-functions" class="level2">
+<h2 class="anchored" data-anchor-id="protected-functions">Protected Functions</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classLineTableView.html#function-setdataobjectimpl">setDataObjectImpl</a></strong>(<a href="../../api_generated/Files/IDataView_8hpp.html#using-dataviewobjectvariant">DataViewObjectVariant</a> const &amp; data, std::string const &amp; label) override<br>Concrete implementation hook invoked by <a href="">setDataObject()</a>.</td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="additional-inherited-members" class="level2">
 <h2 class="anchored" data-anchor-id="additional-inherited-members">Additional inherited members</h2>
 <p><strong>Public Signals inherited from <a href="../../api_generated/Classes/classBaseDataView.html">BaseDataView</a></strong></p>
@@ -549,7 +571,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-basedataview">BaseDataView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager, QWidget * parent =[nullptr])<br>Construct the base data view.</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-basedataview">BaseDataView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt; data_manager =[nullptr], QWidget * parent =[nullptr])<br>Construct the base data view.</td>
 </tr>
 <tr class="even">
 <td></td>
@@ -557,15 +579,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>virtual std::string</td>
-<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-getactivekey">getActiveKey</a></strong>() const override<br>Get the current active data key.</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-getactivekey">getActiveKey</a></strong>() const override<br>Get the current active <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> key.</td>
 </tr>
 <tr class="even">
-<td>void</td>
-<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-setstate">setState</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> &gt; state)<br>Set the <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> for time position access.</td>
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-isdetached">isDetached</a></strong>() const override<br>Check whether this view is currently displaying a detached data object.</td>
 </tr>
 <tr class="odd">
-<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-state">state</a></strong>() const<br>Get the <a href="../../api_generated/Classes/classDataInspectorState.html">DataInspectorState</a>.</td>
+<td>std::string const &amp;</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-displaylabel">displayLabel</a></strong>() const<br>Get the display label for the currently shown data (key name or detached label).</td>
+</tr>
+<tr class="even">
+<td>template &lt;typename… Ts&gt; <br>void</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-setdataobjectfromvariant">setDataObjectFromVariant</a></strong>(std::variant&lt; Ts… &gt; const &amp; variant, std::string const &amp; label ={})<br>Convenience wrapper converting any compatible std::variant (such as <a href="">LoadedDataVariant</a> or <a href="">DataTypeVariant</a>) into <a href="">DataViewObjectVariant</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -580,7 +606,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-datamanager">dataManager</a></strong>() const<br>Get the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#function-datamanager">dataManager</a></strong>() const<br>Get the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> (may be nullptr in detached preview mode).</td>
 </tr>
 </tbody>
 </table>
@@ -597,6 +623,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/classBaseDataView.html#variable--active-key">_active_key</a></strong></td>
 </tr>
+<tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#variable--display-label">_display_label</a></strong></td>
+</tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classBaseDataView.html#variable--is-detached">_is_detached</a></strong></td>
+</tr>
 </tbody>
 </table>
 <p><strong>Public Functions inherited from <a href="../../api_generated/Classes/classIDataView.html">IDataView</a></strong></p>
@@ -611,6 +645,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>virtual</td>
 <td><strong><a href="../../api_generated/Classes/classIDataView.html#function-~idataview">~IDataView</a></strong>() =default</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject</a></strong>(<a href="../../api_generated/Files/IDataView_8hpp.html#using-dataviewobjectvariant">DataViewObjectVariant</a> const &amp; data, std::string const &amp; label ={})<br>Bind directly to a detached/temporary data object (no <a href="">DataManager</a> required).</td>
+</tr>
+<tr class="odd">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-isdetached">isDetached</a></strong>() const =0<br>Check whether this view is currently displaying a detached data object set via <a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject()</a> rather than a <a href="">DataManager</a> key.</td>
 </tr>
 <tr class="even">
 <td>virtual std::string</td>
@@ -670,7 +712,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-linetableview" class="level3">
 <h3 class="anchored" data-anchor-id="function-linetableview">function LineTableView</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> LineTableView<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataManager <span class="op">&gt;</span> data_manager<span class="op">,</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataManager <span class="op">&gt;</span> data_manager <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent <span class="op">=</span><span class="kw">nullptr</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
@@ -683,7 +725,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> setActiveKey<span class="op">(</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Set the active data key to display.</p>
+<p>Set the active data key to display from <a href="">DataManager</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>key</strong> The data key in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a></li>
@@ -691,9 +733,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataView.html#function-setactivekey">IDataView::setActiveKey</a></p>
 <p>This method should:</p>
 <ol type="1">
-<li>Remove callbacks from any previously active data</li>
+<li>Remove callbacks from any previously active data and clear any detached data object</li>
 <li>Store the new key</li>
-<li>Set up callbacks on the new data (if needed)</li>
+<li>Set up callbacks on the new data (if <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> is present)</li>
 <li>Update the view to show the new data</li>
 </ol>
 </section>
@@ -763,8 +805,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ul>
 <li><strong>frame</strong> The frame to scroll to</li>
 </ul>
+</section>
+</section>
+<section id="protected-functions-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="protected-functions-documentation">Protected Functions Documentation</h2>
+<section id="function-setdataobjectimpl" class="level3">
+<h3 class="anchored" data-anchor-id="function-setdataobjectimpl">function setDataObjectImpl</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> setDataObjectImpl<span class="op">(</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>    DataViewObjectVariant <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> label</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Concrete implementation hook invoked by <a href="">setDataObject()</a>.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIDataView.html#function-setdataobjectimpl">IDataView::setDataObjectImpl</a></p>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:39 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:40 +0000</p>
 
 
 </section>

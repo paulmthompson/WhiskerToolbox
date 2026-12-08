@@ -359,6 +359,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#dataimport_widget" id="toc-dataimport_widget" class="nav-link active" data-scroll-target="#dataimport_widget">DataImport_Widget</a>
   <ul class="collapse">
+  <li><a href="#public-slots" id="toc-public-slots" class="nav-link" data-scroll-target="#public-slots">Public Slots</a></li>
   <li><a href="#public-signals" id="toc-public-signals" class="nav-link" data-scroll-target="#public-signals">Public Signals</a></li>
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#additional-inherited-members" id="toc-additional-inherited-members" class="nav-link" data-scroll-target="#additional-inherited-members">Additional inherited members</a></li>
@@ -367,9 +368,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#section" id="toc-section" class="nav-link" data-scroll-target="#section"></a>
   <ul class="collapse">
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
+  <li><a href="#public-slots-documentation" id="toc-public-slots-documentation" class="nav-link" data-scroll-target="#public-slots-documentation">Public Slots Documentation</a>
+  <ul class="collapse">
+  <li><a href="#slot-applysuggestedparameters" id="toc-slot-applysuggestedparameters" class="nav-link" data-scroll-target="#slot-applysuggestedparameters">slot applySuggestedParameters</a></li>
+  </ul></li>
   <li><a href="#public-signals-documentation" id="toc-public-signals-documentation" class="nav-link" data-scroll-target="#public-signals-documentation">Public Signals Documentation</a>
   <ul class="collapse">
   <li><a href="#signal-importcompleted" id="toc-signal-importcompleted" class="nav-link" data-scroll-target="#signal-importcompleted">signal importCompleted</a></li>
+  <li><a href="#signal-previewcontextchanged" id="toc-signal-previewcontextchanged" class="nav-link" data-scroll-target="#signal-previewcontextchanged">signal previewContextChanged</a></li>
+  <li><a href="#signal-testresultready" id="toc-signal-testresultready" class="nav-link" data-scroll-target="#signal-testresultready">signal testResultReady</a></li>
+  <li><a href="#signal-testfailed" id="toc-signal-testfailed" class="nav-link" data-scroll-target="#signal-testfailed">signal testFailed</a></li>
+  <li><a href="#signal-clearpreviewrequested" id="toc-signal-clearpreviewrequested" class="nav-link" data-scroll-target="#signal-clearpreviewrequested">signal clearPreviewRequested</a></li>
   </ul></li>
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
@@ -412,6 +421,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Main container widget for data import functionality. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;DataImport_Widget.hpp&gt;</code></p>
 <p>Inherits from QWidget, <a href="../../api_generated/Classes/classDataFocusAware.html">DataFocusAware</a></p>
+<section id="public-slots" class="level2">
+<h2 class="anchored" data-anchor-id="public-slots">Public Slots</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#slot-applysuggestedparameters">applySuggestedParameters</a></strong>(nlohmann::json const &amp; patch) const<br>Forward suggested parameter updates from <a href="../../api_generated/Classes/classDataImportViewWidget.html">DataImportViewWidget</a> to the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>.</td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="public-signals" class="level2">
 <h2 class="anchored" data-anchor-id="public-signals">Public Signals</h2>
 <table class="caption-top table">
@@ -425,6 +451,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#signal-importcompleted">importCompleted</a></strong>(QString const &amp; data_key, QString const &amp; data_type)<br>Emitted when an import operation completes successfully.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#signal-previewcontextchanged">previewContextChanged</a></strong>(<a href="../../api_generated/Classes/structImportPreviewContext.html">ImportPreviewContext</a> const &amp; context)<br>Forwarded from the currently active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> to <a href="../../api_generated/Classes/classDataImportViewWidget.html">DataImportViewWidget</a>.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#signal-testresultready">testResultReady</a></strong>(<a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> data_type, <a href="../../api_generated/Classes/structBatchLoadResult.html">BatchLoadResult</a> const &amp; result)<br>Forwarded when the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> completes a successful dry run.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#signal-testfailed">testFailed</a></strong>(QString const &amp; error_message)<br>Forwarded when the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> dry run fails.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classDataImport__Widget.html#signal-clearpreviewrequested">clearPreviewRequested</a></strong>()<br>Emitted when switching to an empty page or a legacy widget without preview context.</td>
 </tr>
 </tbody>
 </table>
@@ -524,14 +566,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">// Widget automatically responds to data focus changes</span></span>
 <span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">// User can also manually select data type via combo box</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="public-slots-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="public-slots-documentation">Public Slots Documentation</h2>
+<section id="slot-applysuggestedparameters" class="level3">
+<h3 class="anchored" data-anchor-id="slot-applysuggestedparameters">slot applySuggestedParameters</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> applySuggestedParameters<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> patch</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Forward suggested parameter updates from <a href="../../api_generated/Classes/classDataImportViewWidget.html">DataImportViewWidget</a> to the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>.</p>
+</section>
+</section>
 <section id="public-signals-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-signals-documentation">Public Signals Documentation</h2>
 <section id="signal-importcompleted" class="level3">
 <h3 class="anchored" data-anchor-id="signal-importcompleted">signal importCompleted</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> importCompleted<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="dt">data_type</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> importCompleted<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="dt">data_type</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emitted when an import operation completes successfully.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -539,18 +591,45 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>data_type</strong> Type of the imported data</li>
 </ul>
 </section>
+<section id="signal-previewcontextchanged" class="level3">
+<h3 class="anchored" data-anchor-id="signal-previewcontextchanged">signal previewContextChanged</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> previewContextChanged<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    ImportPreviewContext <span class="at">const</span> <span class="op">&amp;</span> context</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Forwarded from the currently active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> to <a href="../../api_generated/Classes/classDataImportViewWidget.html">DataImportViewWidget</a>.</p>
+</section>
+<section id="signal-testresultready" class="level3">
+<h3 class="anchored" data-anchor-id="signal-testresultready">signal testResultReady</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> testResultReady<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    DM_DataType <span class="dt">data_type</span><span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    BatchLoadResult <span class="at">const</span> <span class="op">&amp;</span> result</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Forwarded when the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> completes a successful dry run.</p>
+</section>
+<section id="signal-testfailed" class="level3">
+<h3 class="anchored" data-anchor-id="signal-testfailed">signal testFailed</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> testFailed<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> error_message</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Forwarded when the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> dry run fails.</p>
+</section>
+<section id="signal-clearpreviewrequested" class="level3">
+<h3 class="anchored" data-anchor-id="signal-clearpreviewrequested">signal clearPreviewRequested</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clearPreviewRequested<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Emitted when switching to an empty page or a legacy widget without preview context.</p>
+</section>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
 <section id="function-dataimport_widget" class="level3">
 <h3 class="anchored" data-anchor-id="function-dataimport_widget">function DataImport_Widget</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> DataImport_Widget<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataManager <span class="op">&gt;</span> data_manager<span class="op">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    SelectionContext <span class="op">*</span> selection_context<span class="op">,</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> DataImport_Widget<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">,</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataManager <span class="op">&gt;</span> data_manager<span class="op">,</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    SelectionContext <span class="op">*</span> selection_context<span class="op">,</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Construct the <a href="../../api_generated/Classes/classDataImport__Widget.html">DataImport_Widget</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -562,14 +641,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-dataimport_widget-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-dataimport_widget-1">function ~DataImport_Widget</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>DataImport_Widget<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>DataImport_Widget<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-ondatafocuschanged" class="level3">
 <h3 class="anchored" data-anchor-id="function-ondatafocuschanged">function onDataFocusChanged</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> onDataFocusChanged<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>SelectedDataKey <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="dt">data_type</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> onDataFocusChanged<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    EditorLib<span class="op">::</span>SelectedDataKey <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="dt">data_type</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Handle data focus changes from <a href="../../api_generated/Classes/classSelectionContext.html">SelectionContext</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -581,15 +660,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-state" class="level3">
 <h3 class="anchored" data-anchor-id="function-state">function state</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DataImportWidgetState <span class="op">&gt;</span> state<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the state object.</p>
 <p><strong>Return</strong>: Shared pointer to state</p>
 </section>
 <section id="function-setcommandrecorder" class="level3">
 <h3 class="anchored" data-anchor-id="function-setcommandrecorder">function setCommandRecorder</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setCommandRecorder<span class="op">(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setCommandRecorder<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    commands<span class="op">::</span>CommandRecorder <span class="op">*</span> recorder</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update the CommandRecorder passed to <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a> instances.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -598,11 +677,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-currentgenericwidget" class="level3">
 <h3 class="anchored" data-anchor-id="function-currentgenericwidget">function currentGenericWidget</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>GenericDataImport_Widget <span class="op">*</span> currentGenericWidget<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>GenericDataImport_Widget <span class="op">*</span> currentGenericWidget<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Access the currently active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>, if one is shown.</p>
 <p><strong>Return</strong>: Non-owning pointer to the active <a href="../../api_generated/Classes/classGenericDataImport__Widget.html">GenericDataImport_Widget</a>, or nullptr</p>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:40 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:40 +0000</p>
 
 
 </section>

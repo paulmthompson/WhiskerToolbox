@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>src/WhiskerToolbox/FileExplorer_Widgets/HDF5Explorer_Widget/HDF5DatasetPreviewModel.hpp – Neuralyzer</title>
+<title>src/WhiskerToolbox/ImportPreview/HDF5/HDF5DatasetPreviewModel.hpp – Neuralyzer</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -357,15 +357,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#srcwhiskertoolboxfileexplorer_widgetshdf5explorer_widgethdf5datasetpreviewmodel.hpp" id="toc-srcwhiskertoolboxfileexplorer_widgetshdf5explorer_widgethdf5datasetpreviewmodel.hpp" class="nav-link active" data-scroll-target="#srcwhiskertoolboxfileexplorer_widgetshdf5explorer_widgethdf5datasetpreviewmodel.hpp">src/WhiskerToolbox/FileExplorer_Widgets/HDF5Explorer_Widget/HDF5DatasetPreviewModel.hpp</a>
+  <li><a href="#srcwhiskertoolboximportpreviewhdf5hdf5datasetpreviewmodel.hpp" id="toc-srcwhiskertoolboximportpreviewhdf5hdf5datasetpreviewmodel.hpp" class="nav-link active" data-scroll-target="#srcwhiskertoolboximportpreviewhdf5hdf5datasetpreviewmodel.hpp">src/WhiskerToolbox/ImportPreview/HDF5/HDF5DatasetPreviewModel.hpp</a>
   <ul class="collapse">
+  <li><a href="#namespaces" id="toc-namespaces" class="nav-link" data-scroll-target="#namespaces">Namespaces</a></li>
   <li><a href="#classes" id="toc-classes" class="nav-link" data-scroll-target="#classes">Classes</a></li>
-  <li><a href="#types" id="toc-types" class="nav-link" data-scroll-target="#types">Types</a></li>
   <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
-  <li><a href="#types-documentation" id="toc-types-documentation" class="nav-link" data-scroll-target="#types-documentation">Types Documentation</a>
-  <ul class="collapse">
-  <li><a href="#using-hsize_t" id="toc-using-hsize_t" class="nav-link" data-scroll-target="#using-hsize_t">using hsize_t</a></li>
-  </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
   </ul>
@@ -377,7 +373,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">src/WhiskerToolbox/FileExplorer_Widgets/HDF5Explorer_Widget/HDF5DatasetPreviewModel.hpp</h1>
+<h1 class="title">src/WhiskerToolbox/ImportPreview/HDF5/HDF5DatasetPreviewModel.hpp</h1>
 </div>
 
 
@@ -394,9 +390,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="srcwhiskertoolboxfileexplorer_widgetshdf5explorer_widgethdf5datasetpreviewmodel.hpp" class="level1">
-<h1>src/WhiskerToolbox/FileExplorer_Widgets/HDF5Explorer_Widget/HDF5DatasetPreviewModel.hpp</h1>
-<p>Lazy-loading table model for previewing HDF5 dataset contents. <a href="#detailed-description">More…</a></p>
+<section id="srcwhiskertoolboximportpreviewhdf5hdf5datasetpreviewmodel.hpp" class="level1">
+<h1>src/WhiskerToolbox/ImportPreview/HDF5/HDF5DatasetPreviewModel.hpp</h1>
+<p>Lazy-loading hyperslab table model for scrolling individual HDF5 datasets. <a href="#detailed-description">More…</a></p>
+<section id="namespaces" class="level2">
+<h2 class="anchored" data-anchor-id="namespaces">Namespaces</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong><a href="../../api_generated/Namespaces/namespaceImportPreview.html">ImportPreview</a></strong></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
 <table class="caption-top table">
@@ -409,134 +420,94 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>struct</td>
-<td><strong><a href="../../api_generated/Classes/structHDF5PreviewDataChunk.html">HDF5PreviewDataChunk</a></strong> <br>Cached chunk of data for the preview model.</td>
+<td><strong><a href="../../api_generated/Classes/structImportPreview_1_1HDF5PreviewDataChunk.html">ImportPreview::HDF5PreviewDataChunk</a></strong></td>
 </tr>
 <tr class="even">
 <td>class</td>
-<td><strong><a href="../../api_generated/Classes/classHDF5DatasetPreviewModel.html">HDF5DatasetPreviewModel</a></strong> <br>Lazy-loading table model for HDF5 dataset preview.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="types" class="level2">
-<h2 class="anchored" data-anchor-id="types">Types</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th></th>
-<th>Name</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>using std::uint64_t</td>
-<td><strong><a href="../../api_generated/Files/HDF5DatasetPreviewModel_8hpp.html#using-hsize-t">hsize_t</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/classImportPreview_1_1HDF5DatasetPreviewModel.html">ImportPreview::HDF5DatasetPreviewModel</a></strong> <br>Lazy-loading chunk-cached QAbstractTableModel for HDF5 dataset inspection.</td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
-<p>Lazy-loading table model for previewing HDF5 dataset contents.</p>
-<p>This model only loads data chunks as they become visible in the view, making it efficient for large datasets. It uses HDF5 hyperslab selection to read only the requested portion of data.</p>
-</section>
-<section id="types-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="types-documentation">Types Documentation</h2>
-<section id="using-hsize_t" class="level3">
-<h3 class="anchored" data-anchor-id="using-hsize_t">using hsize_t</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> <span class="dt">hsize_t</span> <span class="op">=</span>  <span class="bu">std::</span>uint64_t<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
+<p>Lazy-loading hyperslab table model for scrolling individual HDF5 datasets.</p>
+<p>Uses HDF5 hyperslab selection and QCache chunking so large 1D/2D/ND datasets inside an HDF5 container can be scrolled without loading the full dataset into RAM.</p>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef HDF5_DATASET_PREVIEW_MODEL_HPP</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define HDF5_DATASET_PREVIEW_MODEL_HPP</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QAbstractTableModel&gt;</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QString&gt;</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QCache&gt;</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QVariant&gt;</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cstdint&gt;</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">// Forward declare hsize_t to avoid pulling in H5Cpp.h in header</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> <span class="dt">hsize_t</span> <span class="op">=</span> <span class="bu">std::</span>uint64_t<span class="op">;</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> HDF5PreviewDataChunk <span class="op">{</span></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> start_row<span class="op">;</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="ex">QVariant</span><span class="op">&gt;&gt;</span> rows<span class="op">;</span></span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> HDF5DatasetPreviewModel <span class="op">:</span> <span class="kw">public</span> <span class="ex">QAbstractTableModel</span> <span class="op">{</span></span>
-<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="ex">Q_OBJECT</span></span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    <span class="kw">explicit</span> HDF5DatasetPreviewModel<span class="op">(</span><span class="ex">QObject</span> <span class="op">*</span> parent <span class="op">=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>    <span class="op">~</span>HDF5DatasetPreviewModel<span class="op">()</span> <span class="kw">override</span><span class="op">;</span></span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> loadDataset<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> file_path<span class="op">,</span> <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> dataset_path<span class="op">);</span></span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> clear<span class="op">();</span></span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> hasDataset<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _has_dataset<span class="op">;</span> <span class="op">}</span></span>
-<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">qint64</span> totalElements<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _total_elements<span class="op">;</span> <span class="op">}</span></span>
-<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> chunkSize<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _chunk_size<span class="op">;</span> <span class="op">}</span></span>
-<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> setChunkSize<span class="op">(</span><span class="dt">int</span> size<span class="op">);</span></span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>    <span class="co">// QAbstractTableModel interface</span></span>
-<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> rowCount<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> parent <span class="op">=</span> <span class="ex">QModelIndex</span><span class="op">())</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
-<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> columnCount<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> parent <span class="op">=</span> <span class="ex">QModelIndex</span><span class="op">())</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
-<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">QVariant</span> data<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> index<span class="op">,</span> <span class="dt">int</span> role <span class="op">=</span> <span class="ex">Qt::DisplayRole</span><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
-<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">QVariant</span> headerData<span class="op">(</span><span class="dt">int</span> section<span class="op">,</span> <span class="ex">Qt::Orientation</span> orientation<span class="op">,</span> </span>
-<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>                                       <span class="dt">int</span> role <span class="op">=</span> <span class="ex">Qt::DisplayRole</span><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="ex">signals</span><span class="op">:</span></span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> loadError<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> message<span class="op">);</span></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> datasetLoaded<span class="op">(</span><span class="ex">qint64</span> num_rows<span class="op">,</span> <span class="dt">int</span> num_cols<span class="op">);</span></span>
-<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="kw">private</span><span class="op">:</span></span>
-<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a>    HDF5PreviewDataChunk <span class="op">*</span> loadChunk<span class="op">(</span><span class="ex">qint64</span> start_row<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">qint64</span> chunkIndexForRow<span class="op">(</span><span class="ex">qint64</span> row<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="ex">QVariant</span><span class="op">&gt;&gt;</span> readHDF5Data<span class="op">(</span><span class="ex">qint64</span> start_row<span class="op">,</span> <span class="ex">qint64</span> num_rows<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Dataset metadata</span></span>
-<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> _file_path<span class="op">;</span></span>
-<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> _dataset_path<span class="op">;</span></span>
-<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _has_dataset <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Dimensions for display</span></span>
-<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> _num_rows <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>      <span class="co">// Number of rows in table view</span></span>
-<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _num_cols <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>         <span class="co">// Number of columns in table view</span></span>
-<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> _total_elements <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Original HDF5 dimensions</span></span>
-<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">hsize_t</span><span class="op">&gt;</span> _dimensions<span class="op">;</span></span>
-<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _type_class <span class="op">=</span> <span class="op">-</span><span class="dv">1</span><span class="op">;</span>      <span class="co">// H5T_class_t value</span></span>
-<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> _type_size <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _is_signed <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _is_string <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Chunk loading configuration</span></span>
-<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _chunk_size <span class="op">=</span> <span class="dv">100</span><span class="op">;</span>     <span class="co">// Rows per chunk</span></span>
-<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Cache for loaded chunks (mutable for lazy loading in const methods)</span></span>
-<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a>    <span class="at">mutable</span> <span class="ex">QCache</span><span class="op">&lt;</span><span class="ex">qint64</span><span class="op">,</span> HDF5PreviewDataChunk<span class="op">&gt;</span> _chunk_cache<span class="op">;</span></span>
-<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif </span><span class="co">// HDF5_DATASET_PREVIEW_MODEL_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef IMPORT_PREVIEW_HDF5_DATASET_PREVIEW_MODEL_HPP</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define IMPORT_PREVIEW_HDF5_DATASET_PREVIEW_MODEL_HPP</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QAbstractTableModel&gt;</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QCache&gt;</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QString&gt;</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QVariant&gt;</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cstdint&gt;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> ImportPreview <span class="op">{</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> HDF5PreviewDataChunk <span class="op">{</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> start_row<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="ex">QVariant</span><span class="op">&gt;&gt;</span> rows<span class="op">;</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> HDF5DatasetPreviewModel <span class="op">:</span> <span class="kw">public</span> <span class="ex">QAbstractTableModel</span> <span class="op">{</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="ex">Q_OBJECT</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="kw">explicit</span> HDF5DatasetPreviewModel<span class="op">(</span><span class="ex">QObject</span> <span class="op">*</span> parent <span class="op">=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="op">~</span>HDF5DatasetPreviewModel<span class="op">()</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> loadDataset<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> file_path<span class="op">,</span> <span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> dataset_path<span class="op">);</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> clear<span class="op">();</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> hasDataset<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _has_dataset<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">qint64</span> totalElements<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _total_elements<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> chunkSize<span class="op">()</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> _chunk_size<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> setChunkSize<span class="op">(</span><span class="dt">int</span> size<span class="op">);</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="co">// QAbstractTableModel interface</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> rowCount<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> parent <span class="op">=</span> <span class="ex">QModelIndex</span><span class="op">())</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">int</span> columnCount<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> parent <span class="op">=</span> <span class="ex">QModelIndex</span><span class="op">())</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">QVariant</span> data<span class="op">(</span><span class="ex">QModelIndex</span> <span class="at">const</span> <span class="op">&amp;</span> index<span class="op">,</span> <span class="dt">int</span> role <span class="op">=</span> <span class="ex">Qt::DisplayRole</span><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">QVariant</span> headerData<span class="op">(</span><span class="dt">int</span> section<span class="op">,</span> <span class="ex">Qt::Orientation</span> orientation<span class="op">,</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>                                      <span class="dt">int</span> role <span class="op">=</span> <span class="ex">Qt::DisplayRole</span><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="ex">signals</span><span class="op">:</span></span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> loadError<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> message<span class="op">);</span></span>
+<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> datasetLoaded<span class="op">(</span><span class="ex">qint64</span> num_rows<span class="op">,</span> <span class="dt">int</span> num_cols<span class="op">);</span></span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a><span class="kw">private</span><span class="op">:</span></span>
+<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a>    HDF5PreviewDataChunk <span class="op">*</span> loadChunk<span class="op">(</span><span class="ex">qint64</span> start_row<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="ex">qint64</span> chunkIndexForRow<span class="op">(</span><span class="ex">qint64</span> row<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="ex">QVariant</span><span class="op">&gt;&gt;</span> readHDF5Data<span class="op">(</span><span class="ex">qint64</span> start_row<span class="op">,</span> <span class="ex">qint64</span> num_rows<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> _file_path<span class="op">;</span></span>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QString</span> _dataset_path<span class="op">;</span></span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _has_dataset<span class="op">{</span><span class="kw">false</span><span class="op">};</span></span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> _num_rows<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _num_cols<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>    <span class="ex">qint64</span> _total_elements<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>uint64_t<span class="op">&gt;</span> _dimensions<span class="op">;</span></span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _type_class<span class="op">{-</span><span class="dv">1</span><span class="op">};</span></span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t _type_size<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> _is_signed<span class="op">{</span><span class="kw">true</span><span class="op">};</span></span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> _chunk_size<span class="op">{</span><span class="dv">100</span><span class="op">};</span></span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    <span class="at">mutable</span> <span class="ex">QCache</span><span class="op">&lt;</span><span class="ex">qint64</span><span class="op">,</span> HDF5PreviewDataChunk<span class="op">&gt;</span> _chunk_cache<span class="op">;</span></span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace ImportPreview</span></span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// IMPORT_PREVIEW_HDF5_DATASET_PREVIEW_MODEL_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:45 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:44 +0000</p>
 
 
 </section>

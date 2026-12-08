@@ -364,6 +364,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
   <li><a href="#types-documentation" id="toc-types-documentation" class="nav-link" data-scroll-target="#types-documentation">Types Documentation</a>
   <ul class="collapse">
+  <li><a href="#enum-loadconfigpathmode" id="toc-enum-loadconfigpathmode" class="nav-link" data-scroll-target="#enum-loadconfigpathmode">enum LoadConfigPathMode</a></li>
   <li><a href="#using-commandcreator" id="toc-using-commandcreator" class="nav-link" data-scroll-target="#using-commandcreator">using CommandCreator</a></li>
   </ul></li>
   <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
@@ -394,6 +395,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getentityidsinrange" id="toc-function-getentityidsinrange" class="nav-link" data-scroll-target="#function-getentityidsinrange">function getEntityIdsInRange</a></li>
   <li><a href="#function-getentityidsinrange-1" id="toc-function-getentityidsinrange-1" class="nav-link" data-scroll-target="#function-getentityidsinrange-1">function getEntityIdsInRange</a></li>
   <li><a href="#function-getentityidsinrange-2" id="toc-function-getentityidsinrange-2" class="nav-link" data-scroll-target="#function-getentityidsinrange-2">function getEntityIdsInRange</a></li>
+  <li><a href="#function-extractloadconfigitems" id="toc-function-extractloadconfigitems" class="nav-link" data-scroll-target="#function-extractloadconfigitems">function extractLoadConfigItems</a></li>
+  <li><a href="#function-findcommonparentdir" id="toc-function-findcommonparentdir" class="nav-link" data-scroll-target="#function-findcommonparentdir">function findCommonParentDir</a></li>
+  <li><a href="#function-buildloadconfigsequence" id="toc-function-buildloadconfigsequence" class="nav-link" data-scroll-target="#function-buildloadconfigsequence">function buildLoadConfigSequence</a></li>
+  <li><a href="#function-serializeloadconfigjson" id="toc-function-serializeloadconfigjson" class="nav-link" data-scroll-target="#function-serializeloadconfigjson">function serializeLoadConfigJson</a></li>
   <li><a href="#function-resolvedefaultsavepath" id="toc-function-resolvedefaultsavepath" class="nav-link" data-scroll-target="#function-resolvedefaultsavepath">function resolveDefaultSavePath</a></li>
   <li><a href="#function-matchesmultifileformat" id="toc-function-matchesmultifileformat" class="nav-link" data-scroll-target="#function-matchesmultifileformat">function matchesMultiFileFormat</a></li>
   <li><a href="#function-resolvedefaultmultifilesavedir" id="toc-function-resolvedefaultmultifilesavedir" class="nav-link" data-scroll-target="#function-resolvedefaultmultifilesavedir">function resolveDefaultMultiFileSaveDir</a></li>
@@ -551,6 +556,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadConfigItem.html">commands::LoadConfigItem</a></strong> <br>One logical loadable entry extracted from a recorded session.</td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadConfigBuildOptions.html">commands::LoadConfigBuildOptions</a></strong> <br>Options controlling how a load configuration sequence is assembled from LoadConfigItems.</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structcommands_1_1LoadDataParams.html">commands::LoadDataParams</a></strong></td>
 </tr>
 <tr class="even">
@@ -631,6 +644,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td>enum class</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#enum-loadconfigpathmode">LoadConfigPathMode</a></strong> { RelativeToOutputFile, ParameterizeCommonRoot, Absolute}<br>How file paths should be formatted in an exported load configuration JSON.</td>
+</tr>
+<tr class="even">
 <td>using std::function&lt; std::unique_ptr&lt; <a href="../../api_generated/Classes/classcommands_1_1ICommand.html">ICommand</a> &gt;(std::string const &amp;)&gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#using-commandcreator">CommandCreator</a></strong> <br>Type-erased command creator.</td>
 </tr>
@@ -752,6 +769,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-getentityidsinrange">getEntityIdsInRange</a></strong>(RaggedT const &amp; data, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end)<br>Collect EntityIds in [start, end] from a <a href="../../api_generated/Classes/classRaggedTimeSeries.html">RaggedTimeSeries</a> type (<a href="../../api_generated/Classes/classLineData.html">LineData</a>, <a href="../../api_generated/Classes/classPointData.html">PointData</a>, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a>) using flattened_data().</td>
 </tr>
 <tr class="odd">
+<td>std::vector&lt; <a href="../../api_generated/Classes/structcommands_1_1LoadConfigItem.html">LoadConfigItem</a> &gt;</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-extractloadconfigitems">extractLoadConfigItems</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> const &amp; recorder, <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> * dm =[nullptr])<br>Extract clean, deduplicated, topologically ordered load items from a recorded session.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::filesystem::path &gt;</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-findcommonparentdir">findCommonParentDir</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structcommands_1_1LoadConfigItem.html">LoadConfigItem</a> &gt; const &amp; items)<br>Compute the longest common ancestor directory across all selected items with absolute filepaths.</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structcommands_1_1CommandSequenceDescriptor.html">CommandSequenceDescriptor</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-buildloadconfigsequence">buildLoadConfigSequence</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structcommands_1_1LoadConfigItem.html">LoadConfigItem</a> &gt; const &amp; items, <a href="../../api_generated/Classes/structcommands_1_1LoadConfigBuildOptions.html">LoadConfigBuildOptions</a> const &amp; opts ={})<br>Assemble a <a href="">CommandSequenceDescriptor</a> from the selected <code>items</code> using <code>opts</code>.</td>
+</tr>
+<tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-serializeloadconfigjson">serializeLoadConfigJson</a></strong>(<a href="../../api_generated/Classes/structcommands_1_1CommandSequenceDescriptor.html">CommandSequenceDescriptor</a> const &amp; seq)<br>Serialize a <a href="">CommandSequenceDescriptor</a> to clean, human-readable 2-space-indented JSON.</td>
+</tr>
+<tr class="odd">
 <td><a href="../../api_generated/Classes/structcommands_1_1SavePathResolution.html">SavePathResolution</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-resolvedefaultsavepath">resolveDefaultSavePath</a></strong>(<a href="../../api_generated/Classes/classDataManager.html">DataManager</a> const &amp; data_manager, std::string const &amp; data_key, std::string const &amp; requested_format, std::string const &amp; fallback_filename)<br>Resolve the default single-file save path for a data key.</td>
 </tr>
@@ -800,6 +833,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="types-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="types-documentation">Types Documentation</h2>
+<section id="enum-loadconfigpathmode" class="level3">
+<h3 class="anchored" data-anchor-id="enum-loadconfigpathmode">enum LoadConfigPathMode</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 38%">
+<col style="width: 19%">
+<col style="width: 42%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Enumerator</th>
+<th>Value</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RelativeToOutputFile</td>
+<td></td>
+<td>Rewrite paths under output_json_dir as relative paths.</td>
+</tr>
+<tr class="even">
+<td>ParameterizeCommonRoot</td>
+<td></td>
+<td>Extract longest common parent directory into a “${session_dir}” variable.</td>
+</tr>
+<tr class="odd">
+<td>Absolute</td>
+<td></td>
+<td>Preserve normalized absolute file paths verbatim.</td>
+</tr>
+</tbody>
+</table>
+<p>How file paths should be formatted in an exported load configuration JSON.</p>
+</section>
 <section id="using-commandcreator" class="level3">
 <h3 class="anchored" data-anchor-id="using-commandcreator">using CommandCreator</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> commands<span class="op">::</span>CommandCreator <span class="op">=</span>  <span class="bu">std::</span>function<span class="op">&lt;</span><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>ICommand<span class="op">&gt;(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -1106,14 +1174,61 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Collect EntityIds in [start, end] from a <a href="../../api_generated/Classes/classRaggedTimeSeries.html">RaggedTimeSeries</a> type (<a href="../../api_generated/Classes/classLineData.html">LineData</a>, <a href="../../api_generated/Classes/classPointData.html">PointData</a>, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a>) using flattened_data().</p>
 </section>
+<section id="function-extractloadconfigitems" class="level3">
+<h3 class="anchored" data-anchor-id="function-extractloadconfigitems">function extractLoadConfigItems</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> LoadConfigItem <span class="op">&gt;</span> extractLoadConfigItems<span class="op">(</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    CommandRecorder <span class="at">const</span> <span class="op">&amp;</span> recorder<span class="op">,</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">*</span> dm <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Extract clean, deduplicated, topologically ordered load items from a recorded session.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>recorder</strong> <a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> holding the session’s executed command trace.</li>
+<li><strong>dm</strong> Optional non-owning pointer to the live <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> for deletion/clock reconciliation.</li>
+</ul>
+<p><strong>Return</strong>: Ordered list of load items ready for UI selection or direct sequence export.</p>
+<p>Walks <code>recorder's</code> trace, keeping only load/setup commands (<code>[LoadData](/api_generated/Classes/classcommands_1_1LoadData.md)</code>, <code>[UpsampleTimeFrame](/api_generated/Classes/classcommands_1_1UpsampleTimeFrame.md)</code>, <code>[ChangeImageSize](/api_generated/Classes/classcommands_1_1ChangeImageSize.md)</code>):</p>
+<ul>
+<li>Ignores non-load commands (<code>[SaveData](/api_generated/Classes/classcommands_1_1SaveData.md)</code>, edits, triage actions, etc.).</li>
+<li>Deduplicates repeated loads for the same <code>(is_timeframe, data_key)</code> so only the latest load is retained (discarding any earlier <code>[ChangeImageSize](/api_generated/Classes/classcommands_1_1ChangeImageSize.md)</code> for that key).</li>
+<li>Collapses multiple consecutive <code>[ChangeImageSize](/api_generated/Classes/classcommands_1_1ChangeImageSize.md)</code> commands targeting the same key into a single final resize command.</li>
+<li>When <code>dm</code> is non-null, drops items whose data/TimeFrame no longer exists in <code>dm</code> (including batch-loaded prefix keys) and synchronizes <code>time_key</code> bindings from live <code>dm</code> state.</li>
+<li>Topologically orders entries: <code>LoadData(TimeFrame)</code> -&gt; <code>[UpsampleTimeFrame](/api_generated/Classes/classcommands_1_1UpsampleTimeFrame.md)</code> -&gt; <code>LoadData(data)</code>.</li>
+</ul>
+</section>
+<section id="function-findcommonparentdir" class="level3">
+<h3 class="anchored" data-anchor-id="function-findcommonparentdir">function findCommonParentDir</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>filesystem::path <span class="op">&gt;</span> findCommonParentDir<span class="op">(</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> LoadConfigItem <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> items</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Compute the longest common ancestor directory across all selected items with absolute filepaths.</p>
+<p>Uses each path’s parent directory so both file paths and directory paths remain strictly inside the returned root. Returns std::nullopt if no selected item has an absolute path without template placeholders, or if the only common ancestor is the filesystem root.</p>
+</section>
+<section id="function-buildloadconfigsequence" class="level3">
+<h3 class="anchored" data-anchor-id="function-buildloadconfigsequence">function buildLoadConfigSequence</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>CommandSequenceDescriptor buildLoadConfigSequence<span class="op">(</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> LoadConfigItem <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> items<span class="op">,</span></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    LoadConfigBuildOptions <span class="at">const</span> <span class="op">&amp;</span> opts <span class="op">={}</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Assemble a <a href="">CommandSequenceDescriptor</a> from the selected <code>items</code> using <code>opts</code>.</p>
+<p>Emits only items with <code>selected == true</code>, appends each item’s <code>resize_command</code> immediately after its <code>load_command</code>, and applies the requested <a href="../../api_generated/Namespaces/namespacecommands.html#enum-loadconfigpathmode">LoadConfigPathMode</a>.</p>
+</section>
+<section id="function-serializeloadconfigjson" class="level3">
+<h3 class="anchored" data-anchor-id="function-serializeloadconfigjson">function serializeLoadConfigJson</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string serializeLoadConfigJson<span class="op">(</span></span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    CommandSequenceDescriptor <span class="at">const</span> <span class="op">&amp;</span> seq</span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Serialize a <a href="">CommandSequenceDescriptor</a> to clean, human-readable 2-space-indented JSON.</p>
+<p>Normalizes integral floating-point values introduced by rfl::Generic round-trips back to JSON integers and omits null optional top-level fields for readability.</p>
+</section>
 <section id="function-resolvedefaultsavepath" class="level3">
 <h3 class="anchored" data-anchor-id="function-resolvedefaultsavepath">function resolveDefaultSavePath</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>SavePathResolution resolveDefaultSavePath<span class="op">(</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="at">const</span> <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format<span class="op">,</span></span>
-<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> fallback_filename</span>
-<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>SavePathResolution resolveDefaultSavePath<span class="op">(</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="at">const</span> <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format<span class="op">,</span></span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> fallback_filename</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Resolve the default single-file save path for a data key.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1128,19 +1243,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-matchesmultifileformat" class="level3">
 <h3 class="anchored" data-anchor-id="function-matchesmultifileformat">function matchesMultiFileFormat</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> matchesMultiFileFormat<span class="op">(</span></span>
-<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> origin_format<span class="op">,</span></span>
-<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format</span>
-<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> matchesMultiFileFormat<span class="op">(</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> origin_format<span class="op">,</span></span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-resolvedefaultmultifilesavedir" class="level3">
 <h3 class="anchored" data-anchor-id="function-resolvedefaultmultifilesavedir">function resolveDefaultMultiFileSaveDir</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>MultiFileSavePathResolution resolveDefaultMultiFileSaveDir<span class="op">(</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="at">const</span> <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format<span class="op">,</span></span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> fallback_parent_dir</span>
-<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>MultiFileSavePathResolution resolveDefaultMultiFileSaveDir<span class="op">(</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="at">const</span> <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> requested_format<span class="op">,</span></span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> fallback_parent_dir</span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Resolve the default multi-file save directory for a data key.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1155,20 +1270,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-register_core_commands" class="level3">
 <h3 class="anchored" data-anchor-id="function-register_core_commands">function register_core_commands</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> register_core_commands<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> register_core_commands<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register all built-in commands with the <a href="">CommandRegistry</a> singleton.</p>
 <p>Must be called once at startup before any command creation or introspection. Safe to call multiple times (subsequent calls are no-ops).</p>
 </section>
 <section id="function-isinsidecommand" class="level3">
 <h3 class="anchored" data-anchor-id="function-isinsidecommand">function isInsideCommand</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isInsideCommand<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isInsideCommand<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Returns true when the current thread is inside a command’s execute() call.</p>
 </section>
 <section id="function-warnifoutsidecommand" class="level3">
 <h3 class="anchored" data-anchor-id="function-warnifoutsidecommand">function warnIfOutsideCommand</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> warnIfOutsideCommand<span class="op">(</span></span>
-<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">char</span> <span class="at">const</span> <span class="op">*</span> method_name</span>
-<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> warnIfOutsideCommand<span class="op">(</span></span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">char</span> <span class="at">const</span> <span class="op">*</span> method_name</span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check whether a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> mutation is happening outside a command scope.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1178,25 +1293,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-annotateruntransformsv2pipelineattimeschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-annotateruntransformsv2pipelineattimeschema">function annotateRunTransformsV2PipelineAtTimeSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateRunTransformsV2PipelineAtTimeSchema<span class="op">(</span></span>
-<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
-<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateRunTransformsV2PipelineAtTimeSchema<span class="op">(</span></span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-annotateruntransformsv2pipelineschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-annotateruntransformsv2pipelineschema">function annotateRunTransformsV2PipelineSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateRunTransformsV2PipelineSchema<span class="op">(</span></span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateRunTransformsV2PipelineSchema<span class="op">(</span></span>
+<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-resolvepipelineoutputtimekey" class="level3">
 <h3 class="anchored" data-anchor-id="function-resolvepipelineoutputtimekey">function resolvePipelineOutputTimeKey</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> TimeKey <span class="op">&gt;</span> resolvePipelineOutputTimeKey<span class="op">(</span></span>
-<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
-<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> input_key<span class="op">,</span></span>
-<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_time_key<span class="op">,</span></span>
-<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix<span class="op">,</span></span>
-<span id="cb36-6"><a href="#cb36-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">&amp;</span> error_message</span>
-<span id="cb36-7"><a href="#cb36-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> TimeKey <span class="op">&gt;</span> resolvePipelineOutputTimeKey<span class="op">(</span></span>
+<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
+<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> input_key<span class="op">,</span></span>
+<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_time_key<span class="op">,</span></span>
+<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix<span class="op">,</span></span>
+<span id="cb40-6"><a href="#cb40-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">&amp;</span> error_message</span>
+<span id="cb40-7"><a href="#cb40-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Resolve the <a href="../../api_generated/Classes/classTimeKey.html">TimeKey</a> to use when storing pipeline output.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1210,13 +1325,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-storepipelineoutputmerged" class="level3">
 <h3 class="anchored" data-anchor-id="function-storepipelineoutputmerged">function storePipelineOutputMerged</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> storePipelineOutputMerged<span class="op">(</span></span>
-<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
-<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> input_key<span class="op">,</span></span>
-<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_key<span class="op">,</span></span>
-<span id="cb37-5"><a href="#cb37-5" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> output<span class="op">,</span></span>
-<span id="cb37-6"><a href="#cb37-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix</span>
-<span id="cb37-7"><a href="#cb37-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> storePipelineOutputMerged<span class="op">(</span></span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> input_key<span class="op">,</span></span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_key<span class="op">,</span></span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> output<span class="op">,</span></span>
+<span id="cb41-6"><a href="#cb41-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix</span>
+<span id="cb41-7"><a href="#cb41-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Store pipeline output into <code>output_key</code>, merging when supported.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1228,13 +1343,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-storepipelineoutputreplace" class="level3">
 <h3 class="anchored" data-anchor-id="function-storepipelineoutputreplace">function storePipelineOutputReplace</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> storePipelineOutputReplace<span class="op">(</span></span>
-<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
-<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_key<span class="op">,</span></span>
-<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> output<span class="op">,</span></span>
-<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a>    TimeKey <span class="at">const</span> <span class="op">&amp;</span> time_key<span class="op">,</span></span>
-<span id="cb38-6"><a href="#cb38-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix</span>
-<span id="cb38-7"><a href="#cb38-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb42"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> storePipelineOutputReplace<span class="op">(</span></span>
+<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> dm<span class="op">,</span></span>
+<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> output_key<span class="op">,</span></span>
+<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> output<span class="op">,</span></span>
+<span id="cb42-5"><a href="#cb42-5" aria-hidden="true" tabindex="-1"></a>    TimeKey <span class="at">const</span> <span class="op">&amp;</span> time_key<span class="op">,</span></span>
+<span id="cb42-6"><a href="#cb42-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view command_prefix</span>
+<span id="cb42-7"><a href="#cb42-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Store pipeline output into <code>output_key</code>, replacing any existing object.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1244,7 +1359,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Postcondition</strong>: On success, <code>output_key</code> exists with replaced data bound to <code>time_key</code></p>
 <p>Used by full-dataset commands that mirror TransformsV2 widget semantics.</p>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:41 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:41 +0000</p>
 
 
 </section>

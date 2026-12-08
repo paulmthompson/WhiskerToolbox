@@ -1077,17 +1077,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>Type Selection</strong>: Choose <code>Time Frame</code>, <code>Analog Time Series</code>, <code>Digital Event Series</code>, <code>Digital Interval Series</code>, <code>Line Data</code>, <code>Mask Data</code>, <code>Point Data</code>, or <code>Tensor Data</code></li>
 <li><strong>Time Frame Clock Selection</strong>: Associate imported data with any loaded <code>TimeFrame</code> clock (kept automatically synchronized as new clocks are loaded)</li>
 <li><strong>Format Selection</strong>: Dynamically lists all registered formats for the selected type (CSV, Multi-File CSV, Binary, HDF5, CapnProto, OpenCV images, NumPy, Spike2, etc.) with auto-generated format options</li>
+<li><strong>Dry-Run Data Preview (“Test Parameters”)</strong>: Click <strong>Test Parameters</strong> in the right-hand properties panel to run the loader with your current settings without modifying the <code>DataManager</code> or recording a command. The parsed data object(s) appear immediately in the center <strong>Data Import Preview</strong> pane using the same interactive table views as the Data Inspector (including a selector for multi-object batch imports).</li>
+<li><strong>HDF5 Container Explorer (Source Structure Tab)</strong>: When importing HDF5 files, a <strong>Source Structure</strong> tab appears automatically in the center preview pane showing the file’s group/dataset hierarchy, a lazy hyperslab table preview for inspecting raw datasets, and right-click / quick-assign buttons to populate loader dataset-key fields (<code>frame_key</code>, <code>x_key</code>, <code>y_key</code>, <code>data_key</code>, etc.) directly.</li>
 <li><strong>Scaling Options</strong>: Apply coordinate scaling for spatial data types (<code>Points</code>, <code>Lines</code>, <code>Masks</code>) via a recorded <code>ChangeImageSize</code> command</li>
-<li><strong>Automatic Command Recording</strong>: Every import and scaling action is recorded in <strong>Modules → Command Log</strong> so your session can be saved and replayed</li>
+<li><strong>Automatic Command Recording &amp; Export</strong>: Every import and scaling action is recorded in <strong>Modules → Command Log</strong> and can be saved as a portable JSON configuration via <strong>Export Load Config…</strong></li>
 </ul>
 </section>
 <section id="workflow" class="level3">
 <h3 class="anchored" data-anchor-id="workflow">Workflow</h3>
 <ol type="1">
-<li>Open the widget via <strong>File → Import Data</strong></li>
+<li>Open the widget via <strong>File → Import Data</strong> (opens the properties form on the right and the live <strong>Data Import Preview</strong> pane in the center)</li>
 <li>Select your data type from the dropdown (import a <strong>Time Frame</strong> first if your signals use a custom clock)</li>
 <li>Enter a <strong>Data Key</strong>, select the target <strong>Time Frame</strong> (for non-TimeFrame data), and choose the <strong>Format</strong></li>
-<li>Click <strong>Browse…</strong> to select the input file or directory and configure format-specific options</li>
+<li>Click <strong>Browse…</strong> to select the input file or directory and configure format-specific options (for HDF5 files, use the <strong>Source Structure</strong> tab to inspect datasets and assign key paths)</li>
+<li>Click <strong>Test Parameters</strong> to verify the parsed data in the <strong>Data Preview</strong> tab before committing</li>
 <li>Optionally enable coordinate scaling for spatial types (<code>Points</code>, <code>Lines</code>, <code>Masks</code>)</li>
 <li>Click <strong>Load Data</strong> to import into the DataManager</li>
 </ol>

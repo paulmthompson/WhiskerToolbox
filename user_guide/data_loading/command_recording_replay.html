@@ -324,7 +324,8 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
   <li><a href="#recording-a-session" id="toc-recording-a-session" class="nav-link" data-scroll-target="#recording-a-session">Recording a Session</a></li>
-  <li><a href="#saving-a-portable-json-file" id="toc-saving-a-portable-json-file" class="nav-link" data-scroll-target="#saving-a-portable-json-file">Saving a Portable JSON File</a></li>
+  <li><a href="#exporting-a-clean-session-load-configuration-recommended" id="toc-exporting-a-clean-session-load-configuration-recommended" class="nav-link" data-scroll-target="#exporting-a-clean-session-load-configuration-recommended">Exporting a Clean Session Load Configuration (Recommended)</a></li>
+  <li><a href="#saving-the-full-command-log-loads-edits-saves" id="toc-saving-the-full-command-log-loads-edits-saves" class="nav-link" data-scroll-target="#saving-the-full-command-log-loads-edits-saves">Saving the Full Command Log (Loads, Edits, &amp; Saves)</a></li>
   <li><a href="#replaying-a-saved-session" id="toc-replaying-a-saved-session" class="nav-link" data-scroll-target="#replaying-a-saved-session">Replaying a Saved Session</a></li>
   </ul>
 </nav>
@@ -369,11 +370,31 @@ ul.task-list li input[type="checkbox"] {
 <li>Optionally export modified objects from any <strong>Data Inspector → Export Options</strong> panel (recorded as <code>SaveData</code>).</li>
 </ol>
 </section>
-<section id="saving-a-portable-json-file" class="level2">
-<h2 class="anchored" data-anchor-id="saving-a-portable-json-file">Saving a Portable JSON File</h2>
-<p>Click <strong>Save JSON…</strong> in the <strong>Command Log</strong> widget and save <code>session.json</code> inside your experiment folder:</p>
+<section id="exporting-a-clean-session-load-configuration-recommended" class="level2">
+<h2 class="anchored" data-anchor-id="exporting-a-clean-session-load-configuration-recommended">Exporting a Clean Session Load Configuration (Recommended)</h2>
+<p>Once you have imported all of your datasets interactively via <strong>File → Import Data</strong>, you can generate a clean, reusable JSON load configuration in one click:</p>
+<ol type="1">
+<li>Open <strong>File → Export → Export Load Configuration…</strong> (or click <strong>Export Load Config…</strong> at the bottom of the <strong>Data Import</strong> panel).</li>
+<li>Review the checklist of loaded items:
 <ul>
-<li>Paths inside the target folder (or its subdirectories) are automatically converted into <strong>relative paths</strong> (for example, <code>points.csv</code> or <code>exports/scaled_points.csv</code>), so the entire experiment folder can be moved or shared without editing the JSON.</li>
+<li>Non-loading actions (saves, manual edits) and datasets you later deleted are automatically excluded.</li>
+<li>Repeated imports of the same key are deduplicated to the latest settings, and <code>TimeFrame</code> clocks are ordered before data objects that reference them.</li>
+<li>Uncheck any scratch datasets you do not want in the exported file.</li>
+</ul></li>
+<li>Choose a <strong>Path Mode</strong>:
+<ul>
+<li><strong>Relative to saved JSON file</strong> <em>(default)</em>: Best for saving <code>session_load.json</code> inside an experiment folder so the whole folder can be moved or shared without editing paths.</li>
+<li><strong>Template variable (<code>${session_dir}</code>)</strong>: Automatically extracts the common parent directory into a top-level <code>"variables"</code> block so you can reuse the same JSON across multiple sessions by changing a single path.</li>
+<li><strong>Absolute paths</strong>: Keeps full filesystem paths verbatim.</li>
+</ul></li>
+<li>Inspect the live <strong>JSON Preview</strong> and click <strong>Save JSON</strong> (or <strong>Copy JSON</strong> to copy to your clipboard).</li>
+</ol>
+</section>
+<section id="saving-the-full-command-log-loads-edits-saves" class="level2">
+<h2 class="anchored" data-anchor-id="saving-the-full-command-log-loads-edits-saves">Saving the Full Command Log (Loads, Edits, &amp; Saves)</h2>
+<p>If you also want to capture <code>SaveData</code> exports or other recorded commands alongside imports, open <strong>Modules → Command Log</strong> and click <strong>Save JSON…</strong>:</p>
+<ul>
+<li>Paths inside the target folder (or its subdirectories) are automatically converted into <strong>relative paths</strong> (for example, <code>points.csv</code> or <code>exports/scaled_points.csv</code>).</li>
 <li>Paths outside the target folder remain absolute.</li>
 <li>You can also click <strong>Copy as JSON</strong> to copy the raw <code>CommandSequenceDescriptor</code> to your clipboard.</li>
 </ul>

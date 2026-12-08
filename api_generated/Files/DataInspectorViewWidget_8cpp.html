@@ -405,11 +405,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QVBoxLayout&gt;</span></span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>DataInspectorViewWidget<span class="op">::</span>DataInspectorViewWidget<span class="op">(</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DataManager<span class="op">&gt;</span> data_manager<span class="op">,</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QWidget</span> <span class="op">*</span> parent<span class="op">)</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">:</span> <span class="ex">QWidget</span><span class="op">(</span>parent<span class="op">)</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">,</span> ui<span class="op">(</span><span class="bu">std::</span>make_unique<span class="op">&lt;</span>Ui<span class="op">::</span>DataInspectorViewWidget<span class="op">&gt;())</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="op">,</span> _data_manager<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>data_manager<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DataManager<span class="op">&gt;</span> data_manager<span class="op">,</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QWidget</span> <span class="op">*</span> parent<span class="op">)</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">:</span> <span class="ex">QWidget</span><span class="op">(</span>parent<span class="op">),</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>      ui<span class="op">(</span><span class="bu">std::</span>make_unique<span class="op">&lt;</span>Ui<span class="op">::</span>DataInspectorViewWidget<span class="op">&gt;()),</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>      _data_manager<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>data_manager<span class="op">))</span> <span class="op">{</span></span>
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    ui<span class="op">-&gt;</span>setupUi<span class="op">(</span><span class="kw">this</span><span class="op">);</span></span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    _setupUi<span class="op">();</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
@@ -455,7 +455,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> DataInspectorViewWidget<span class="op">::</span>_updateViewForKey<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> key_std <span class="op">=</span> key<span class="op">.</span>toStdString<span class="op">();</span></span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>key_std <span class="op">==</span> _current_key <span class="op">&amp;&amp;</span> _current_data_view<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_current_type <span class="op">==</span> DM_DataType<span class="op">::</span>Tensor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>            _current_data_view<span class="op">-&gt;</span>updateView<span class="op">();</span></span>
@@ -487,7 +487,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Get the data type</span></span>
 <span id="cb1-96"><a href="#cb1-96" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="dt">data_type</span> <span class="op">=</span> _data_manager<span class="op">-&gt;</span>getType<span class="op">(</span>key_std<span class="op">);</span></span>
-<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-98"><a href="#cb1-98" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Try to create a type-specific view using the factory</span></span>
 <span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a>    _createViewForType<span class="op">(</span><span class="dt">data_type</span><span class="op">);</span></span>
 <span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a></span>
@@ -501,7 +501,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> key_std <span class="op">=</span> key<span class="op">.</span>toStdString<span class="op">();</span></span>
 <span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>key_std <span class="op">==</span> _current_key <span class="op">&amp;&amp;</span> _current_type <span class="op">==</span> DM_DataType<span class="op">::</span>Time <span class="op">&amp;&amp;</span> _current_data_view<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span>  <span class="co">// Already showing this timeframe</span></span>
+<span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span><span class="co">// Already showing this timeframe</span></span>
 <span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-114"><a href="#cb1-114" aria-hidden="true" tabindex="-1"></a>    _current_key <span class="op">=</span> key_std<span class="op">;</span></span>
@@ -547,57 +547,52 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-154"><a href="#cb1-154" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-155"><a href="#cb1-155" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_current_data_view<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-156"><a href="#cb1-156" aria-hidden="true" tabindex="-1"></a>        _current_type <span class="op">=</span> type<span class="op">;</span></span>
-<span id="cb1-157"><a href="#cb1-157" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb1-158"><a href="#cb1-158" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Set the state pointer so the view can access time position</span></span>
-<span id="cb1-159"><a href="#cb1-159" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-160"><a href="#cb1-160" aria-hidden="true" tabindex="-1"></a>            _current_data_view<span class="op">-&gt;</span>setState<span class="op">(</span>_state<span class="op">);</span></span>
-<span id="cb1-161"><a href="#cb1-161" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-162"><a href="#cb1-162" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb1-163"><a href="#cb1-163" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>addWidget<span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">());</span></span>
-<span id="cb1-164"><a href="#cb1-164" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-165"><a href="#cb1-165" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Connect the view's frameSelected signal</span></span>
-<span id="cb1-166"><a href="#cb1-166" aria-hidden="true" tabindex="-1"></a>        <span class="fu">connect</span><span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">(),</span> <span class="op">&amp;</span>BaseDataView<span class="op">::</span>frameSelected<span class="op">,</span></span>
-<span id="cb1-167"><a href="#cb1-167" aria-hidden="true" tabindex="-1"></a>                <span class="kw">this</span><span class="op">,</span> <span class="op">&amp;</span>DataInspectorViewWidget<span class="op">::</span>frameSelected<span class="op">);</span></span>
-<span id="cb1-168"><a href="#cb1-168" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a>        <span class="co">// No view available for this type - show placeholder</span></span>
-<span id="cb1-170"><a href="#cb1-170" aria-hidden="true" tabindex="-1"></a>        _current_type <span class="op">=</span> DM_DataType<span class="op">::</span>Unknown<span class="op">;</span></span>
-<span id="cb1-171"><a href="#cb1-171" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QString</span> type_name <span class="op">=</span> <span class="ex">QString::fromStdString</span><span class="op">(</span>convert_data_type_to_string<span class="op">(</span>type<span class="op">));</span></span>
-<span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb1-173"><a href="#cb1-173" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">*</span> placeholder <span class="op">=</span> <span class="kw">new</span> <span class="ex">QLabel</span><span class="op">(</span></span>
-<span id="cb1-174"><a href="#cb1-174" aria-hidden="true" tabindex="-1"></a>            <span class="fu">tr</span><span class="op">(</span><span class="st">"No table view available for type: %1</span><span class="sc">\n\n</span><span class="st">"</span></span>
-<span id="cb1-175"><a href="#cb1-175" aria-hidden="true" tabindex="-1"></a>               <span class="st">"Use the Properties panel on the right for data inspection."</span><span class="op">)</span></span>
-<span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a>                <span class="op">.</span>arg<span class="op">(</span>type_name<span class="op">),</span></span>
-<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>            <span class="kw">this</span><span class="op">);</span></span>
-<span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setAlignment<span class="op">(</span><span class="ex">Qt::AlignCenter</span><span class="op">);</span></span>
-<span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setWordWrap<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
-<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setStyleSheet<span class="op">(</span><span class="st">"color: gray; padding: 20px;"</span><span class="op">);</span></span>
-<span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>addWidget<span class="op">(</span>placeholder<span class="op">);</span></span>
-<span id="cb1-182"><a href="#cb1-182" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget <span class="op">=</span> placeholder<span class="op">;</span></span>
-<span id="cb1-183"><a href="#cb1-183" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-184"><a href="#cb1-184" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-157"><a href="#cb1-157" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-158"><a href="#cb1-158" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>addWidget<span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">());</span></span>
+<span id="cb1-159"><a href="#cb1-159" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-160"><a href="#cb1-160" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Connect the view's frameSelected signal</span></span>
+<span id="cb1-161"><a href="#cb1-161" aria-hidden="true" tabindex="-1"></a>        <span class="fu">connect</span><span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">(),</span> <span class="op">&amp;</span>BaseDataView<span class="op">::</span>frameSelected<span class="op">,</span></span>
+<span id="cb1-162"><a href="#cb1-162" aria-hidden="true" tabindex="-1"></a>                <span class="kw">this</span><span class="op">,</span> <span class="op">&amp;</span>DataInspectorViewWidget<span class="op">::</span>frameSelected<span class="op">);</span></span>
+<span id="cb1-163"><a href="#cb1-163" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb1-164"><a href="#cb1-164" aria-hidden="true" tabindex="-1"></a>        <span class="co">// No view available for this type - show placeholder</span></span>
+<span id="cb1-165"><a href="#cb1-165" aria-hidden="true" tabindex="-1"></a>        _current_type <span class="op">=</span> DM_DataType<span class="op">::</span>Unknown<span class="op">;</span></span>
+<span id="cb1-166"><a href="#cb1-166" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QString</span> <span class="at">const</span> type_name <span class="op">=</span> <span class="ex">QString::fromStdString</span><span class="op">(</span>convert_data_type_to_string<span class="op">(</span>type<span class="op">));</span></span>
+<span id="cb1-167"><a href="#cb1-167" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-168"><a href="#cb1-168" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">*</span> placeholder <span class="op">=</span> <span class="kw">new</span> <span class="ex">QLabel</span><span class="op">(</span></span>
+<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a>                <span class="fu">tr</span><span class="op">(</span><span class="st">"No table view available for type: %1</span><span class="sc">\n\n</span><span class="st">"</span></span>
+<span id="cb1-170"><a href="#cb1-170" aria-hidden="true" tabindex="-1"></a>                   <span class="st">"Use the Properties panel on the right for data inspection."</span><span class="op">)</span></span>
+<span id="cb1-171"><a href="#cb1-171" aria-hidden="true" tabindex="-1"></a>                        <span class="op">.</span>arg<span class="op">(</span>type_name<span class="op">),</span></span>
+<span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>                <span class="kw">this</span><span class="op">);</span></span>
+<span id="cb1-173"><a href="#cb1-173" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setAlignment<span class="op">(</span><span class="ex">Qt::AlignCenter</span><span class="op">);</span></span>
+<span id="cb1-174"><a href="#cb1-174" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setWordWrap<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
+<span id="cb1-175"><a href="#cb1-175" aria-hidden="true" tabindex="-1"></a>        placeholder<span class="op">-&gt;</span>setStyleSheet<span class="op">(</span><span class="st">"color: gray; padding: 20px;"</span><span class="op">);</span></span>
+<span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>addWidget<span class="op">(</span>placeholder<span class="op">);</span></span>
+<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget <span class="op">=</span> placeholder<span class="op">;</span></span>
+<span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> DataInspectorViewWidget<span class="op">::</span>_clearView<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-182"><a href="#cb1-182" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_current_data_view<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-183"><a href="#cb1-183" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Disconnect signals</span></span>
+<span id="cb1-184"><a href="#cb1-184" aria-hidden="true" tabindex="-1"></a>        <span class="fu">disconnect</span><span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">(),</span> <span class="kw">nullptr</span><span class="op">,</span> <span class="kw">this</span><span class="op">,</span> <span class="kw">nullptr</span><span class="op">);</span></span>
 <span id="cb1-185"><a href="#cb1-185" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-186"><a href="#cb1-186" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> DataInspectorViewWidget<span class="op">::</span>_clearView<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-187"><a href="#cb1-187" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_current_data_view<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-188"><a href="#cb1-188" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Disconnect signals</span></span>
-<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a>        <span class="fu">disconnect</span><span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">(),</span> <span class="kw">nullptr</span><span class="op">,</span> <span class="kw">this</span><span class="op">,</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Remove callbacks from data</span></span>
-<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a>        _current_data_view<span class="op">-&gt;</span>removeCallbacks<span class="op">();</span></span>
-<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Remove from layout and delete</span></span>
-<span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>removeWidget<span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">());</span></span>
-<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a>        _current_data_view<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-197"><a href="#cb1-197" aria-hidden="true" tabindex="-1"></a>        _current_type <span class="op">=</span> DM_DataType<span class="op">::</span>Unknown<span class="op">;</span></span>
-<span id="cb1-198"><a href="#cb1-198" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-199"><a href="#cb1-199" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-200"><a href="#cb1-200" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_placeholder_widget<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-201"><a href="#cb1-201" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>removeWidget<span class="op">(</span>_placeholder_widget<span class="op">);</span></span>
-<span id="cb1-202"><a href="#cb1-202" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget<span class="op">-&gt;</span>deleteLater<span class="op">();</span></span>
-<span id="cb1-203"><a href="#cb1-203" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-204"><a href="#cb1-204" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-205"><a href="#cb1-205" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-186"><a href="#cb1-186" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Remove callbacks from data</span></span>
+<span id="cb1-187"><a href="#cb1-187" aria-hidden="true" tabindex="-1"></a>        _current_data_view<span class="op">-&gt;</span>removeCallbacks<span class="op">();</span></span>
+<span id="cb1-188"><a href="#cb1-188" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Remove from layout and delete</span></span>
+<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>removeWidget<span class="op">(</span>_current_data_view<span class="op">.</span>get<span class="op">());</span></span>
+<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a>        _current_data_view<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a>        _current_type <span class="op">=</span> DM_DataType<span class="op">::</span>Unknown<span class="op">;</span></span>
+<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_placeholder_widget<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a>        ui<span class="op">-&gt;</span>contentLayout<span class="op">-&gt;</span>removeWidget<span class="op">(</span>_placeholder_widget<span class="op">);</span></span>
+<span id="cb1-197"><a href="#cb1-197" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget<span class="op">-&gt;</span>deleteLater<span class="op">();</span></span>
+<span id="cb1-198"><a href="#cb1-198" aria-hidden="true" tabindex="-1"></a>        _placeholder_widget <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-199"><a href="#cb1-199" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-200"><a href="#cb1-200" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:44 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:43 +0000</p>
 
 
 </section>

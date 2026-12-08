@@ -360,16 +360,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#idataview" id="toc-idataview" class="nav-link active" data-scroll-target="#idataview">IDataView</a>
   <ul class="collapse">
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
+  <li><a href="#protected-functions" id="toc-protected-functions" class="nav-link" data-scroll-target="#protected-functions">Protected Functions</a></li>
   <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
   <li><a href="#function-idataview" id="toc-function-idataview" class="nav-link" data-scroll-target="#function-idataview">function ~IDataView</a></li>
   <li><a href="#function-setactivekey" id="toc-function-setactivekey" class="nav-link" data-scroll-target="#function-setactivekey">function setActiveKey</a></li>
+  <li><a href="#function-setdataobject" id="toc-function-setdataobject" class="nav-link" data-scroll-target="#function-setdataobject">function setDataObject</a></li>
+  <li><a href="#function-isdetached" id="toc-function-isdetached" class="nav-link" data-scroll-target="#function-isdetached">function isDetached</a></li>
   <li><a href="#function-removecallbacks" id="toc-function-removecallbacks" class="nav-link" data-scroll-target="#function-removecallbacks">function removeCallbacks</a></li>
   <li><a href="#function-updateview" id="toc-function-updateview" class="nav-link" data-scroll-target="#function-updateview">function updateView</a></li>
   <li><a href="#function-getdatatype" id="toc-function-getdatatype" class="nav-link" data-scroll-target="#function-getdatatype">function getDataType</a></li>
   <li><a href="#function-gettypename" id="toc-function-gettypename" class="nav-link" data-scroll-target="#function-gettypename">function getTypeName</a></li>
   <li><a href="#function-getactivekey" id="toc-function-getactivekey" class="nav-link" data-scroll-target="#function-getactivekey">function getActiveKey</a></li>
+  </ul></li>
+  <li><a href="#protected-functions-documentation" id="toc-protected-functions-documentation" class="nav-link" data-scroll-target="#protected-functions-documentation">Protected Functions Documentation</a>
+  <ul class="collapse">
+  <li><a href="#function-setdataobjectimpl" id="toc-function-setdataobjectimpl" class="nav-link" data-scroll-target="#function-setdataobjectimpl">function setDataObjectImpl</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -419,7 +426,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>virtual void</td>
-<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-setactivekey">setActiveKey</a></strong>(std::string const &amp; key) =0<br>Set the active data key to display.</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-setactivekey">setActiveKey</a></strong>(std::string const &amp; key) =0<br>Set the active data key to display from <a href="">DataManager</a>.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject</a></strong>(<a href="../../api_generated/Files/IDataView_8hpp.html#using-dataviewobjectvariant">DataViewObjectVariant</a> const &amp; data, std::string const &amp; label ={})<br>Bind directly to a detached/temporary data object (no <a href="">DataManager</a> required).</td>
+</tr>
+<tr class="even">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-isdetached">isDetached</a></strong>() const =0<br>Check whether this view is currently displaying a detached data object set via <a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject()</a> rather than a <a href="">DataManager</a> key.</td>
 </tr>
 <tr class="odd">
 <td>virtual void</td>
@@ -444,11 +459,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 </section>
+<section id="protected-functions" class="level2">
+<h2 class="anchored" data-anchor-id="protected-functions">Protected Functions</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classIDataView.html#function-setdataobjectimpl">setDataObjectImpl</a></strong>(<a href="../../api_generated/Files/IDataView_8hpp.html#using-dataviewobjectvariant">DataViewObjectVariant</a> const &amp; data, std::string const &amp; label) =0<br>Concrete implementation hook invoked by <a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject()</a>.</td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> IDataView<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Interface for type-specific data view widgets.</p>
-<p>All data view widgets must implement this interface to work with <a href="../../api_generated/Classes/classDataInspectorViewWidget.html">DataInspectorViewWidget</a>’s dynamic view creation.</p>
+<p>All data view widgets must implement this interface to work with <a href="../../api_generated/Classes/classDataInspectorViewWidget.html">DataInspectorViewWidget</a> and detached preview hosts (such as <a href="../../api_generated/Classes/classDataImportViewWidget.html">DataImportViewWidget</a>).</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -461,7 +493,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> setActiveKey<span class="op">(</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Set the active data key to display.</p>
+<p>Set the active data key to display from <a href="">DataManager</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>key</strong> The data key in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a></li>
@@ -469,48 +501,80 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-setactivekey">AnalogTimeSeriesDataView::setActiveKey</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-setactivekey">DigitalEventSeriesDataView::setActiveKey</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-setactivekey">DigitalIntervalSeriesDataView::setActiveKey</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-setactivekey">ImageDataView::setActiveKey</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-setactivekey">LineTableView::setActiveKey</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-setactivekey">MaskTableView::setActiveKey</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-setactivekey">PointTableView::setActiveKey</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-setactivekey">TensorDataView::setActiveKey</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-setactivekey">TimeFrameDataView::setActiveKey</a></p>
 <p>This method should:</p>
 <ol type="1">
-<li>Remove callbacks from any previously active data</li>
+<li>Remove callbacks from any previously active data and clear any detached data object</li>
 <li>Store the new key</li>
-<li>Set up callbacks on the new data (if needed)</li>
+<li>Set up callbacks on the new data (if <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> is present)</li>
 <li>Update the view to show the new data</li>
 </ol>
 </section>
+<section id="function-setdataobject" class="level3">
+<h3 class="anchored" data-anchor-id="function-setdataobject">function setDataObject</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> setDataObject<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    DataViewObjectVariant <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> label <span class="op">={}</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Bind directly to a detached/temporary data object (no <a href="">DataManager</a> required).</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>data</strong> Variant holding a shared_ptr to the data object, or std::monostate to clear</li>
+<li><strong>label</strong> Optional display label (e.g., filename or batch channel name)</li>
+</ul>
+<p>Removes any <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> callbacks, clears the active key, and renders the provided object directly. Supports temporary dry-run results as well as partial or lazy/disk-backed data objects.</p>
+</section>
+<section id="function-isdetached" class="level3">
+<h3 class="anchored" data-anchor-id="function-isdetached">function isDetached</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> isDetached<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether this view is currently displaying a detached data object set via <a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject()</a> rather than a <a href="">DataManager</a> key.</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classBaseDataView.html#function-isdetached">BaseDataView::isDetached</a></p>
+</section>
 <section id="function-removecallbacks" class="level3">
 <h3 class="anchored" data-anchor-id="function-removecallbacks">function removeCallbacks</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> removeCallbacks<span class="op">()</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> removeCallbacks<span class="op">()</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove all callbacks from the currently active data.</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-removecallbacks">AnalogTimeSeriesDataView::removeCallbacks</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-removecallbacks">DigitalEventSeriesDataView::removeCallbacks</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-removecallbacks">DigitalIntervalSeriesDataView::removeCallbacks</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-removecallbacks">ImageDataView::removeCallbacks</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-removecallbacks">LineTableView::removeCallbacks</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-removecallbacks">MaskTableView::removeCallbacks</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-removecallbacks">PointTableView::removeCallbacks</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-removecallbacks">TensorDataView::removeCallbacks</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-removecallbacks">TimeFrameDataView::removeCallbacks</a></p>
 <p>Called when the view is being destroyed or when switching to a different data key. Must clean up any registered observers.</p>
 </section>
 <section id="function-updateview" class="level3">
 <h3 class="anchored" data-anchor-id="function-updateview">function updateView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> updateView<span class="op">()</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> updateView<span class="op">()</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update the view to reflect current data state.</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-updateview">AnalogTimeSeriesDataView::updateView</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-updateview">DigitalEventSeriesDataView::updateView</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-updateview">DigitalIntervalSeriesDataView::updateView</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-updateview">ImageDataView::updateView</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-updateview">LineTableView::updateView</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-updateview">MaskTableView::updateView</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-updateview">PointTableView::updateView</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-updateview">TensorDataView::updateView</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-updateview">TimeFrameDataView::updateView</a></p>
 <p>Called when the underlying data has changed. Should refresh all UI elements (tables, visualizations, etc.) to show current data.</p>
 </section>
 <section id="function-getdatatype" class="level3">
 <h3 class="anchored" data-anchor-id="function-getdatatype">function getDataType</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> DM_DataType getDataType<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> DM_DataType getDataType<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the data type this view handles.</p>
 <p><strong>Return</strong>: The <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> enum value</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-getdatatype">AnalogTimeSeriesDataView::getDataType</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-getdatatype">DigitalEventSeriesDataView::getDataType</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-getdatatype">DigitalIntervalSeriesDataView::getDataType</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-getdatatype">ImageDataView::getDataType</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-getdatatype">LineTableView::getDataType</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-getdatatype">MaskTableView::getDataType</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-getdatatype">PointTableView::getDataType</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-getdatatype">TensorDataView::getDataType</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-getdatatype">TimeFrameDataView::getDataType</a></p>
 </section>
 <section id="function-gettypename" class="level3">
 <h3 class="anchored" data-anchor-id="function-gettypename">function getTypeName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="ex">QString</span> getTypeName<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="ex">QString</span> getTypeName<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a human-readable name for this view type.</p>
 <p><strong>Return</strong>: Display name (e.g., “Point Table”, “Line Table”, “Mask Table”)</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-gettypename">AnalogTimeSeriesDataView::getTypeName</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-gettypename">DigitalEventSeriesDataView::getTypeName</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-gettypename">DigitalIntervalSeriesDataView::getTypeName</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-gettypename">ImageDataView::getTypeName</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-gettypename">LineTableView::getTypeName</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-gettypename">MaskTableView::getTypeName</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-gettypename">PointTableView::getTypeName</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-gettypename">TensorDataView::getTypeName</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-gettypename">TimeFrameDataView::getTypeName</a></p>
 </section>
 <section id="function-getactivekey" class="level3">
 <h3 class="anchored" data-anchor-id="function-getactivekey">function getActiveKey</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getActiveKey<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getActiveKey<span class="op">()</span> <span class="at">const</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the current active data key.</p>
-<p><strong>Return</strong>: The currently displayed data key, or empty string if none</p>
+<p><strong>Return</strong>: The currently displayed <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> key, or empty string if detached/none</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classBaseDataView.html#function-getactivekey">BaseDataView::getActiveKey</a></p>
+</section>
+</section>
+<section id="protected-functions-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="protected-functions-documentation">Protected Functions Documentation</h2>
+<section id="function-setdataobjectimpl" class="level3">
+<h3 class="anchored" data-anchor-id="function-setdataobjectimpl">function setDataObjectImpl</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> setDataObjectImpl<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    DataViewObjectVariant <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> label</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Concrete implementation hook invoked by <a href="../../api_generated/Classes/classIDataView.html#function-setdataobject">setDataObject()</a>.</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeriesDataView.html#function-setdataobjectimpl">AnalogTimeSeriesDataView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classDigitalEventSeriesDataView.html#function-setdataobjectimpl">DigitalEventSeriesDataView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeriesDataView.html#function-setdataobjectimpl">DigitalIntervalSeriesDataView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classImageDataView.html#function-setdataobjectimpl">ImageDataView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classLineTableView.html#function-setdataobjectimpl">LineTableView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classMaskTableView.html#function-setdataobjectimpl">MaskTableView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classPointTableView.html#function-setdataobjectimpl">PointTableView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classTensorDataView.html#function-setdataobjectimpl">TensorDataView::setDataObjectImpl</a>, <a href="../../api_generated/Classes/classTimeFrameDataView.html#function-setdataobjectimpl">TimeFrameDataView::setDataObjectImpl</a></p>
 <hr>
-<p>Updated on 2026-12-07 at 18:21:39 +0000</p>
+<p>Updated on 2026-12-08 at 03:03:40 +0000</p>
 
 
 </section>
