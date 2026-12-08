@@ -5,8 +5,6 @@
 #ifndef MASK_DATA_IMAGE_HPP
 #define MASK_DATA_IMAGE_HPP
 
-#include "datamanagerio_opencv_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <memory>
@@ -52,14 +50,14 @@ struct ImageMaskSaveFormat {
 /**
  * @brief Load MaskData from a directory of binary image files using path-free format options.
  */
-DATAMANAGERIO_OPENCV_EXPORT std::shared_ptr<MaskData> load(
+std::shared_ptr<MaskData> load(
         std::string const & directory_path,
         ImageMaskLoadFormat const & format = {});
 
 /**
  * @brief Save MaskData to a directory of binary image files using path-free format options.
  */
-DATAMANAGERIO_OPENCV_EXPORT bool save(
+bool save(
         std::string const & parent_dir,
         MaskData const * mask_data,
         ImageMaskSaveFormat const & format = {});

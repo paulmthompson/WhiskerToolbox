@@ -5,8 +5,6 @@
 #ifndef POINT_DATA_CSV_HPP
 #define POINT_DATA_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "CoreGeometry/points.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -70,7 +68,7 @@ struct DLCPointLoadFormat {
 /**
  * @brief Load PointData from a CSV file using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, Point2D<float>> load(
+std::map<TimeFrameIndex, Point2D<float>> load(
         std::string const & filepath,
         CSVPointLoadFormat const & format = {});
 
@@ -78,14 +76,14 @@ DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, Point2D<float>> load(
  * @brief Save PointData to a CSV file using path-free format options.
  * @pre point_data must not be null.
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               PointData const * point_data,
-                               CSVPointSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          PointData const * point_data,
+          CSVPointSaveFormat const & format = {});
 
 /**
  * @brief Load DeepLabCut CSV multi-bodypart point data using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
+std::map<std::string, std::vector<std::pair<TimeFrameIndex, Point2D<float>>>>
 load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format = {});
 
 std::map<std::string, std::map<TimeFrameIndex, Point2D<float>>> load_multiple_points_from_csv(std::string const & filename, int frame_column);
@@ -101,6 +99,6 @@ std::map<std::string, std::map<TimeFrameIndex, Point2D<float>>> load_multiple_po
  * @param item JSON configuration with DLC-specific options
  * @return Map of bodypart name to PointData
  */
-DATAMANAGERIO_EXPORT std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_dlc(std::string const & file_path, nlohmann::basic_json<> const & item);
+std::map<std::string, std::shared_ptr<PointData>> load_multiple_PointData_from_dlc(std::string const & file_path, nlohmann::basic_json<> const & item);
 
 #endif// POINT_DATA_CSV_HPP

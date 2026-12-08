@@ -2,7 +2,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 find_package(OpenCV CONFIG REQUIRED)
 
-# Create DataManagerOpenCV as a separate shared library for OpenCV utilities
+# Create DataManagerOpenCV as a static library for OpenCV format loaders and utilities
 set(DATAMANAGER_OPENCV_SOURCES
     OpenCVLoader.hpp
     OpenCVLoader.cpp
@@ -16,34 +16,12 @@ set(DATAMANAGER_OPENCV_SOURCES
     maskdata/Mask_Data_Image_Schema.cpp
 )
 
-add_library(DataManagerOpenCV SHARED ${DATAMANAGER_OPENCV_SOURCES})
-
-include(GenerateExportHeader)
-
-set_target_properties(DataManagerOpenCV
-    PROPERTIES
-    WINDOWS_EXPORT_ALL_SYMBOLS OFF
-)
-
-generate_export_header(DataManagerOpenCV
-                       EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_opencv_export.h
-                       EXPORT_MACRO_NAME DATAMANAGERIO_OPENCV_EXPORT
-                       NO_EXPORT_MACRO_NAME DATAMANAGERIO_OPENCV_NO_EXPORT
-                       STATIC_DEFINE DATAMANAGERIO_OPENCV_STATIC_DEFINE)
+add_library(DataManagerOpenCV STATIC ${DATAMANAGER_OPENCV_SOURCES})
 
 target_include_directories(DataManagerOpenCV PRIVATE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-"$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..>" 
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..>"
     $<INSTALL_INTERFACE:include>
-    PUBLIC
-    ${CMAKE_CURRENT_BINARY_DIR} # For generated export header
-)
-
-target_sources(
-  DataManagerOpenCV PUBLIC
-    FILE_SET HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_opencv_export.h
 )
 
 
@@ -66,18 +44,9 @@ target_link_libraries(DataManagerOpenCV PRIVATE CoreUtilities)
 
 set_target_compiler_warnings(DataManagerOpenCV)
 
-# Prevent static-archive symbols (e.g. TimeFrame) from leaking into the .so
-target_link_options(DataManagerOpenCV PRIVATE
-    $<$<CXX_COMPILER_ID:Clang,GNU>:LINKER:--exclude-libs,ALL>)
-
 # Set properties
 set_target_properties(DataManagerOpenCV PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    VERSION 1.0.0
-    SOVERSION 1
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
 # Create alias for consistent naming

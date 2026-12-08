@@ -5,8 +5,6 @@
 #ifndef MULTI_COLUMN_BINARY_CSV_HPP
 #define MULTI_COLUMN_BINARY_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -46,14 +44,14 @@ struct MultiColumnBinaryCSVTimeFrameFormat {
 /**
  * @brief Load digital interval series from a multi-column binary CSV file using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> load(
+std::shared_ptr<DigitalIntervalSeries> load(
         std::string const & filepath,
         MultiColumnBinaryCSVLoadFormat const & format = {});
 
 /**
  * @brief Load TimeFrame from a multi-column binary CSV file using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<TimeFrame> load(
+std::shared_ptr<TimeFrame> load(
         std::string const & filepath,
         MultiColumnBinaryCSVTimeFrameFormat const & format = {});
 
@@ -67,7 +65,7 @@ DATAMANAGERIO_EXPORT std::shared_ptr<TimeFrame> load(
  * @param delimiter Column delimiter
  * @return Vector of column names, empty on error
  */
-DATAMANAGERIO_EXPORT std::vector<std::string> getColumnNames(
+std::vector<std::string> getColumnNames(
         std::string const & filepath,
         int header_lines_to_skip = 5,
         std::string const & delimiter = "\t");

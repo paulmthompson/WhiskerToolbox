@@ -1,8 +1,6 @@
 #ifndef LOADER_REGISTRATION_HPP
 #define LOADER_REGISTRATION_HPP
 
-#include "datamanagerio_export.h"
-
 class LoaderRegistry;
 
 /**
@@ -16,15 +14,15 @@ class LoaderRegistry;
  * - CapnProto loader (if ENABLE_CAPNPROTO is set)
  * - Future loaders can be added here
  */
-DATAMANAGERIO_EXPORT void registerAllLoaders();
+void registerAllLoaders();
 
 /**
  * @brief Register internal loaders (no external dependencies)
  */
-DATAMANAGERIO_EXPORT void registerInternalLoaders();
+void registerInternalLoaders();
 
 /// @overload Register internal loaders into a specific registry (for testing).
-DATAMANAGERIO_EXPORT void registerInternalLoaders(LoaderRegistry & registry);
+void registerInternalLoaders(LoaderRegistry & registry);
 
 /**
  * @brief Register external loaders (with dependencies)

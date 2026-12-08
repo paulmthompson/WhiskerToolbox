@@ -5,8 +5,6 @@
 #ifndef DATAMANAGER_IO_ATOMIC_WRITE_HPP
 #define DATAMANAGER_IO_ATOMIC_WRITE_HPP
 
-#include "datamanagerio_export.h"
-
 #include <filesystem>
 #include <functional>
 #include <ostream>
@@ -28,7 +26,7 @@
  *
  * @pre write_callback must be a valid callable.
  */
-DATAMANAGERIO_EXPORT bool atomicWriteFile(
+bool atomicWriteFile(
         std::filesystem::path const & target_path,
         std::function<bool(std::ostream &)> const & write_callback);
 

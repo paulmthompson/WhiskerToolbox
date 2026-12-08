@@ -5,8 +5,6 @@
 #ifndef LINE_DATA_LOADER_HPP
 #define LINE_DATA_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
@@ -73,14 +71,14 @@ struct CSVMultiFileLineSaveFormat {
 /**
  * @brief Load LineData from a single CSV file using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::vector<std::pair<TimeFrameIndex, Line2D>> load(
+std::vector<std::pair<TimeFrameIndex, Line2D>> load(
         std::string const & filepath,
         CSVSingleFileLineLoadFormat const & format = {});
 
 /**
  * @brief Load LineData from a directory of per-frame CSV files using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::vector<std::pair<TimeFrameIndex, Line2D>> load(
+std::vector<std::pair<TimeFrameIndex, Line2D>> load(
         std::string const & parent_dir,
         CSVMultiFileLineLoadFormat const & format = {});
 
@@ -88,17 +86,17 @@ DATAMANAGERIO_EXPORT std::vector<std::pair<TimeFrameIndex, Line2D>> load(
  * @brief Save LineData to a single CSV file using path-free format options.
  * @pre line_data must not be null.
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               LineData const * line_data,
-                               CSVSingleFileLineSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          LineData const * line_data,
+          CSVSingleFileLineSaveFormat const & format = {});
 
 /**
  * @brief Save LineData to a directory of per-frame CSV files using path-free format options.
  * @pre line_data must not be null.
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & parent_dir,
-                               LineData const * line_data,
-                               CSVMultiFileLineSaveFormat const & format = {});
+bool save(std::string const & parent_dir,
+          LineData const * line_data,
+          CSVMultiFileLineSaveFormat const & format = {});
 
 void save_line_as_csv(Line2D const & line, std::string const & filename, int point_precision = 2);
 

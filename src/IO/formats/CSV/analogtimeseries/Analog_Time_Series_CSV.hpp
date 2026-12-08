@@ -5,8 +5,6 @@
 #ifndef ANALOG_TIME_SERIES_CSV_HPP
 #define ANALOG_TIME_SERIES_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <memory>
@@ -44,8 +42,8 @@ struct CSVAnalogSaveFormat {
  * @param format Format options (delimiter, header, column layout)
  * @return Shared pointer to AnalogTimeSeries object
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
-                                                            CSVAnalogLoadFormat const & format = {});
+std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
+                                       CSVAnalogLoadFormat const & format = {});
 
 /**
  * @brief Save AnalogTimeSeries to a CSV file using path-free format options.
@@ -60,9 +58,9 @@ DATAMANAGERIO_EXPORT std::shared_ptr<AnalogTimeSeries> load(std::string const & 
  *
  * @pre analog_data must not be null.
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               AnalogTimeSeries const * analog_data,
-                               CSVAnalogSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          AnalogTimeSeries const * analog_data,
+          CSVAnalogSaveFormat const & format = {});
 
 /**
  * @brief load_analog_series_from_csv
@@ -73,6 +71,6 @@ DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
  * @param filename - the name of the file to load
  * @return a vector of floats representing the analog time series
  */
-DATAMANAGERIO_EXPORT std::vector<float> load_analog_series_from_csv(std::string const & filename);
+std::vector<float> load_analog_series_from_csv(std::string const & filename);
 
 #endif// ANALOG_TIME_SERIES_CSV_HPP

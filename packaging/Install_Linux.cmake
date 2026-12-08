@@ -5,23 +5,12 @@
 # their transitive .so dependencies (vcpkg OpenCV, HDF5, torch, etc.).
 # ---------------------------------------------------------------------------
 set(LINUX_SHARED_TARGETS
-        DataManagerIO
-        DataManagerNumpy
         StateEstimation
         Whisker-Analysis
         janelia
         qt6advanceddocking
 )
 
-if(ENABLE_OPENCV)
-    list(APPEND LINUX_SHARED_TARGETS DataManagerOpenCV)
-endif()
-if(ENABLE_HDF5)
-    list(APPEND LINUX_SHARED_TARGETS DataManagerHDF5)
-endif()
-if(ENABLE_CAPNPROTO)
-    list(APPEND LINUX_SHARED_TARGETS DataManagerIO_CapnProto)
-endif()
 if(ENABLE_FFMPEG)
     list(APPEND LINUX_SHARED_TARGETS ffmpeg_wrapper)
 endif()

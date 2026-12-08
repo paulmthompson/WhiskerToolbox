@@ -5,8 +5,6 @@
 #ifndef TIME_FRAME_BINARY_HPP
 #define TIME_FRAME_BINARY_HPP
 
-#include "datamanagerio_export.h"
-
 #include "IO/formats/Binary/digitaltimeseries/Binary_Digital_Load_Format.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
 
@@ -67,14 +65,14 @@ struct BinaryTimeFrameLengthLoadFormat {
 /**
  * @brief Load a TimeFrame from rising/falling TTL edge sample indices in a packed binary file.
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<TimeFrame> loadBinaryTimeFrameEvents(
+std::shared_ptr<TimeFrame> loadBinaryTimeFrameEvents(
         std::string const & filepath,
         BinaryTimeFrameEventsLoadFormat const & format = {});
 
 /**
  * @brief Load an identity TimeFrame [0, N-1] sized to the number of words in a binary file.
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<TimeFrame> loadBinaryTimeFrameLength(
+std::shared_ptr<TimeFrame> loadBinaryTimeFrameLength(
         std::string const & filepath,
         BinaryTimeFrameLengthLoadFormat const & format = {});
 
