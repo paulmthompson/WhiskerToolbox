@@ -16,6 +16,7 @@
 #include "hdf5_loaders.hpp"
 #include "maskdata/Mask_Data_HDF5.hpp"
 
+#include <numeric>
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
 
@@ -126,9 +127,9 @@ LoadResult HDF5Loader::loadMaskData(
         }
 
         // Load data using HDF5 utilities
-        auto frames = Loader::read_array_hdf5({file_path, fmt.frame_key});
-        auto x_coords = Loader::read_ragged_hdf5({file_path, fmt.x_key});
-        auto y_coords = Loader::read_ragged_hdf5({file_path, fmt.y_key});
+        auto frames = Loader::read_array_hdf5({.filepath = file_path, .key = fmt.frame_key});
+        auto x_coords = Loader::read_ragged_hdf5({.filepath = file_path, .key = fmt.x_key});
+        auto y_coords = Loader::read_ragged_hdf5({.filepath = file_path, .key = fmt.y_key});
 
         if (frames.empty() && x_coords.empty() && y_coords.empty()) {
             return LoadResult("No data found in HDF5 file: " + file_path);
@@ -160,7 +161,7 @@ LoadResult HDF5Loader::loadMaskData(
         }
 
         if (fmt.width.has_value() && fmt.height.has_value()) {
-            mask_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            mask_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
         }
 
         std::cout << "HDF5 mask loading complete: " << frames.size() << " frames loaded" << std::endl;
@@ -182,9 +183,9 @@ LoadResult HDF5Loader::loadLineData(
         }
 
         // Load data using HDF5 utilities
-        auto frames = Loader::read_array_hdf5({file_path, fmt.frame_key});
-        auto x_coords = Loader::read_ragged_hdf5({file_path, fmt.x_key});
-        auto y_coords = Loader::read_ragged_hdf5({file_path, fmt.y_key});
+        auto frames = Loader::read_array_hdf5({.filepath = file_path, .key = fmt.frame_key});
+        auto x_coords = Loader::read_ragged_hdf5({.filepath = file_path, .key = fmt.x_key});
+        auto y_coords = Loader::read_ragged_hdf5({.filepath = file_path, .key = fmt.y_key});
 
         if (frames.empty() && x_coords.empty() && y_coords.empty()) {
             return LoadResult("No data found in HDF5 file: " + file_path);
@@ -214,7 +215,7 @@ LoadResult HDF5Loader::loadLineData(
         }
 
         if (fmt.width.has_value() && fmt.height.has_value()) {
-            line_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            line_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
         }
 
         std::cout << "HDF5 line loading complete: " << frames.size() << " frames loaded" << std::endl;
@@ -228,15 +229,24 @@ LoadResult HDF5Loader::loadLineData(
 
 LoadResult HDF5Loader::loadDigitalEventData(
         std::string const & file_path,
-        nlohmann::json const & config) const {
-    if (config.is_object() && config.contains("data_key")) {
-        return loadBitPackedDigitalEventData(file_path, config);
-    }
-
+        nlohmann::json const & config) {
     try {
         HDF5DigitalEventLoadFormat fmt;
         if (auto err = parseAndValidateFormat(config, fmt, "HDF5DigitalEventLoader")) {
             return LoadResult(*err);
+        }
+
+        bool const has_bitpacked = !fmt.data_key.empty();
+        bool const has_parallel = !fmt.time_key.empty() || !fmt.event_key.empty();
+
+        if (has_bitpacked && has_parallel) {
+            return LoadResult(
+                    "HDF5 DigitalEvent loader: specify either 'data_key' (bit-packed) or "
+                    "'time_key'/'event_key' (parallel arrays), not both");
+        }
+
+        if (has_bitpacked) {
+            return loadBitPackedDigitalEventData(file_path, config);
         }
 
         if (fmt.time_key.empty()) {
@@ -250,10 +260,10 @@ LoadResult HDF5Loader::loadDigitalEventData(
         }
 
         // Load time values (float64/double)
-        auto time_values = hdf5::load_array<double>({file_path, fmt.time_key});
+        auto time_values = hdf5::load_array<double>({.filepath = file_path, .key = fmt.time_key});
 
         // Load event indicators (also as double since they're stored as float64)
-        auto event_indicators = hdf5::load_array<double>({file_path, fmt.event_key});
+        auto event_indicators = hdf5::load_array<double>({.filepath = file_path, .key = fmt.event_key});
 
         if (time_values.empty()) {
             return LoadResult("No time data found in HDF5 file at key: " + fmt.time_key);
@@ -304,7 +314,7 @@ LoadResult HDF5Loader::loadDigitalEventData(
 
 LoadResult HDF5Loader::loadDigitalIntervalData(
         std::string const & file_path,
-        nlohmann::json const & config) const {
+        nlohmann::json const & config) {
     return loadBitPackedDigitalIntervalData(file_path, config);
 }
 
@@ -391,7 +401,7 @@ LoadResult HDF5Loader::loadIdentityTimeFrameData(
         }
 
         std::vector<int> times(*sample_count);
-        std::iota(times.begin(), times.end(), 0);
+        std::ranges::iota(times, 0);
         auto timeframe = std::make_shared<TimeFrame>(times);
 
         std::cout << "HDF5 identity TimeFrame loading complete: " << times.size()
@@ -423,10 +433,10 @@ LoadResult HDF5Loader::loadAnalogData(
         }
 
         // Load time values (float64/double)
-        auto time_values = hdf5::load_array<double>({file_path, fmt.time_key});
+        auto time_values = hdf5::load_array<double>({.filepath = file_path, .key = fmt.time_key});
 
         // Load analog values (float64/double, will be converted to float)
-        auto analog_values = hdf5::load_array<double>({file_path, fmt.value_key});
+        auto analog_values = hdf5::load_array<double>({.filepath = file_path, .key = fmt.value_key});
 
         if (time_values.empty()) {
             return LoadResult("No time data found in HDF5 file at key: " + fmt.time_key);

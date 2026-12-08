@@ -14,8 +14,6 @@
 #ifndef TENSOR_DATA_CSV_HPP
 #define TENSOR_DATA_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <memory>
@@ -56,8 +54,8 @@ struct CSVTensorSaveFormat {
  * @return Shared pointer to the loaded TensorData
  * @throws std::runtime_error on file or parse errors
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(std::string const & filepath,
-                                                      CSVTensorLoadFormat const & format = {});
+std::shared_ptr<TensorData> load(std::string const & filepath,
+                                 CSVTensorLoadFormat const & format = {});
 
 /**
  * @brief Save a TensorData to a CSV file using path-free format options.
@@ -68,8 +66,8 @@ DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(std::string const & filepa
  * @param format Format options (delimiter, has_header, precision)
  * @return true on success
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               TensorData const * tensor,
-                               CSVTensorSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          TensorData const * tensor,
+          CSVTensorSaveFormat const & format = {});
 
 #endif// TENSOR_DATA_CSV_HPP

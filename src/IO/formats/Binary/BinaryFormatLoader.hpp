@@ -1,8 +1,6 @@
 #ifndef BINARY_FORMAT_LOADER_HPP
 #define BINARY_FORMAT_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "../../core/LoaderRegistry.hpp"
 
 /**
@@ -22,7 +20,7 @@
  * Configuration options vary by data type - see individual load methods
  * for required and optional JSON configuration fields.
  */
-class DATAMANAGERIO_EXPORT BinaryFormatLoader : public IFormatLoader {
+class BinaryFormatLoader : public IFormatLoader {
 public:
     BinaryFormatLoader() = default;
     ~BinaryFormatLoader() override = default;
@@ -114,7 +112,7 @@ private:
 /**
  * @brief Format loader that derives an identity TimeFrame [0, N-1] from a binary file's word count.
  */
-class DATAMANAGERIO_EXPORT BinaryLengthTimeFrameLoader final : public IFormatLoader {
+class BinaryLengthTimeFrameLoader final : public IFormatLoader {
 public:
     BinaryLengthTimeFrameLoader() = default;
     ~BinaryLengthTimeFrameLoader() override = default;

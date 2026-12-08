@@ -1,8 +1,6 @@
 #ifndef LOADER_REGISTRY_HPP
 #define LOADER_REGISTRY_HPP
 
-#include "datamanagerio_export.h"
-
 #include "IFormatLoader.hpp"
 
 #include <memory>
@@ -12,7 +10,7 @@
 /**
  * @brief Registry for managing data format loaders
  */
-class DATAMANAGERIO_EXPORT LoaderRegistry {
+class LoaderRegistry {
 public:
     LoaderRegistry() = default;
     ~LoaderRegistry() = default;

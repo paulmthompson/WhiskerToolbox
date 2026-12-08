@@ -1,8 +1,6 @@
 #ifndef DIGITAL_EVENT_SERIES_CSV_HPP
 #define DIGITAL_EVENT_SERIES_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <memory>
@@ -45,6 +43,7 @@ struct CSVEventMultiFileLoadFormat {
     float scale = 1.0f;                              ///< Factor applied to timestamps before integer conversion
     bool scale_divide = false;                       ///< If true, divide by scale instead of multiplying
     std::string file_pattern;                        ///< Optional glob pattern (e.g. "*.txt"); empty loads .csv/.txt
+    bool append_filename = false;                    ///< Name each imported series using its source file stem
 };
 
 /**
@@ -73,7 +72,7 @@ struct CSVEventSaveFormat {
  * @param format   Format options (delimiter, header, columns, scaling)
  * @return Vector of shared pointers to DigitalEventSeries objects (one per unique identifier, or one total)
  */
-DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<DigitalEventSeries>> load(
+std::vector<std::shared_ptr<DigitalEventSeries>> load(
         std::string const & filepath,
         CSVEventLoadFormat const & format = {});
 
@@ -84,7 +83,7 @@ DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<DigitalEventSeries>> load(
  * @param format     Format options for multi-file loading
  * @return One entry per matched file in alphabetical filename order, with file stem metadata
  */
-DATAMANAGERIO_EXPORT std::vector<CSVEventMultiFileLoadEntry> load(
+std::vector<CSVEventMultiFileLoadEntry> load(
         std::string const & parent_dir,
         CSVEventMultiFileLoadFormat const & format = {});
 
@@ -101,8 +100,8 @@ DATAMANAGERIO_EXPORT std::vector<CSVEventMultiFileLoadEntry> load(
  *
  * @pre event_data must not be null.
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               DigitalEventSeries const * event_data,
-                               CSVEventSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          DigitalEventSeries const * event_data,
+          CSVEventSaveFormat const & format = {});
 
 #endif// DIGITAL_EVENT_SERIES_CSV_HPP

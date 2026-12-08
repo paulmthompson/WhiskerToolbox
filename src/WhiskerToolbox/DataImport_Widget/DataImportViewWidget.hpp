@@ -139,7 +139,7 @@ private:
     QComboBox * _batch_combo{nullptr};
     QVBoxLayout * _data_view_container{nullptr};
     QLabel * _data_placeholder{nullptr};
-    std::unique_ptr<BaseDataView> _active_data_view{};
+    std::unique_ptr<BaseDataView> _active_data_view;
     DM_DataType _active_data_view_type{DM_DataType::Unknown};
     BatchLoadResult _last_batch_result{};
 };

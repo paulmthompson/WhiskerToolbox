@@ -21,21 +21,10 @@ endfunction()
 
 # Install all main targets
 set(MAIN_TARGETS
-    DataManagerIO
     StateEstimation
     WhiskerToolbox
     DataManagerPipelineRunner
 )
-
-if(ENABLE_OPENCV)
-    list(APPEND MAIN_TARGETS DataManagerOpenCV)
-endif()
-if(ENABLE_CAPNPROTO)
-    list(APPEND MAIN_TARGETS DataManagerIO_CapnProto)
-endif()
-if(ENABLE_HDF5)
-    list(APPEND MAIN_TARGETS DataManagerHDF5)
-endif()
 
 install_targets("${MAIN_TARGETS}")
 
@@ -106,7 +95,6 @@ set(EXTRA_DLLS
         "C:/Windows/System32/libomp140.x86_64.dll"
         "${CMAKE_BINARY_DIR}/yyjson.dll"
         "${CMAKE_BINARY_DIR}/python312.dll"
-        "${CMAKE_BINARY_DIR}/DataManagerNumpy.dll"
 
 )
 

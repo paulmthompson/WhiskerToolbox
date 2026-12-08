@@ -5,18 +5,16 @@
 #ifndef NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP
 #define NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP
 
-#include "datamanagerio_numpy_export.h"
-
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
  * @brief Build the annotated ParameterSchema for NpyTensorLoadFormat.
  */
-[[nodiscard]] DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorLoaderSchema();
+[[nodiscard]] ParameterSchema getNpyTensorLoaderSchema();
 
 /**
  * @brief Build the annotated ParameterSchema for NpyTensorSaveFormat.
  */
-[[nodiscard]] DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorSaverSchema();
+[[nodiscard]] ParameterSchema getNpyTensorSaverSchema();
 
 #endif// NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP

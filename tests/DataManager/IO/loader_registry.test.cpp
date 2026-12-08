@@ -551,8 +551,9 @@ TEST_CASE("CSVLoader DigitalEvent loader and saver schemas are annotated",
         CHECK(multi_info.supports_batch);
         CHECK(multi_info.is_directory);
 
-        REQUIRE(multi_info.schema.fields.size() == 7);
+        REQUIRE(multi_info.schema.fields.size() == 8);
         CHECK(multi_info.schema.field("parent_dir") == nullptr);
+        CHECK(multi_info.schema.field("append_filename") != nullptr);
         for (auto const & field: multi_info.schema.fields) {
             INFO("Checking tooltip for multi-file field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -624,8 +625,9 @@ TEST_CASE("CSVLoader DigitalInterval loader and saver schemas are annotated",
         CHECK(bin_info.format == "csv_binary_state");
         CHECK(bin_info.data_type == DM_DataType::DigitalInterval);
         CHECK(bin_info.supports_batch);
-        REQUIRE(bin_info.schema.fields.size() == 6);
+        REQUIRE(bin_info.schema.fields.size() == 7);
         CHECK(bin_info.schema.field("filepath") == nullptr);
+        CHECK(bin_info.schema.field("all_columns") != nullptr);
         for (auto const & field: bin_info.schema.fields) {
             INFO("Checking tooltip for binary_state field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -819,8 +821,10 @@ TEST_CASE("CSVLoader Points and DLC loader/saver schemas are annotated",
         CHECK(dlc_info.format == "dlc_csv");
         CHECK(dlc_info.data_type == DM_DataType::Points);
         CHECK(dlc_info.supports_batch);
-        REQUIRE(dlc_info.schema.fields.size() == 4);
+        REQUIRE(dlc_info.schema.fields.size() == 6);
         CHECK(dlc_info.schema.field("filepath") == nullptr);
+        CHECK(dlc_info.schema.field("all_bodyparts") != nullptr);
+        CHECK(dlc_info.schema.field("bodypart") != nullptr);
         for (auto const & field: dlc_info.schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
@@ -936,7 +940,7 @@ TEST_CASE("CapnProtoFormatLoader Line loader and saver schemas are annotated",
         input[TimeFrameIndex{0}].push_back(Line2D{{1.5f, 2.5f}, {3.5f, 4.5f}});
         input[TimeFrameIndex{7}].push_back(Line2D{{10.0f, 20.0f}, {30.0f, 40.0f}});
         LineData line_data(input);
-        line_data.setImageSize(ImageSize{640, 480});
+        line_data.setImageSize(ImageSize{.width = 640, .height = 480});
 
         auto const capnp_path = (tmp_dir / "nested" / "lines.capnp").string();
         auto const save_res = registry.trySave(
@@ -1155,7 +1159,7 @@ TEST_CASE("OpenCVFormatLoader Mask loader and saver schemas are annotated",
         std::filesystem::remove_all(tmp_dir);
 
         MaskData mask_data;
-        mask_data.setImageSize(ImageSize{32, 32});
+        mask_data.setImageSize(ImageSize{.width = 32, .height = 32});
         mask_data.addAtTime(TimeFrameIndex{2}, Mask2D({{5, 5}, {6, 5}, {7, 5}}), NotifyObservers::No);
         mask_data.addAtTime(TimeFrameIndex{5}, Mask2D({{10, 12}, {11, 12}}), NotifyObservers::No);
 

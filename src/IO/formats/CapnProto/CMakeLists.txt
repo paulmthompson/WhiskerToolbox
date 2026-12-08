@@ -29,32 +29,13 @@ set(CAPNPROTO_PLUGIN_SOURCES
     ${CAPNP_HDRS}
 )
 
-# Create the CapnProto plugin library
-add_library(DataManagerIO_CapnProto SHARED ${CAPNPROTO_PLUGIN_SOURCES})
-
-include(GenerateExportHeader)
-
-set_target_properties(DataManagerIO_CapnProto
-    PROPERTIES
-    WINDOWS_EXPORT_ALL_SYMBOLS OFF
-)
-
-generate_export_header(DataManagerIO_CapnProto 
-                       EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_capnproto_export.h)
+# Create the CapnProto format static library
+add_library(DataManagerIO_CapnProto STATIC ${CAPNPROTO_PLUGIN_SOURCES})
 
 target_include_directories(DataManagerIO_CapnProto PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..>"  # src/DataManager for IO/core/ headers
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..>"  # src/ for IO/core/ headers
     ${CMAKE_CURRENT_BINARY_DIR}  # For generated CapnProto headers
-    PUBLIC
-    ${CMAKE_CURRENT_BINARY_DIR} #datamanagerio_capnproto_export.h
-)
-
-target_sources(
-  DataManagerIO_CapnProto PUBLIC
-    FILE_SET HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_capnproto_export.h
 )
 
 
@@ -66,35 +47,12 @@ target_link_libraries(DataManagerIO_CapnProto PRIVATE
     ParameterSchema
     DataTypeEnum
     spdlog::spdlog_header_only
+    CapnProto::capnp
 )
-
-if(MSVC AND CMAKE_BUILD_TYPE STREQUAL "Debug")
-    # Adjust the path to match your vcpkg install location
-    set(CAPNP_RELEASE_LIB "${CMAKE_BINARY_DIR}/vcpkg_installed/x64-windows/lib/capnp.lib")
-    set(KJ_RELEASE_LIB "${CMAKE_BINARY_DIR}/vcpkg_installed/x64-windows/lib/kj.lib")
-    target_link_libraries(DataManagerIO_CapnProto PRIVATE ${CAPNP_RELEASE_LIB} ${KJ_RELEASE_LIB})
-
-    set_property(TARGET DataManagerIO_CapnProto PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
-    )
-else()
-    target_link_libraries(DataManagerIO_CapnProto PRIVATE CapnProto::capnp)
-endif()
 
 set_target_compiler_warnings(DataManagerIO_CapnProto)
 
-# The plugin will be linked into DataManager which has access to the data types
-# so we don't need to link them here - we'll use forward declarations and 
-# the parent will provide the implementations
-
-# Prevent static-archive symbols (e.g. TimeFrame) from leaking into the .so
-target_link_options(DataManagerIO_CapnProto PRIVATE
-    $<$<CXX_COMPILER_ID:Clang,GNU>:LINKER:--exclude-libs,ALL>)
-
 set_target_properties(DataManagerIO_CapnProto PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 enable_whiskertoolbox_pch(DataManagerIO_CapnProto)

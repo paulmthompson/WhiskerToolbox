@@ -5,8 +5,6 @@
 #ifndef LINE_DATA_BINARY_HPP
 #define LINE_DATA_BINARY_HPP
 
-#include "datamanagerio_capnproto_export.h"
-
 #include <memory>// For std::shared_ptr
 #include <string>
 
@@ -23,7 +21,7 @@ struct CapnProtoLineFormat {};
  * @param format   Empty format options struct
  * @return Shared pointer to loaded LineData, or nullptr on error
  */
-DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr<LineData> load(
+std::shared_ptr<LineData> load(
         std::string const & filepath,
         CapnProtoLineFormat const & format = {});
 
@@ -34,7 +32,7 @@ DATAMANAGERIO_CAPNPROTO_EXPORT std::shared_ptr<LineData> load(
  * @param format   Empty format options struct
  * @return true on success, false on error
  */
-DATAMANAGERIO_CAPNPROTO_EXPORT bool save(
+bool save(
         std::string const & filepath,
         LineData const & data,
         CapnProtoLineFormat const & format = {});

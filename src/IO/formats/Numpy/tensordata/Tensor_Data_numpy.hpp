@@ -15,8 +15,6 @@
 #ifndef NEURALYZER_TENSOR_DATA_NUMPY_HPP
 #define NEURALYZER_TENSOR_DATA_NUMPY_HPP
 
-#include "datamanagerio_numpy_export.h"
-
 #include <memory>
 #include <string>
 
@@ -51,7 +49,7 @@ struct NpyTensorSaveFormat {};
  * @return Shared pointer to the loaded TensorData
  * @throws std::runtime_error on file or parse errors
  */
-DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(
+std::shared_ptr<TensorData> load(
         std::string const & filepath,
         NpyTensorLoadFormat const & format = {});
 
@@ -64,7 +62,7 @@ DATAMANAGERIO_NUMPY_EXPORT std::shared_ptr<TensorData> load(
  * @param format   Path-free format options
  * @return true on success
  */
-DATAMANAGERIO_NUMPY_EXPORT bool save(
+bool save(
         std::string const & filepath,
         TensorData const * tensor,
         NpyTensorSaveFormat const & format = {});

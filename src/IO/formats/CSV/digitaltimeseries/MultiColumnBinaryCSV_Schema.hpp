@@ -5,18 +5,16 @@
 #ifndef MULTI_COLUMN_BINARY_CSV_SCHEMA_HPP
 #define MULTI_COLUMN_BINARY_CSV_SCHEMA_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/ParameterSchema.hpp"
 
 /**
  * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVLoadFormat.
  */
-[[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getMultiColumnBinaryCSVLoaderSchema();
+[[nodiscard]] ParameterSchema getMultiColumnBinaryCSVLoaderSchema();
 
 /**
  * @brief Build the annotated ParameterSchema for MultiColumnBinaryCSVTimeFrameFormat.
  */
-[[nodiscard]] DATAMANAGERIO_EXPORT ParameterSchema getMultiColumnBinaryCSVTimeFrameSchema();
+[[nodiscard]] ParameterSchema getMultiColumnBinaryCSVTimeFrameSchema();
 
 #endif// MULTI_COLUMN_BINARY_CSV_SCHEMA_HPP

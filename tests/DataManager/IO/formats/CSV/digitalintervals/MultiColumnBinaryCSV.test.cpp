@@ -163,8 +163,9 @@ TEST_CASE("MultiColumnBinaryCSV - TimeFrame options defaults", "[DataManager][Di
 TEST_CASE("MultiColumnBinaryCSV - Schema annotations", "[DataManager][DigitalInterval][MultiColumnBinary]") {
     SECTION("Loader format schema") {
         auto const schema = getMultiColumnBinaryCSVLoaderSchema();
-        REQUIRE(schema.fields.size() == 6);
+        REQUIRE(schema.fields.size() == 7);
         CHECK(schema.field("filepath") == nullptr);
+        CHECK(schema.field("all_columns") != nullptr);
         for (auto const & field: schema.fields) {
             INFO("Checking tooltip for field: " << field.name);
             CHECK_FALSE(field.tooltip.empty());
