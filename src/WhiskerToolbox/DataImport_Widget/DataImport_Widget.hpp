@@ -32,7 +32,12 @@
  */
 
 #include "DataImportWidgetState.hpp"
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/DataFocusAware.hpp"
+#include "IO/core/IFormatLoader.hpp"
+#include "ImportPreviewContext.hpp"
+
+#include <nlohmann/json_fwd.hpp>
 
 #include <QWidget>
 
@@ -129,6 +134,12 @@ public:
      */
     [[nodiscard]] GenericDataImport_Widget * currentGenericWidget() const;
 
+public slots:
+    /**
+     * @brief Forward suggested parameter updates from DataImportViewWidget to the active GenericDataImport_Widget.
+     */
+    void applySuggestedParameters(nlohmann::json const & patch) const;
+
 signals:
     /**
      * @brief Emitted when an import operation completes successfully
@@ -136,6 +147,26 @@ signals:
      * @param data_type Type of the imported data
      */
     void importCompleted(QString const & data_key, QString const & data_type);
+
+    /**
+     * @brief Forwarded from the currently active GenericDataImport_Widget to DataImportViewWidget.
+     */
+    void previewContextChanged(ImportPreviewContext const & context);
+
+    /**
+     * @brief Forwarded when the active GenericDataImport_Widget completes a successful dry run.
+     */
+    void testResultReady(DM_DataType data_type, BatchLoadResult const & result);
+
+    /**
+     * @brief Forwarded when the active GenericDataImport_Widget dry run fails.
+     */
+    void testFailed(QString const & error_message);
+
+    /**
+     * @brief Emitted when switching to an empty page or a legacy widget without preview context.
+     */
+    void clearPreviewRequested();
 
 private slots:
     /**
@@ -149,6 +180,11 @@ private slots:
      * @param type New selected type
      */
     void _onStateTypeChanged(QString const & type);
+
+    /**
+     * @brief Open the ExportLoadConfigDialog for the current session
+     */
+    void _onExportLoadConfigClicked();
 
 private:
     Ui::DataImport_Widget * ui;

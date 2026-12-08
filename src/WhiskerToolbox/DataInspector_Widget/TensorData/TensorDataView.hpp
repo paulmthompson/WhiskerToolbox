@@ -40,7 +40,7 @@ class TensorDataView : public BaseDataView {
 
 public:
     explicit TensorDataView(
-            std::shared_ptr<DataManager> data_manager,
+            std::shared_ptr<DataManager> data_manager = nullptr,
             QWidget * parent = nullptr);
 
     ~TensorDataView() override;
@@ -55,6 +55,10 @@ public:
 
     [[nodiscard]] QTableView * tableView() const { return _table_view; }
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
     void _onRowDimChanged(int combo_index);
@@ -68,6 +72,7 @@ private:
     void _connectSignals();
     void _rebuildDimensionControls();
     void _updateShapeLabel();
+    [[nodiscard]] std::shared_ptr<TensorData> _resolveData() const;
 
     // Layout
     QVBoxLayout * _layout{nullptr};
@@ -91,6 +96,7 @@ private:
     QTableView * _table_view{nullptr};
     TensorTableModel * _table_model{nullptr};
 
+    std::shared_ptr<TensorData> _detached_data;
     int _callback_id{-1};
     int _dm_observer_id{-1};
 };

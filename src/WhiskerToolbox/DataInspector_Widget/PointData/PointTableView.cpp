@@ -2,9 +2,9 @@
 
 #include "PointTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataInspector_Widget/utils/InspectorTableSort.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "Points/Point_Data.hpp"
@@ -31,14 +31,18 @@ PointTableView::~PointTableView() {
 }
 
 void PointTableView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<PointData>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<PointData>(key)) {
         return;// Already set to this key
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto point_data = dataManager()->getData<PointData>(_active_key);
+    auto point_data = _resolveData();
     if (point_data) {
         _table_model->setPoints(point_data.get());
         _callback_id = point_data->addObserver([this]() { _onDataChanged(); });
@@ -47,13 +51,39 @@ void PointTableView::setActiveKey(std::string const & key) {
     }
 }
 
+void PointTableView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                       std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<PointData>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        _table_model->setPoints(_detached_data.get());
+    }
+}
+
 void PointTableView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<PointData> PointTableView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<PointData>(_active_key);
 }
 
 void PointTableView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto point_data = dataManager()->getData<PointData>(_active_key);
+    if (_table_model) {
+        auto point_data = _resolveData();
         _table_model->setPoints(point_data.get());
     }
 }
@@ -160,14 +190,14 @@ void PointTableView::_connectSignals() {
 
 void PointTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-        auto data = dataManager()->getData<PointData>(_active_key);
-        if (!data) {
+        auto point_data = _resolveData();
+        if (!point_data) {
             return;
         }
-        auto tf = data->getTimeFrame();
+        auto tf = point_data->getTimeFrame();
         if (!tf) {
             std::cout << "PointTableView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
         auto const row_data = _table_model->getRowData(index.row());
@@ -187,6 +217,9 @@ void PointTableView::_onGroupChanged() {
 }
 
 void PointTableView::_showContextMenu(QPoint const & position) {
+    if (_is_detached || !dataManager() || _active_key.empty()) {
+        return;
+    }
     QModelIndex const index = _table_view->indexAt(position);
     if (!index.isValid()) {
         return;
@@ -203,7 +236,8 @@ void PointTableView::_showContextMenu(QPoint const & position) {
         emit copyPointsRequested(target_key);
     };
 
-    add_move_copy_submenus<PointData>(&context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
+    DataViews::addMoveCopySubmenus<PointData>(
+            &context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
 
     // Add group management options
     if (_group_manager) {
@@ -215,14 +249,14 @@ void PointTableView::_showContextMenu(QPoint const & position) {
         _populateGroupSubmenu(move_to_group_menu, true);
 
         // Add "Remove from Group" action
-        QAction * remove_from_group_action = group_menu->addAction("Remove from Group");
+        QAction const * remove_from_group_action = group_menu->addAction("Remove from Group");
         connect(remove_from_group_action, &QAction::triggered,
                 this, &PointTableView::removePointsFromGroupRequested);
     }
 
     // Add separator and delete operation
     context_menu.addSeparator();
-    QAction * delete_action = context_menu.addAction("Delete Selected Point");
+    QAction const * delete_action = context_menu.addAction("Delete Selected Point");
     connect(delete_action, &QAction::triggered,
             this, &PointTableView::deletePointsRequested);
 
@@ -242,7 +276,7 @@ void PointTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
             if (index.isValid()) {
                 auto const row_data = _table_model->getRowData(index.row());
                 if (row_data.entity_id != EntityId(0)) {
-                    int current_group = _group_manager->getEntityGroup(row_data.entity_id);
+                    int const current_group = _group_manager->getEntityGroup(row_data.entity_id);
                     if (current_group != -1) {
                         current_groups.insert(current_group);
                     }
@@ -253,15 +287,15 @@ void PointTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
 
     auto groups = _group_manager->getGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it) {
-        int group_id = it.key();
-        QString group_name = it.value().name;
+        int const group_id = it.key();
+        QString const group_name = it.value().name;
 
         // Skip current groups when moving
         if (for_moving && current_groups.find(group_id) != current_groups.end()) {
             continue;
         }
 
-        QAction * group_action = menu->addAction(group_name);
+        QAction const * group_action = menu->addAction(group_name);
         connect(group_action, &QAction::triggered, this, [this, group_id]() {
             emit movePointsToGroupRequested(group_id);
         });

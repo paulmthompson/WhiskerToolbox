@@ -1,0 +1,47 @@
+---
+title: "GenericDataSaver_Widget"
+description: "Schema-driven data export widget backed by LoaderRegistry, AutoParamWidget, SavePathResolver, and SaveData"
+---
+
+## Overview
+
+`GenericDataSaver_Widget` replaces per-format hand-written export UIs across all
+data inspectors with a single registry-driven widget for any `DM_DataType`. It queries
+`LoaderRegistry::getInstance().getSupportedSaveFormats(DM_DataType)` at runtime,
+renders each saver's path-free `ParameterSchema` in an `AutoParamWidget`, resolves
+provenance-aware default paths and backup flags through `commands::SavePathResolver`,
+and executes all saves via `commands::SaveData` with `CommandRecorder` capture.
+
+**Source files:**
+
+- `src/WhiskerToolbox/DataExport_Widget/GenericDataSaver_Widget.hpp` / `.cpp`
+- Tests: `tests/WhiskerToolbox/DataInspector_Widget/GenericDataSaver_Widget.test.cpp`
+
+## Embedded Inspectors
+
+All 7 exportable inspectors embed `GenericDataSaver_Widget` inside their collapsible
+export section and forward `setActiveKey()` and `setCommandRecorder()`:
+
+| Inspector | `DM_DataType` | Optional `MediaExport_Widget` Sibling |
+|---|---|---|
+| `AnalogTimeSeriesInspector` | `DM_DataType::Analog` | No |
+| `DigitalEventSeriesInspector` | `DM_DataType::DigitalEvent` | No |
+| `DigitalIntervalSeriesInspector` | `DM_DataType::DigitalInterval` | No |
+| `TensorInspector` | `DM_DataType::Tensor` | No |
+| `PointInspector` | `DM_DataType::Points` | Yes (triggered via `saveCompleted`) |
+| `LineInspector` | `DM_DataType::Line` | Yes (triggered via `saveCompleted`) |
+| `MaskInspector` | `DM_DataType::Mask` | Yes (triggered via `saveCompleted`) |
+
+## Layout & Behavior
+
+1. **Header form:**
+   - **Format** (`export_type_combo`): populated from `LoaderRegistry::getSupportedSaveFormats(dm_type)` with human-readable descriptions and format-ID tooltips.
+   - **File / Directory path** (`save_path_edit` + `browse_save_path_button`): auto-populated on `setActiveKey()` and format switches via `commands::resolveDefaultSavePath()` / `commands::resolveDefaultMultiFileSaveDir()`, with `AppFileDialog::getSaveFileName()` / `getExistingDirectory()` driven by `SaverInfo::file_filter` and `SaverInfo::is_directory`.
+2. **Overwrite & backup controls:**
+   - `overwrite_existing_checkbox`: guards against clobbering an existing single file when unchecked.
+   - `backup_existing_checkbox`: automatically enabled when `SavePathResolver` resolves back to the original `FileOrigin` file (hidden for directory savers); maps directly to `SaveDataParams::backup_existing`.
+3. **Format options body:**
+   - `AutoParamWidget` bound directly to `SaverInfo::schema` with per-format JSON value caching across format switches.
+4. **Command execution:**
+   - Executes `commands::SaveData` via `commands::executeSingleCommand("SaveData", ..., ctx)` with `ctx.recorder = _command_recorder`.
+   - Emits `saveCompleted(saved_path, parent_dir, format)` on success so spatial inspectors (`Point`, `Line`, `Mask`) can run their optional sibling `MediaExport_Widget` frame export without coupling `GenericDataSaver_Widget` to `MediaExport`.

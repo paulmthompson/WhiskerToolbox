@@ -22,14 +22,27 @@ replay it later in the GUI or headlessly on the command line.
 3. Optionally export modified objects from any **Data Inspector → Export Options** panel
    (recorded as `SaveData`).
 
-## Saving a Portable JSON File
+## Exporting a Clean Session Load Configuration (Recommended)
 
-Click **Save JSON...** in the **Command Log** widget and save `session.json` inside your
-experiment folder:
+Once you have imported all of your datasets interactively via **File → Import Data**, you can generate a clean, reusable JSON load configuration in one click:
+
+1. Open **File → Export → Export Load Configuration…** (or click **Export Load Config…** at the bottom of the **Data Import** panel).
+2. Review the checklist of loaded items:
+   - Non-loading actions (saves, manual edits) and datasets you later deleted are automatically excluded.
+   - Repeated imports of the same key are deduplicated to the latest settings, and `TimeFrame` clocks are ordered before data objects that reference them.
+   - Uncheck any scratch datasets you do not want in the exported file.
+3. Choose a **Path Mode**:
+   - **Relative to saved JSON file** *(default)*: Best for saving `session_load.json` inside an experiment folder so the whole folder can be moved or shared without editing paths.
+   - **Template variable (`${session_dir}`)**: Automatically extracts the common parent directory into a top-level `"variables"` block so you can reuse the same JSON across multiple sessions by changing a single path.
+   - **Absolute paths**: Keeps full filesystem paths verbatim.
+4. Inspect the live **JSON Preview** and click **Save JSON** (or **Copy JSON** to copy to your clipboard).
+
+## Saving the Full Command Log (Loads, Edits, & Saves)
+
+If you also want to capture `SaveData` exports or other recorded commands alongside imports, open **Modules → Command Log** and click **Save JSON...**:
 
 - Paths inside the target folder (or its subdirectories) are automatically converted into
-  **relative paths** (for example, `points.csv` or `exports/scaled_points.csv`), so the
-  entire experiment folder can be moved or shared without editing the JSON.
+  **relative paths** (for example, `points.csv` or `exports/scaled_points.csv`).
 - Paths outside the target folder remain absolute.
 - You can also click **Copy as JSON** to copy the raw `CommandSequenceDescriptor` to your
   clipboard.

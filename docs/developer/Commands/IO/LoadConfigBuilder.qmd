@@ -1,0 +1,61 @@
+---
+title: "Load Configuration Builder"
+format: html
+---
+
+## Overview
+
+`LoadConfigBuilder` (`src/Commands/IO/LoadConfigBuilder.hpp`, `src/Commands/IO/LoadConfigBuilder.cpp`) provides Qt-free helpers for turning an interactive session's `CommandRecorder` trace (optionally reconciled against live `DataManager` state) into a clean, minimal, portable JSON load configuration (`CommandSequenceDescriptor`).
+
+It powers the GUI **Export Load Configuration…** workflow so a user can import datasets interactively once and save a replayable JSON config for future sessions or headless `DataManagerPipelineRunner` runs.
+
+## API
+
+### 1. Extracting & Reconciling Session Items
+
+```cpp
+std::vector<commands::LoadConfigItem> extractLoadConfigItems(
+    commands::CommandRecorder const & recorder,
+    DataManager * dm = nullptr);
+```
+
+- **Filters** the recorder trace to load/setup commands (`LoadData`, `UpsampleTimeFrame`, `ChangeImageSize`), ignoring non-load actions (`SaveData`, edits, triage actions).
+- **Deduplicates reloads:** When the same `(is_timeframe, data_key)` is loaded multiple times, retains only the latest `LoadData` and discards any `ChangeImageSize` recorded before that reload.
+- **Collapses resizes:** Merges multiple consecutive `ChangeImageSize` commands for the same `data_key` into one final resize (preserving initial `original_width`/`original_height` if present and final `width`/`height`).
+- **Live `DataManager` reconciliation (`dm != nullptr`):**
+  - Drops items whose `TimeFrame`, single data key, or batch-loaded prefix keys (`<data_key>_*`) no longer exist in `DataManager`.
+  - Sets `LoadConfigItem::is_batch = true` when only prefixed batch keys exist.
+  - Synchronizes `time_key` if the user rebound the data object's clock after loading.
+- **Topological ordering:** `LoadData(TimeFrame)` → `UpsampleTimeFrame` → `LoadData(data)` (each paired with its optional `resize_command`).
+
+### 2. Detecting a Common Session Root
+
+```cpp
+std::optional<std::filesystem::path> findCommonParentDir(
+    std::vector<commands::LoadConfigItem> const & items);
+```
+
+Computes the longest common ancestor directory across all selected items' parent directories. Returns `std::nullopt` when no eligible absolute paths exist or when the only common ancestor is the filesystem root (`/` or drive root).
+
+### 3. Building & Serializing the Portable Sequence
+
+```cpp
+commands::CommandSequenceDescriptor buildLoadConfigSequence(
+    std::vector<commands::LoadConfigItem> const & items,
+    commands::LoadConfigBuildOptions const & opts = {});
+
+std::string serializeLoadConfigJson(
+    commands::CommandSequenceDescriptor const & seq);
+```
+
+Supports three path modes via `LoadConfigPathMode`:
+
+- `RelativeToOutputFile` — rewrites paths under `output_json_dir` using `commands::relativizeSequencePaths()`.
+- `ParameterizeCommonRoot` — extracts the common parent directory into `variables["<root_variable_name>"]` (default `"session_dir"`) and rewrites paths to `"${session_dir}/..."`.
+- `Absolute` — keeps normalized absolute paths verbatim.
+
+`serializeLoadConfigJson()` normalizes integral floating-point values introduced by `rfl::Generic` round-trips back to JSON integers, strips `null` optional fields, and emits 2-space-indented JSON.
+
+## Tests
+
+Unit and full replay round-trip tests live in `src/Commands/IO/LoadConfigBuilder.test.cpp` (executed via `ctest --preset my-clang-release -R test_commands_all`).

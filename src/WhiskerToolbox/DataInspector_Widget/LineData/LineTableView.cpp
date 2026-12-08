@@ -2,9 +2,9 @@
 
 #include "LineTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataInspector_Widget/utils/InspectorTableSort.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
@@ -36,14 +36,18 @@ LineTableView::~LineTableView() {
 }
 
 void LineTableView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<LineData>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<LineData>(key)) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto line_data = dataManager()->getData<LineData>(_active_key);
+    auto line_data = _resolveData();
     if (line_data) {
         _table_model->setLines(line_data.get());
         _callback_id = line_data->addObserver([this]() { _onDataChanged(); });
@@ -52,13 +56,39 @@ void LineTableView::setActiveKey(std::string const & key) {
     }
 }
 
+void LineTableView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                      std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<LineData>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        _table_model->setLines(_detached_data.get());
+    }
+}
+
 void LineTableView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<LineData> LineTableView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<LineData>(_active_key);
 }
 
 void LineTableView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto line_data = dataManager()->getData<LineData>(_active_key);
+    if (_table_model) {
+        auto line_data = _resolveData();
         _table_model->setLines(line_data.get());
     }
 }
@@ -144,7 +174,7 @@ void LineTableView::scrollToFrame(int64_t frame) {
         return;
     }
 
-    int row = _table_model->findRowForFrame(frame);
+    int const row = _table_model->findRowForFrame(frame);
     if (row >= 0) {
         _table_view->scrollTo(_table_model->index(row, 0));
         _table_view->selectRow(row);
@@ -177,14 +207,14 @@ void LineTableView::_connectSignals() {
 
 void LineTableView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-        auto data = dataManager()->getData<LineData>(_active_key);
-        if (!data) {
+        auto line_data = _resolveData();
+        if (!line_data) {
             return;
         }
-        auto tf = data->getTimeFrame();
+        auto tf = line_data->getTimeFrame();
         if (!tf) {
             std::cout << "LineTableView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
         auto const row_data = _table_model->getRowData(index.row());
@@ -204,6 +234,9 @@ void LineTableView::_onGroupChanged() {
 }
 
 void LineTableView::_showContextMenu(QPoint const & position) {
+    if (_is_detached || !dataManager() || _active_key.empty()) {
+        return;
+    }
     QModelIndex const index = _table_view->indexAt(position);
     if (!index.isValid()) {
         return;
@@ -220,7 +253,8 @@ void LineTableView::_showContextMenu(QPoint const & position) {
         emit copyLinesRequested(target_key);
     };
 
-    add_move_copy_submenus<LineData>(&context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
+    DataViews::addMoveCopySubmenus<LineData>(
+            &context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
 
     // Add group management options
     if (_group_manager) {
@@ -232,14 +266,14 @@ void LineTableView::_showContextMenu(QPoint const & position) {
         _populateGroupSubmenu(move_to_group_menu, true);
 
         // Add "Remove from Group" action
-        QAction * remove_from_group_action = group_menu->addAction("Remove from Group");
+        QAction const * remove_from_group_action = group_menu->addAction("Remove from Group");
         connect(remove_from_group_action, &QAction::triggered,
                 this, &LineTableView::removeLinesFromGroupRequested);
     }
 
     // Add separator and delete operation
     context_menu.addSeparator();
-    QAction * delete_action = context_menu.addAction("Delete Selected Line");
+    QAction const * delete_action = context_menu.addAction("Delete Selected Line");
     connect(delete_action, &QAction::triggered,
             this, &LineTableView::deleteLinesRequested);
 
@@ -259,7 +293,7 @@ void LineTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
             if (index.isValid()) {
                 auto const row_data = _table_model->getRowData(index.row());
                 if (row_data.entity_id != EntityId(0)) {
-                    int current_group = _group_manager->getEntityGroup(row_data.entity_id);
+                    int const current_group = _group_manager->getEntityGroup(row_data.entity_id);
                     if (current_group != -1) {
                         current_groups.insert(current_group);
                     }
@@ -270,15 +304,15 @@ void LineTableView::_populateGroupSubmenu(QMenu * menu, bool for_moving) {
 
     auto groups = _group_manager->getGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it) {
-        int group_id = it.key();
-        QString group_name = it.value().name;
+        int const group_id = it.key();
+        QString const group_name = it.value().name;
 
         // Skip current groups when moving
         if (for_moving && current_groups.find(group_id) != current_groups.end()) {
             continue;
         }
 
-        QAction * action = menu->addAction(group_name);
+        QAction const * action = menu->addAction(group_name);
         connect(action, &QAction::triggered, this, [this, group_id]() {
             emit moveLinesToGroupRequested(group_id);
         });

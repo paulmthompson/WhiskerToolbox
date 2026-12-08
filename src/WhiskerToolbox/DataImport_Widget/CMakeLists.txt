@@ -24,8 +24,13 @@ set(DATA_IMPORT_WIDGET_SOURCES
     DataImport_Widget.cpp
     DataImport_Widget.hpp
     DataImport_Widget.ui
+    DataImportViewWidget.cpp
+    DataImportViewWidget.hpp
+    ImportPreviewContext.hpp
     GenericDataImport_Widget.cpp
     GenericDataImport_Widget.hpp
+    ExportLoadConfigDialog.cpp
+    ExportLoadConfigDialog.hpp
     DataImportTypeRegistry.cpp
     DataImportTypeRegistry.hpp
     DataImportWidgetRegistration.cpp
@@ -42,10 +47,12 @@ target_link_libraries(DataImport_Widget
         EditorState
         DataManager
         Scaling_Widget
+        Commands
         reflectcpp::reflectcpp
     PRIVATE
         AutoParamWidget
-        Commands
+        WhiskerToolbox::DataViews
+        WhiskerToolbox::ImportPreview_Core
         WhiskerToolbox::StateManagement
         DataManagerIO # Loader registry
 )

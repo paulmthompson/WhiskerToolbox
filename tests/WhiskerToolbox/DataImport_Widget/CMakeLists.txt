@@ -89,7 +89,10 @@ target_link_libraries(GenericDataImport_Widget_test
         DataImport_Widget
         DataManager
         DataManagerIO
+        LayoutTesting
         Scaling_Widget
+        WhiskerToolbox::DataViews
+        WhiskerToolbox::ImportPreview_Core
         WhiskerToolbox::PointData
 )
 
@@ -145,3 +148,42 @@ endif()
 set_target_compiler_warnings(EndToEndIORecordReplay_test)
 
 enable_whiskertoolbox_shared_test_pch(EndToEndIORecordReplay_test)
+
+# === ExportLoadConfigDialog End-to-End & Layout Tests ===
+add_executable(ExportLoadConfigDialog_test
+    ExportLoadConfigDialog.test.cpp
+)
+
+target_link_libraries(ExportLoadConfigDialog_test
+    PRIVATE
+        Catch2::Catch2WithMain
+        Qt6::Test
+        Qt6::Widgets
+        Qt6::Core
+        AutoParamWidget
+        Commands
+        DataExport_Widget
+        DataImport_Widget
+        DataManager
+        DataManagerIO
+        LayoutTesting
+        Scaling_Widget
+        WhiskerToolbox::AnalogTimeSeries
+        WhiskerToolbox::PointData
+        WhiskerToolbox::TensorData
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(ExportLoadConfigDialog_test
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+    )
+else()
+    add_test(NAME ExportLoadConfigDialog_test_all
+        COMMAND ExportLoadConfigDialog_test
+    )
+    set_property(TEST ExportLoadConfigDialog_test_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endif()
+
+set_target_compiler_warnings(ExportLoadConfigDialog_test)
+
+enable_whiskertoolbox_shared_test_pch(ExportLoadConfigDialog_test)

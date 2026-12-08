@@ -2,8 +2,8 @@
 
 #include "ImageTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "Media/Image_Data.hpp"
 #include "Media/Media_Data.hpp"
 
@@ -27,16 +27,20 @@ ImageDataView::~ImageDataView() {
 }
 
 void ImageDataView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<MediaData>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<MediaData>(key)) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto media_data = dataManager()->getData<MediaData>(_active_key);
+    auto media_data = _resolveData();
     if (media_data) {
-        auto image_data = dynamic_cast<ImageData *>(media_data.get());
+        auto * image_data = dynamic_cast<ImageData *>(media_data.get());
         _table_model->setImages(image_data);
         _callback_id = media_data->addObserver([this]() { _onDataChanged(); });
     } else {
@@ -44,14 +48,43 @@ void ImageDataView::setActiveKey(std::string const & key) {
     }
 }
 
+void ImageDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                      std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * img_ptr = std::get_if<std::shared_ptr<ImageData>>(&data)) {
+        _detached_data = *img_ptr;
+    } else if (auto const * media_ptr = std::get_if<std::shared_ptr<MediaData>>(&data)) {
+        _detached_data = *media_ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        auto * image_data = _detached_data ? dynamic_cast<ImageData *>(_detached_data.get()) : nullptr;
+        _table_model->setImages(image_data);
+    }
+}
+
 void ImageDataView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<MediaData> ImageDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<MediaData>(_active_key);
 }
 
 void ImageDataView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto media_data = dataManager()->getData<MediaData>(_active_key);
-        auto image_data = media_data ? dynamic_cast<ImageData *>(media_data.get()) : nullptr;
+    if (_table_model) {
+        auto media_data = _resolveData();
+        auto * image_data = media_data ? dynamic_cast<ImageData *>(media_data.get()) : nullptr;
         _table_model->setImages(image_data);
     }
 }
@@ -67,7 +100,7 @@ std::vector<int> ImageDataView::getSelectedFrames() const {
     frames.reserve(static_cast<size_t>(selection.size()));
 
     for (auto const & index: selection) {
-        int frame = _table_model->getFrameForRow(index.row());
+        int const frame = _table_model->getFrameForRow(index.row());
         if (frame >= 0) {
             frames.push_back(frame);
         }
@@ -99,18 +132,18 @@ void ImageDataView::_connectSignals() {
 
 void ImageDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-        auto data = dataManager()->getData<MediaData>(_active_key);
-        if (!data) {
+        auto media_data = _resolveData();
+        if (!media_data) {
             return;
         }
-        auto tf = data->getTimeFrame();
+        auto tf = media_data->getTimeFrame();
         if (!tf) {
             std::cout << "ImageDataView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
 
-        int frame = _table_model->getFrameForRow(index.row());
+        int const frame = _table_model->getFrameForRow(index.row());
         if (frame >= 0) {
             emit frameSelected(TimePosition(frame, tf));
         }

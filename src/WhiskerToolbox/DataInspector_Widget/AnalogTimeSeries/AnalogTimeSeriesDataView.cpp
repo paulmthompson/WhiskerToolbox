@@ -1,14 +1,14 @@
 #include "AnalogTimeSeriesDataView.hpp"
 
-#include "DataManager/DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataManager/DataManager.hpp"
 
 #include <QLabel>
 #include <QVBoxLayout>
 
 AnalogTimeSeriesDataView::AnalogTimeSeriesDataView(
-    std::shared_ptr<DataManager> data_manager,
-    QWidget * parent)
+        std::shared_ptr<DataManager> data_manager,
+        QWidget * parent)
     : BaseDataView(std::move(data_manager), parent) {
     _setupUi();
 }
@@ -18,7 +18,24 @@ AnalogTimeSeriesDataView::~AnalogTimeSeriesDataView() {
 }
 
 void AnalogTimeSeriesDataView::setActiveKey(std::string const & key) {
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
+    updateView();
+}
+
+void AnalogTimeSeriesDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                                 std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<AnalogTimeSeries>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
     updateView();
 }
 
@@ -26,42 +43,61 @@ void AnalogTimeSeriesDataView::removeCallbacks() {
     // AnalogTimeSeries view doesn't register callbacks currently
 }
 
+std::shared_ptr<AnalogTimeSeries> AnalogTimeSeriesDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<AnalogTimeSeries>(_active_key);
+}
+
 void AnalogTimeSeriesDataView::updateView() {
-    if (_active_key.empty() || !_info_label) {
-        if (_info_label) {
-            _info_label->setText(tr("No data selected"));
-        }
+    if (!_info_label) {
         return;
     }
 
-    auto analog_data = dataManager()->getData<AnalogTimeSeries>(_active_key);
+    if (!_is_detached && _active_key.empty()) {
+        _info_label->setText(tr("No data selected"));
+        return;
+    }
+
+    auto analog_data = _resolveData();
     if (!analog_data) {
-        _info_label->setText(tr("Data not found: %1").arg(QString::fromStdString(_active_key)));
+        if (_is_detached) {
+            _info_label->setText(tr("No analog data"));
+        } else {
+            _info_label->setText(tr("Data not found: %1").arg(QString::fromStdString(_active_key)));
+        }
         return;
     }
 
     // Build info string
     QString info;
     info += tr("<b>Analog Time Series</b><br><br>");
-    info += tr("<b>Key:</b> %1<br>").arg(QString::fromStdString(_active_key));
-    
+    if (!_display_label.empty()) {
+        info += (_is_detached ? tr("<b>Series:</b> %1<br>") : tr("<b>Key:</b> %1<br>"))
+                        .arg(QString::fromStdString(_display_label));
+    }
+
     auto const data = analog_data->getAnalogTimeSeries();
     info += tr("<b>Sample Count:</b> %1<br>").arg(analog_data->getNumSamples());
-    
+
     if (!data.empty()) {
         // Calculate basic statistics
         float min_val = data[0];
         float max_val = data[0];
         double sum = 0.0;
-        
-        for (float val : data) {
+
+        for (float const val: data) {
             if (val < min_val) min_val = val;
             if (val > max_val) max_val = val;
             sum += val;
         }
-        
-        float mean = static_cast<float>(sum / static_cast<double>(data.size()));
-        
+
+        auto const mean = static_cast<float>(sum / static_cast<double>(data.size()));
+
         info += tr("<br><b>Statistics:</b><br>");
         info += tr("  Min: %1<br>").arg(min_val, 0, 'f', 4);
         info += tr("  Max: %1<br>").arg(max_val, 0, 'f', 4);

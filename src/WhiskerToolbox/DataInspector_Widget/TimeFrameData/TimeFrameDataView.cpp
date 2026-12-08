@@ -13,10 +13,10 @@
 #include <QVBoxLayout>
 
 TimeFrameDataView::TimeFrameDataView(
-    std::shared_ptr<DataManager> data_manager,
-    QWidget * parent)
-    : BaseDataView(std::move(data_manager), parent)
-    , _table_model(new TimeFrameTableModel(this)) {
+        std::shared_ptr<DataManager> data_manager,
+        QWidget * parent)
+    : BaseDataView(std::move(data_manager), parent),
+      _table_model(new TimeFrameTableModel(this)) {
     _setupUi();
 }
 
@@ -25,12 +25,29 @@ TimeFrameDataView::~TimeFrameDataView() {
 }
 
 void TimeFrameDataView::setActiveKey(std::string const & key) {
-    if (_active_key == key) {
+    if (!_is_detached && _active_key == key) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
+    updateView();
+}
+
+void TimeFrameDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                          std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<TimeFrame>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
     updateView();
 }
 
@@ -38,12 +55,22 @@ void TimeFrameDataView::removeCallbacks() {
     // TimeFrame objects don't currently support per-object callbacks
 }
 
+std::shared_ptr<TimeFrame> TimeFrameDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getTime(TimeKey(_active_key));
+}
+
 void TimeFrameDataView::updateView() {
     if (!_table_model) {
         return;
     }
 
-    if (_active_key.empty()) {
+    if (!_is_detached && _active_key.empty()) {
         _table_model->setTimeValues({}, {}, nullptr);
         _info_label->setText(QStringLiteral("No TimeFrame selected"));
         _info_label->setVisible(true);
@@ -51,12 +78,14 @@ void TimeFrameDataView::updateView() {
         return;
     }
 
-    auto timeframe = dataManager()->getTime(TimeKey(_active_key));
+    auto timeframe = _resolveData();
     if (!timeframe) {
         _table_model->setTimeValues({}, {}, nullptr);
         _info_label->setText(
-            QStringLiteral("TimeFrame not found: %1")
-                .arg(QString::fromStdString(_active_key)));
+                _is_detached
+                        ? QStringLiteral("No TimeFrame data")
+                        : QStringLiteral("TimeFrame not found: %1")
+                                  .arg(QString::fromStdString(_active_key)));
         _info_label->setVisible(true);
         _table_view->setVisible(false);
         return;
@@ -70,12 +99,18 @@ void TimeFrameDataView::updateView() {
         times.push_back(timeframe->getTimeAtIndex(TimeFrameIndex(i)));
     }
 
-    _table_model->setTimeValues(times, _active_key, dataManager()->getEntityRegistry());
+    EntityRegistry * registry = (!_is_detached && dataManager())
+                                        ? dataManager()->getEntityRegistry()
+                                        : nullptr;
+    _table_model->setTimeValues(times, _display_label, registry);
 
+    QString const label_str = _display_label.empty()
+                                      ? QStringLiteral("Preview")
+                                      : QString::fromStdString(_display_label);
     _info_label->setText(
-        QStringLiteral("TimeFrame: %1  |  %2 entries")
-            .arg(QString::fromStdString(_active_key))
-            .arg(total));
+            QStringLiteral("TimeFrame: %1  |  %2 entries")
+                    .arg(label_str)
+                    .arg(total));
     _info_label->setVisible(true);
     _table_view->setVisible(true);
 }

@@ -2,8 +2,8 @@
 
 #include "TensorTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 
 //https://stackoverflow.com/questions/72533139/libtorch-errors-when-used-with-qt-opencv-and-point-cloud-library
 #undef slots
@@ -48,11 +48,14 @@ TensorDataView::~TensorDataView() {
 
 void TensorDataView::setActiveKey(std::string const & key) {
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto tensor_data = dataManager()->getData<TensorData>(_active_key);
+    auto tensor_data = _resolveData();
     _table_model->setTensorData(tensor_data);
-    if (tensor_data) {
+    if (tensor_data && dataManager()) {
         _callback_id = dataManager()->addCallbackToData(_active_key, [this]() {
             _onDataChanged();
         });
@@ -61,12 +64,44 @@ void TensorDataView::setActiveKey(std::string const & key) {
     _updateShapeLabel();
 }
 
+void TensorDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                       std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<TensorData>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    _table_model->setTensorData(_detached_data);
+    _rebuildDimensionControls();
+    _updateShapeLabel();
+}
+
 void TensorDataView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<TensorData> TensorDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<TensorData>(_active_key);
 }
 
 void TensorDataView::updateView() {
-    setActiveKey(_active_key);
+    if (_is_detached) {
+        _table_model->setTensorData(_detached_data);
+        _rebuildDimensionControls();
+        _updateShapeLabel();
+    } else {
+        setActiveKey(_active_key);
+    }
 }
 
 void TensorDataView::_onDataChanged() {
@@ -74,7 +109,7 @@ void TensorDataView::_onDataChanged() {
 }
 
 void TensorDataView::_onDataManagerChanged() {
-    if (_active_key.empty()) {
+    if (_is_detached || _active_key.empty() || !dataManager()) {
         return;
     }
 
@@ -191,8 +226,8 @@ void TensorDataView::_rebuildDimensionControls() {
 
     // Populate combos with axis entries: "name (size)"
     for (std::size_t i = 0; i < nd; ++i) {
-        QString label = QString::fromStdString(names[i]) +
-                        " (" + QString::number(shape[i]) + ")";
+        QString const label = QString::fromStdString(names[i]) +
+                              " (" + QString::number(shape[i]) + ")";
         _row_dim_combo->addItem(label, QVariant::fromValue(static_cast<int>(i)));
         _col_dim_combo->addItem(label, QVariant::fromValue(static_cast<int>(i)));
     }
@@ -211,8 +246,8 @@ void TensorDataView::_rebuildDimensionControls() {
     _col_dim_combo->blockSignals(false);
 
     // Build fixed-dimension spinboxes for axes that are neither row nor col
-    int row_dim = _table_model->rowDimension();
-    int col_dim = _table_model->columnDimension();
+    int const row_dim = _table_model->rowDimension();
+    int const col_dim = _table_model->columnDimension();
     int grid_row = 0;
 
     for (std::size_t i = 0; i < nd; ++i) {
@@ -270,10 +305,10 @@ void TensorDataView::_onRowDimChanged(int combo_index) {
     if (combo_index < 0) {
         return;
     }
-    int dim = _row_dim_combo->itemData(combo_index).toInt();
+    int const dim = _row_dim_combo->itemData(combo_index).toInt();
     if (dim == _table_model->columnDimension()) {
         // Swap: put the old row dim into col
-        int old_row = _table_model->rowDimension();
+        int const old_row = _table_model->rowDimension();
         _table_model->setColumnDimension(old_row);
     }
     _table_model->setRowDimension(dim);
@@ -284,10 +319,10 @@ void TensorDataView::_onColDimChanged(int combo_index) {
     if (combo_index < 0) {
         return;
     }
-    int dim = _col_dim_combo->itemData(combo_index).toInt();
+    int const dim = _col_dim_combo->itemData(combo_index).toInt();
     if (dim >= 0 && dim == _table_model->rowDimension()) {
         // Swap: put the old col dim into row
-        int old_col = _table_model->columnDimension();
+        int const old_col = _table_model->columnDimension();
         if (old_col >= 0) {
             _table_model->setRowDimension(old_col);
         }
@@ -301,7 +336,7 @@ void TensorDataView::_onFixedIndexChanged() {
     if (!spinbox) {
         return;
     }
-    int dim = spinbox->property("tensorDim").toInt();
+    int const dim = spinbox->property("tensorDim").toInt();
     _table_model->setFixedIndex(dim, static_cast<std::size_t>(spinbox->value()));
 }
 
@@ -315,7 +350,7 @@ void TensorDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
         return;
     }
 
-    auto tensor_data = dataManager()->getData<TensorData>(_active_key);
+    auto tensor_data = _resolveData();
     if (!tensor_data) {
         return;
     }
@@ -323,7 +358,7 @@ void TensorDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     auto tf = tensor_data->getTimeFrame();
     if (!tf) {
         std::cout << "TensorDataView::_handleTableViewDoubleClicked: TimeFrame not found for "
-                  << _active_key << std::endl;
+                  << _display_label << std::endl;
         return;
     }
 

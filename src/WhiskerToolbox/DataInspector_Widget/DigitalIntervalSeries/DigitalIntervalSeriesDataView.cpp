@@ -2,9 +2,9 @@
 
 #include "IntervalTableModel.hpp"
 
+#include "DataInspector_Widget/Inspectors/DataViewUtils.hpp"
 #include "DataInspector_Widget/utils/InspectorTableSort.hpp"
 #include "DataManager/DataManager.hpp"
-#include "DataManager_Widget/utils/DataManager_Widget_utils.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
@@ -36,14 +36,18 @@ DigitalIntervalSeriesDataView::~DigitalIntervalSeriesDataView() {
 }
 
 void DigitalIntervalSeriesDataView::setActiveKey(std::string const & key) {
-    if (_active_key == key && dataManager()->getData<DigitalIntervalSeries>(key)) {
+    if (!_is_detached && _active_key == key && dataManager() &&
+        dataManager()->getData<DigitalIntervalSeries>(key)) {
         return;
     }
 
     removeCallbacks();
+    _is_detached = false;
+    _detached_data.reset();
     _active_key = key;
+    _display_label = key;
 
-    auto interval_data = dataManager()->getData<DigitalIntervalSeries>(_active_key);
+    auto interval_data = _resolveData();
     if (interval_data) {
         _table_model->setIntervals(interval_data.get());
         _callback_id = interval_data->addObserver([this]() { _onDataChanged(); });
@@ -52,13 +56,39 @@ void DigitalIntervalSeriesDataView::setActiveKey(std::string const & key) {
     }
 }
 
+void DigitalIntervalSeriesDataView::setDataObjectImpl(DataViewObjectVariant const & data,
+                                                      std::string const & label) {
+    removeCallbacks();
+    _active_key.clear();
+    _is_detached = true;
+    _display_label = label;
+    if (auto const * ptr = std::get_if<std::shared_ptr<DigitalIntervalSeries>>(&data)) {
+        _detached_data = *ptr;
+    } else {
+        _detached_data.reset();
+    }
+    if (_table_model) {
+        _table_model->setIntervals(_detached_data.get());
+    }
+}
+
 void DigitalIntervalSeriesDataView::removeCallbacks() {
-    remove_callback(dataManager().get(), _active_key, _callback_id);
+    DataViews::removeCallback(dataManager().get(), _active_key, _callback_id);
+}
+
+std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeriesDataView::_resolveData() const {
+    if (_is_detached) {
+        return _detached_data;
+    }
+    if (!dataManager() || _active_key.empty()) {
+        return nullptr;
+    }
+    return dataManager()->getData<DigitalIntervalSeries>(_active_key);
 }
 
 void DigitalIntervalSeriesDataView::updateView() {
-    if (!_active_key.empty() && _table_model) {
-        auto interval_data = dataManager()->getData<DigitalIntervalSeries>(_active_key);
+    if (_table_model) {
+        auto interval_data = _resolveData();
         _table_model->setIntervals(interval_data.get());
     }
 }
@@ -122,14 +152,14 @@ void DigitalIntervalSeriesDataView::_connectSignals() {
 
 void DigitalIntervalSeriesDataView::_handleTableViewDoubleClicked(QModelIndex const & index) {
     if (index.isValid() && _table_model) {
-        auto data = dataManager()->getData<DigitalIntervalSeries>(_active_key);
-        if (!data) {
+        auto interval_data = _resolveData();
+        if (!interval_data) {
             return;
         }
-        auto tf = data->getTimeFrame();
+        auto tf = interval_data->getTimeFrame();
         if (!tf) {
             std::cout << "DigitalIntervalSeriesDataView::_handleTableViewDoubleClicked: TimeFrame not found"
-                      << _active_key << std::endl;
+                      << _display_label << std::endl;
             return;
         }
         auto interval = _table_model->getInterval(index.row());
@@ -189,6 +219,9 @@ std::vector<EntityId> DigitalIntervalSeriesDataView::getSelectedEntityIds() cons
 }
 
 void DigitalIntervalSeriesDataView::_showContextMenu(QPoint const & position) {
+    if (_is_detached || !dataManager() || _active_key.empty()) {
+        return;
+    }
     QModelIndex const index = _table_view->indexAt(position);
     if (!index.isValid()) {
         return;
@@ -205,7 +238,8 @@ void DigitalIntervalSeriesDataView::_showContextMenu(QPoint const & position) {
         emit copyIntervalsRequested(target_key);
     };
 
-    add_move_copy_submenus<DigitalIntervalSeries>(&context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
+    DataViews::addMoveCopySubmenus<DigitalIntervalSeries>(
+            &context_menu, dataManager().get(), _active_key, move_callback, copy_callback);
 
     // Add group management options
     if (_group_manager) {
@@ -217,14 +251,14 @@ void DigitalIntervalSeriesDataView::_showContextMenu(QPoint const & position) {
         _populateGroupSubmenu(move_to_group_menu, true);
 
         // Add "Remove from Group" action
-        QAction * remove_from_group_action = group_menu->addAction("Remove from Group");
+        QAction const * remove_from_group_action = group_menu->addAction("Remove from Group");
         connect(remove_from_group_action, &QAction::triggered,
                 this, &DigitalIntervalSeriesDataView::removeIntervalsFromGroupRequested);
     }
 
     // Add separator and delete operation
     context_menu.addSeparator();
-    QAction * delete_action = context_menu.addAction("Delete Selected Interval");
+    QAction const * delete_action = context_menu.addAction("Delete Selected Interval");
     connect(delete_action, &QAction::triggered,
             this, &DigitalIntervalSeriesDataView::deleteIntervalsRequested);
 
@@ -263,7 +297,7 @@ void DigitalIntervalSeriesDataView::_populateGroupSubmenu(QMenu * menu, bool for
             continue;
         }
 
-        QAction * action = menu->addAction(group_name);
+        QAction const * action = menu->addAction(group_name);
         connect(action, &QAction::triggered, this, [this, group_id]() {
             emit moveIntervalsToGroupRequested(group_id);
         });

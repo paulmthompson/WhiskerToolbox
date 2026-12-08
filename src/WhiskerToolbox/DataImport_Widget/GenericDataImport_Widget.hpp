@@ -6,7 +6,11 @@
 #define GENERIC_DATA_IMPORT_WIDGET_HPP
 
 #include "DataTypeEnum/DM_DataType.hpp"
+#include "IO/core/IFormatLoader.hpp"
 #include "IO/core/LoaderInfo.hpp"
+#include "ImportPreviewContext.hpp"
+
+#include <nlohmann/json_fwd.hpp>
 
 #include <QString>
 #include <QWidget>
@@ -25,6 +29,7 @@ class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QTimer;
 
 namespace commands {
 class CommandRecorder;
@@ -148,12 +153,38 @@ public:
     [[nodiscard]] QString statusText() const;
 
     /**
+     * @brief Build a snapshot of the current file/format/schema/options for DataImportViewWidget.
+     */
+    [[nodiscard]] ImportPreviewContext currentPreviewContext() const;
+
+    /**
+     * @brief Immediately emit previewContextChanged (canceling any pending debounce timer).
+     */
+    void refreshPreviewNow();
+
+    /**
+     * @brief Run a dry-run parse using the selected loader and current parameters without mutating DataManager or CommandRecorder.
+     *
+     * Updates the inline status label and emits testResultReady() on success or testFailed() on error.
+     *
+     * @return true if parsing succeeded, false on validation or I/O error
+     */
+    bool testParameters();
+
+    /**
      * @brief Execute the configured import via commands::LoadData (and optional ChangeImageSize).
      *
      * @param show_error_dialog When true, displays a QMessageBox::warning on error
      * @return true if import succeeded
      */
     bool executeImport(bool show_error_dialog = false);
+
+public slots:
+    /**
+     * @brief Deep-merge suggested parameter overrides from DataImportViewWidget's preview panel
+     *        into AutoParamWidget without triggering a feedback loop.
+     */
+    void applySuggestedParameters(nlohmann::json const & patch);
 
 signals:
     /**
@@ -163,10 +194,30 @@ signals:
      */
     void importCompleted(QString const & data_key, QString const & data_type);
 
+    /**
+     * @brief Emitted (debounced on parameter/path edits, immediate on format changes)
+     *        to update the Center-zone DataImportViewWidget Source File tab.
+     */
+    void previewContextChanged(ImportPreviewContext const & context);
+
+    /**
+     * @brief Emitted when testParameters() succeeds so DataImportViewWidget can render
+     *        the dry-run result through DataViews without touching DataManager.
+     */
+    void testResultReady(DM_DataType data_type, BatchLoadResult const & result);
+
+    /**
+     * @brief Emitted when testParameters() fails validation or loading.
+     */
+    void testFailed(QString const & error_message);
+
 private slots:
     void _onFormatComboChanged(int index);
     void _onBrowseClicked();
+    void _onTestClicked();
     void _onLoadClicked();
+    void _schedulePreviewUpdate();
+    void _refreshPreview();
 
 private:
     void _buildUi();
@@ -174,14 +225,15 @@ private:
     [[nodiscard]] static bool _isSpatialType(DM_DataType type);
 
     DM_DataType _dm_data_type;
-    QString _data_type_name;
+    QString _data_type_name{};
     std::shared_ptr<DataManager> _data_manager;
     commands::CommandRecorder * _command_recorder{nullptr};
     int _dm_observer_id{-1};
 
-    std::vector<LoaderInfo> _loaders;
+    std::vector<LoaderInfo> _loaders{};
     int _active_loader_index{-1};
-    std::map<std::string, std::string> _format_json_cache;
+    std::map<std::string, std::string> _format_json_cache{};
+    bool _applying_suggestion{false};
 
     QFormLayout * _header_form{nullptr};
     QLineEdit * _data_key_edit{nullptr};
@@ -194,6 +246,8 @@ private:
     QGroupBox * _options_group{nullptr};
     AutoParamWidget * _param_widget{nullptr};
     Scaling_Widget * _scaling_widget{nullptr};
+    QTimer * _preview_timer{nullptr};
+    QPushButton * _test_btn{nullptr};
     QPushButton * _load_btn{nullptr};
     QLabel * _status_label{nullptr};
 };
