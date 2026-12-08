@@ -240,8 +240,9 @@ public:
      * 
      * @param event_time The time index for the new event
      * @throws std::runtime_error if storage is View or Lazy (read-only)
-     * @perf_role{DigitalEventSeries::monotonic_append}
-     * @perf_contract{O(N) bytes, <= O(N log N) time}
+     * @perf_role DigitalEventSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes
      */
     void addEvent(TimeFrameIndex event_time);
 
@@ -342,9 +343,10 @@ public:
      * @param stop_index Stop time index (inclusive)
      * @param source_time_frame The time frame that start_index/stop_index are expressed in
      * @return Lazy view of ClockTicksWithId objects in the range
+     * @perf_role DigitalEventSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
-    /// @perf_role{DigitalEventSeries::steady_query}
-    /// @perf_contract{O(log N + K) lazy range; zero heap allocations}
     [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
                                    TimeFrameIndex stop_index,
                                    TimeFrame const & source_time_frame) const {
@@ -494,8 +496,9 @@ public:
      * @param start Start time (inclusive)
      * @param end End time (inclusive)
      * @return New series backed by view storage
-     * @perf_role{DigitalEventSeries::zero_copy_view}
-     * @perf_contract{O(1) bytes; shares underlying owning storage}
+     * @perf_role DigitalEventSeries::zero_copy_view
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
      */
     static std::shared_ptr<DigitalEventSeries> createView(
             std::shared_ptr<DigitalEventSeries const> const & source,

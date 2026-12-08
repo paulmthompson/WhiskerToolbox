@@ -43,8 +43,9 @@ struct CSVAnalogSaveFormat {
  * @param filepath Path to the CSV file
  * @param format Format options (delimiter, header, column layout)
  * @return Shared pointer to AnalogTimeSeries object
- * @perf_role{IO::CSV::AnalogTimeSeries::load}
- * @perf_contract{O(N) bytes, minimal per-row allocs, <= O(N log N) time}
+ * @perf_role IO::CSV::AnalogTimeSeries::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes max_allocs=200 max_bytes_per_elem=36
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<AnalogTimeSeries> load(std::string const & filepath,
                                                             CSVAnalogLoadFormat const & format = {});
@@ -61,8 +62,9 @@ DATAMANAGERIO_EXPORT std::shared_ptr<AnalogTimeSeries> load(std::string const & 
  * @return true on success, false on I/O error.
  *
  * @pre analog_data must not be null.
- * @perf_role{IO::CSV::AnalogTimeSeries::save}
- * @perf_contract{O(N) bytes and <= O(N log N) time}
+ * @perf_role IO::CSV::AnalogTimeSeries::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
                                AnalogTimeSeries const * analog_data,

@@ -1,161 +1,111 @@
 #!/usr/bin/env python3
-"""Audit performance contract & scaling coverage from Doxygen @perf_role tags.
+"""Generate human-readable DataObjects & IO performance contract scorecards.
 
-Scans:
-  1. src/{DataObjects,TimeFrame,Observer,IO/formats}/**/*.hpp for:
-       @perf_role{<Entity>::<role>}
-       @perf_role{IO::<Format>::<DataObject>::<load|save>}
-       @perf_contract{<description>}
-  2. benchmark/contracts/*.test.cpp and benchmark/scaling/*.benchmark.cpp for:
-       // @covers <role_id>
-  3. Optional Google Benchmark JSON (scaling_results.json) for live fitted Big-O.
-
-Prints two live, non-blocking coverage matrices:
-  - Table 1: DataObjects x Abstract Performance Roles
-  - Table 2: IO Formats x DataObjects (load / save)
+Single-source-of-truth pipeline:
+  1. Reads Doxygen @perf_role / @perf_time / @perf_alloc tags from src/ headers
+     (via benchmark/perf_contracts.py).
+  2. Links // @covers annotations in benchmark/contracts/ and benchmark/scaling/.
+  3. Reads optional Catch2 XML (contracts_results.xml) for live Layer 1 PASS/FAIL.
+  4. Reads optional Google Benchmark JSON (scaling_results.json) checked against
+     the Doxygen @perf_time ceilings (via check_complexity.py) for Layer 2 PASS/FAIL.
 
 Usage:
     python3 benchmark/audit_coverage.py
     python3 benchmark/audit_coverage.py --markdown
-    python3 benchmark/audit_coverage.py --results path/to/scaling_results.json
 """
 
 from __future__ import annotations
 
 import argparse
-import collections
-import dataclasses
 import json
 import pathlib
-import re
 import sys
+import xml.etree.ElementTree as ET
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT_SCAN_DIRS = [
-    REPO_ROOT / "src/DataObjects",
-    REPO_ROOT / "src/TimeFrame",
-    REPO_ROOT / "src/Observer",
-    REPO_ROOT / "src/IO/formats",
-]
-DEFAULT_RESULTS_JSON = REPO_ROOT / "out/build/Clang/Release/benchmark/scaling_results.json"
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+sys.path.insert(0, str(SCRIPT_DIR))
+import check_complexity  # noqa: E402
+import perf_contracts  # noqa: E402
 
-PERF_ROLE_RE = re.compile(r"@perf_role\{([^}]+)\}")
-PERF_CONTRACT_RE = re.compile(r"@perf_contract\{([^}]+)\}")
-COVERS_RE = re.compile(r"//\s*@covers\s+(\S+)")
-BM_FUNC_RE = re.compile(r"\bvoid\s+(BM_[A-Za-z0-9_]+)\s*\(")
-TEST_CASE_RE = re.compile(r'\bTEST_CASE\s*\(\s*"([^"]+)"')
+DEFAULT_CONTRACTS_XML = REPO_ROOT / "out/build/Clang/Release/benchmark/contracts_results.xml"
+DEFAULT_SCALING_JSON = REPO_ROOT / "out/build/Clang/Release/benchmark/scaling_results.json"
 
 
-@dataclasses.dataclass
-class RoleDecl:
-    role_id: str
-    file: pathlib.Path
-    line: int
-    contract: str = ""
-
-
-@dataclasses.dataclass
-class CoverageInfo:
-    contracts: list[str] = dataclasses.field(default_factory=list)
-    scaling_bms: list[str] = dataclasses.field(default_factory=list)
-
-
-def scan_headers(scan_dirs: list[pathlib.Path]) -> dict[str, RoleDecl]:
-    roles: dict[str, RoleDecl] = {}
-    for root in scan_dirs:
-        if not root.exists():
-            continue
-        for hpp in sorted(root.rglob("*.hpp")):
-            lines = hpp.read_text(encoding="utf-8", errors="ignore").splitlines()
-            for idx, line in enumerate(lines):
-                m = PERF_ROLE_RE.search(line)
-                if not m:
-                    continue
-                role_id = m.group(1).strip()
-                contract = ""
-                for lookahead in range(idx + 1, min(idx + 5, len(lines))):
-                    cm = PERF_CONTRACT_RE.search(lines[lookahead])
-                    if cm:
-                        contract = cm.group(1).strip()
-                        break
-                if role_id not in roles:
-                    roles[role_id] = RoleDecl(
-                        role_id=role_id,
-                        file=hpp.relative_to(REPO_ROOT),
-                        line=idx + 1,
-                        contract=contract,
-                    )
-    return roles
-
-
-def scan_benchmarks() -> dict[str, CoverageInfo]:
-    cov: dict[str, CoverageInfo] = collections.defaultdict(CoverageInfo)
-
-    for test_file in sorted((REPO_ROOT / "benchmark/contracts").glob("*.test.cpp")):
-        lines = test_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-        pending: list[str] = []
-        for line in lines:
-            cm = COVERS_RE.search(line)
-            if cm:
-                pending.append(cm.group(1).strip())
-                continue
-            tm = TEST_CASE_RE.search(line)
-            if tm and pending:
-                for rid in pending:
-                    cov[rid].contracts.append(tm.group(1))
-                pending.clear()
-            elif line.strip() and not line.strip().startswith("//"):
-                pending.clear()
-
-    for bm_file in sorted((REPO_ROOT / "benchmark/scaling").glob("*.benchmark.cpp")):
-        lines = bm_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-        pending = []
-        for line in lines:
-            cm = COVERS_RE.search(line)
-            if cm:
-                pending.append(cm.group(1).strip())
-                continue
-            bm = BM_FUNC_RE.search(line)
-            if bm and pending:
-                for rid in pending:
-                    cov[rid].scaling_bms.append(bm.group(1))
-                pending.clear()
-            elif line.strip() and not line.strip().startswith("//"):
-                pending.clear()
-
-    return cov
-
-
-def load_bigo_map(results_path: pathlib.Path | None) -> dict[str, str]:
-    if not results_path or not results_path.exists():
+def load_contract_results(xml_path: pathlib.Path | None) -> dict[str, bool]:
+    """Return map of Catch2 TEST_CASE name -> passed (True/False)."""
+    if not xml_path or not xml_path.exists():
         return {}
-    data = json.loads(results_path.read_text(encoding="utf-8"))
-    return {
-        b["run_name"]: b.get("big_o", "?")
-        for b in data.get("benchmarks", [])
-        if b.get("aggregate_name") == "BigO"
-    }
+    tree = ET.parse(xml_path)
+    results: dict[str, bool] = {}
+    for tc in tree.findall(".//TestCase"):
+        name = tc.attrib.get("name", "")
+        overall = tc.find("OverallResult")
+        if name and overall is not None:
+            results[name] = overall.attrib.get("success", "false").lower() == "true"
+    return results
 
 
-def format_cell(role_id: str | None, cov: dict[str, CoverageInfo], bigo_map: dict[str, str]) -> str:
-    if role_id is None:
+def load_scaling_results(
+    json_path: pathlib.Path | None,
+    ceilings: dict[str, tuple[str, str]],
+) -> dict[str, tuple[str, bool]]:
+    """Return map of BM_name -> (fitted_big_o, passed_ceiling)."""
+    if not json_path or not json_path.exists():
+        return {}
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    results: dict[str, tuple[str, bool]] = {}
+    for b in data.get("benchmarks", []):
+        if b.get("aggregate_name") != "BigO":
+            continue
+        name = b["run_name"]
+        fitted = b.get("big_o", "?")
+        allowed, _ = ceilings.get(name, (check_complexity.DEFAULT_MAX_BIG_O, "default"))
+        ok = perf_contracts.BIG_O_RANK.get(fitted, 99) <= perf_contracts.BIG_O_RANK[allowed]
+        results[name] = (fitted, ok)
+    return results
+
+
+def format_alloc_status(
+    rc: perf_contracts.RoleContract,
+    info: perf_contracts.CoverageInfo | None,
+    contract_results: dict[str, bool],
+) -> str:
+    if not rc.alloc_fields:
         return "—"
-    info = cov.get(role_id)
-    if not info or (not info.contracts and not info.scaling_bms):
+    if not info or not info.contract_tests:
         return "UNTESTED"
+    if not contract_results:
+        return f"covered ({len(info.contract_tests)})"
+    statuses = [contract_results[t] for t in info.contract_tests if t in contract_results]
+    if not statuses:
+        return f"covered ({len(info.contract_tests)})"
+    if all(statuses):
+        return "PASS"
+    failed = sum(1 for s in statuses if not s)
+    return f"FAIL ({failed}/{len(statuses)})"
 
-    parts: list[str] = []
-    if info.contracts:
-        parts.append("C")
-    if info.scaling_bms:
-        bigos = [bigo_map[bm] for bm in info.scaling_bms if bm in bigo_map]
-        if bigos:
-            # Show unique fitted Big-O classes
-            uniq = list(dict.fromkeys(bigos))
-            parts.append(f"S({'/'.join(uniq)})")
-        else:
-            parts.append("S")
-    return "+".join(parts)
+
+def format_scaling_status(
+    rc: perf_contracts.RoleContract,
+    info: perf_contracts.CoverageInfo | None,
+    scaling_results: dict[str, tuple[str, bool]],
+) -> str:
+    if rc.time_complexity == "(1)" and (not info or not info.scaling_bms):
+        return "—"
+    if not info or not info.scaling_bms:
+        return "UNTESTED"
+    if not scaling_results:
+        return f"covered ({len(info.scaling_bms)})"
+    matched = [scaling_results[bm] for bm in info.scaling_bms if bm in scaling_results]
+    if not matched:
+        return f"covered ({len(info.scaling_bms)})"
+    worst_fitted = max(
+        (f for f, _ in matched),
+        key=lambda f: perf_contracts.BIG_O_RANK.get(f, 99),
+    )
+    all_ok = all(ok for _, ok in matched)
+    return f"PASS ({worst_fitted})" if all_ok else f"FAIL ({worst_fitted})"
 
 
 def render_table(headers: list[str], rows: list[list[str]], markdown: bool) -> str:
@@ -179,113 +129,61 @@ def render_table(headers: list[str], rows: list[list[str]], markdown: bool) -> s
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit Doxygen @perf_role benchmark coverage.")
-    parser.add_argument("--markdown", action="store_true", help="Output GitHub/Quarto Markdown tables")
-    parser.add_argument(
-        "--results",
-        type=pathlib.Path,
-        default=DEFAULT_RESULTS_JSON,
-        help="Optional Google Benchmark JSON for live Big-O annotations",
-    )
+    parser = argparse.ArgumentParser(description="Print DataObjects & IO performance contract scorecards.")
+    parser.add_argument("--markdown", action="store_true", help="Emit Markdown tables")
+    parser.add_argument("--contracts-xml", type=pathlib.Path, default=DEFAULT_CONTRACTS_XML)
+    parser.add_argument("--scaling-json", type=pathlib.Path, default=DEFAULT_SCALING_JSON)
     args = parser.parse_args()
 
-    roles = scan_headers(DEFAULT_SCAN_DIRS)
-    cov = scan_benchmarks()
-    bigo_map = load_bigo_map(args.results)
+    roles = perf_contracts.scan_headers()
+    cov, _ = perf_contracts.scan_benchmarks()
+    ceilings = check_complexity.build_ceiling_table()
+    contract_results = load_contract_results(args.contracts_xml)
+    scaling_results = load_scaling_results(args.scaling_json, ceilings)
 
-    # Split into DataObject roles (<Type>::<role>) vs IO roles (IO::<Format>::<Type>::<op>)
-    do_roles: dict[tuple[str, str], RoleDecl] = {}
-    io_roles: dict[tuple[str, str, str], RoleDecl] = {}
+    do_rows: list[list[str]] = []
+    io_rows: list[list[str]] = []
 
-    for rid, decl in roles.items():
+    for rid, rc in sorted(roles.items()):
+        info = cov.get(rid)
+        time_target = rc.time_complexity or "—"
+        alloc_target = rc.human_alloc_summary()
+        alloc_col = format_alloc_status(rc, info, contract_results)
+        scale_col = format_scaling_status(rc, info, scaling_results)
+
         parts = rid.split("::")
         if len(parts) == 4 and parts[0] == "IO":
             _, fmt, dtype, op = parts
-            io_roles[(fmt, dtype, op)] = decl
+            io_rows.append([fmt, dtype, op, time_target, alloc_target, alloc_col, scale_col])
         elif len(parts) == 2:
             entity, role = parts
-            do_roles[(entity, role)] = decl
+            do_rows.append([entity, role, time_target, alloc_target, alloc_col, scale_col])
 
-    # ── Table 1: DataObjects x Abstract Roles ────────────────────────────
-    preferred_roles = [
-        "bulk_move_construct",
-        "monotonic_append",
-        "steady_query",
-        "zero_copy_view",
-        "bulk_remove",
-        "bulk_transfer",
-        "notify_fanout",
-    ]
-    found_roles = sorted({r for _, r in do_roles})
-    ordered_roles = [r for r in preferred_roles if r in found_roles] + [
-        r for r in found_roles if r not in preferred_roles
-    ]
-    entities = sorted({e for e, _ in do_roles})
-
-    do_headers = ["DataObject"] + ordered_roles
-    do_rows: list[list[str]] = []
-    for entity in entities:
-        row = [entity]
-        for role in ordered_roles:
-            decl = do_roles.get((entity, role))
-            row.append(format_cell(decl.role_id if decl else None, cov, bigo_map))
-        do_rows.append(row)
-
-    print("=== Table 1: DataObjects x Performance Roles (C=Contract, S=Scaling) ===")
-    print(render_table(do_headers, do_rows, args.markdown))
-    print()
-
-    # ── Table 2: IO Formats x DataObjects (load / save) ──────────────────
-    formats = sorted({fmt for fmt, _, _ in io_roles})
-    io_dtypes = sorted({dtype for _, dtype, _ in io_roles})
-
-    io_headers = ["IO Format"] + io_dtypes
-    io_rows: list[list[str]] = []
-    for fmt in formats:
-        row = [fmt]
-        for dtype in io_dtypes:
-            load_decl = io_roles.get((fmt, dtype, "load"))
-            save_decl = io_roles.get((fmt, dtype, "save"))
-            if not load_decl and not save_decl:
-                row.append("—")
-                continue
-            parts: list[str] = []
-            if load_decl:
-                parts.append(f"L:{format_cell(load_decl.role_id, cov, bigo_map)}")
-            if save_decl:
-                parts.append(f"S:{format_cell(save_decl.role_id, cov, bigo_map)}")
-            row.append(" ".join(parts))
-        io_rows.append(row)
-
-    print("=== Table 2: IO Formats x DataObjects (L=load, S=save; C=Contract, S(...)=Scaling) ===")
-    print(render_table(io_headers, io_rows, args.markdown))
-    print()
-
-    # ── Summary & Uncovered Action List ──────────────────────────────────
-    total = len(roles)
-    with_contract = sum(1 for rid in roles if cov.get(rid) and cov[rid].contracts)
-    with_scaling = sum(1 for rid in roles if cov.get(rid) and cov[rid].scaling_bms)
-    untested = [decl for rid, decl in sorted(roles.items()) if not cov.get(rid) or (not cov[rid].contracts and not cov[rid].scaling_bms)]
-
+    print("=== Table 1: DataObjects Performance Contracts (source: Doxygen @perf_time / @perf_alloc) ===")
     print(
-        f"Summary: {total} tagged @perf_role APIs | "
-        f"{with_contract} with Layer 1 contract | "
-        f"{with_scaling} with Layer 2 scaling | "
-        f"{len(untested)} untested"
+        render_table(
+            ["DataObject", "Role", "Time Target", "Alloc Target", "Alloc Check", "Time Scaling"],
+            do_rows,
+            args.markdown,
+        )
     )
-    if untested:
-        print("\nUntested @perf_role APIs:")
-        for decl in untested:
-            note = f"  [{decl.contract}]" if decl.contract else ""
-            print(f"  - {decl.role_id:<40} ({decl.file}:{decl.line}){note}")
+    print()
 
-    # Warn if any @covers tag references a role not declared with @perf_role
-    orphan_covers = sorted(rid for rid in cov if rid not in roles)
-    if orphan_covers:
-        print("\nNote: @covers tags without a matching @perf_role declaration:")
-        for rid in orphan_covers:
-            print(f"  - {rid}")
+    print("=== Table 2: IO Performance Contracts (source: Doxygen @perf_time / @perf_alloc) ===")
+    print(
+        render_table(
+            ["Format", "DataObject", "Op", "Time Target", "Alloc Target", "Alloc Check", "Time Scaling"],
+            io_rows,
+            args.markdown,
+        )
+    )
+    print()
 
+    total = len(roles)
+    covered = sum(1 for rid in roles if cov.get(rid) and (cov[rid].contract_tests or cov[rid].scaling_bms))
+    print(f"Coverage: {covered}/{total} tagged @perf_role APIs covered ({total - covered} untested).")
+    if not contract_results:
+        print("Tip: run target `benchmark_report` (or pass --contracts-xml) to show live Alloc PASS/FAIL.")
     return 0
 
 

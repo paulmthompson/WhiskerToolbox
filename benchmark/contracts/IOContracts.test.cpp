@@ -8,6 +8,7 @@
  * during file save and load.
  */
 
+#include "PerfContracts.gen.hpp"
 #include "common/AllocationCounter.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -44,9 +45,9 @@
 using wt_benchmark::kAllocationCountingSupported;
 using wt_benchmark::measureAllocations;
 
-namespace {
+namespace pc = wt_benchmark::perf_contracts;
 
-constexpr double kMaxLinearBytesRatio = 16.0;
+namespace {
 
 class ScopedTempDir {
 public:
@@ -116,10 +117,10 @@ TEST_CASE("IO Binary AnalogTimeSeries::load allocates O(N) bytes",
     INFO("N=100k -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio << ", bytes_per_sample=" << (static_cast<double>(large.bytes_allocated) / 100'000.0));
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::IO_Binary_AnalogTimeSeries_load::max_bytes_ratio);
     // Theoretical minimum is ~6 bytes/sample (2 B int16 read buffer + 4 B float output).
-    // Capping at 10 bytes/sample catches accidental extra full-size vector copies or double intermediates.
-    CHECK(large.bytes_allocated <= 100'000 * 10);
+    // Ceiling sourced directly from @perf_alloc on IO::Binary::AnalogTimeSeries::load.
+    CHECK(large.bytes_allocated <= 100'000 * pc::IO_Binary_AnalogTimeSeries_load::max_bytes_per_elem);
 }
 
 // =============================================================================
@@ -171,13 +172,11 @@ TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
                         << " (" << (static_cast<double>(load_large.alloc_count) / 5000.0) << " allocs/row, "
                         << (static_cast<double>(load_large.bytes_allocated) / 5000.0) << " bytes/row)");
 
-    CHECK(save_ratio <= kMaxLinearBytesRatio);
-    CHECK(load_ratio <= kMaxLinearBytesRatio);
-    // Tight constant-factor budget for 5000 two-column CSV rows:
-    // Avoids per-row std::stringstream + std::vector<std::string> allocations and
-    // catches missing std::move when constructing AnalogTimeSeries.
-    CHECK(load_large.alloc_count <= 200);
-    CHECK(load_large.bytes_allocated <= 5000 * 36);
+    CHECK(save_ratio <= pc::IO_CSV_AnalogTimeSeries_save::max_bytes_ratio);
+    CHECK(load_ratio <= pc::IO_CSV_AnalogTimeSeries_load::max_bytes_ratio);
+    // Tight constant-factor budget sourced directly from @perf_alloc on IO::CSV::AnalogTimeSeries::load:
+    CHECK(load_large.alloc_count <= pc::IO_CSV_AnalogTimeSeries_load::max_allocs);
+    CHECK(load_large.bytes_allocated <= 5000 * pc::IO_CSV_AnalogTimeSeries_load::max_bytes_per_elem);
 }
 
 // =============================================================================
@@ -228,8 +227,8 @@ TEST_CASE("IO CSV PointData save and load allocate O(N) bytes",
             static_cast<double>(load_large.bytes_allocated) / static_cast<double>(load_small.bytes_allocated);
 
     INFO("save_ratio=" << save_ratio << ", load_ratio=" << load_ratio);
-    CHECK(save_ratio <= kMaxLinearBytesRatio);
-    CHECK(load_ratio <= kMaxLinearBytesRatio);
+    CHECK(save_ratio <= pc::IO_CSV_PointData_save::max_bytes_ratio);
+    CHECK(load_ratio <= pc::IO_CSV_PointData_load::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -281,8 +280,8 @@ TEST_CASE("IO CSV LineData single-file save and load allocate O(N) bytes",
             static_cast<double>(load_large.bytes_allocated) / static_cast<double>(load_small.bytes_allocated);
 
     INFO("save_ratio=" << save_ratio << ", load_ratio=" << load_ratio);
-    CHECK(save_ratio <= kMaxLinearBytesRatio);
-    CHECK(load_ratio <= kMaxLinearBytesRatio);
+    CHECK(save_ratio <= pc::IO_CSV_LineData_save::max_bytes_ratio);
+    CHECK(load_ratio <= pc::IO_CSV_LineData_load::max_bytes_ratio);
 }
 
 // @covers IO::CSV::MaskData::save
@@ -331,8 +330,8 @@ TEST_CASE("IO CSV MaskData RLE save and load allocate O(N) bytes",
             static_cast<double>(load_large.bytes_allocated) / static_cast<double>(load_small.bytes_allocated);
 
     INFO("save_ratio=" << save_ratio << ", load_ratio=" << load_ratio);
-    CHECK(save_ratio <= kMaxLinearBytesRatio);
-    CHECK(load_ratio <= kMaxLinearBytesRatio);
+    CHECK(save_ratio <= pc::IO_CSV_MaskData_save::max_bytes_ratio);
+    CHECK(load_ratio <= pc::IO_CSV_MaskData_load::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -374,7 +373,7 @@ TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N
     double const ev_ratio =
             static_cast<double>(load_ev_l.bytes_allocated) / static_cast<double>(load_ev_s.bytes_allocated);
     INFO("event load_ratio=" << ev_ratio);
-    CHECK(ev_ratio <= kMaxLinearBytesRatio);
+    CHECK(ev_ratio <= pc::IO_CSV_DigitalEventSeries_load::max_bytes_ratio);
 
     auto make_intervals = [](std::size_t n, EntityRegistry & registry) {
         std::vector<TimeFrameInterval> ivs;
@@ -404,7 +403,7 @@ TEST_CASE("IO CSV DigitalEventSeries and DigitalIntervalSeries load allocate O(N
     double const iv_ratio =
             static_cast<double>(load_iv_l.bytes_allocated) / static_cast<double>(load_iv_s.bytes_allocated);
     INFO("interval load_ratio=" << iv_ratio);
-    CHECK(iv_ratio <= kMaxLinearBytesRatio);
+    CHECK(iv_ratio <= pc::IO_CSV_DigitalIntervalSeries_load::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -455,8 +454,6 @@ TEST_CASE("End-to-end CSVLoader::load + DataManager::setData PointData allocatio
               << " allocs/point), bytes=" << stats.bytes_allocated << " (" << bytes_per_point
               << " bytes/point)");
 
-    // Ideal path (flat vector parse + move into PointData + EntityRegistry registration)
-    // should need ~3-4 allocs/point (time_ranges node + entity_to_index node + registry entry).
-    // Current path bounces vector -> std::map -> PointData + per-row stringstream + rebuildAllEntityIds.
-    CHECK(allocs_per_point <= 4.5);
+    // Ceiling sourced directly from @perf_alloc on IO::CSV::PointData::load.
+    CHECK(allocs_per_point <= pc::IO_CSV_PointData_load::max_allocs_per_elem);
 }

@@ -236,9 +236,10 @@ public:
      * @return Lazy view of ClockTicksIntervalWithId objects overlapping the range
      *
      * @pre series time frame must be set (@ref getTimeFrame() non-null)
+     * @perf_role DigitalIntervalSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
-    /// @perf_role{DigitalIntervalSeries::steady_query}
-    /// @perf_contract{O(log N + K) lazy range; zero heap allocations}
     [[nodiscard]] auto viewInRange(TimeFrameIndex start_index,
                                    TimeFrameIndex stop_index,
                                    TimeFrame const & source_time_frame) const {
@@ -291,8 +292,13 @@ public:
 
     // ========== Setters ==========
 
-    /// @perf_role{DigitalIntervalSeries::monotonic_append}
-    /// @perf_contract{O(N) bytes, <= O(N log N) time}
+    /**
+     * @brief Add a new interval to the series in sorted order.
+     *
+     * @perf_role DigitalIntervalSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes
+     */
     void addEvent(TimeFrameInterval new_interval);
 
     void addEvent(TimeFrameIndex start, TimeFrameIndex end);
@@ -514,8 +520,9 @@ public:
      * @param start Start time (inclusive)
      * @param end End time (inclusive)
      * @return Shared pointer to new view-based series
-     * @perf_role{DigitalIntervalSeries::zero_copy_view}
-     * @perf_contract{O(1) bytes; shares underlying owning storage}
+     * @perf_role DigitalIntervalSeries::zero_copy_view
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
      */
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,

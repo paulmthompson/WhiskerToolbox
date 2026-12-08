@@ -128,8 +128,9 @@ public:
      * 
      * @tparam R Range type (must satisfy std::ranges::input_range)
      * @param time_data_pairs Range of (TimeFrameIndex, TData) pairs
-     * @perf_role{RaggedTimeSeries::bulk_move_construct}
-     * @perf_contract{O(N) metadata; moves TData payloads without deep-copying}
+     * @perf_role RaggedTimeSeries::bulk_move_construct
+     * @perf_time N
+     * @perf_alloc max_bytes_per_elem=400
      * 
      * @example
      * ```cpp
@@ -520,8 +521,9 @@ public:
      * @param entity_ids Set of EntityIds to move
      * @param notify If true, both source and target will notify their observers after the operation
      * @return The number of entries actually moved
-     * @perf_role{RaggedTimeSeries::bulk_transfer}
-     * @perf_contract{O(N + K) time; moves TData payloads without deep-copying}
+     * @perf_role RaggedTimeSeries::bulk_transfer
+     * @perf_time N
+     * @perf_alloc max_bytes_per_elem=400
      */
     template<typename DerivedTarget>
     std::size_t moveByEntityIds(DerivedTarget & target,
@@ -933,9 +935,10 @@ public:
      * @param time The time to add the data at
      * @param data_to_add Vector of data to add (will be copied)
      * @param notify Whether to notify observers after the operation
+     * @perf_role RaggedTimeSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes linear_transfers
      */
-    /// @perf_role{RaggedTimeSeries::monotonic_append}
-    /// @perf_contract{O(N) bytes, <= O(N log N) time with EntityRegistry attached}
     void addAtTime(TimeFrameIndex time, std::vector<TData> const & data_to_add, NotifyObservers notify) {
         if (data_to_add.empty()) {
             return;
@@ -1048,8 +1051,13 @@ public:
     // ========== Time-based Getters ==========
 
 public:
-    /// @perf_role{RaggedTimeSeries::steady_query}
-    /// @perf_contract{O(log N) lazy view; zero heap allocations}
+    /**
+     * @brief Return a lazy view of data entries at a specific time index.
+     *
+     * @perf_role RaggedTimeSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
+     */
     [[nodiscard]] auto getAtTime(TimeFrameIndex time) const {
         auto [start, end] = _storage.getTimeRange(time);
         return std::views::iota(start, end) | std::views::transform([this](size_t idx) -> TData const & {

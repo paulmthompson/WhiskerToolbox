@@ -10,6 +10,7 @@
  *  - Zero-copy move construction of AnalogTimeSeries (Rule-of-Zero guard)
  */
 
+#include "PerfContracts.gen.hpp"
 #include "common/AllocationCounter.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -38,16 +39,18 @@ using wt_benchmark::CountedValue;
 using wt_benchmark::kAllocationCountingSupported;
 using wt_benchmark::measureAllocations;
 
+namespace pc = wt_benchmark::perf_contracts;
+
 namespace {
 
 // For a 10x input step:
 //   O(N)     -> ~10x
 //   O(N lgN) -> ~12-14x
 //   O(N^2)   -> ~100x
+// All numeric ceilings below are sourced directly from Doxygen @perf_alloc tags
+// via PerfContracts.gen.hpp (generated at build time by benchmark/perf_contracts.py).
 constexpr std::size_t kSmallN = 500;
 constexpr std::size_t kLargeN = 5000;
-constexpr double kMaxLinearBytesRatio = 16.0;
-constexpr double kMaxLinearTransferRatio = 16.0;
 
 }// namespace
 
@@ -82,8 +85,8 @@ TEST_CASE("OwningRaggedAnalogStorage::append monotonic times allocates O(N) byte
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio << ", allocs_ratio=" << allocs_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
-    CHECK(allocs_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_bytes_ratio);
+    CHECK(allocs_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_allocs_ratio);
 }
 
 // @covers RaggedAnalogStorage::monotonic_append
@@ -112,9 +115,9 @@ TEST_CASE("OwningRaggedAnalogStorage::append same-time entries uses O(log N) all
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    // 2 vectors * ~14 geometric doublings + 1 map node << 100 allocations at N=5000.
-    CHECK(large.alloc_count <= 100);
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    // 2 vectors * ~14 geometric doublings + 1 map node << max_same_time_allocs at N=5000.
+    CHECK(large.alloc_count <= pc::RaggedAnalogStorage_monotonic_append::max_same_time_allocs);
+    CHECK(bytes_ratio <= pc::RaggedAnalogStorage_monotonic_append::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -153,7 +156,7 @@ TEST_CASE("OwningRaggedStorage::append monotonic times scales O(N) in transfers 
             static_cast<double>(transfers_large) / static_cast<double>(transfers_small);
     INFO("transfers_small=" << transfers_small << ", transfers_large=" << transfers_large
                             << ", ratio=" << transfer_ratio);
-    CHECK(transfer_ratio <= kMaxLinearTransferRatio);
+    CHECK(transfer_ratio <= pc::RaggedTimeSeries_monotonic_append::max_transfer_ratio);
 
     if constexpr (kAllocationCountingSupported) {
         auto const small = measureAllocations([&] { return run_append(kSmallN); });
@@ -163,7 +166,7 @@ TEST_CASE("OwningRaggedStorage::append monotonic times scales O(N) in transfers 
                 static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
         INFO("bytes_small=" << small.bytes_allocated << ", bytes_large=" << large.bytes_allocated
                             << ", ratio=" << bytes_ratio);
-        CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+        CHECK(bytes_ratio <= pc::RaggedTimeSeries_monotonic_append::max_bytes_ratio);
     }
 }
 
@@ -194,7 +197,7 @@ TEST_CASE("OwningRaggedStorage::removeByEntityIds bulk removal scales O(N) in tr
 
     INFO("transfers_small=" << transfers_small << ", transfers_large=" << transfers_large
                             << ", ratio=" << ratio);
-    CHECK(ratio <= kMaxLinearTransferRatio);
+    CHECK(ratio <= pc::RaggedTimeSeries_bulk_remove::max_transfer_ratio);
 }
 
 // =============================================================================
@@ -227,7 +230,7 @@ TEST_CASE("OwningDigitalEventStorage::addEvent monotonic times allocates O(N) by
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::DigitalEventSeries_monotonic_append::max_bytes_ratio);
 }
 
 // @covers DigitalIntervalSeries::monotonic_append
@@ -257,7 +260,7 @@ TEST_CASE("OwningDigitalIntervalStorage::addInterval monotonic times allocates O
     INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::DigitalIntervalSeries_monotonic_append::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -282,7 +285,7 @@ TEST_CASE("AnalogTimeSeries move construction transfers vector without copying s
         INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                        << " (400 KB if deep-copied)");
         // Only O(1) storage-wrapper metadata should be allocated — never the 400 KB sample buffer.
-        CHECK(stats.bytes_allocated < 4096);
+        CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_bulk_move_construct::max_bytes);
     }
 }
 
@@ -323,7 +326,7 @@ TEST_CASE("PointData::addAtTime monotonic times allocates O(N) bytes",
     INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::RaggedTimeSeries_monotonic_append::max_bytes_ratio);
 }
 
 // @covers RaggedTimeSeries::monotonic_append
@@ -358,7 +361,7 @@ TEST_CASE("LineData::addAtTime monotonic times allocates O(N) bytes",
     INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::RaggedTimeSeries_monotonic_append::max_bytes_ratio);
 }
 
 // @covers RaggedTimeSeries::monotonic_append
@@ -393,7 +396,7 @@ TEST_CASE("MaskData::addAtTime monotonic times allocates O(N) bytes",
     INFO("N=" << kLargeN << " -> bytes=" << large.bytes_allocated);
     INFO("bytes_ratio=" << bytes_ratio);
 
-    CHECK(bytes_ratio <= kMaxLinearBytesRatio);
+    CHECK(bytes_ratio <= pc::RaggedTimeSeries_monotonic_append::max_bytes_ratio);
 }
 
 // =============================================================================
@@ -423,7 +426,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
         });
 
         INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
-        CHECK(stats.alloc_count == 0);
+        CHECK(stats.alloc_count <= pc::AnalogTimeSeries_steady_query::max_allocs);
     }
 
     SECTION("OwningRaggedStorage::getTimeRange repeated lookups") {
@@ -445,7 +448,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
         });
 
         INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
-        CHECK(stats.alloc_count == 0);
+        CHECK(stats.alloc_count <= pc::RaggedTimeSeries_steady_query::max_allocs);
     }
 
     SECTION("PointData::getAtTime lazy view iteration") {
@@ -470,7 +473,7 @@ TEST_CASE("Steady-state DataObjects queries perform zero heap allocations",
         });
 
         INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
-        CHECK(stats.alloc_count == 0);
+        CHECK(stats.alloc_count <= pc::RaggedTimeSeries_steady_query::max_allocs);
     }
 }
 
@@ -505,7 +508,7 @@ TEST_CASE("LineData bulk move-construction moves Line2D payloads without deep-co
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (160 KB+ if Line2D payloads are deep-copied)");
     // Metadata for 200 entries is ~25 KB; copying all 200 Line2D buffers pushes bytes > 180 KB.
-    CHECK(stats.bytes_allocated < 80'000);
+    CHECK(stats.bytes_allocated <= kLines * pc::RaggedTimeSeries_bulk_move_construct::max_bytes_per_elem);
 }
 
 // @covers AnalogTimeSeries::zero_copy_view
@@ -525,7 +528,7 @@ TEST_CASE("AnalogTimeSeries::createView allocates O(1) bytes without copying sam
 
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (320 KB+ if slice is copied)");
-    CHECK(stats.bytes_allocated < 4096);
+    CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
 }
 
 // @covers RaggedTimeSeries::bulk_transfer
@@ -566,6 +569,6 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
 
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (400-800 KB+ if Line2D payloads are deep-copied once or twice)");
-    // Moving pointers + metadata should stay well under 200 KB (double-copying 400 KB exceeds 800 KB).
-    CHECK(stats.bytes_allocated < 200'000);
+    // Moving pointers + metadata should stay well under budget (double-copying 400 KB exceeds 800 KB).
+    CHECK(stats.bytes_allocated <= kMoveCount * pc::RaggedTimeSeries_bulk_transfer::max_bytes_per_elem);
 }

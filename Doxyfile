@@ -283,8 +283,9 @@ TAB_SIZE               = 4
 # with the commands \{ and \} for these it is advised to use the version @{ and
 # @} or use a double escape (\\{ and \\})
 
-ALIASES                = "perf_role{1}=\par Performance Role:\n\1" \
-                         "perf_contract{1}=\par Performance Contract:\n\1"
+ALIASES                = "perf_role=@par Performance Role^^" \
+                         "perf_time=@par Time Complexity Contract^^" \
+                         "perf_alloc=@par Allocation Contract^^"
 
 # Set the OPTIMIZE_OUTPUT_FOR_C tag to YES if your project consists of C sources
 # only. Doxygen will then generate output that is more tailored for C. For

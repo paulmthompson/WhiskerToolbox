@@ -55,8 +55,9 @@ struct CSVTensorSaveFormat {
  * @param format Format options (delimiter, has_header)
  * @return Shared pointer to the loaded TensorData
  * @throws std::runtime_error on file or parse errors
- * @perf_role{IO::CSV::TensorData::load}
- * @perf_contract{O(N) bytes and <= O(N log N) time}
+ * @perf_role IO::CSV::TensorData::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(std::string const & filepath,
                                                       CSVTensorLoadFormat const & format = {});
@@ -69,8 +70,9 @@ DATAMANAGERIO_EXPORT std::shared_ptr<TensorData> load(std::string const & filepa
  * @param tensor Pointer to the TensorData to save (non-owning, caller retains ownership)
  * @param format Format options (delimiter, has_header, precision)
  * @return true on success
- * @perf_role{IO::CSV::TensorData::save}
- * @perf_contract{O(N) bytes and <= O(N log N) time}
+ * @perf_role IO::CSV::TensorData::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
                                TensorData const * tensor,

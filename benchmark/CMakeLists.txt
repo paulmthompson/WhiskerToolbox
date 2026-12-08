@@ -21,12 +21,29 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/benchmark)
 # ============================================================================
 
 if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
+    set(PERF_CONTRACTS_GENERATED_DIR "${CMAKE_BINARY_DIR}/benchmark/generated")
+    set(PERF_CONTRACTS_HEADER "${PERF_CONTRACTS_GENERATED_DIR}/PerfContracts.gen.hpp")
+
+    if(Python3_Interpreter_FOUND)
+        add_custom_target(generate_perf_contracts
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/perf_contracts.py
+                --generate-header ${PERF_CONTRACTS_HEADER}
+            BYPRODUCTS ${PERF_CONTRACTS_HEADER}
+            COMMENT "Syncing PerfContracts.gen.hpp from Doxygen @perf_alloc tags..."
+        )
+    endif()
+
     add_executable(benchmark_contracts
         common/AllocationHooks.cpp
         contracts/DataObjectsContracts.test.cpp
         contracts/IOContracts.test.cpp
         contracts/PlottingContracts.test.cpp
     )
+
+    if(TARGET generate_perf_contracts)
+        add_dependencies(benchmark_contracts generate_perf_contracts)
+    endif()
 
     target_link_libraries(benchmark_contracts PRIVATE
         Catch2::Catch2WithMain
@@ -49,6 +66,7 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
 
     target_include_directories(benchmark_contracts PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${PERF_CONTRACTS_GENERATED_DIR}"
     )
 
     if(ENABLE_DETAILED_TEST_DISCOVERY)
@@ -105,4 +123,19 @@ if(Python3_Interpreter_FOUND)
         COMMENT "Running asymptotic complexity benchmarks and verifying Big-O contracts..."
         USES_TERMINAL
     )
+
+    if(TARGET benchmark_contracts)
+        add_custom_target(benchmark_report
+            COMMAND $<TARGET_FILE:benchmark_contracts>
+                --reporter xml::out=${CMAKE_BINARY_DIR}/benchmark/contracts_results.xml
+                || true
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/audit_coverage.py
+                --contracts-xml ${CMAKE_BINARY_DIR}/benchmark/contracts_results.xml
+                --scaling-json ${CMAKE_BINARY_DIR}/benchmark/scaling_results.json
+            DEPENDS benchmark_contracts
+            COMMENT "Generating live DataObjects & IO performance contract scorecard..."
+            USES_TERMINAL
+        )
+    endif()
 endif()
