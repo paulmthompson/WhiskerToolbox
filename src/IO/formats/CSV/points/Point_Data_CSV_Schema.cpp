@@ -35,6 +35,10 @@ ParameterSchema getDLCPointLoaderSchema() {
                 "0-based column index for the frame number column";
         requireField(schema, "likelihood_threshold").tooltip =
                 "Minimum likelihood to keep a sample when likelihood columns exist; bodyparts without likelihood are still loaded";
+        requireField(schema, "all_bodyparts").tooltip =
+                "When true (and bodypart is empty), import all bodyparts in the file as separate PointData series";
+        requireField(schema, "bodypart").tooltip =
+                "Specific bodypart name to import; leave empty to import all bodyparts (or the first bodypart when all_bodyparts is unchecked)";
         requireField(schema, "height").tooltip =
                 "Image height in pixels (used for coordinate normalization)";
         requireField(schema, "width").tooltip =

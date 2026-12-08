@@ -1,8 +1,6 @@
 #ifndef DIGITAL_INTERVAL_SERIES_BINARY_HPP
 #define DIGITAL_INTERVAL_SERIES_BINARY_HPP
 
-#include "datamanagerio_export.h"
-
 #include "Binary_Digital_Load_Format.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -16,7 +14,7 @@ class DigitalIntervalSeries;
 /**
  * @brief Load digital interval series data from a binary file using path-free format options.
  */
-DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> loadBinaryIntervals(
+std::vector<TimeFrameInterval> loadBinaryIntervals(
         std::string const & filepath,
         BinaryDigitalLoadFormat const & format = {});
 
@@ -26,7 +24,7 @@ DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> loadBinaryIntervals(
  * @perf_time NlgN
  * @perf_alloc linear_bytes
  */
-DATAMANAGERIO_EXPORT std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(
+std::shared_ptr<DigitalIntervalSeries> loadIntoDigitalIntervalSeries(
         std::string const & filepath,
         BinaryDigitalLoadFormat const & format = {});
 

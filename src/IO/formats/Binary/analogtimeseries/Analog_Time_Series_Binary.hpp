@@ -5,8 +5,6 @@
 #ifndef ANALOG_TIME_SERIES_LOADER_HPP
 #define ANALOG_TIME_SERIES_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 
 #include <cstddef>
@@ -62,14 +60,14 @@ struct BinaryAnalogLoadResult {
  * @perf_time NlgN
  * @perf_alloc linear_bytes max_bytes_per_elem=10
  */
-DATAMANAGERIO_EXPORT std::vector<std::shared_ptr<AnalogTimeSeries>> load(
+std::vector<std::shared_ptr<AnalogTimeSeries>> load(
         std::string const & filepath,
         BinaryAnalogLoadFormat const & format = {});
 
 /**
  * @brief Load binary analog data with optional tensor-backed storage using path-free format options.
  */
-DATAMANAGERIO_EXPORT BinaryAnalogLoadResult loadTensorBacked(
+BinaryAnalogLoadResult loadTensorBacked(
         std::string const & filepath,
         BinaryAnalogLoadFormat const & format = {});
 

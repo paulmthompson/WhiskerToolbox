@@ -2,10 +2,7 @@
 
 find_package(nlohmann_json CONFIG REQUIRED)
 
-# ── Interface library for headers shared between DataManagerIO and format plugins ──
-# This provides IFormatLoader, DataLoader, SaverInfo, IOFormats without any
-# export macros, breaking the circular dependency between DataManagerIO and its
-# plugin shared libraries.
+# ── Interface library for core IO headers shared across format sub-libraries ──
 add_library(DataManagerIO_Core INTERFACE)
 
 target_include_directories(DataManagerIO_Core INTERFACE
@@ -96,29 +93,10 @@ set(IO_CORE_SOURCES
 )
 
 
-add_library(DataManagerIO SHARED ${IO_CORE_SOURCES})
-
-include(GenerateExportHeader)
-
-set_target_properties(DataManagerIO
-    PROPERTIES
-    WINDOWS_EXPORT_ALL_SYMBOLS OFF
-)
-
-generate_export_header(DataManagerIO
-                       EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_export.h)
+add_library(DataManagerIO STATIC ${IO_CORE_SOURCES})
 
 target_include_directories(DataManagerIO PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/..
-    PUBLIC
-    ${CMAKE_CURRENT_BINARY_DIR} # For generated export header
-)
-
-target_sources(
-  DataManagerIO PUBLIC
-    FILE_SET HEADERS
-    BASE_DIRS ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES ${CMAKE_CURRENT_BINARY_DIR}/datamanagerio_export.h
 )
 
 
@@ -203,30 +181,8 @@ endif()
 
 set_target_compiler_warnings(DataManagerIO)
 
-# Prevent static-archive symbols (e.g. TimeFrame) from leaking into the .so
-target_link_options(DataManagerIO PRIVATE
-    $<$<CXX_COMPILER_ID:Clang,GNU>:LINKER:--exclude-libs,ALL>)
-
-# Conditionally define preprocessor macros based on actual library availability
-if(ENABLE_CAPNPROTO)
-
-endif()
-
-if(ENABLE_HDF5)
-
-endif()
-
-if(ENABLE_OPENCV)
-
-endif()
-
-
-# Set properties
 set_target_properties(DataManagerIO PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
 enable_whiskertoolbox_pch(DataManagerIO)

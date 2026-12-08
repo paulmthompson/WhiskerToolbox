@@ -187,3 +187,67 @@ endif()
 set_target_compiler_warnings(ExportLoadConfigDialog_test)
 
 enable_whiskertoolbox_shared_test_pch(ExportLoadConfigDialog_test)
+
+# === Schema -> AutoParamWidget -> LoadData -> LoadConfigBuilder Contract Tests ===
+add_executable(SchemaLoadContract_test
+    SchemaLoadContract.test.cpp
+)
+
+target_link_libraries(SchemaLoadContract_test
+    PRIVATE
+        Catch2::Catch2WithMain
+        Qt6::Test
+        Qt6::Widgets
+        Qt6::Core
+        AutoParamWidget
+        Commands
+        DataManager
+        DataManagerIO
+        WhiskerToolbox::AnalogTimeSeries
+        WhiskerToolbox::DigitalTimeSeries
+        WhiskerToolbox::LineData
+        WhiskerToolbox::MaskData
+        WhiskerToolbox::PointData
+        WhiskerToolbox::TensorData
+        WhiskerToolbox::TimeFrame
+        reflectcpp::reflectcpp
+)
+
+if(ENABLE_HDF5)
+    find_package(HDF5 COMPONENTS CXX REQUIRED)
+    if(APPLE)
+        target_link_libraries(SchemaLoadContract_test PRIVATE hdf5::hdf5-static hdf5::hdf5_cpp-static)
+    else()
+        target_link_libraries(SchemaLoadContract_test PRIVATE hdf5::hdf5-shared hdf5::hdf5_cpp-shared)
+    endif()
+    target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_HDF5)
+endif()
+
+if(ENABLE_CAPNPROTO)
+    target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_CAPNPROTO)
+endif()
+
+if(ENABLE_OPENCV)
+    target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_OPENCV)
+endif()
+
+target_include_directories(SchemaLoadContract_test PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(SchemaLoadContract_test
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
+    )
+else()
+    add_test(NAME SchemaLoadContract_test_all
+        COMMAND SchemaLoadContract_test
+    )
+    set_property(TEST SchemaLoadContract_test_all
+        PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen")
+endif()
+
+set_target_compiler_warnings(SchemaLoadContract_test)
+
+enable_whiskertoolbox_shared_test_pch(SchemaLoadContract_test)

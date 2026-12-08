@@ -5,8 +5,6 @@
 #ifndef FILENAME_TIME_FRAME_LOADER_HPP
 #define FILENAME_TIME_FRAME_LOADER_HPP
 
-#include "datamanagerio_export.h"
-
 #include "IO/core/IFormatLoader.hpp"
 
 #include <string>
@@ -33,7 +31,7 @@ struct FilenameTimeFrameLoadFormat {
 /**
  * @brief Format loader that extracts a TimeFrame from numerical tokens in directory filenames.
  */
-class DATAMANAGERIO_EXPORT FilenameTimeFrameLoader final : public IFormatLoader {
+class FilenameTimeFrameLoader final : public IFormatLoader {
 public:
     FilenameTimeFrameLoader() = default;
     ~FilenameTimeFrameLoader() override = default;

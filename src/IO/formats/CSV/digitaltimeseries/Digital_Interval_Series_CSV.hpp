@@ -1,8 +1,6 @@
 #ifndef DIGITAL_INTERVAL_SERIES_CSV_HPP
 #define DIGITAL_INTERVAL_SERIES_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
@@ -11,7 +9,7 @@
 
 class DigitalIntervalSeries;
 
-DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load_digital_series_from_csv(std::string const & filename, char delimiter = ' ');
+std::vector<TimeFrameInterval> load_digital_series_from_csv(std::string const & filename, char delimiter = ' ');
 
 /**
  * @brief Path-free format options for loading DigitalIntervalSeries from a CSV file.
@@ -45,7 +43,7 @@ struct CSVIntervalSaveFormat {
  * @perf_time NlgN
  * @perf_alloc linear_bytes
  */
-DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(
+std::vector<TimeFrameInterval> load(
         std::string const & filepath,
         CSVIntervalLoadFormat const & format = {});
 
@@ -65,8 +63,8 @@ DATAMANAGERIO_EXPORT std::vector<TimeFrameInterval> load(
  * @perf_time NlgN
  * @perf_alloc linear_bytes
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               DigitalIntervalSeries const * interval_data,
-                               CSVIntervalSaveFormat const & format = {});
+bool save(std::string const & filepath,
+          DigitalIntervalSeries const * interval_data,
+          CSVIntervalSaveFormat const & format = {});
 
 #endif// DIGITAL_INTERVAL_SERIES_CSV_HPP

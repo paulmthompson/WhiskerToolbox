@@ -1,8 +1,6 @@
 #ifndef HDF5_FORMAT_LOADER_HPP
 #define HDF5_FORMAT_LOADER_HPP
 
-#include "datamanagerio_hdf5_export.h"
-
 #include "../../core/IFormatLoader.hpp"
 
 /**
@@ -11,7 +9,7 @@
  * This loader provides HDF5 loading capability for MaskData, LineData,
  * DigitalEventSeries, DigitalIntervalSeries, AnalogTimeSeries, and TimeFrame.
  */
-class DATAMANAGERIO_HDF5_EXPORT HDF5FormatLoader : public IFormatLoader {
+class HDF5FormatLoader : public IFormatLoader {
 public:
     HDF5FormatLoader() = default;
     ~HDF5FormatLoader() override = default;

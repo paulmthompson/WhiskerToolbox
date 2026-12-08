@@ -15,8 +15,6 @@
 #ifndef MASK_DATA_CSV_HPP
 #define MASK_DATA_CSV_HPP
 
-#include "datamanagerio_export.h"
-
 #include "CoreGeometry/masks.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -56,7 +54,7 @@ struct CSVMaskRLESaveFormat {
  * @perf_time NlgN
  * @perf_alloc linear_bytes
  */
-DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, std::vector<Mask2D>> load(
+std::map<TimeFrameIndex, std::vector<Mask2D>> load(
         std::string const & filepath,
         CSVMaskRLELoadFormat const & format = {});
 
@@ -67,9 +65,9 @@ DATAMANAGERIO_EXPORT std::map<TimeFrameIndex, std::vector<Mask2D>> load(
  * @perf_time NlgN
  * @perf_alloc linear_bytes
  */
-DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
-                               MaskData const * mask_data,
-                               CSVMaskRLESaveFormat const & format = {});
+bool save(std::string const & filepath,
+          MaskData const * mask_data,
+          CSVMaskRLESaveFormat const & format = {});
 
 /**
  * @brief Encode a Mask2D into RLE triplets string
@@ -82,7 +80,7 @@ DATAMANAGERIO_EXPORT bool save(std::string const & filepath,
  * @param rle_delimiter Delimiter between values in the RLE string
  * @return RLE-encoded string
  */
-DATAMANAGERIO_EXPORT std::string encode_mask_rle(Mask2D const & mask, std::string const & rle_delimiter = ",");
+std::string encode_mask_rle(Mask2D const & mask, std::string const & rle_delimiter = ",");
 
 /**
  * @brief Decode an RLE triplets string into a Mask2D
@@ -94,6 +92,6 @@ DATAMANAGERIO_EXPORT std::string encode_mask_rle(Mask2D const & mask, std::strin
  * @param rle_delimiter Delimiter between values in the RLE string
  * @return Decoded Mask2D
  */
-DATAMANAGERIO_EXPORT Mask2D decode_mask_rle(std::string const & rle_str, std::string const & rle_delimiter = ",");
+Mask2D decode_mask_rle(std::string const & rle_str, std::string const & rle_delimiter = ",");
 
 #endif// MASK_DATA_CSV_HPP

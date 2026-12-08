@@ -1,8 +1,6 @@
 #ifndef CAPNPROTO_FORMAT_LOADER_HPP
 #define CAPNPROTO_FORMAT_LOADER_HPP
 
-#include "datamanagerio_capnproto_export.h"
-
 #include "../../core/IFormatLoader.hpp"
 
 /**
@@ -11,7 +9,7 @@
  * This loader provides CapnProto/binary loading capability for LineData and other data types.
  * It wraps the existing CapnProto loading functionality.
  */
-class DATAMANAGERIO_CAPNPROTO_EXPORT CapnProtoFormatLoader : public IFormatLoader {
+class CapnProtoFormatLoader : public IFormatLoader {
 public:
     CapnProtoFormatLoader() = default;
     ~CapnProtoFormatLoader() override = default;
