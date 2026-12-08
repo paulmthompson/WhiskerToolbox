@@ -48,7 +48,9 @@ add_library(WhiskerToolbox::ImportPreview_Core ALIAS ImportPreview_Core)
 enable_whiskertoolbox_shared_pch(ImportPreview_Core)
 
 # ── Container Discovery Plugins ─────────────────────────────────────────────
-# Step 2.4: if(ENABLE_HDF5) add_subdirectory(HDF5) endif()
+if (ENABLE_HDF5)
+    add_subdirectory(HDF5)
+endif()
 
 # ── ImportPreview_Registration ──────────────────────────────────────────────
 add_library(ImportPreview_Registration STATIC
@@ -60,6 +62,17 @@ target_link_libraries(ImportPreview_Registration
     PUBLIC
         WhiskerToolbox::ImportPreview_Core
 )
+
+if (ENABLE_HDF5)
+    target_link_libraries(ImportPreview_Registration
+        PRIVATE
+            WhiskerToolbox::ImportPreview_HDF5
+    )
+    target_compile_definitions(ImportPreview_Registration
+        PRIVATE
+            ENABLE_HDF5
+    )
+endif()
 
 target_include_directories(ImportPreview_Registration
     PUBLIC

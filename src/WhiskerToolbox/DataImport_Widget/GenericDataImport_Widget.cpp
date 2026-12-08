@@ -186,7 +186,7 @@ void GenericDataImport_Widget::_buildUi() {
     // === Shell Header ===
     _header_form = new QFormLayout();
     _header_form->setContentsMargins(0, 0, 0, 0);
-    _header_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    _header_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     _data_key_edit = new QLineEdit(this);
     _data_key_edit->setText(defaultKeyForType(_dm_data_type));
@@ -200,6 +200,7 @@ void GenericDataImport_Widget::_buildUi() {
 
     _time_key_label = new QLabel(tr("Time Frame:"), this);
     _time_key_combo = new QComboBox(this);
+    _time_key_combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     _time_key_combo->setToolTip(tr("TimeFrame clock to associate with the imported data"));
     _header_form->addRow(_time_key_label, _time_key_combo);
     if (_dm_data_type == DM_DataType::Time) {
@@ -207,6 +208,7 @@ void GenericDataImport_Widget::_buildUi() {
     }
 
     _format_combo = new QComboBox(this);
+    _format_combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     _format_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     _format_combo->setMinimumContentsLength(16);
     _format_combo->setToolTip(tr("File format registered in LoaderRegistry"));

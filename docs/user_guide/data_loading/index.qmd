@@ -21,17 +21,20 @@ The **Data Import Widget** provides a unified interface for loading `TimeFrame` 
 - **Type Selection**: Choose `Time Frame`, `Analog Time Series`, `Digital Event Series`, `Digital Interval Series`, `Line Data`, `Mask Data`, `Point Data`, or `Tensor Data`
 - **Time Frame Clock Selection**: Associate imported data with any loaded `TimeFrame` clock (kept automatically synchronized as new clocks are loaded)
 - **Format Selection**: Dynamically lists all registered formats for the selected type (CSV, Multi-File CSV, Binary, HDF5, CapnProto, OpenCV images, NumPy, Spike2, etc.) with auto-generated format options
+- **Dry-Run Data Preview ("Test Parameters")**: Click **Test Parameters** in the right-hand properties panel to run the loader with your current settings without modifying the `DataManager` or recording a command. The parsed data object(s) appear immediately in the center **Data Import Preview** pane using the same interactive table views as the Data Inspector (including a selector for multi-object batch imports).
+- **HDF5 Container Explorer (Source Structure Tab)**: When importing HDF5 files, a **Source Structure** tab appears automatically in the center preview pane showing the file's group/dataset hierarchy, a lazy hyperslab table preview for inspecting raw datasets, and right-click / quick-assign buttons to populate loader dataset-key fields (`frame_key`, `x_key`, `y_key`, `data_key`, etc.) directly.
 - **Scaling Options**: Apply coordinate scaling for spatial data types (`Points`, `Lines`, `Masks`) via a recorded `ChangeImageSize` command
-- **Automatic Command Recording**: Every import and scaling action is recorded in **Modules → Command Log** so your session can be saved and replayed
+- **Automatic Command Recording & Export**: Every import and scaling action is recorded in **Modules → Command Log** and can be saved as a portable JSON configuration via **Export Load Config...**
 
 ### Workflow
 
-1. Open the widget via **File → Import Data**
+1. Open the widget via **File → Import Data** (opens the properties form on the right and the live **Data Import Preview** pane in the center)
 2. Select your data type from the dropdown (import a **Time Frame** first if your signals use a custom clock)
 3. Enter a **Data Key**, select the target **Time Frame** (for non-TimeFrame data), and choose the **Format**
-4. Click **Browse...** to select the input file or directory and configure format-specific options
-5. Optionally enable coordinate scaling for spatial types (`Points`, `Lines`, `Masks`)
-6. Click **Load Data** to import into the DataManager
+4. Click **Browse...** to select the input file or directory and configure format-specific options (for HDF5 files, use the **Source Structure** tab to inspect datasets and assign key paths)
+5. Click **Test Parameters** to verify the parsed data in the **Data Preview** tab before committing
+6. Optionally enable coordinate scaling for spatial types (`Points`, `Lines`, `Masks`)
+7. Click **Load Data** to import into the DataManager
 
 ::: {.callout-tip}
 ## Passive Type Awareness

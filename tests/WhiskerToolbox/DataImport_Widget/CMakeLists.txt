@@ -89,6 +89,7 @@ target_link_libraries(GenericDataImport_Widget_test
         DataImport_Widget
         DataManager
         DataManagerIO
+        LayoutTesting
         Scaling_Widget
         WhiskerToolbox::DataViews
         WhiskerToolbox::ImportPreview_Core

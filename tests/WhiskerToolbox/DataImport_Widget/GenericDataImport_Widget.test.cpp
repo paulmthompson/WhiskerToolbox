@@ -19,6 +19,7 @@
 #include "IO/core/LoaderRegistry.hpp"
 #include "ImportPreview/IImportPreviewPanel.hpp"
 #include "ImportPreview/ImportPreviewRegistry.hpp"
+#include "LayoutTesting/LayoutSanityChecker.hpp"
 #include "Points/Point_Data.hpp"
 #include "Scaling_Widget/Scaling_Widget.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -460,4 +461,60 @@ TEST_CASE("DataImportWidgetModule registers Center View + Right Properties split
 
     delete instance.view;
     delete instance.properties;
+}
+
+TEST_CASE("DataImport_Widget and DataImportViewWidget pass LayoutSanityChecker",
+          "[DataImport_Widget][DataImportViewWidget][Layout]") {
+    registerInternalLoaders();
+    auto dm = std::make_shared<DataManager>();
+    auto state = std::make_shared<DataImportWidgetState>();
+    SelectionContext selection_context;
+    commands::CommandRecorder recorder;
+
+    auto significantViolations = [](QWidget * root) {
+        auto all = LayoutSanityChecker::getViolations(root);
+        std::erase_if(all, [](LayoutViolation const & v) {
+            return v.severity == LayoutViolation::Severity::Info ||
+                   v.className == QStringLiteral("QHeaderView");
+        });
+        return all;
+    };
+
+    // Right-dock properties widget at realistic width/height
+    DataImport_Widget props(state, dm, &selection_context, nullptr, &recorder);
+    state->setSelectedImportType(QStringLiteral("PointData"));
+    props.resize(420, 720);
+    props.show();
+    QApplication::processEvents();
+
+    auto const props_violations = significantViolations(&props);
+    for (auto const & v: props_violations) {
+        UNSCOPED_INFO("DataImport_Widget violation: " << v.widgetPath.toStdString()
+                                                      << " - " << v.description.toStdString()
+                                                      << " (actual: " << v.actual.width() << "x" << v.actual.height()
+                                                      << ", expected: " << v.expected.width() << "x" << v.expected.height() << ")");
+    }
+    CHECK(props_violations.empty());
+
+    // Center-zone preview view populated with a detached PointData preview
+    DataImportViewWidget view;
+    auto pts = std::make_shared<PointData>();
+    pts->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0F, 20.0F}, NotifyObservers::No);
+    pts->addAtTime(TimeFrameIndex(1), Point2D<float>{30.0F, 40.0F}, NotifyObservers::No);
+    std::vector<LoadResult> items;
+    items.emplace_back(LoadedDataVariant{pts}, "preview_points");
+    view.showTestResult(DM_DataType::Points, BatchLoadResult::fromVector(std::move(items)));
+
+    view.resize(760, 560);
+    view.show();
+    QApplication::processEvents();
+
+    auto const view_violations = significantViolations(&view);
+    for (auto const & v: view_violations) {
+        UNSCOPED_INFO("DataImportViewWidget violation: " << v.widgetPath.toStdString()
+                                                         << " - " << v.description.toStdString()
+                                                         << " (actual: " << v.actual.width() << "x" << v.actual.height()
+                                                         << ", expected: " << v.expected.width() << "x" << v.expected.height() << ")");
+    }
+    CHECK(view_violations.empty());
 }

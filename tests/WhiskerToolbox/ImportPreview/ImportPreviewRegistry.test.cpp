@@ -197,6 +197,16 @@ TEST_CASE("registerImportPreviewPanels is idempotent", "[ImportPreview][Registra
     CHECK_FALSE(registry.hasPreviewFor("binary"));
     CHECK_FALSE(registry.hasPreviewFor("numpy"));
 
+#ifdef ENABLE_HDF5
+    CHECK(registry.hasPreviewFor("hdf5"));
+    CHECK(registry.panelIdFor("hdf5").value_or("") == "hdf5");
+    auto hdf5_panel = std::unique_ptr<ImportPreview::IImportPreviewPanel>(
+            registry.createPreviewFor("hdf5"));
+    CHECK(hdf5_panel != nullptr);
+#else
+    CHECK_FALSE(registry.hasPreviewFor("hdf5"));
+#endif
+
     ImportPreview::registerImportPreviewPanels();
     auto const after_second = registry.registeredFormats();
     CHECK(after_first == after_second);
