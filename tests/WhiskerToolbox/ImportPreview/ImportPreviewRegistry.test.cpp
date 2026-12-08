@@ -186,11 +186,24 @@ TEST_CASE("ImportPreviewRegistry re-registration replaces stale aliases and unre
     CHECK(registry.hasPreviewFor("uint16"));
 }
 
-TEST_CASE("registerImportPreviewPanels is idempotent", "[ImportPreview][Registration]") {
+TEST_CASE("registerImportPreviewPanels registers lightweight discovery panels idempotently",
+          "[ImportPreview][Registration]") {
     RegistryResetGuard const guard;
     ImportPreview::registerImportPreviewPanels();
-    auto const after_first = ImportPreview::ImportPreviewRegistry::instance().registeredFormats();
+    auto const & registry = ImportPreview::ImportPreviewRegistry::instance();
+    auto const after_first = registry.registeredFormats();
+
+    CHECK(registry.hasPreviewFor("csv"));
+    CHECK(registry.hasPreviewFor("dlc_csv"));
+    CHECK(registry.hasPreviewFor("csv_binary_state"));
+    CHECK(registry.hasPreviewFor("multi_column_binary"));
+    CHECK_FALSE(registry.hasPreviewFor("binary"));
+    CHECK_FALSE(registry.hasPreviewFor("numpy"));
+
+    CHECK(registry.panelIdFor("csv").value_or("") == "csv");
+    CHECK(registry.panelIdFor("dlc_csv").value_or("") == "csv");
+
     ImportPreview::registerImportPreviewPanels();
-    auto const after_second = ImportPreview::ImportPreviewRegistry::instance().registeredFormats();
+    auto const after_second = registry.registeredFormats();
     CHECK(after_first == after_second);
 }

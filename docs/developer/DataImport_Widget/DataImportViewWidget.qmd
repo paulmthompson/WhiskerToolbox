@@ -1,0 +1,31 @@
+---
+title: "DataImportViewWidget"
+description: "Center-zone two-tab preview workspace pairing format-specific source inspection with DataViews dry-run previews"
+---
+
+## Overview
+
+`DataImportViewWidget` (`src/WhiskerToolbox/DataImport_Widget/DataImportViewWidget.hpp` / `.cpp`) is the `Zone::Center` view widget paired with the `Zone::Right` `DataImport_Widget` properties panel in `DataImportWidgetModule::registerTypes()`.
+
+It keeps **Data Preview** (`DataViews`) as the primary view for every format and shows an optional **Source Structure** tab only when the active format registers a discovery panel:
+
+1. **Tab 0 (Primary) — Data Preview ($O(N)$ — DataObject-Owned, Format-Agnostic):**
+   - Always visible and focused by default for formats without a discovery panel (`binary`, `numpy`, `capnproto`, `spike2`, `opencv`, etc.).
+   - Triggered when the user clicks **Test Parameters** in the Right properties dock (`testResultReady(DM_DataType, BatchLoadResult)`).
+   - Renders the dry-run object(s) through `ViewFactory::createView(item_type, /*data_manager=*/nullptr)` + `BaseDataView::setDataObjectFromVariant(...)` from the shared `DataViews` static library without mutating `DataManager` or `CommandRecorder`.
+   - Displays a **Series / Object** selector bar whenever a batch loader returns multiple objects (e.g., DLC bodyparts or multi-channel binary analog + backing tensor), dynamically matching each item's `BaseDataView` to its actual `LoadedDataVariant` type.
+2. **Tab 1 (Conditional) — Source Structure (`IImportPreviewPanel`, shown only when registered):**
+   - Hidden via `QTabWidget::setTabVisible(1, false)` whenever `ImportPreviewRegistry::instance().panelIdFor(format)` is empty (no dead placeholder tab).
+   - When a discovery panel is registered (e.g., CSV raw-head peek, Directory file/regex matcher, HDF5 group/dataset tree), lazily constructs and caches one `IImportPreviewPanel *` per logical `panel_id`, forwards debounced `ImportPreviewContext` snapshots (`filepath`, `data_type`, `format`, `ParameterSchema`, `format_options`), and relays `suggestedParametersChanged(patch)` back to `DataImport_Widget::applySuggestedParameters(patch)`.
+
+## Signal Wiring (`DataImportWidgetRegistration`)
+
+- `DataImport_Widget::previewContextChanged` → `DataImportViewWidget::updateSourcePreview`
+- `DataImport_Widget::testResultReady` → `DataImportViewWidget::showTestResult`
+- `DataImport_Widget::testFailed` → `DataImportViewWidget::showTestError`
+- `DataImport_Widget::clearPreviewRequested` → `DataImportViewWidget::clearPreview`
+- `DataImportViewWidget::suggestedParametersChanged` → `DataImport_Widget::applySuggestedParameters`
+
+## Tests
+
+Covered in `tests/WhiskerToolbox/DataImport_Widget/GenericDataImport_Widget.test.cpp` (`ctest --preset my-clang-release -R GenericDataImport_Widget_test_all`), including mock `IImportPreviewPanel` caching with `ParameterSchema`, two-way suggestion merging, dry-run `PointTableView` rendering, batch object switching, error handling, and `EditorRegistry` split registration.

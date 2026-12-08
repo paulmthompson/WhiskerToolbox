@@ -5,12 +5,15 @@
  * @file DataImportViewWidget.hpp
  * @brief Center-zone two-tab preview workspace for DataImportWidget.
  *
- * Hosts two orthogonal preview layers:
- *  - Tab 0 ("Source File"): Format-owned, live/lazy IImportPreviewPanel plugins
- *    resolved from ImportPreviewRegistry (O(M) across file formats).
- *  - Tab 1 ("Data Preview"): DataObject-owned, format-agnostic BaseDataView widgets
+ * Hosts Data Preview (DataViews) as the primary Center view for every format,
+ * plus an optional Source Structure tab shown only when the active format has
+ * a registered discovery panel in ImportPreviewRegistry (e.g., HDF5 tree, CSV
+ * raw head, or Directory file/regex matcher):
+ *  - Tab 0 ("Data Preview"): DataObject-owned, format-agnostic BaseDataView widgets
  *    created via ViewFactory (O(N) across DM_DataType), bound directly to dry-run
  *    results from "Test Parameters" without mutating DataManager.
+ *  - Tab 1 ("Source Structure", conditional): Lightweight pre-load discovery panel
+ *    from ImportPreviewRegistry, hidden when the active format does not need one.
  */
 
 #include "DataTypeEnum/DM_DataType.hpp"
@@ -44,23 +47,29 @@ class DataImportViewWidget : public QWidget {
     Q_OBJECT
 
 public:
+    static constexpr int kDataPreviewTabIndex = 0;
+    static constexpr int kSourcePreviewTabIndex = 1;
+
     explicit DataImportViewWidget(QWidget * parent = nullptr);
     ~DataImportViewWidget() override;
 
     // === Introspection & Testing Accessors ===
 
-    /// Currently active source-file IImportPreviewPanel (or nullptr if placeholder is shown).
+    /// Currently active source-structure IImportPreviewPanel (or nullptr if none/hidden).
     [[nodiscard]] ImportPreview::IImportPreviewPanel * activePreviewPanel() const {
         return _active_preview_panel;
     }
 
-    /// Whether a concrete source-file preview panel is currently displayed on Tab 0.
+    /// Whether the conditional Source Structure tab is visible for the active format.
+    [[nodiscard]] bool isSourceTabVisible() const;
+
+    /// Whether a concrete source-structure preview panel is currently populated and active.
     [[nodiscard]] bool isSourcePreviewActive() const;
 
-    /// Currently displayed detached BaseDataView on Tab 1 (or nullptr if none).
+    /// Currently displayed detached BaseDataView on Tab 0 (or nullptr if none).
     [[nodiscard]] BaseDataView * activeDataView() const { return _active_data_view.get(); }
 
-    /// Main two-tab widget ("Source File" = index 0, "Data Preview" = index 1).
+    /// Main tab widget ("Data Preview" = index 0, conditional "Source Structure" = index 1).
     [[nodiscard]] QTabWidget * tabWidget() const { return _tabs; }
 
     /// Number of objects available in the last successful dry-run BatchLoadResult.

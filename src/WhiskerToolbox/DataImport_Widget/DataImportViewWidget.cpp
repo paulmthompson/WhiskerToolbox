@@ -73,25 +73,7 @@ void DataImportViewWidget::_buildUi() {
     _tabs->setObjectName(QStringLiteral("importPreviewTabs"));
     root_layout->addWidget(_tabs);
 
-    // --- Tab 0: Source File (format-owned, O(M)) ---
-    auto * source_tab = new QWidget(_tabs);
-    auto * source_layout = new QVBoxLayout(source_tab);
-    source_layout->setContentsMargins(4, 4, 4, 4);
-    source_layout->setSpacing(0);
-
-    _source_stack = new QStackedWidget(source_tab);
-    _source_placeholder = new QLabel(
-            tr("Select a file or directory in Data Import to preview its raw structure."),
-            _source_stack);
-    _source_placeholder->setAlignment(Qt::AlignCenter);
-    _source_placeholder->setWordWrap(true);
-    _source_stack->addWidget(_source_placeholder);
-    _source_stack->setCurrentWidget(_source_placeholder);
-
-    source_layout->addWidget(_source_stack);
-    _tabs->addTab(source_tab, tr("Source File"));
-
-    // --- Tab 1: Data Preview (DataObject-owned, O(N) via DataViews) ---
+    // --- Tab 0 (Primary): Data Preview (DataObject-owned, O(N) via DataViews) ---
     _data_tab = new QWidget(_tabs);
     auto * data_layout = new QVBoxLayout(_data_tab);
     data_layout->setContentsMargins(6, 6, 6, 6);
@@ -131,10 +113,35 @@ void DataImportViewWidget::_buildUi() {
 
     data_layout->addLayout(_data_view_container, /*stretch=*/1);
     _tabs->addTab(_data_tab, tr("Data Preview"));
+
+    // --- Tab 1 (Conditional): Source Structure (only shown for formats with a discovery panel) ---
+    auto * source_tab = new QWidget(_tabs);
+    auto * source_layout = new QVBoxLayout(source_tab);
+    source_layout->setContentsMargins(4, 4, 4, 4);
+    source_layout->setSpacing(0);
+
+    _source_stack = new QStackedWidget(source_tab);
+    _source_placeholder = new QLabel(
+            tr("Select a file or directory in Data Import to inspect its structure."),
+            _source_stack);
+    _source_placeholder->setAlignment(Qt::AlignCenter);
+    _source_placeholder->setWordWrap(true);
+    _source_stack->addWidget(_source_placeholder);
+    _source_stack->setCurrentWidget(_source_placeholder);
+
+    source_layout->addWidget(_source_stack);
+    _tabs->addTab(source_tab, tr("Source Structure"));
+    _tabs->setTabVisible(kSourcePreviewTabIndex, false);
+    _tabs->setCurrentIndex(kDataPreviewTabIndex);
+}
+
+bool DataImportViewWidget::isSourceTabVisible() const {
+    return _tabs != nullptr && _tabs->isTabVisible(kSourcePreviewTabIndex);
 }
 
 bool DataImportViewWidget::isSourcePreviewActive() const {
-    return _active_preview_panel != nullptr &&
+    return isSourceTabVisible() &&
+           _active_preview_panel != nullptr &&
            _source_stack != nullptr &&
            _source_stack->currentWidget() == _active_preview_panel;
 }
@@ -173,9 +180,8 @@ void DataImportViewWidget::updateSourcePreview(ImportPreviewContext const & cont
             _active_preview_panel->clearPreview();
         }
         _active_preview_panel = nullptr;
-        _source_placeholder->setText(
-                tr("Select a data type and format in Data Import to preview its source file."));
-        _source_stack->setCurrentWidget(_source_placeholder);
+        _tabs->setTabVisible(kSourcePreviewTabIndex, false);
+        _tabs->setCurrentIndex(kDataPreviewTabIndex);
         return;
     }
 
@@ -187,11 +193,8 @@ void DataImportViewWidget::updateSourcePreview(ImportPreviewContext const & cont
             _active_preview_panel->clearPreview();
         }
         _active_preview_panel = nullptr;
-        _source_placeholder->setText(
-                tr("No live source-file preview is registered for format '%1'.\n"
-                   "Use \"Test Parameters\" to preview the parsed data object.")
-                        .arg(QString::fromStdString(context.format)));
-        _source_stack->setCurrentWidget(_source_placeholder);
+        _tabs->setTabVisible(kSourcePreviewTabIndex, false);
+        _tabs->setCurrentIndex(kDataPreviewTabIndex);
         return;
     }
 
@@ -200,7 +203,8 @@ void DataImportViewWidget::updateSourcePreview(ImportPreviewContext const & cont
         auto * created = registry.createPreviewFor(context.format, _source_stack);
         if (created == nullptr) {
             _active_preview_panel = nullptr;
-            _source_stack->setCurrentWidget(_source_placeholder);
+            _tabs->setTabVisible(kSourcePreviewTabIndex, false);
+            _tabs->setCurrentIndex(kDataPreviewTabIndex);
             return;
         }
         _source_stack->addWidget(created);
@@ -210,11 +214,12 @@ void DataImportViewWidget::updateSourcePreview(ImportPreviewContext const & cont
     }
 
     _active_preview_panel = it->second;
+    _tabs->setTabVisible(kSourcePreviewTabIndex, true);
 
     if (context.filepath.empty()) {
         _active_preview_panel->clearPreview();
         _source_placeholder->setText(
-                tr("Select a file or directory in Data Import to preview its raw structure."));
+                tr("Select a file or directory in Data Import to inspect its structure."));
         _source_stack->setCurrentWidget(_source_placeholder);
         return;
     }
@@ -228,7 +233,7 @@ void DataImportViewWidget::updateSourcePreview(ImportPreviewContext const & cont
             context.format_options);
 
     if (source_changed && _tabs != nullptr) {
-        _tabs->setCurrentIndex(0);
+        _tabs->setCurrentIndex(kSourcePreviewTabIndex);
     }
 }
 
@@ -265,7 +270,7 @@ void DataImportViewWidget::showTestResult(DM_DataType /*requested_type*/,
     _displayBatchItem(0);
 
     if (_tabs != nullptr) {
-        _tabs->setCurrentIndex(1);
+        _tabs->setCurrentIndex(kDataPreviewTabIndex);
     }
 }
 
@@ -280,6 +285,9 @@ void DataImportViewWidget::showTestError(QString const & error_message) {
     _data_placeholder->setText(tr("Dry run failed."));
     _data_placeholder->setVisible(true);
     _data_status_label->setText(QStringLiteral("\u2717 ") + error_message);
+    if (_tabs != nullptr) {
+        _tabs->setCurrentIndex(kDataPreviewTabIndex);
+    }
 }
 
 void DataImportViewWidget::clearPreview() {
@@ -290,8 +298,12 @@ void DataImportViewWidget::clearPreview() {
     _last_source_filepath.clear();
     _last_source_format.clear();
     _source_placeholder->setText(
-            tr("Select a file or directory in Data Import to preview its raw structure."));
+            tr("Select a file or directory in Data Import to inspect its structure."));
     _source_stack->setCurrentWidget(_source_placeholder);
+    if (_tabs != nullptr) {
+        _tabs->setTabVisible(kSourcePreviewTabIndex, false);
+        _tabs->setCurrentIndex(kDataPreviewTabIndex);
+    }
 
     _last_batch_result = BatchLoadResult{};
     _batch_combo->blockSignals(true);

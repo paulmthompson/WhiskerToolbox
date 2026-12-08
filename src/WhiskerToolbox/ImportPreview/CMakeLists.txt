@@ -47,10 +47,9 @@ set_target_compiler_warnings(ImportPreview_Core)
 add_library(WhiskerToolbox::ImportPreview_Core ALIAS ImportPreview_Core)
 enable_whiskertoolbox_shared_pch(ImportPreview_Core)
 
-# ── Format Preview Plugins (added in Steps 2.3-2.5) ─────────────────────────
-# Step 2.3: add_subdirectory(CSV), add_subdirectory(Binary)
-# Step 2.4: add_subdirectory(Npy), add_subdirectory(Directory)
-# Step 2.5: if(ENABLE_HDF5) add_subdirectory(HDF5) endif()
+# ── Format Discovery Plugins ────────────────────────────────────────────────
+add_subdirectory(CSV)
+# Step 2.4: add_subdirectory(Directory), if(ENABLE_HDF5) add_subdirectory(HDF5) endif()
 
 # ── ImportPreview_Registration ──────────────────────────────────────────────
 add_library(ImportPreview_Registration STATIC
@@ -61,6 +60,8 @@ add_library(ImportPreview_Registration STATIC
 target_link_libraries(ImportPreview_Registration
     PUBLIC
         WhiskerToolbox::ImportPreview_Core
+    PRIVATE
+        WhiskerToolbox::ImportPreview_CSV
 )
 
 target_include_directories(ImportPreview_Registration

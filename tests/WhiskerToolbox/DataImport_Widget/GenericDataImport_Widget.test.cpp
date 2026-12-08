@@ -322,16 +322,18 @@ TEST_CASE("DataImportViewWidget hosts cached source preview panels with schema a
     REQUIRE(widget.selectFormat(QStringLiteral("csv")));
     widget.refreshPreviewNow();
 
-    // Empty filepath -> placeholder shown and panel cleared
+    // Empty filepath -> Source tab visible for registered format, but placeholder shown until path set
+    CHECK(view.isSourceTabVisible());
     CHECK_FALSE(view.isSourcePreviewActive());
     auto * panel_csv = dynamic_cast<MockPanel *>(view.activePreviewPanel());
     REQUIRE(panel_csv != nullptr);
 
-    // Set filepath -> immediate refresh activates preview panel and passes ParameterSchema + options
+    // Set filepath -> immediate refresh activates Source Structure tab and passes ParameterSchema + options
     widget.setFilePath(QStringLiteral("/tmp/example_points.csv"));
     widget.refreshPreviewNow();
+    CHECK(view.isSourceTabVisible());
     CHECK(view.isSourcePreviewActive());
-    CHECK(view.tabWidget()->currentIndex() == 0);
+    CHECK(view.tabWidget()->currentIndex() == DataImportViewWidget::kSourcePreviewTabIndex);
     CHECK(panel_csv->update_count >= 1);
     CHECK(panel_csv->last_filepath == "/tmp/example_points.csv");
     CHECK(panel_csv->last_type == DM_DataType::Points);
@@ -391,7 +393,7 @@ TEST_CASE("GenericDataImport_Widget testParameters populates DataImportViewWidge
     CHECK_FALSE(dm->getDataVariant("dry_run_pts").has_value());
     CHECK(recorder.empty());
 
-    CHECK(view.tabWidget()->currentIndex() == 1);
+    CHECK(view.tabWidget()->currentIndex() == DataImportViewWidget::kDataPreviewTabIndex);
     CHECK(view.batchObjectCount() == 1);
     auto * pt_view = dynamic_cast<PointTableView *>(view.activeDataView());
     REQUIRE(pt_view != nullptr);
@@ -449,10 +451,12 @@ TEST_CASE("DataImportWidgetModule registers Center View + Right Properties split
     REQUIRE(view != nullptr);
     REQUIRE(props != nullptr);
 
-    // Switching data type in Right properties pushes preview context into Center view
+    // Switching data type in Right properties pushes preview context into Center view;
+    // when no discovery panel is registered for the format, Source tab stays hidden and Data Preview stays primary
     props->state()->setSelectedImportType(QStringLiteral("PointData"));
     REQUIRE(props->currentGenericWidget() != nullptr);
-    CHECK(view->sourcePlaceholderText().contains(QStringLiteral("No live source-file preview")));
+    CHECK_FALSE(view->isSourceTabVisible());
+    CHECK(view->tabWidget()->currentIndex() == DataImportViewWidget::kDataPreviewTabIndex);
 
     delete instance.view;
     delete instance.properties;
