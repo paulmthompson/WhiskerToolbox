@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <utility>
 
 using namespace Neuralyzer::Reflection;
 
@@ -48,7 +49,8 @@ LoadResult CSVLoader::load(std::string const & filepath,
             std::string const format = config.value("format", "csv");
             bool const has_dlc_keys = config.is_object() &&
                                       (config.contains("likelihood_threshold") ||
-                                       config.contains("bodypart"));
+                                       config.contains("bodypart") ||
+                                       config.contains("all_bodyparts"));
             if (csv_layout == "dlc" || format == "dlc_csv" || has_dlc_keys) {
                 return loadPointDataDLC(filepath, config);
             }
@@ -68,7 +70,8 @@ LoadResult CSVLoader::load(std::string const & filepath,
                     config.is_object() &&
                     (config.contains("header_lines_to_skip") ||
                      config.contains("binary_threshold") ||
-                     config.contains("data_column"));
+                     config.contains("data_column") ||
+                     config.contains("all_columns"));
             if (csv_layout == "binary_state" || format == "csv_binary_state" ||
                 format == "multi_column_binary" || has_binary_state_keys) {
                 return loadDigitalIntervalBinaryState(filepath, config);
@@ -147,13 +150,31 @@ BatchLoadResult CSVLoader::loadBatch(std::string const & filepath,
         case DM_DataType::DigitalEvent:
             return loadDigitalEventCSVBatch(filepath, config);
         case DM_DataType::DigitalInterval: {
-            // Check for binary_state layout with all_columns (or explicit csv_binary_state format)
             std::string const csv_layout = config.value("csv_layout", "intervals");
             std::string const format = config.value("format", "csv");
-            bool const all_columns = config.value("all_columns", false);
+            bool const has_binary_state_keys =
+                    config.is_object() &&
+                    (config.contains("header_lines_to_skip") ||
+                     config.contains("binary_threshold") ||
+                     config.contains("data_column") ||
+                     config.contains("all_columns"));
 
-            if ((csv_layout == "binary_state" && all_columns) || format == "csv_binary_state") {
-                return loadDigitalIntervalBinaryStateBatch(filepath, config);
+            if (csv_layout == "binary_state" || format == "csv_binary_state" ||
+                format == "multi_column_binary" || has_binary_state_keys) {
+                nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+                auto fmt_result = parseJson<MultiColumnBinaryCSVLoadFormat>(obj);
+                if (!fmt_result) {
+                    return BatchLoadResult::error("MultiColumnBinaryCSVLoader parsing failed: " +
+                                                  std::string(fmt_result.error().what()));
+                }
+                auto const & fmt = fmt_result.value();
+                if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                    return BatchLoadResult::error("MultiColumnBinaryCSVLoader validation failed: " + *err);
+                }
+
+                if (fmt.all_columns) {
+                    return loadDigitalIntervalBinaryStateBatch(filepath, config);
+                }
             }
             // Fall through to single load
             auto result = load(filepath, dataType, config);
@@ -163,13 +184,28 @@ BatchLoadResult CSVLoader::loadBatch(std::string const & filepath,
             return BatchLoadResult::error(result.error_message);
         }
         case DM_DataType::Points: {
-            // Check if DLC format with all_bodyparts
             std::string const csv_layout = config.value("csv_layout", "");
             std::string const format = config.value("format", "csv");
-            bool const all_bodyparts = config.value("all_bodyparts", false);
+            bool const has_dlc_keys = config.is_object() &&
+                                      (config.contains("likelihood_threshold") ||
+                                       config.contains("bodypart") ||
+                                       config.contains("all_bodyparts"));
 
-            if ((csv_layout == "dlc" || format == "dlc_csv") && all_bodyparts) {
-                return loadPointDataDLCBatch(filepath, config);
+            if (csv_layout == "dlc" || format == "dlc_csv" || has_dlc_keys) {
+                nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+                auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
+                if (!fmt_result) {
+                    return BatchLoadResult::error("DLCPointLoader parsing failed: " +
+                                                  std::string(fmt_result.error().what()));
+                }
+                auto const & fmt = fmt_result.value();
+                if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                    return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
+                }
+
+                if (fmt.all_bodyparts && fmt.bodypart.empty()) {
+                    return loadPointDataDLCBatch(filepath, config);
+                }
             }
             // Fall through to single load
             auto result = load(filepath, dataType, config);
@@ -274,11 +310,11 @@ LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
 
         // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
         if (opt_width.has_value() && opt_height.has_value()) {
-            line_data->setImageSize(ImageSize{*opt_width, *opt_height});
+            line_data->setImageSize(ImageSize{.width = *opt_width, .height = *opt_height});
         } else if (obj.contains("image_width") && obj.contains("image_height")) {
             int const width = obj["image_width"];
             int const height = obj["image_height"];
-            line_data->setImageSize(ImageSize{width, height});
+            line_data->setImageSize(ImageSize{.width = width, .height = height});
         }
 
         return LoadResult(std::move(line_data));
@@ -376,11 +412,11 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
 
         // Apply image size if specified in loader options
         if (fmt.height.has_value() && fmt.width.has_value()) {
-            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            point_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
         } else if (obj.contains("image_width") && obj.contains("image_height")) {
             int const width = obj["image_width"];
             int const height = obj["image_height"];
-            point_data->setImageSize(ImageSize{width, height});
+            point_data->setImageSize(ImageSize{.width = width, .height = height});
         }
 
         std::cout << "CSVLoader: Loaded " << point_map.size()
@@ -408,8 +444,8 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
             return LoadResult("DLCPointLoader validation failed: " + *err);
         }
 
-        // Check for specific bodypart
-        std::string const bodypart = obj.value("bodypart", "");
+        // Check for specific bodypart from the typed format struct
+        std::string const & bodypart = fmt.bodypart;
 
         auto all_bodyparts = load_dlc_csv(filepath, fmt);
 
@@ -425,9 +461,9 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
             }
             auto point_data = std::make_shared<PointData>(it->second);
             if (fmt.height.has_value() && fmt.width.has_value()) {
-                point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+                point_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
             } else if (obj.contains("image_width") && obj.contains("image_height")) {
-                point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
+                point_data->setImageSize(ImageSize{.width = obj["image_width"].get<int>(), .height = obj["image_height"].get<int>()});
             }
             std::cout << "CSVLoader: Loaded DLC bodypart '" << bodypart
                       << "' with " << it->second.size() << " frames" << std::endl;
@@ -438,9 +474,9 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         auto const & first = all_bodyparts.begin();
         auto point_data = std::make_shared<PointData>(first->second);
         if (fmt.height.has_value() && fmt.width.has_value()) {
-            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            point_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
         } else if (obj.contains("image_width") && obj.contains("image_height")) {
-            point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
+            point_data->setImageSize(ImageSize{.width = obj["image_width"].get<int>(), .height = obj["image_height"].get<int>()});
         }
         std::cout << "CSVLoader: Loaded first DLC bodypart '" << first->first
                   << "' with " << first->second.size() << " frames" << std::endl;
@@ -477,6 +513,12 @@ BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
 
         for (auto & [name, point_map]: all_bodyparts) {
             auto point_data = std::make_shared<PointData>(point_map);
+            if (fmt.height.has_value() && fmt.width.has_value()) {
+                point_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
+            } else if (obj.contains("image_width") && obj.contains("image_height")) {
+                point_data->setImageSize(
+                        ImageSize{.width = obj["image_width"].get<int>(), .height = obj["image_height"].get<int>()});
+            }
             LoadResult lr(std::move(point_data));
             lr.name = name;// Set bodypart name
             results.push_back(std::move(lr));
@@ -654,14 +696,12 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
                 return BatchLoadResult::error("No data loaded from directory: " + filepath);
             }
 
-            bool const append_filename = obj.value("append_filename", false);
-
             std::vector<LoadResult> results;
             results.reserve(loaded_entries.size());
 
             for (auto & entry: loaded_entries) {
                 LoadResult load_result(std::move(entry.series));
-                if (append_filename) {
+                if (fmt.append_filename) {
                     load_result.name = entry.file_stem;
                 }
                 results.emplace_back(std::move(load_result));
@@ -882,12 +922,23 @@ LoadResult CSVLoader::loadTimeFrameBinaryStateCSV(std::string const & filepath,
 BatchLoadResult CSVLoader::loadDigitalIntervalBinaryStateBatch(std::string const & filepath,
                                                                nlohmann::json const & config) {
     try {
-        // Get column names to determine how many data columns exist
-        int const header_lines = config.value("header_lines_to_skip", 5);
-        std::string const delimiter = config.value("delimiter", "\t");
-        int const time_column = config.value("time_column", 0);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<MultiColumnBinaryCSVLoadFormat>(obj);
+        if (!fmt_result) {
+            return BatchLoadResult::error("MultiColumnBinaryCSVLoader parsing failed: " +
+                                          std::string(fmt_result.error().what()));
+        }
 
-        auto column_names = getColumnNames(filepath, header_lines, delimiter);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return BatchLoadResult::error("MultiColumnBinaryCSVLoader validation failed: " + *err);
+        }
+
+        // Get column names to determine how many data columns exist
+        auto column_names = getColumnNames(
+                filepath,
+                fmt.header_lines_to_skip.value,
+                fmt.delimiter.value);
 
         if (column_names.empty()) {
             return BatchLoadResult::error("Failed to read column names from " + filepath);
@@ -900,26 +951,24 @@ BatchLoadResult CSVLoader::loadDigitalIntervalBinaryStateBatch(std::string const
 
         // Load each data column (skip time column)
         for (size_t col = 0; col < column_names.size(); ++col) {
-            if (static_cast<int>(col) == time_column) {
+            if (std::cmp_equal(col, fmt.time_column.value)) {
                 continue;// Skip the time column
             }
 
-            // Create config for this column
-            nlohmann::json col_config = config;
-            col_config["data_column"] = static_cast<int>(col);
+            MultiColumnBinaryCSVLoadFormat col_fmt = fmt;
+            col_fmt.data_column.value = static_cast<int>(col);
 
-            auto result = loadDigitalIntervalBinaryState(filepath, col_config);
+            auto interval_series = ::load(filepath, col_fmt);
 
-            if (result.success) {
-                // Set the name from column header
+            if (interval_series) {
+                LoadResult result(std::move(interval_series));
                 result.name = column_names[col];
                 results.push_back(std::move(result));
 
                 std::cout << "CSVLoader: Loaded column '" << column_names[col]
                           << "' (index " << col << ")" << std::endl;
             } else {
-                std::cerr << "CSVLoader: Failed to load column '" << column_names[col]
-                          << "': " << result.error_message << std::endl;
+                std::cerr << "CSVLoader: Failed to load column '" << column_names[col] << "'" << std::endl;
             }
         }
 
@@ -967,11 +1016,11 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
 
         // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
         if (fmt.height.has_value() && fmt.width.has_value()) {
-            mask_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            mask_data->setImageSize(ImageSize{.width = fmt.width->value, .height = fmt.height->value});
         } else if (obj.contains("image_width") && obj.contains("image_height")) {
             int const width = obj["image_width"];
             int const height = obj["image_height"];
-            mask_data->setImageSize(ImageSize{width, height});
+            mask_data->setImageSize(ImageSize{.width = width, .height = height});
         }
 
         std::cout << "CSVLoader: Loaded mask data (RLE) from " << filepath << std::endl;

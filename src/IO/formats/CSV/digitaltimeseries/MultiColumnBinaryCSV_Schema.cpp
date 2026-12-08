@@ -17,7 +17,9 @@ ParameterSchema getMultiColumnBinaryCSVLoaderSchema() {
         requireField(schema, "time_column").tooltip =
                 "0-based column index for fractional time values used with sampling_rate";
         requireField(schema, "data_column").tooltip =
-                "0-based column index for the binary trace converted to on/off intervals";
+                "0-based column index for the binary trace converted to on/off intervals (used when all_columns is unchecked)";
+        requireField(schema, "all_columns").tooltip =
+                "When true, import every non-time column as a separate DigitalIntervalSeries named after its column header";
         requireField(schema, "delimiter").tooltip = "Character separating columns";
         requireField(schema, "sampling_rate").tooltip =
                 "Hz: time column is multiplied by this to get integer indices; 0 or omitted uses row index as time";

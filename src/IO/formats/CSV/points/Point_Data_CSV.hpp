@@ -61,6 +61,8 @@ struct CSVPointSaveFormat {
 struct DLCPointLoadFormat {
     parameter_schema::NonNegativeInt frame_column{0};             ///< 0-based column index for frame number
     parameter_schema::NonNegativeFloat likelihood_threshold{0.0f};///< Minimum likelihood to keep a sample
+    bool all_bodyparts = true;                                    ///< Load every bodypart in the file when bodypart is empty
+    std::string bodypart;                                         ///< Specific bodypart name to load (empty loads all or first)
     std::optional<parameter_schema::PositiveInt> height;          ///< Optional image height in pixels (>= 1)
     std::optional<parameter_schema::PositiveInt> width;           ///< Optional image width in pixels (>= 1)
 };

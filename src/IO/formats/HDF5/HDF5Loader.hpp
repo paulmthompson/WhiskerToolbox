@@ -44,14 +44,14 @@ private:
      */
     static LoadResult loadMaskData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 
     /**
      * @brief Load LineData from HDF5 file
      */
     static LoadResult loadLineData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 
     /**
      * @brief Load DigitalEventSeries from HDF5 file
@@ -60,9 +60,9 @@ private:
      * - Bit-packed (data_key + channel + transition): Wavesurfer-style TTL words
      * - Parallel-array (time_key + event_key): legacy float indicator arrays
      */
-    LoadResult loadDigitalEventData(
+    static LoadResult loadDigitalEventData(
             std::string const & file_path,
-            nlohmann::json const & config) const;
+            nlohmann::json const & config);
 
     /**
      * @brief Load DigitalIntervalSeries from bit-packed HDF5 TTL data
@@ -75,9 +75,9 @@ private:
      * Optional config fields:
      * - sweep_row: Row index for 2D datasets (default: 0)
      */
-    LoadResult loadDigitalIntervalData(
+    static LoadResult loadDigitalIntervalData(
             std::string const & file_path,
-            nlohmann::json const & config) const;
+            nlohmann::json const & config);
 
     /**
      * @brief Load identity TimeFrame from HDF5 dataset shape
@@ -91,28 +91,28 @@ private:
      */
     static LoadResult loadIdentityTimeFrameData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 
     /**
      * @brief Load AnalogTimeSeries from HDF5 file
      */
     static LoadResult loadAnalogData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 
     /**
      * @brief Load bit-packed uint16 TTL samples from an HDF5 dataset
      */
     static LoadResult loadBitPackedDigitalEventData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 
     /**
      * @brief Load bit-packed uint16 TTL intervals from an HDF5 dataset
      */
     static LoadResult loadBitPackedDigitalIntervalData(
             std::string const & file_path,
-            nlohmann::json const & config) ;
+            nlohmann::json const & config);
 };
 
 #endif// DATAMANAGER_IO_HDF5LOADER_HPP

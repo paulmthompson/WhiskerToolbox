@@ -47,6 +47,8 @@ ParameterSchema getCSVEventMultiFileLoaderSchema() {
                 "If true, divide timestamps by scale instead of multiplying";
         requireField(schema, "file_pattern").tooltip =
                 "Optional glob pattern (e.g. *.txt); when empty, loads .csv and .txt files";
+        requireField(schema, "append_filename").tooltip =
+                "When true, suffix each loaded series key with its source filename stem instead of a numeric index";
     });
 }
 

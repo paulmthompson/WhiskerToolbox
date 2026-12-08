@@ -45,6 +45,7 @@ struct CSVEventMultiFileLoadFormat {
     float scale = 1.0f;                              ///< Factor applied to timestamps before integer conversion
     bool scale_divide = false;                       ///< If true, divide by scale instead of multiplying
     std::string file_pattern;                        ///< Optional glob pattern (e.g. "*.txt"); empty loads .csv/.txt
+    bool append_filename = false;                    ///< Name each imported series using its source file stem
 };
 
 /**

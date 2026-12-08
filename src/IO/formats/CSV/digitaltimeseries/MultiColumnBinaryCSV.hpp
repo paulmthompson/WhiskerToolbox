@@ -27,6 +27,7 @@ struct MultiColumnBinaryCSVLoadFormat {
     parameter_schema::NonNegativeInt header_lines_to_skip{5};///< Lines to skip before column headers
     parameter_schema::NonNegativeInt time_column{0};         ///< 0-based column index for time values
     parameter_schema::NonNegativeInt data_column{1};         ///< 0-based column index for binary data
+    bool all_columns = false;                                ///< Load every non-time column as its own interval series
     parameter_schema::ColumnDelimiter delimiter{"\t"};       ///< Delimiter between columns
     parameter_schema::NonNegativeDouble sampling_rate{0.0};  ///< Sampling rate in Hz (0 uses row indices)
     double binary_threshold = 0.5;                           ///< Values >= threshold are treated as on
