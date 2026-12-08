@@ -488,25 +488,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>                <span class="st">"If true, divide timestamps by scale instead of multiplying"</span><span class="op">;</span></span>
 <span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"file_pattern"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
 <span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Optional glob pattern (e.g. *.txt); when empty, loads .csv and .txt files"</span><span class="op">;</span></span>
-<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>ParameterSchema getCSVEventSaverSchema<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
-<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
-<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>CSVEventSaveFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"delimiter"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between columns (if multiple columns)"</span><span class="op">;</span></span>
-<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"line_delim"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Line delimiter (newline character)"</span><span class="op">;</span></span>
-<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"has_header"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to write a header row as the first line"</span><span class="op">;</span></span>
-<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"header"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Header text to write when has_header is true"</span><span class="op">;</span></span>
-<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"precision"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Number of decimal places for floating-point event times"</span><span class="op">;</span></span>
-<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"append_filename"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>                <span class="st">"When true, suffix each loaded series key with its source filename stem instead of a numeric index"</span><span class="op">;</span></span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>ParameterSchema getCSVEventSaverSchema<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>CSVEventSaveFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"delimiter"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between columns (if multiple columns)"</span><span class="op">;</span></span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"line_delim"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Line delimiter (newline character)"</span><span class="op">;</span></span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"has_header"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-60"><a href="#cb4-60" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to write a header row as the first line"</span><span class="op">;</span></span>
+<span id="cb4-61"><a href="#cb4-61" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"header"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Header text to write when has_header is true"</span><span class="op">;</span></span>
+<span id="cb4-62"><a href="#cb4-62" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"precision"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-63"><a href="#cb4-63" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Number of decimal places for floating-point event times"</span><span class="op">;</span></span>
+<span id="cb4-64"><a href="#cb4-64" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb4-65"><a href="#cb4-65" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 03:03:42 +0000</p>
+<p>Updated on 2026-12-08 at 21:30:39 +0000</p>
 
 
 </section>

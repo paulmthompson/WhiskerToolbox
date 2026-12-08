@@ -407,11 +407,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>DATAMANAGERIO_NUMPY_EXPORT <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
+<td><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Files/Tensor__Data__numpy__Schema_8hpp.html#function-getnpytensorloaderschema">getNpyTensorLoaderSchema</a></strong>()<br>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structNpyTensorLoadFormat.html">NpyTensorLoadFormat</a>.</td>
 </tr>
 <tr class="even">
-<td>DATAMANAGERIO_NUMPY_EXPORT <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
+<td><a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a></td>
 <td><strong><a href="../../api_generated/Files/Tensor__Data__numpy__Schema_8hpp.html#function-getnpytensorsaverschema">getNpyTensorSaverSchema</a></strong>()<br>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structNpyTensorSaveFormat.html">NpyTensorSaveFormat</a>.</td>
 </tr>
 </tbody>
@@ -421,12 +421,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
 <section id="function-getnpytensorloaderschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-getnpytensorloaderschema">function getNpyTensorLoaderSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorLoaderSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>ParameterSchema getNpyTensorLoaderSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structNpyTensorLoadFormat.html">NpyTensorLoadFormat</a>.</p>
 </section>
 <section id="function-getnpytensorsaverschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-getnpytensorsaverschema">function getNpyTensorSaverSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorSaverSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>ParameterSchema getNpyTensorSaverSchema<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Build the annotated <a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> for <a href="../../api_generated/Classes/structNpyTensorSaveFormat.html">NpyTensorSaveFormat</a>.</p>
 </section>
 </section>
@@ -436,17 +436,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_numpy_export.h"</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ParameterSchema.hpp"</span></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParameterSchema/ParameterSchema.hpp"</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> ParameterSchema getNpyTensorLoaderSchema<span class="op">();</span></span>
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorLoaderSchema<span class="op">();</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> ParameterSchema getNpyTensorSaverSchema<span class="op">();</span></span>
 <span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> DATAMANAGERIO_NUMPY_EXPORT ParameterSchema getNpyTensorSaverSchema<span class="op">();</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// NEURALYZER_TENSOR_DATA_NUMPY_SCHEMA_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 03:03:42 +0000</p>
+<p>Updated on 2026-12-08 at 21:30:39 +0000</p>
 
 
 </section>

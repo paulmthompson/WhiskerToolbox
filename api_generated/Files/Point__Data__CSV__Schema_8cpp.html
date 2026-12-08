@@ -476,29 +476,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>                <span class="st">"0-based column index for the frame number column"</span><span class="op">;</span></span>
 <span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"likelihood_threshold"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
 <span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Minimum likelihood to keep a sample when likelihood columns exist; bodyparts without likelihood are still loaded"</span><span class="op">;</span></span>
-<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"height"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Image height in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"width"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Image width in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
-<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>ParameterSchema getCSVPointSaverSchema<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
-<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"all_bodyparts"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a>                <span class="st">"When true (and bodypart is empty), import all bodyparts in the file as separate PointData series"</span><span class="op">;</span></span>
+<span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"bodypart"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Specific bodypart name to import; leave empty to import all bodyparts (or the first bodypart when all_bodyparts is unchecked)"</span><span class="op">;</span></span>
+<span id="cb4-39"><a href="#cb4-39" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"height"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-40"><a href="#cb4-40" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Image height in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
+<span id="cb4-41"><a href="#cb4-41" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"width"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-42"><a href="#cb4-42" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Image width in pixels (used for coordinate normalization)"</span><span class="op">;</span></span>
+<span id="cb4-43"><a href="#cb4-43" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb4-44"><a href="#cb4-44" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb4-45"><a href="#cb4-45" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>CSVPointSaveFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"delimiter"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between frame, x, and y columns"</span><span class="op">;</span></span>
-<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"line_delim"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Line delimiter (newline character)"</span><span class="op">;</span></span>
-<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"has_header"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to write a header row as the first line"</span><span class="op">;</span></span>
-<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"header"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Header text to write when has_header is true"</span><span class="op">;</span></span>
-<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"nan_handling"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to skip rows with NaN coordinates (Skip) or write them as 'nan' (Include)"</span><span class="op">;</span></span>
-<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-46"><a href="#cb4-46" aria-hidden="true" tabindex="-1"></a>ParameterSchema getCSVPointSaverSchema<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb4-47"><a href="#cb4-47" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::extractParameterSchema<span class="op">;</span></span>
+<span id="cb4-48"><a href="#cb4-48" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
+<span id="cb4-49"><a href="#cb4-49" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-50"><a href="#cb4-50" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> extractParameterSchema<span class="op">&lt;</span>CSVPointSaveFormat<span class="op">&gt;([](</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-51"><a href="#cb4-51" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"delimiter"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Delimiter between frame, x, and y columns"</span><span class="op">;</span></span>
+<span id="cb4-52"><a href="#cb4-52" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"line_delim"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Line delimiter (newline character)"</span><span class="op">;</span></span>
+<span id="cb4-53"><a href="#cb4-53" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"has_header"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-54"><a href="#cb4-54" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to write a header row as the first line"</span><span class="op">;</span></span>
+<span id="cb4-55"><a href="#cb4-55" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"header"</span><span class="op">).</span>tooltip <span class="op">=</span> <span class="st">"Header text to write when has_header is true"</span><span class="op">;</span></span>
+<span id="cb4-56"><a href="#cb4-56" aria-hidden="true" tabindex="-1"></a>        requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"nan_handling"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb4-57"><a href="#cb4-57" aria-hidden="true" tabindex="-1"></a>                <span class="st">"Whether to skip rows with NaN coordinates (Skip) or write them as 'nan' (Include)"</span><span class="op">;</span></span>
+<span id="cb4-58"><a href="#cb4-58" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb4-59"><a href="#cb4-59" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 03:03:42 +0000</p>
+<p>Updated on 2026-12-08 at 21:30:39 +0000</p>
 
 
 </section>

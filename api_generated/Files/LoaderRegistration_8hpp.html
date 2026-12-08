@@ -409,15 +409,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>DATAMANAGERIO_EXPORT void</td>
+<td>void</td>
 <td><strong><a href="../../api_generated/Files/LoaderRegistration_8hpp.html#function-registerallloaders">registerAllLoaders</a></strong>()<br>Initialize and register all available loaders.</td>
 </tr>
 <tr class="even">
-<td>DATAMANAGERIO_EXPORT void</td>
+<td>void</td>
 <td><strong><a href="../../api_generated/Files/LoaderRegistration_8hpp.html#function-registerinternalloaders">registerInternalLoaders</a></strong>()<br>Register internal loaders (no external dependencies).</td>
 </tr>
 <tr class="odd">
-<td>DATAMANAGERIO_EXPORT void</td>
+<td>void</td>
 <td><strong><a href="../../api_generated/Files/LoaderRegistration_8hpp.html#function-registerinternalloaders">registerInternalLoaders</a></strong>(<a href="../../api_generated/Classes/classLoaderRegistry.html">LoaderRegistry</a> &amp; registry)</td>
 </tr>
 <tr class="even">
@@ -435,7 +435,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
 <section id="function-registerallloaders" class="level3">
 <h3 class="anchored" data-anchor-id="function-registerallloaders">function registerAllLoaders</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerAllLoaders<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerAllLoaders<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Initialize and register all available loaders.</p>
 <p>This function should be called once at application startup to register all internal and external loaders with the <a href="../../api_generated/Classes/classLoaderRegistry.html">LoaderRegistry</a>.</p>
 <p>The registration happens at compile time based on available dependencies:</p>
@@ -447,12 +447,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-registerinternalloaders" class="level3">
 <h3 class="anchored" data-anchor-id="function-registerinternalloaders">function registerInternalLoaders</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerInternalLoaders<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerInternalLoaders<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register internal loaders (no external dependencies).</p>
 </section>
 <section id="function-registerinternalloaders-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-registerinternalloaders-1">function registerInternalLoaders</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerInternalLoaders<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerInternalLoaders<span class="op">(</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    LoaderRegistry <span class="op">&amp;</span> registry</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
@@ -473,23 +473,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef LOADER_REGISTRATION_HPP</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define LOADER_REGISTRATION_HPP</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"datamanagerio_export.h"</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LoaderRegistry<span class="op">;</span></span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> LoaderRegistry<span class="op">;</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerAllLoaders<span class="op">();</span></span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerAllLoaders<span class="op">();</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerInternalLoaders<span class="op">();</span></span>
 <span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerInternalLoaders<span class="op">();</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerInternalLoaders<span class="op">(</span>LoaderRegistry <span class="op">&amp;</span> registry<span class="op">);</span></span>
 <span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>DATAMANAGERIO_EXPORT <span class="dt">void</span> registerInternalLoaders<span class="op">(</span>LoaderRegistry <span class="op">&amp;</span> registry<span class="op">);</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerExternalLoaders<span class="op">();</span></span>
 <span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerExternalLoaders<span class="op">();</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerExternalLoaders<span class="op">(</span>LoaderRegistry <span class="op">&amp;</span> registry<span class="op">);</span></span>
 <span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerExternalLoaders<span class="op">(</span>LoaderRegistry <span class="op">&amp;</span> registry<span class="op">);</span></span>
-<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LOADER_REGISTRATION_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// LOADER_REGISTRATION_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 03:03:42 +0000</p>
+<p>Updated on 2026-12-08 at 21:30:39 +0000</p>
 
 
 </section>
