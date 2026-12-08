@@ -5,14 +5,14 @@
 
 #include "ImportPreviewRegistration.hpp"
 
-#include "CSV/CsvImportPreviewPanel.hpp"
+#include "ImportPreviewRegistry.hpp"
 
 namespace ImportPreview {
 
 void registerImportPreviewPanels() {
-    registerCsvPreviewPanel();
-    // Future modular discovery registrations:
-    // - Step 2.4: Directory (ImportPreview_Directory) & optional HDF5 (ImportPreview_HDF5, #ifdef ENABLE_HDF5)
+    // Container discovery plugins are registered explicitly here:
+    // - Step 2.4: Optional HDF5 tree browser (ImportPreview_HDF5, guarded by #ifdef ENABLE_HDF5)
+    (void) ImportPreviewRegistry::instance();
 }
 
 }// namespace ImportPreview

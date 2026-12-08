@@ -10,13 +10,13 @@ description: "Center-zone two-tab preview workspace pairing format-specific sour
 It keeps **Data Preview** (`DataViews`) as the primary view for every format and shows an optional **Source Structure** tab only when the active format registers a discovery panel:
 
 1. **Tab 0 (Primary) — Data Preview ($O(N)$ — DataObject-Owned, Format-Agnostic):**
-   - Always visible and focused by default for formats without a discovery panel (`binary`, `numpy`, `capnproto`, `spike2`, `opencv`, etc.).
+   - Always visible and focused by default for formats without a container browser (`csv`, `binary`, `numpy`, `capnproto`, `spike2`, `opencv`, etc.).
    - Triggered when the user clicks **Test Parameters** in the Right properties dock (`testResultReady(DM_DataType, BatchLoadResult)`).
    - Renders the dry-run object(s) through `ViewFactory::createView(item_type, /*data_manager=*/nullptr)` + `BaseDataView::setDataObjectFromVariant(...)` from the shared `DataViews` static library without mutating `DataManager` or `CommandRecorder`.
    - Displays a **Series / Object** selector bar whenever a batch loader returns multiple objects (e.g., DLC bodyparts or multi-channel binary analog + backing tensor), dynamically matching each item's `BaseDataView` to its actual `LoadedDataVariant` type.
 2. **Tab 1 (Conditional) — Source Structure (`IImportPreviewPanel`, shown only when registered):**
    - Hidden via `QTabWidget::setTabVisible(1, false)` whenever `ImportPreviewRegistry::instance().panelIdFor(format)` is empty (no dead placeholder tab).
-   - When a discovery panel is registered (e.g., CSV raw-head peek, Directory file/regex matcher, HDF5 group/dataset tree), lazily constructs and caches one `IImportPreviewPanel *` per logical `panel_id`, forwards debounced `ImportPreviewContext` snapshots (`filepath`, `data_type`, `format`, `ParameterSchema`, `format_options`), and relays `suggestedParametersChanged(patch)` back to `DataImport_Widget::applySuggestedParameters(patch)`.
+   - When an opaque container explorer is registered (e.g., HDF5 group/dataset tree), lazily constructs and caches one `IImportPreviewPanel *` per logical `panel_id`, forwards debounced `ImportPreviewContext` snapshots (`filepath`, `data_type`, `format`, `ParameterSchema`, `format_options`), and relays `suggestedParametersChanged(patch)` back to `DataImport_Widget::applySuggestedParameters(patch)`.
 
 ## Signal Wiring (`DataImportWidgetRegistration`)
 
