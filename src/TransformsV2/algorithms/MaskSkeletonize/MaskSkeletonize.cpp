@@ -167,7 +167,7 @@ Mask2D skeletonizeMaskWithContext(
 
     ctx.reportProgress(0);
 
-    auto const result = skeletonizeMask(mask, params);
+    auto result = skeletonizeMask(mask, params);
 
     if (ctx.shouldCancel()) {
         return {};

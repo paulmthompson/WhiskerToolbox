@@ -31,8 +31,8 @@ class AnalogTimeSeriesDataView : public BaseDataView {
 
 public:
     explicit AnalogTimeSeriesDataView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~AnalogTimeSeriesDataView() override;
 
@@ -44,11 +44,17 @@ public:
     [[nodiscard]] DM_DataType getDataType() const override { return DM_DataType::Analog; }
     [[nodiscard]] QString getTypeName() const override { return QStringLiteral("Analog Time Series Info"); }
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private:
     void _setupUi();
+    [[nodiscard]] std::shared_ptr<AnalogTimeSeries> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QLabel * _info_label{nullptr};
+    std::shared_ptr<AnalogTimeSeries> _detached_data;
 };
 
-#endif // ANALOG_TIME_SERIES_DATA_VIEW_HPP
+#endif// ANALOG_TIME_SERIES_DATA_VIEW_HPP

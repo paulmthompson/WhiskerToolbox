@@ -1,3 +1,4 @@
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"
 
 #include "TransformsV2/algorithms/AnalogEventThreshold/AnalogEventThreshold.hpp"
@@ -100,7 +101,8 @@ TEST_CASE("extractConstraints - parses validator constraints", "[transforms][v2]
 // ============================================================================
 
 TEST_CASE("extractParameterSchema - MaskAreaParams", "[transforms][v2][schema][extraction]") {
-    auto schema = extractParameterSchema<MaskAreaParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<MaskAreaParams>(
+            parameter_schema::detail::NoUIHints);
 
     CHECK(schema.fields.size() == 3);
 
@@ -132,7 +134,8 @@ TEST_CASE("extractParameterSchema - MaskAreaParams", "[transforms][v2][schema][e
 }
 
 TEST_CASE("extractParameterSchema - LineAngleParams", "[transforms][v2][schema][extraction]") {
-    auto schema = extractParameterSchema<LineAngleParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<LineAngleParams>(
+            parameter_schema::detail::NoUIHints);
 
     CHECK(schema.fields.size() == 8);
 
@@ -173,7 +176,8 @@ TEST_CASE("extractParameterSchema - LineAngleParams", "[transforms][v2][schema][
 }
 
 TEST_CASE("extractParameterSchema - AnalogEventThresholdParams", "[transforms][v2][schema][extraction]") {
-    auto schema = extractParameterSchema<AnalogEventThresholdParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<AnalogEventThresholdParams>(
+            parameter_schema::detail::NoUIHints);
 
     CHECK(schema.fields.size() == 3);
 
@@ -197,12 +201,13 @@ TEST_CASE("extractParameterSchema - AnalogEventThresholdParams", "[transforms][v
 }
 
 TEST_CASE("extractParameterSchema - NoParams is empty", "[transforms][v2][schema][extraction]") {
-    auto schema = extractParameterSchema<NoParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<NoParams>(
+            parameter_schema::detail::NoUIHints);
     CHECK(schema.fields.empty());
 }
 
 // ============================================================================
-// Tests: ParameterUIHints override
+// Tests: Explicit UI-hint annotator
 // ============================================================================
 
 namespace {
@@ -214,30 +219,27 @@ struct TestHintParams {
     std::optional<int> detail_level;
 };
 
+void annotateTestHintParams(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & alpha = requireField(schema, "alpha");
+    alpha.tooltip = "Opacity value between 0 and 1";
+    alpha.default_value_json = "0.5";
+
+    auto & mode = requireField(schema, "mode");
+    mode.allowed_values = {"fast", "accurate", "balanced"};
+    mode.tooltip = "Processing mode selection";
+
+    auto & detail = requireField(schema, "detail_level");
+    detail.is_advanced = true;
+    detail.group = "Advanced Settings";
+}
+
 }// anonymous namespace
 
-
-template<>
-struct ParameterUIHints<TestHintParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("alpha")) {
-            f->tooltip = "Opacity value between 0 and 1";
-            f->default_value_json = "0.5";
-        }
-        if (auto * f = schema.field("mode")) {
-            f->allowed_values = {"fast", "accurate", "balanced"};
-            f->tooltip = "Processing mode selection";
-        }
-        if (auto * f = schema.field("detail_level")) {
-            f->is_advanced = true;
-            f->group = "Advanced Settings";
-        }
-    }
-};
-
-
-TEST_CASE("extractParameterSchema - ParameterUIHints applied", "[transforms][v2][schema][hints]") {
-    auto schema = extractParameterSchema<TestHintParams>();
+TEST_CASE("extractParameterSchema - explicit annotator applied", "[transforms][v2][schema][hints]") {
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            annotateTestHintParams);
 
     CHECK(schema.fields.size() == 3);
 
@@ -266,10 +268,11 @@ TEST_CASE("extractParameterSchema - ParameterUIHints applied", "[transforms][v2]
 // ============================================================================
 
 TEST_CASE("extractParameterSchema - field display_order is sequential", "[transforms][v2][schema]") {
-    auto schema = extractParameterSchema<LineAngleParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<LineAngleParams>(
+            parameter_schema::detail::NoUIHints);
 
     for (size_t i = 0; i < schema.fields.size(); ++i) {
-        CHECK(schema.fields[i].display_order == static_cast<int>(i));
+        CHECK(std::cmp_equal(schema.fields[i].display_order, i));
     }
 }
 
@@ -338,7 +341,8 @@ using test_enum::TestEnumParams;
 using test_enum::TestMode;
 
 TEST_CASE("extractParameterSchema - enum class auto-detection", "[transforms][v2][schema][enum]") {
-    auto schema = extractParameterSchema<TestEnumParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<TestEnumParams>(
+            parameter_schema::detail::NoUIHints);
 
     REQUIRE(schema.fields.size() == 3);
 
@@ -375,7 +379,8 @@ TEST_CASE("extractParameterSchema - enum class auto-detection", "[transforms][v2
 }
 
 TEST_CASE("extractParameterSchema - enum default value is JSON string", "[transforms][v2][schema][enum]") {
-    auto schema = extractParameterSchema<TestEnumParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<TestEnumParams>(
+            parameter_schema::detail::NoUIHints);
 
     auto * mode = schema.field("mode");
     REQUIRE(mode != nullptr);
@@ -399,9 +404,11 @@ TEST_CASE("extractParameterSchema - enum JSON round-trip via reflect-cpp", "[tra
     CHECK_THAT(result.value().threshold, Catch::Matchers::WithinAbs(0.75, 0.001));
 }
 
-TEST_CASE("extractParameterSchema - enum ParameterUIHints still work", "[transforms][v2][schema][enum]") {
-    // Verify that manual ParameterUIHints on string fields still work alongside enum auto-detection
-    auto schema = extractParameterSchema<TestHintParams>();
+TEST_CASE("extractParameterSchema - manual allowed_values on string field still work",
+          "[transforms][v2][schema][enum]") {
+    // Verify that manual allowed_values on string fields still work alongside enum auto-detection
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            annotateTestHintParams);
 
     auto * mode = schema.field("mode");
     REQUIRE(mode != nullptr);
@@ -459,7 +466,8 @@ using test_variant::MovingPointParams;
 using test_variant::SinusoidalMotionParams;
 
 TEST_CASE("extractParameterSchema - TaggedUnion auto-detection", "[transforms][v2][schema][variant]") {
-    auto schema = extractParameterSchema<MovingPointParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<MovingPointParams>(
+            parameter_schema::detail::NoUIHints);
 
     REQUIRE(schema.fields.size() == 4);
 
@@ -549,7 +557,8 @@ TEST_CASE("extractParameterSchema - TaggedUnion auto-detection", "[transforms][v
 }
 
 TEST_CASE("extractParameterSchema - TaggedUnion default value JSON", "[transforms][v2][schema][variant]") {
-    auto schema = extractParameterSchema<MovingPointParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<MovingPointParams>(
+            parameter_schema::detail::NoUIHints);
 
     auto * motion = schema.field("motion");
     REQUIRE(motion != nullptr);
@@ -597,5 +606,116 @@ TEST_CASE("TaggedUnion JSON round-trip via reflect-cpp", "[transforms][v2][schem
         auto json = rfl::json::write(params);
         auto result = rfl::json::read<MovingPointParams>(json);
         REQUIRE(result);
+    }
+}
+
+// ============================================================================
+// Tests: parameter_schema::detail explicit-annotator extraction
+// ============================================================================
+
+TEST_CASE("parameter_schema::detail::extractRawParameterSchema returns unannotated fields",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractRawParameterSchema<TestHintParams>();
+
+    REQUIRE(schema.fields.size() == 3);
+
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip.empty());
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->tooltip.empty());
+    CHECK(mode->allowed_values.empty());
+
+    auto * detail_level = schema.field("detail_level");
+    REQUIRE(detail_level != nullptr);
+    CHECK_FALSE(detail_level->is_advanced);
+    CHECK(detail_level->group.empty());
+}
+
+TEST_CASE("parameter_schema::detail::extractParameterSchema with explicit annotator",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            [](ParameterSchema & s) {
+                if (auto * f = s.field("alpha")) {
+                    f->tooltip = "Custom explicit tooltip";
+                }
+                if (auto * f = s.field("mode")) {
+                    f->allowed_values = {"a", "b"};
+                }
+            });
+
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip == "Custom explicit tooltip");
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->allowed_values == std::vector<std::string>{"a", "b"});
+    CHECK(mode->tooltip.empty());
+
+    auto * detail_level = schema.field("detail_level");
+    REQUIRE(detail_level != nullptr);
+    CHECK_FALSE(detail_level->is_advanced);
+}
+
+TEST_CASE("parameter_schema::detail::extractParameterSchema with NoUIHints tag",
+          "[transforms][v2][schema][detail]") {
+    auto schema = parameter_schema::detail::extractParameterSchema<TestHintParams>(
+            parameter_schema::detail::NoUIHints);
+
+    REQUIRE(schema.fields.size() == 3);
+    auto * alpha = schema.field("alpha");
+    REQUIRE(alpha != nullptr);
+    CHECK(alpha->tooltip.empty());
+
+    auto * mode = schema.field("mode");
+    REQUIRE(mode != nullptr);
+    CHECK(mode->allowed_values.empty());
+}
+
+TEST_CASE("ElementRegistry applies explicit schema annotators for TransformsV2 algorithms",
+          "[transforms][v2][schema][registry]") {
+    auto const & registry = ElementRegistry::instance();
+
+    std::vector<std::string> const annotated_transforms = {
+            "AnalogDifference",
+            "TensorCAR",
+            "TensorCentralDifference",
+            "TensorTemporalNeighbors",
+            "TensorWhitening",
+            "SpikeWaveformExtraction",
+            "SwindaleEventDetection",
+    };
+
+    for (auto const & name: annotated_transforms) {
+        DYNAMIC_SECTION("Transform: " << name) {
+            auto const * schema = registry.getParameterSchema(name);
+            REQUIRE(schema != nullptr);
+            REQUIRE_FALSE(schema->fields.empty());
+            for (auto const & field: schema->fields) {
+                INFO("Checking tooltip for " << name << "." << field.name);
+                CHECK_FALSE(field.tooltip.empty());
+            }
+        }
+    }
+
+    SECTION("TensorTemporalNeighbors preserves min_value hints") {
+        auto const * schema = registry.getParameterSchema("TensorTemporalNeighbors");
+        REQUIRE(schema != nullptr);
+        REQUIRE(schema->field("lag_range") != nullptr);
+        CHECK(schema->field("lag_range")->min_value == std::optional<double>{0.0});
+        REQUIRE(schema->field("lag_step") != nullptr);
+        CHECK(schema->field("lag_step")->min_value == std::optional<double>{1.0});
+    }
+
+    SECTION("SwindaleEventDetection preserves FilePath hint") {
+        auto const * schema = registry.getParameterSchema("SwindaleEventDetection");
+        REQUIRE(schema != nullptr);
+        auto const * cfg = schema->field("probe_config_path");
+        REQUIRE(cfg != nullptr);
+        CHECK(cfg->path_field_kind == PathFieldKind::FilePath);
+        CHECK(cfg->file_dialog_id == "swindale_probe_cfg_open");
     }
 }

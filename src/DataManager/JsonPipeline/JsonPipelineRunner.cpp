@@ -175,6 +175,7 @@ namespace {
 [[nodiscard]] JsonPipelineResult executeCommands(
         DataManager & data_manager,
         nlohmann::json const & config,
+        std::string const & base_path,
         std::map<std::string, std::string> const & variables,
         bool const stop_on_error) {
     JsonPipelineResult result;
@@ -199,8 +200,12 @@ namespace {
         return makeFailure(JsonPipelinePhase::Command, "Failed to parse root-level command sequence");
     }
 
+    auto const resolved_sequence =
+            commands::resolveSequenceRelativePaths(*sequence, std::filesystem::path(base_path));
+
     commands::register_core_commands();
-    auto sequence_result = commands::executeSequence(*sequence, makeCommandContext(data_manager), stop_on_error);
+    auto sequence_result = commands::executeSequence(
+            resolved_sequence, makeCommandContext(data_manager), stop_on_error);
     result.m_command_affected_keys = std::move(sequence_result.result.affected_keys);
     result.m_failed_command_index = sequence_result.failed_index;
 
@@ -344,6 +349,7 @@ JsonPipelineResult runJsonPipeline(
         auto command_result = executeCommands(
                 data_manager,
                 config,
+                base_path,
                 extractVariables(config),
                 options.m_stop_on_command_error);
         result.m_command_affected_keys = std::move(command_result.m_command_affected_keys);

@@ -15,7 +15,7 @@
  * @see DataInspectorViewWidget for usage
  */
 
-#include "DataManager/DataManager.hpp"  // For DM_DataType
+#include "DataTypeEnum/DM_DataType.hpp"
 
 #include <memory>
 
@@ -33,17 +33,17 @@ public:
     /**
      * @brief Create a view widget for the given data type
      * @param type The data type to create a view for
-     * @param data_manager Shared DataManager for data access
+     * @param data_manager Optional shared DataManager for key-backed access (nullptr for detached previews)
      * @param parent Parent widget
      * @return Unique pointer to the created view, or nullptr if type not supported
      * 
-     * The returned view implements IDataView and can be used
-     * with DataInspectorViewWidget.
+     * The returned view implements IDataView and can be used with
+     * DataInspectorViewWidget or detached preview hosts.
      */
     static std::unique_ptr<BaseDataView> createView(
-        DM_DataType type,
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            DM_DataType type,
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     /**
      * @brief Check if a data type has a supported view
@@ -53,4 +53,4 @@ public:
     static bool hasView(DM_DataType type);
 };
 
-#endif // VIEW_FACTORY_HPP
+#endif// VIEW_FACTORY_HPP

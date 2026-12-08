@@ -51,7 +51,7 @@ rfl::Result<RuntimeModelSpec>
 RuntimeModelSpec::fromJsonFile(std::filesystem::path const & path) {
     std::ifstream file(path);
     if (!file.is_open()) {
-        return rfl::Error("Failed to open file: " + path.string());
+        return rfl::error("Failed to open file: " + path.string());
     }
 
     std::ostringstream ss;

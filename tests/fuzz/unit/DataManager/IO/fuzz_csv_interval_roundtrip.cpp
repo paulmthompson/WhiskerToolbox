@@ -79,28 +79,27 @@ void FuzzCsvIntervalRoundTrip(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_interval";
     std::filesystem::create_directories(temp_dir);
 
-    CSVIntervalSaverOptions save_opts;
-    save_opts.filename = "fuzz_intervals.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = ",";
-    save_opts.save_header = true;
-    save_opts.header = "Start,End";
+    auto const filepath = (temp_dir / "fuzz_intervals.csv").string();
 
-    bool const save_ok = save(interval_data.get(), save_opts);
+    CSVIntervalSaveFormat save_fmt;
+    save_fmt.delimiter = ",";
+    save_fmt.has_header = true;
+    save_fmt.header = "Start,End";
+
+    bool const save_ok = save(filepath, interval_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
     // Load back with matching settings
-    CSVIntervalLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_intervals.csv").string();
-    load_opts.delimiter = ",";
-    load_opts.has_header = true;
-    load_opts.start_column = 0;
-    load_opts.end_column = 1;
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    load_fmt.has_header = true;
+    load_fmt.start_column = 0;
+    load_fmt.end_column = 1;
 
-    auto const loaded_intervals = load(load_opts);
+    auto const loaded_intervals = load(filepath, load_fmt);
     ASSERT_EQ(loaded_intervals.size(), intervals.size());
 
     auto const loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
@@ -165,26 +164,25 @@ void FuzzCsvIntervalRoundTripDelimiter(
     auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_interval_delim";
     std::filesystem::create_directories(temp_dir);
 
-    CSVIntervalSaverOptions save_opts;
-    save_opts.filename = "fuzz_intervals_delim.csv";
-    save_opts.parent_dir = temp_dir.string();
-    save_opts.delimiter = delimiter;
-    save_opts.save_header = false;
+    auto const filepath = (temp_dir / "fuzz_intervals_delim.csv").string();
 
-    bool const save_ok = save(interval_data.get(), save_opts);
+    CSVIntervalSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.has_header = false;
+
+    bool const save_ok = save(filepath, interval_data.get(), save_fmt);
     if (!save_ok) {
         std::filesystem::remove_all(temp_dir);
         return;
     }
 
-    CSVIntervalLoaderOptions load_opts;
-    load_opts.filepath = (temp_dir / "fuzz_intervals_delim.csv").string();
-    load_opts.delimiter = delimiter.substr(0, 1);
-    load_opts.has_header = false;
-    load_opts.start_column = 0;
-    load_opts.end_column = 1;
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter.substr(0, 1);
+    load_fmt.has_header = false;
+    load_fmt.start_column = 0;
+    load_fmt.end_column = 1;
 
-    auto const loaded_intervals = load(load_opts);
+    auto const loaded_intervals = load(filepath, load_fmt);
 
     if (delimiter.size() == 1) {
         ASSERT_EQ(loaded_intervals.size(), intervals.size());
@@ -204,5 +202,80 @@ FUZZ_TEST(CsvIntervalRoundTripFuzz, FuzzCsvIntervalRoundTripDelimiter)
                                 fuzztest::Just(std::string(" ")),
                                 fuzztest::Just(std::string("\t")),
                                 fuzztest::Just(std::string(";"))));
+
+/**
+ * @brief Fuzz test exercising the path-free CSVIntervalSaveFormat / CSVIntervalLoadFormat API
+ *        across fuzzed delimiters, line endings, and header flags.
+ */
+void FuzzCsvIntervalFormatRoundTrip(
+        std::vector<int> const & start_times,
+        std::vector<int> const & durations,
+        std::string const & delimiter,
+        std::string const & line_delim,
+        bool has_header) {
+    if (start_times.empty() || durations.empty()) {
+        return;
+    }
+
+    std::vector<TimeFrameInterval> intervals;
+    auto const count = std::min(start_times.size(), durations.size());
+    std::vector<int> sorted_starts(start_times.begin(),
+                                   start_times.begin() + static_cast<std::ptrdiff_t>(count));
+    std::sort(sorted_starts.begin(), sorted_starts.end());
+
+    int64_t next_valid_start = 0;
+    for (size_t i = 0; i < count; ++i) {
+        int64_t const start = std::max(
+                static_cast<int64_t>(std::abs(sorted_starts[i])),
+                next_valid_start);
+        int64_t const dur = std::max(static_cast<int64_t>(std::abs(durations[i])), int64_t{1});
+        int64_t const end = start + dur;
+        intervals.emplace_back(TimeFrameInterval{TimeFrameIndex(start), TimeFrameIndex(end)});
+        next_valid_start = end + 2;
+    }
+    if (intervals.empty()) {
+        return;
+    }
+
+    auto const interval_data = std::make_shared<DigitalIntervalSeries>(intervals);
+    auto const temp_dir = std::filesystem::temp_directory_path() / "whisker_fuzz_csv_interval_fmt";
+    std::filesystem::create_directories(temp_dir);
+    auto const filepath = (temp_dir / "fuzz_intervals_fmt.csv").string();
+
+    CSVIntervalSaveFormat save_fmt;
+    save_fmt.delimiter = delimiter;
+    save_fmt.line_delim = line_delim;
+    save_fmt.has_header = has_header;
+    save_fmt.header = "Start" + delimiter + "End";
+
+    ASSERT_TRUE(save(filepath, interval_data.get(), save_fmt));
+
+    CSVIntervalLoadFormat load_fmt;
+    load_fmt.delimiter = delimiter;
+    load_fmt.has_header = has_header;
+    load_fmt.start_column = 0;
+    load_fmt.end_column = 1;
+
+    auto const loaded_intervals = load(filepath, load_fmt);
+    ASSERT_EQ(loaded_intervals.size(), intervals.size());
+
+    auto const loaded_data = std::make_shared<DigitalIntervalSeries>(loaded_intervals);
+    expectStoredIntervalsEqual(*interval_data, *loaded_data);
+
+    std::filesystem::remove_all(temp_dir);
+}
+
+FUZZ_TEST(CsvIntervalRoundTripFuzz, FuzzCsvIntervalFormatRoundTrip)
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 100000)).WithMinSize(1).WithMaxSize(500),
+                fuzztest::VectorOf(fuzztest::InRange(1, 10000)).WithMinSize(1).WithMaxSize(500),
+                fuzztest::OneOf(fuzztest::Just(std::string(",")),
+                                fuzztest::Just(std::string("\t")),
+                                fuzztest::Just(std::string(";")),
+                                fuzztest::Just(std::string("|")),
+                                fuzztest::Just(std::string(" "))),
+                fuzztest::OneOf(fuzztest::Just(std::string("\n")),
+                                fuzztest::Just(std::string("\r\n"))),
+                fuzztest::Arbitrary<bool>());
 
 }// namespace

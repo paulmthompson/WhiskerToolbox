@@ -34,8 +34,8 @@ class MaskTableView : public BaseDataView {
 
 public:
     explicit MaskTableView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~MaskTableView() override;
 
@@ -54,6 +54,10 @@ public:
     [[nodiscard]] std::vector<int64_t> getSelectedFrames() const;
     [[nodiscard]] std::vector<EntityId> getSelectedEntityIds() const;
     [[nodiscard]] QTableView * tableView() const { return _table_view; }
+
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
 
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
@@ -94,12 +98,14 @@ private:
     void _setupUi();
     void _connectSignals();
     void _populateGroupSubmenu(QMenu * menu, bool for_moving);
+    [[nodiscard]] std::shared_ptr<MaskData> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     MaskTableModel * _table_model{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<MaskData> _detached_data;
     int _callback_id{-1};
 };
 
-#endif // MASK_TABLE_VIEW_HPP
+#endif// MASK_TABLE_VIEW_HPP

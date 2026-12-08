@@ -6,15 +6,16 @@
 #include "CommandLogWidgetRegistration.hpp"
 
 #include "Core/CommandLogState.hpp"
-#include "UI/CommandLogWidget.hpp"
 #include "EditorState/EditorRegistry.hpp"
+#include "UI/CommandLogWidget.hpp"
 
 #include <iostream>
 
 namespace CommandLogWidgetModule {
 
 void registerTypes(EditorRegistry * registry,
-                   commands::CommandRecorder * recorder) {
+                   commands::CommandRecorder * recorder,
+                   std::shared_ptr<DataManager> const & data_manager) {
     if (!registry) {
         std::cerr << "CommandLogWidgetModule::registerTypes: registry is null" << std::endl;
         return;
@@ -37,8 +38,8 @@ void registerTypes(EditorRegistry * registry,
 
                             .create_state = []() { return std::make_shared<CommandLogState>(); },
 
-                            .create_view = [cr](const std::shared_ptr<EditorState>& /*state*/) -> QWidget * {
-                                return new CommandLogWidget(cr);
+                            .create_view = [cr, data_manager](std::shared_ptr<EditorState> const & /*state*/) -> QWidget * {
+                                return new CommandLogWidget(cr, data_manager);
                             },
 
                             .create_properties = nullptr,

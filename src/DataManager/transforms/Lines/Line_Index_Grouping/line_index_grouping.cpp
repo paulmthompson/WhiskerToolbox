@@ -33,7 +33,7 @@ std::shared_ptr<LineData> lineIndexGrouping(std::shared_ptr<LineData> line_data,
     if (params->clear_existing_groups) {
         auto all_groups = group_manager->getAllGroupIds();
         for (auto group_id: all_groups) {
-            group_manager->deleteGroup(group_id);
+            static_cast<void>(group_manager->deleteGroup(group_id));
         }
     }
 

@@ -180,10 +180,9 @@ TEST_CASE("SaveData round-trips PointData through CSV",
     REQUIRE(result.success);
 
     // Load back via direct loader (CSV saver uses comma delimiter by default)
-    CSVPointLoaderOptions load_opts;
-    load_opts.filepath = filepath;
-    load_opts.column_delim = ",";
-    auto loaded = load(load_opts);
+    CSVPointLoadFormat load_fmt;
+    load_fmt.delimiter = ",";
+    auto loaded = load(filepath, load_fmt);
 
     // Original had 3 frames with one point each
     REQUIRE(loaded.size() == 3);

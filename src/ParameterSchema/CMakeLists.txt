@@ -3,6 +3,8 @@ find_package(reflectcpp CONFIG REQUIRED)
 add_library(ParameterSchema STATIC
     PathFieldKind.hpp
     ParameterSchema.hpp
+    FieldTypes.hpp
+    ExtractParameterSchema.hpp
     ParameterSchema.cpp
 )
 

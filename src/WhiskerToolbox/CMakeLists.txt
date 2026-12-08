@@ -43,21 +43,21 @@ add_subdirectory(Scaling_Widget) # Qt, CoreGeometry - shared widget for image sc
 
 add_subdirectory(DataExport_Widget) # Qt, DataManager, Scaling_Widget
 
+# Qt, DataManager, EditorState, GroupManagementWidget, nlohmann_json
+# DataViews (lightweight shared views) + DataInspector_Widget (View/Properties split)
+add_subdirectory(DataInspector_Widget)
+
+# Qt, DataTypeEnum, nlohmann_json - modular embedded import preview framework
+add_subdirectory(ImportPreview)
+
 # Qt, DataManager, EditorState, Scaling_Widget - data import UI
 add_subdirectory(DataImport_Widget)
-
-# File format explorer widgets (NumPy, etc.)
-add_subdirectory(FileExplorer_Widgets)
 
 # Qt, DataManager, DataManagerIO, TensorData,
 # EditorState, MediaExport, Feature_Table_Widget,
 # IO_Widget, Collapsible_Widget, Entity,
 # GroupManagementWidget, nlohmann_json
 add_subdirectory(DataManager_Widget)
-
-# Qt, DataManager, EditorState, GroupManagementWidget, nlohmann_json
-# Data inspection widget with View/Properties split
-add_subdirectory(DataInspector_Widget)
 
 # Qt, DataManager, glm, Boost,
 # DataViewer, Feature_Tree_Widget, PlottingOpenGL,
@@ -280,6 +280,7 @@ target_link_libraries(WhiskerToolbox PRIVATE Collapsible_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE ColorAlphaControls)
 target_link_libraries(WhiskerToolbox PRIVATE DataExport_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE DataImport_Widget)
+target_link_libraries(WhiskerToolbox PRIVATE WhiskerToolbox::ImportPreview_Registration)
 target_link_libraries(WhiskerToolbox PRIVATE DataViewer_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE Media_Widget)
 target_link_libraries(WhiskerToolbox PRIVATE TableViewerWidget)
@@ -330,7 +331,6 @@ endif()
 # Conditionally link HDF5 plugin
 if(ENABLE_HDF5)
     target_link_libraries(WhiskerToolbox PRIVATE DataManagerHDF5)
-    target_link_libraries(WhiskerToolbox PRIVATE HDF5Explorer_Widget)
     target_compile_definitions(WhiskerToolbox PRIVATE ENABLE_HDF5)
 endif()
 
@@ -338,11 +338,6 @@ if(ENABLE_SPIKE2_SONPY)
     target_link_libraries(WhiskerToolbox PRIVATE DataManagerIO_Spike2SonPy)
     target_compile_definitions(WhiskerToolbox PRIVATE ENABLE_SPIKE2_SONPY)
 endif()
-
-# File format explorer widgets
-target_link_libraries(WhiskerToolbox PRIVATE NpyExplorer_Widget)
-target_link_libraries(WhiskerToolbox PRIVATE BinaryExplorer_Widget)
-target_link_libraries(WhiskerToolbox PRIVATE CsvExplorer_Widget)
 
 target_link_libraries(WhiskerToolbox PRIVATE SpatialIndex)
 target_link_libraries(WhiskerToolbox PUBLIC NEURALYZER_GEOMETRY)

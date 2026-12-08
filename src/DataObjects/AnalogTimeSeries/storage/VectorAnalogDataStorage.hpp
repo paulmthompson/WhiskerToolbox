@@ -28,8 +28,6 @@ public:
     explicit VectorAnalogDataStorage(std::vector<float> data)
         : _data(std::move(data)) {}
 
-    ~VectorAnalogDataStorage() = default;
-
     // CRTP implementation methods
 
     [[nodiscard]] float getValueAtImpl(std::size_t index) const {

@@ -15,8 +15,11 @@
 #include "DataManager/DataManager.hpp"
 #include "ImageProcessing/OpenCVUtility.hpp"
 #include "Media/Media_Data.hpp"
+#include "MediaProcessingPipeline/MediaProcessingChainApply.hpp"
 #include "MediaProcessingPipeline/ProcessingOptionsSchema.hpp"
 #include "MediaProcessingPipeline/ProcessingStepRegistry.hpp"
+#include "Media_Widget/DisplayOptions/MediaDisplayProcessingOptions.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 
@@ -246,25 +249,28 @@ void MediaProcessing_Widget::_onRegistryActiveChanged(ProcessingSection const & 
 }
 
 void MediaProcessing_Widget::_applyRegistryStep(ProcessingSection const & ps) {
-    if (_active_key.empty()) return;
+    static_cast<void>(ps);
+    _syncProcessingChainOnMedia();
+}
+
+void MediaProcessing_Widget::_syncProcessingChainOnMedia() {
+    if (_active_key.empty() || !_state) {
+        return;
+    }
 
     auto media_data = _data_manager->getData<MediaData>(_active_key);
-    if (!media_data) return;
-
-    auto const * step = ProcessingStepRegistry::instance().findByKey(ps.chain_key);
-    if (!step) return;
-
-    if (ps.active_checkbox->isChecked()) {
-        auto params_json = nlohmann::json::parse(ps.param_widget->toJson(), nullptr, false);
-        if (params_json.is_discarded()) return;
-
-        media_data->addProcessingStep(ps.chain_key, [apply = step->apply, params_json](void * input) {
-            auto * mat = static_cast<cv::Mat *>(input);
-            apply(*mat, params_json);
-        });
-    } else {
-        media_data->removeProcessingStep(ps.chain_key);
+    if (!media_data) {
+        return;
     }
+
+    auto const key = QString::fromStdString(_active_key);
+    auto const * media_opts = _state->displayOptions().get<MediaDisplayOptions>(key);
+    if (!media_opts) {
+        return;
+    }
+
+    auto const chain_options = mediaImageProcessingOptionsFromDisplay(*media_opts);
+    Neuralyzer::MediaProcessing::applyMediaProcessingChain(*media_data, chain_options);
 
     if (_scene) {
         _scene->UpdateCanvas();
@@ -303,7 +309,8 @@ void MediaProcessing_Widget::_setupMagicEraserSection() {
 
     // AutoParamWidget for MagicEraserParams (brush_size, median_filter_size)
     _magic_eraser_param_widget = new AutoParamWidget(this);
-    auto schema = extractParameterSchema<MagicEraserParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<MagicEraserParams>(
+            annotateMagicEraserParamsSchema);
     _magic_eraser_param_widget->setSchema(schema);
     section_layout->addWidget(_magic_eraser_param_widget);
 
@@ -364,30 +371,8 @@ void MediaProcessing_Widget::_onMagicEraserActiveChanged(bool active) {
 }
 
 void MediaProcessing_Widget::_applyMagicEraser(bool active) {
-    if (_active_key.empty()) return;
-
-    auto media_data = _data_manager->getData<MediaData>(_active_key);
-    if (!media_data) return;
-
-    auto const key = QString::fromStdString(_active_key);
-    auto const * media_opts = _state->displayOptions().get<MediaDisplayOptions>(key);
-    if (!media_opts) return;
-
-    auto combined = MagicEraserOptions::fromParamsAndState(
-            media_opts->magic_eraser_params, media_opts->magic_eraser_state);
-
-    if (active && !combined.mask.empty()) {
-        media_data->addProcessingStep("7__magic_eraser", [combined](void * input) {
-            auto * mat = static_cast<cv::Mat *>(input);
-            ImageProcessing::apply_magic_eraser(*mat, combined);
-        });
-    } else {
-        media_data->removeProcessingStep("7__magic_eraser");
-    }
-
-    if (_scene) {
-        _scene->UpdateCanvas();
-    }
+    static_cast<void>(active);
+    _syncProcessingChainOnMedia();
 }
 
 void MediaProcessing_Widget::_onMagicEraserDrawingModeChanged(bool enabled) {
@@ -471,7 +456,8 @@ void MediaProcessing_Widget::_setupColormapSection() {
     section_layout->addWidget(_colormap_active_checkbox);
 
     _colormap_param_widget = new AutoParamWidget(this);
-    auto schema = extractParameterSchema<ColormapOptions>();
+    auto schema = parameter_schema::detail::extractParameterSchema<ColormapOptions>(
+            annotateColormapOptionsSchema);
     _colormap_param_widget->setSchema(schema);
     section_layout->addWidget(_colormap_param_widget);
 
@@ -627,14 +613,14 @@ void MediaProcessing_Widget::_updateMedianKernelConstraints() {
     for (auto & ps: _processing_sections) {
         if (ps.chain_key != "6__median") continue;
 
-        auto schema = extractParameterSchema<MedianOptions>();
-        if (auto * f = schema.field("kernel_size")) {
-            f->min_value = 3;
-            f->max_value = is_8bit_grayscale ? 21 : 5;
-            f->tooltip = "Kernel size for median filter (must be odd, >= 3)";
-            if (!is_8bit_grayscale) {
-                f->tooltip += " — Max 5 for non-8-bit grayscale (OpenCV)";
-            }
+        auto schema = parameter_schema::detail::extractParameterSchema<MedianOptions>(
+                annotateMedianOptionsSchema);
+        auto & f = parameter_schema::detail::requireField(schema, "kernel_size");
+        f.min_value = 3;
+        f.max_value = is_8bit_grayscale ? 21 : 5;
+        f.tooltip = "Kernel size for median filter (must be odd, >= 3)";
+        if (!is_8bit_grayscale) {
+            f.tooltip += " — Max 5 for non-8-bit grayscale (OpenCV)";
         }
         ps.param_widget->setSchema(schema);
         break;

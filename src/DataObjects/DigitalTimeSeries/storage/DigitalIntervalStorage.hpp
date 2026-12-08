@@ -289,7 +289,7 @@ private:
         }
 
         void setEntityIds(std::vector<EntityId> ids) override {
-            if constexpr (requires { _storage.setEntityIds(std::move(ids)); }) {
+            if constexpr (requires { _storage.setEntityIds(std::declval<std::vector<EntityId>>()); }) {
                 _storage.setEntityIds(std::move(ids));
             } else {
                 throw std::runtime_error("setEntityIds() not supported for view/lazy storage");

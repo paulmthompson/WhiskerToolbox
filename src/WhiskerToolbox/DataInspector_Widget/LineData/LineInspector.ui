@@ -187,84 +187,20 @@
        <verstretch>0</verstretch>
       </sizepolicy>
      </property>
-     <layout class="QVBoxLayout" name="exportSectionLayout">
-      <property name="leftMargin">
-       <number>0</number>
+     <widget class="QCheckBox" name="export_media_frames_checkbox">
+      <property name="text">
+       <string>Export matching media frames</string>
       </property>
-      <property name="topMargin">
-       <number>0</number>
+      <property name="checked">
+       <bool>false</bool>
       </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <layout class="QHBoxLayout" name="exportTypeLayout">
-        <item>
-         <widget class="QLabel" name="label_export_type">
-          <property name="text">
-           <string>Export Type:</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="export_type_combo">
-          <item>
-           <property name="text">
-            <string>CSV</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Binary</string>
-           </property>
-          </item>
-         </widget>
-        </item>
-       </layout>
-      </item>
-      <item>
-       <widget class="QStackedWidget" name="stacked_saver_options">
-        <property name="currentIndex">
-         <number>0</number>
-        </property>
-        <widget class="CSVLineSaver_Widget" name="csv_line_saver_widget"/>
-        <widget class="BinaryLineSaver_Widget" name="binary_line_saver_widget"/>
-       </widget>
-      </item>
-      <item>
-       <widget class="QCheckBox" name="export_media_frames_checkbox">
-        <property name="text">
-         <string>Export matching media frames</string>
-        </property>
-        <property name="checked">
-         <bool>false</bool>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="MediaExport_Widget" name="media_export_options_widget" native="true"/>
-      </item>
-     </layout>
+     </widget>
+     <widget class="MediaExport_Widget" name="media_export_options_widget" native="true"/>
     </widget>
    </item>
   </layout>
  </widget>
  <customwidgets>
-  <customwidget>
-   <class>CSVLineSaver_Widget</class>
-   <extends>QWidget</extends>
-   <header>DataExport_Widget/Lines/CSV/CSVLineSaver_Widget.hpp</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>BinaryLineSaver_Widget</class>
-   <extends>QWidget</extends>
-   <header>DataExport_Widget/Lines/Binary/BinaryLineSaver_Widget.hpp</header>
-   <container>1</container>
-  </customwidget>
   <customwidget>
    <class>MediaExport_Widget</class>
    <extends>QWidget</extends>

@@ -169,13 +169,14 @@ std::pair<double, float> SincInterpolator::findSubSampleExtremum(
     assert(sub_divisions >= 1 && "findSubSampleExtremum: sub_divisions must be >= 1");
 
     double const start_pos = static_cast<double>(center_index - search_radius);
-    double const end_pos = static_cast<double>(center_index + search_radius);
     double const step = 1.0 / static_cast<double>(sub_divisions);
+    int const total_steps = 2 * search_radius * sub_divisions;
 
     double best_pos = static_cast<double>(center_index);
     float best_val = interpolateAt(data, best_pos, kernel_half_width, window_type, mode);
 
-    for (double pos = start_pos; pos <= end_pos; pos += step) {
+    for (int i = 0; i <= total_steps; ++i) {
+        double const pos = start_pos + static_cast<double>(i) * step;
         float const val = interpolateAt(data, pos, kernel_half_width, window_type, mode);
         if (find_minimum) {
             if (val < best_val) {
@@ -207,13 +208,14 @@ double SincInterpolator::findSubSampleEnergyCentroid(
     assert(sub_divisions >= 1 && "findSubSampleEnergyCentroid: sub_divisions must be >= 1");
 
     double const start_pos = static_cast<double>(center_index - window_half_width);
-    double const end_pos = static_cast<double>(center_index + window_half_width);
     double const step = 1.0 / static_cast<double>(sub_divisions);
+    int const total_steps = 2 * window_half_width * sub_divisions;
 
     double sum_weighted_pos = 0.0;
     double sum_v2 = 0.0;
 
-    for (double pos = start_pos; pos <= end_pos; pos += step) {
+    for (int i = 0; i <= total_steps; ++i) {
+        double const pos = start_pos + static_cast<double>(i) * step;
         float const val = interpolateAt(data, pos, kernel_half_width, window_type, mode);
         double const v2 = static_cast<double>(val) * static_cast<double>(val);
         sum_weighted_pos += pos * v2;

@@ -121,14 +121,13 @@ TEST_CASE("SaveData round-trips AnalogTimeSeries through CSV",
     REQUIRE(result.success);
 
     // Load back using the CSV loader
-    CSVAnalogLoaderOptions load_opts;
-    load_opts.filepath = filepath;
-    load_opts.has_header = true;
-    load_opts.single_column_format = false;
-    load_opts.time_column = 0;
-    load_opts.data_column = 1;
+    CSVAnalogLoadFormat load_fmt;
+    load_fmt.has_header = true;
+    load_fmt.single_column_format = false;
+    load_fmt.time_column = 0;
+    load_fmt.data_column = 1;
 
-    auto loaded = load(load_opts);
+    auto loaded = load(filepath, load_fmt);
     REQUIRE(loaded != nullptr);
     REQUIRE(loaded->getNumSamples() == 5);
 
@@ -155,7 +154,7 @@ TEST_CASE("SaveData passes format_options to CSV saver for AnalogTimeSeries",
     auto const filepath = (temp_dir / "custom_analog.csv").string();
 
     // Build format_options with custom settings
-    auto const opts_json = R"({"save_header": false, "precision": 0})";
+    auto const opts_json = R"({"has_header": false, "precision": 0})";
     auto format_opts = rfl::json::read<rfl::Generic>(opts_json);
     REQUIRE(format_opts);
 

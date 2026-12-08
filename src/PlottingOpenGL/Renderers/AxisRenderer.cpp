@@ -106,7 +106,10 @@ void AxisRenderer::renderAxis(AxisConfig const & config,
     gl->glUniform1f(m_axes_alpha_loc, config.alpha);
 
     // Bind VAO
-    m_vao.bind();
+    if (!m_vao.bind()) {
+        gl->glUseProgram(0);
+        return;
+    }
 
     // Set up vertex data for vertical axis line (4D coordinates: x, y, 0, 1)
     std::array<float, 8> vertices = {
@@ -114,7 +117,11 @@ void AxisRenderer::renderAxis(AxisConfig const & config,
             config.x_position, config.y_max, 0.0f, 1.0f};
 
     // Upload and draw
-    m_vbo.bind();
+    if (!m_vbo.bind()) {
+        m_vao.release();
+        gl->glUseProgram(0);
+        return;
+    }
     m_vbo.allocate(vertices.data(), static_cast<int>(vertices.size() * sizeof(float)));
 
     // Configure vertex attribute (location 0, 4 floats per vertex)
@@ -208,7 +215,10 @@ void AxisRenderer::renderDashedLine(float x_start, float y_start,
     gl->glUniform1f(m_dashed_gap_size_loc, gap_length);
 
     // Bind VAO
-    m_vao.bind();
+    if (!m_vao.bind()) {
+        gl->glUseProgram(0);
+        return;
+    }
 
     // Vertex data (3D coordinates as expected by dashed_line shader)
     std::array<float, 6> vertices = {
@@ -216,7 +226,11 @@ void AxisRenderer::renderDashedLine(float x_start, float y_start,
             x_end, y_end, 0.0f};
 
     // Upload and draw
-    m_vbo.bind();
+    if (!m_vbo.bind()) {
+        m_vao.release();
+        gl->glUseProgram(0);
+        return;
+    }
     m_vbo.allocate(vertices.data(), static_cast<int>(vertices.size() * sizeof(float)));
 
     // Configure vertex attribute (location 0, 3 floats per vertex)

@@ -100,7 +100,7 @@ void IntervalViewer_Widget::_openColorDialog() {
     if (opts) {
         currentColor = QColor(QString::fromStdString(opts->hex_color()));
     } else {
-        currentColor = QColor("#00FF00");
+        currentColor = QColor(0x00, 0xFF, 0x00);
     }
 
     // Open color dialog

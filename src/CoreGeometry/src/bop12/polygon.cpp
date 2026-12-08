@@ -5,6 +5,9 @@
  *                                                                         *
  *   This is a public domain program                                       *
  ***************************************************************************/
+// Local modifications (WhiskerToolbox):
+// - Value-initialized otherEvent and inOut in local SweepEvent constructor
+//   to satisfy clangsa optin.cplusplus.UninitializedObject.
 
 #include "CoreGeometry/bop12/polygon.h"
 
@@ -187,7 +190,7 @@ namespace { // start of anonymous namespace
 		std::set<SweepEvent*, SegmentComp>::iterator posSL; // Only used in "left" events. Position of the event (segment) in SL
 
 		/** Class constructor */
-		SweepEvent (const Point_2& pp, bool b, int apl) : point (pp), left (b), pol (apl) {}
+		SweepEvent (const Point_2& pp, bool b, int apl) : point (pp), left (b), pol (apl), otherEvent (nullptr), inOut (false) {}
 		/** Return the segment associated to the SweepEvent */
 		Segment_2 segment () const { return Segment_2 (point, otherEvent->point); }
 		/** Is the line segment (point, otherEvent->point) below point p */

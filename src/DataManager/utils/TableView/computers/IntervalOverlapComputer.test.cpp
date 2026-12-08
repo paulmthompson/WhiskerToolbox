@@ -1441,11 +1441,6 @@ TEST_CASE_METHOD(IntervalTableRegistryTestFixture, "DM - TV - IntervalOverlapCom
         REQUIRE(behavior_source != nullptr);
         REQUIRE(stimulus_source != nullptr);
 
-        // Get original source EntityIDs
-        auto stimulus_time_frame = dm.getTime(TimeKey("stimulus_time"));
-        auto original_stimulus_intervals = stimulus_source->getIntervalsInRange(
-                TimeFrameIndex(0), TimeFrameIndex(20), *stimulus_time_frame);
-
         // Create row selector from behavior intervals
         auto behavior_time_frame = dm.getTime(TimeKey("behavior_time"));
         auto behavior_intervals = behavior_source->getIntervalsInRange(

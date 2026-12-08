@@ -84,8 +84,8 @@ QString DataViewerTooltipController::formatTooltipText(SeriesInfo const & info) 
                                .arg(QString::fromStdString(info.key));
     } else {
         tooltip_text = QString("<b>%1 Series</b><br>Key: %2")
-                               .arg(QString::fromStdString(info.type))
-                               .arg(QString::fromStdString(info.key));
+                               .arg(QString::fromStdString(info.type),
+                                    QString::fromStdString(info.key));
     }
 
     return tooltip_text;

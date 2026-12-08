@@ -67,7 +67,7 @@ void ThreeDPlotWidget::_onTimeChanged(const TimePosition& position) {
 
     // Use the first data key to determine the TimeFrame
     // (assuming all keys share the same TimeFrame - could be improved)
-    QString const first_key_qstr = data_keys[0];
+    QString const & first_key_qstr = data_keys[0];
     std::string const first_key = first_key_qstr.toStdString();
 
     // Get the TimeFrame for the PointData

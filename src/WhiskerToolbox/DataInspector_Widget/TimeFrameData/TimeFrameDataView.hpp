@@ -33,8 +33,8 @@ class TimeFrameDataView : public BaseDataView {
 
 public:
     explicit TimeFrameDataView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~TimeFrameDataView() override;
 
@@ -52,17 +52,23 @@ public:
     void setGroupFilter(int group_id);
     void clearGroupFilter();
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _onGroupChanged();
 
 private:
     void _setupUi();
+    [[nodiscard]] std::shared_ptr<TimeFrame> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     TimeFrameTableModel * _table_model{nullptr};
     QLabel * _info_label{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<TimeFrame> _detached_data;
 };
 
-#endif // TIMEFRAME_DATA_VIEW_HPP
+#endif// TIMEFRAME_DATA_VIEW_HPP

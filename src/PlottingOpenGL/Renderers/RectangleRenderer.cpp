@@ -13,7 +13,7 @@ RectangleRenderer::RectangleRenderer(std::string shader_base_path)
 }
 
 RectangleRenderer::~RectangleRenderer() {
-    cleanup();
+    RectangleRenderer::cleanup();
 }
 
 bool RectangleRenderer::initialize() {
@@ -82,7 +82,7 @@ void RectangleRenderer::cleanup() {
         m_embedded_border_shader.destroy();
     }
     m_initialized = false;
-    clearData();
+    RectangleRenderer::clearData();
 }
 
 bool RectangleRenderer::isInitialized() const {

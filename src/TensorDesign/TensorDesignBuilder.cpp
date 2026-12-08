@@ -449,13 +449,13 @@ std::string serializeDesignJson(TensorDesignSpec const & spec) {
         row_source["time_key"] = spec.row_time_key;
     }
     row_source["row_type"] = rowTypeToString(spec.row_type);
-    j["row_source"] = row_source;
+    j["row_source"] = std::move(row_source);
 
     nlohmann::json columns = nlohmann::json::array();
     for (auto const & recipe: spec.columns) {
         columns.push_back(columnRecipeToJson(recipe));
     }
-    j["columns"] = columns;
+    j["columns"] = std::move(columns);
 
     return j.dump(2);
 }

@@ -7,6 +7,7 @@
 // BinaryFormatLoader handles: Analog, DigitalEvent, DigitalInterval
 #include "formats/Binary/BinaryFormatLoader.hpp"
 #include "formats/CSV/CSVLoader.hpp"
+#include "formats/Filename/FilenameTimeFrameLoader.hpp"
 
 // Conditional includes based on compile-time options
 #ifdef ENABLE_CAPNPROTO
@@ -59,7 +60,14 @@ void registerInternalLoaders(LoaderRegistry & registry) {
     // - DM_DataType::Analog: Multi-channel binary (int16, float32, etc.) with batch loading
     // - DM_DataType::DigitalEvent: TTL extraction from binary
     // - DM_DataType::DigitalInterval: TTL extraction from binary
+    // - DM_DataType::Time: TTL edge timestamps from binary
     registry.registerLoader(std::make_unique<BinaryFormatLoader>());
+
+    // BinaryLengthTimeFrameLoader handles identity TimeFrame from binary word count
+    registry.registerLoader(std::make_unique<BinaryLengthTimeFrameLoader>());
+
+    // FilenameTimeFrameLoader handles TimeFrame extraction from directory filenames via regex
+    registry.registerLoader(std::make_unique<FilenameTimeFrameLoader>());
 }
 
 void registerExternalLoaders() {

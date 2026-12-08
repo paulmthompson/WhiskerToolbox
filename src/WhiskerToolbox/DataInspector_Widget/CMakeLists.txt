@@ -1,5 +1,108 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core Gui)
 
+# =============================================================================
+# DataViews — lightweight, DataManager-optional view widgets & table models
+# Shared by DataInspector_Widget and DataImport_Widget without pulling in
+# heavy property-inspector dependencies (TransformsV2, DeepLearning, etc.).
+# =============================================================================
+set(DATA_VIEWS_SOURCES
+        # View interface, base, utilities, and factory
+        Inspectors/IDataView.hpp
+        Inspectors/BaseDataView.hpp
+        Inspectors/BaseDataView.cpp
+        Inspectors/DataViewUtils.hpp
+        Inspectors/ViewFactory.hpp
+        Inspectors/ViewFactory.cpp
+        utils/InspectorTableSort.hpp
+
+        # Type-specific views and table models
+        AnalogTimeSeries/AnalogTimeSeriesDataView.hpp
+        AnalogTimeSeries/AnalogTimeSeriesDataView.cpp
+
+        DigitalEventSeries/EventTableModel.hpp
+        DigitalEventSeries/EventTableModel.cpp
+        DigitalEventSeries/DigitalEventSeriesDataView.hpp
+        DigitalEventSeries/DigitalEventSeriesDataView.cpp
+
+        DigitalIntervalSeries/IntervalTableModel.hpp
+        DigitalIntervalSeries/IntervalTableModel.cpp
+        DigitalIntervalSeries/DigitalIntervalSeriesDataView.hpp
+        DigitalIntervalSeries/DigitalIntervalSeriesDataView.cpp
+
+        ImageData/ImageTableModel.hpp
+        ImageData/ImageTableModel.cpp
+        ImageData/ImageDataView.hpp
+        ImageData/ImageDataView.cpp
+
+        LineData/LineTableModel.hpp
+        LineData/LineTableModel.cpp
+        LineData/LineTableView.hpp
+        LineData/LineTableView.cpp
+
+        MaskData/MaskTableModel.hpp
+        MaskData/MaskTableModel.cpp
+        MaskData/MaskTableView.hpp
+        MaskData/MaskTableView.cpp
+
+        PointData/PointTableModel.hpp
+        PointData/PointTableModel.cpp
+        PointData/PointTableView.hpp
+        PointData/PointTableView.cpp
+
+        TensorData/TensorTableModel.hpp
+        TensorData/TensorTableModel.cpp
+        TensorData/TensorDataView.hpp
+        TensorData/TensorDataView.cpp
+
+        TimeFrameData/TimeFrameTableModel.hpp
+        TimeFrameData/TimeFrameTableModel.cpp
+        TimeFrameData/TimeFrameDataView.hpp
+        TimeFrameData/TimeFrameDataView.cpp
+)
+
+add_library(DataViews STATIC ${DATA_VIEWS_SOURCES})
+add_library(WhiskerToolbox::DataViews ALIAS DataViews)
+
+set_target_properties(DataViews PROPERTIES
+        AUTOMOC ON
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
+
+target_link_libraries(DataViews
+        PUBLIC
+            Qt6::Widgets
+            Qt6::Core
+            Qt6::Gui
+            DataTypeEnum
+            TimeFrame
+            Entity
+        PRIVATE
+            DataManager
+            WhiskerToolbox::AnalogTimeSeries
+            WhiskerToolbox::DigitalTimeSeries
+            WhiskerToolbox::LineData
+            WhiskerToolbox::MaskData
+            WhiskerToolbox::MediaData
+            WhiskerToolbox::PointData
+            WhiskerToolbox::TensorData
+            GroupManagementWidget
+)
+
+target_include_directories(DataViews PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>"
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../..>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+)
+
+set_target_compiler_warnings(DataViews)
+enable_whiskertoolbox_shared_pch(DataViews)
+
+# =============================================================================
+# DataInspector_Widget — Properties inspectors, state, and registration
+# =============================================================================
 set(DATA_INSPECTOR_WIDGET_SOURCES
         DataInspectorState.hpp
         DataInspectorState.cpp
@@ -11,7 +114,7 @@ set(DATA_INSPECTOR_WIDGET_SOURCES
         DataInspectorViewWidget.hpp
         DataInspectorViewWidget.cpp
         DataInspectorViewWidget.ui
-        
+
         # Inspector interface, base, and factory
         Inspectors/IDataInspector.hpp
         Inspectors/BaseInspector.hpp
@@ -20,74 +123,37 @@ set(DATA_INSPECTOR_WIDGET_SOURCES
         Inspectors/InspectorFactory.cpp
         Inspectors/GroupFilterHelper.hpp
         Inspectors/GroupFilterHelper.cpp
-        
-        # View interface, base, and factory (Phase 3)
-        Inspectors/IDataView.hpp
-        Inspectors/BaseDataView.hpp
-        Inspectors/BaseDataView.cpp
-        Inspectors/ViewFactory.hpp
-        Inspectors/ViewFactory.cpp
-        
-        # Type-specific inspectors and views
+
+        # Type-specific property inspectors
         AnalogTimeSeries/AnalogTimeSeriesInspector.hpp
         AnalogTimeSeries/AnalogTimeSeriesInspector.cpp
         AnalogTimeSeries/AnalogTimeSeriesInspector.ui
-        AnalogTimeSeries/AnalogTimeSeriesDataView.hpp
-        AnalogTimeSeries/AnalogTimeSeriesDataView.cpp
 
         DigitalEventSeries/DigitalEventSeriesInspector.hpp
         DigitalEventSeries/DigitalEventSeriesInspector.cpp
         DigitalEventSeries/DigitalEventSeriesInspector.ui
-        DigitalEventSeries/EventTableModel.hpp
-        DigitalEventSeries/EventTableModel.cpp
-        DigitalEventSeries/DigitalEventSeriesDataView.hpp
-        DigitalEventSeries/DigitalEventSeriesDataView.cpp
 
         DigitalIntervalSeries/DigitalIntervalSeriesInspector.hpp
         DigitalIntervalSeries/DigitalIntervalSeriesInspector.cpp
         DigitalIntervalSeries/DigitalIntervalSeriesInspector.ui
-        DigitalIntervalSeries/IntervalTableModel.hpp
-        DigitalIntervalSeries/IntervalTableModel.cpp
-        DigitalIntervalSeries/DigitalIntervalSeriesDataView.hpp
-        DigitalIntervalSeries/DigitalIntervalSeriesDataView.cpp
 
         ImageData/ImageInspector.hpp
         ImageData/ImageInspector.cpp
-        ImageData/ImageTableModel.cpp
-        ImageData/ImageTableModel.hpp
-        ImageData/ImageDataView.hpp
-        ImageData/ImageDataView.cpp
 
         LineData/LineInspector.hpp
         LineData/LineInspector.cpp
         LineData/LineInspector.ui
-        LineData/LineTableModel.cpp
-        LineData/LineTableModel.hpp
-        LineData/LineTableView.hpp
-        LineData/LineTableView.cpp
 
         MaskData/MaskInspector.hpp
         MaskData/MaskInspector.cpp
         MaskData/MaskInspector.ui
-        MaskData/MaskTableModel.cpp
-        MaskData/MaskTableModel.hpp
-        MaskData/MaskTableView.hpp
-        MaskData/MaskTableView.cpp
 
         PointData/PointInspector.hpp
         PointData/PointInspector.cpp
         PointData/PointInspector.ui
-        PointData/PointTableModel.cpp
-        PointData/PointTableModel.hpp
-        PointData/PointTableView.hpp
-        PointData/PointTableView.cpp
 
         TensorData/TensorInspector.hpp
         TensorData/TensorInspector.cpp
-        TensorData/TensorTableModel.hpp
-        TensorData/TensorTableModel.cpp
-        TensorData/TensorDataView.hpp
-        TensorData/TensorDataView.cpp
         TensorData/TensorDesigner.hpp
         TensorData/TensorDesigner.cpp
         TensorData/ColumnConfigDialog.hpp
@@ -95,10 +161,6 @@ set(DATA_INSPECTOR_WIDGET_SOURCES
 
         TimeFrameData/TimeFrameInspector.hpp
         TimeFrameData/TimeFrameInspector.cpp
-        TimeFrameData/TimeFrameTableModel.hpp
-        TimeFrameData/TimeFrameTableModel.cpp
-        TimeFrameData/TimeFrameDataView.hpp
-        TimeFrameData/TimeFrameDataView.cpp
         )
 
 add_library(DataInspector_Widget STATIC ${DATA_INSPECTOR_WIDGET_SOURCES})
@@ -110,6 +172,7 @@ set_target_properties(DataInspector_Widget PROPERTIES
 )
 
 target_link_libraries(DataInspector_Widget PUBLIC 
+    DataViews
     Qt6::Widgets 
     Qt6::Core 
     Qt6::Gui

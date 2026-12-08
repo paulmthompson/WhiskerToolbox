@@ -340,7 +340,7 @@ TEST_CASE_METHOD(BatchLoadingTestFixture,
         config["format"] = "csv";
         config["time_column"] = 0;
         config["identifier_column"] = 1;
-        config["skip_header"] = true;
+        config["has_header"] = true;
 
         BatchLoadResult result = loader.loadBatch(csv_path.string(),
                                                   DM_DataType::DigitalEvent,
@@ -367,7 +367,7 @@ TEST_CASE_METHOD(BatchLoadingTestFixture,
         config["format"] = "csv";
         config["time_column"] = 0;
         config["identifier_column"] = 1;
-        config["skip_header"] = true;
+        config["has_header"] = true;
 
         BatchLoadResult result = loader.loadBatch(csv_path.string(),
                                                   DM_DataType::DigitalEvent,

@@ -79,7 +79,7 @@ CommandResult RunTransformsV2Pipeline::execute(CommandContext const & ctx) {
         return CommandResult::error(
                 std::string(kCommandName) + ": failed to load pipeline '" +
                 _params.pipeline_path + "': " +
-                pipeline_result.error()->what());// NOLINT(bugprone-unchecked-optional-access)
+                pipeline_result.error().what());
     }
 
     DataTypeVariant output;

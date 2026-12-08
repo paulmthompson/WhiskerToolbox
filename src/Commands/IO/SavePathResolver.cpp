@@ -79,6 +79,15 @@ SavePathResolution resolveDefaultSavePath(
             .m_using_file_origin = false};
 }
 
+[[nodiscard]] bool matchesMultiFileFormat(std::string const & origin_format,
+                                          std::string const & requested_format) {
+    if (origin_format == requested_format) {
+        return true;
+    }
+    return (origin_format == "csv" && requested_format == "csv_multi") ||
+           (origin_format == "csv_multi" && requested_format == "csv");
+}
+
 MultiFileSavePathResolution resolveDefaultMultiFileSaveDir(
         DataManager const & data_manager,
         std::string const & data_key,
@@ -86,8 +95,8 @@ MultiFileSavePathResolution resolveDefaultMultiFileSaveDir(
         std::string const & fallback_parent_dir) {
     if (auto const * registry = data_manager.getLineageRegistry()) {
         if (auto origin = registry->getFileOrigin(data_key);
-            origin && origin->m_format == requested_format && !origin->m_path.empty() &&
-            isMultiFileOrigin(*origin)) {
+            origin && matchesMultiFileFormat(origin->m_format, requested_format) &&
+            !origin->m_path.empty() && isMultiFileOrigin(*origin)) {
             return MultiFileSavePathResolution{
                     .m_parent_dir = origin->m_path,
                     .m_using_file_origin = true};

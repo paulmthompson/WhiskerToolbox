@@ -29,6 +29,25 @@
 
 #include <iostream>
 
+namespace {
+
+void collectOtherLeafKeys(QTreeWidgetItem const * node,
+                          std::string const & excluded_key,
+                          std::vector<std::string> & out) {
+    if (node->childCount() == 0) {
+        std::string const node_key = node->text(0).toStdString();
+        if (node_key != excluded_key) {
+            out.push_back(node_key);
+        }
+        return;
+    }
+    for (int i = 0; i < node->childCount(); ++i) {
+        collectOtherLeafKeys(node->child(i), excluded_key, out);
+    }
+}
+
+}// namespace
+
 DataViewerPropertiesWidget::DataViewerPropertiesWidget(std::shared_ptr<DataViewerState> state,
                                                        std::shared_ptr<DataManager> data_manager,
                                                        OpenGLWidget * opengl_widget,
@@ -404,20 +423,8 @@ void DataViewerPropertiesWidget::_setupFeatureTree() {
             // Leaf item: offer relative placement
             // Collect all other currently-displayed leaf keys
             std::vector<std::string> other_keys;
-            std::function<void(QTreeWidgetItem *)> collect = [&](QTreeWidgetItem * node) {
-                if (node->childCount() == 0) {
-                    std::string const node_key = node->text(0).toStdString();
-                    if (node_key != key) {
-                        other_keys.push_back(node_key);
-                    }
-                    return;
-                }
-                for (int i = 0; i < node->childCount(); ++i) {
-                    collect(node->child(i));
-                }
-            };
             for (int i = 0; i < tw->topLevelItemCount(); ++i) {
-                collect(tw->topLevelItem(i));
+                collectOtherLeafKeys(tw->topLevelItem(i), key, other_keys);
             }
 
             if (other_keys.empty()) {

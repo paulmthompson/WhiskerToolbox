@@ -24,6 +24,7 @@ namespace Ui {
 class MaskInspector;
 }
 
+class GenericDataSaver_Widget;
 class MaskTableView;
 
 /**
@@ -43,9 +44,9 @@ public:
      * @param parent Parent widget
      */
     explicit MaskInspector(
-        std::shared_ptr<DataManager> data_manager,
-        GroupManager * group_manager = nullptr,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager,
+            GroupManager * group_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~MaskInspector() override;
 
@@ -54,6 +55,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -75,16 +77,15 @@ private slots:
     void _onDataChanged();
 
     // Export slots
-    void _onExportTypeChanged(int index);
     void _onExportMediaFramesCheckboxToggled(bool checked);
     void _onApplyImageSizeClicked();
     void _onCopyImageSizeClicked();
     void _populateMediaComboBox();
-    
+
     // Group filter slots
     void _onGroupFilterChanged(int index);
     void _onGroupChanged();
-    
+
     // Move/copy/delete slots
     void _onMoveMasksRequested(std::string const & target_key);
     void _onCopyMasksRequested(std::string const & target_key);
@@ -98,8 +99,9 @@ private:
     void _populateGroupFilterCombo();
 
     Ui::MaskInspector * ui;
-    int _dm_observer_id{-1};  ///< Callback ID for DataManager-level observer
-    MaskTableView * _data_view{nullptr};  ///< Pointer to the associated table view (optional)
+    GenericDataSaver_Widget * _saver_widget{nullptr};
+    int _dm_observer_id{-1};            ///< Callback ID for DataManager-level observer
+    MaskTableView * _data_view{nullptr};///< Pointer to the associated table view (optional)
 };
 
-#endif // MASK_INSPECTOR_HPP
+#endif// MASK_INSPECTOR_HPP

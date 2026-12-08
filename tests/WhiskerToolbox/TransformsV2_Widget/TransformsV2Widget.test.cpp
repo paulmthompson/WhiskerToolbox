@@ -44,7 +44,7 @@
 
 #include "DataManager/utils/ContainerElementMapping.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
 #include "TransformsV2/core/TypeChainResolver.hpp"
@@ -1373,7 +1373,8 @@ TEST_CASE("AutoParamWidget handles TaggedUnion variant fields",
 
     QtAppFixture const qt;
 
-    auto schema = extractParameterSchema<test_variant_widget::MovingPointParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<
+            test_variant_widget::MovingPointParams>(parameter_schema::detail::NoUIHints);
     REQUIRE(schema.fields.size() == 3);
 
     AutoParamWidget widget;
@@ -1456,7 +1457,7 @@ TEST_CASE("AutoParamWidget handles TaggedUnion variant fields",
         double sx_val = 0.0;
         if (auto const * sx_d = std::get_if<double>(&sx.value().get())) {
             sx_val = *sx_d;
-        } else if (auto const * sx_i = std::get_if<int>(&sx.value().get())) {
+        } else if (auto const * sx_i = std::get_if<int64_t>(&sx.value().get())) {
             sx_val = static_cast<double>(*sx_i);
         }
         CHECK_THAT(sx_val, Catch::Matchers::WithinAbs(50.0, 0.1));

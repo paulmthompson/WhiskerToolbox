@@ -2,6 +2,7 @@
 
 #include "Lines/Line_Data.hpp"
 #include "linedata/Line_Data_Binary.hpp"
+#include "linedata/Line_Data_Binary_Schema.hpp"
 
 #include <iostream>
 
@@ -29,7 +30,7 @@ bool CapnProtoFormatLoader::supportsFormat(std::string const & format, DM_DataTy
 
 LoadResult CapnProtoFormatLoader::save(std::string const & filepath,
                                        DM_DataType dataType,
-                                       nlohmann::json const & config,
+                                       nlohmann::json const & /*config*/,
                                        void const * data) const {
     if (dataType != DM_DataType::Line) {
         return LoadResult("CapnProtoFormatLoader only supports saving LineData");
@@ -43,13 +44,7 @@ LoadResult CapnProtoFormatLoader::save(std::string const & filepath,
         // Cast void pointer back to LineData
         auto const * line_data = static_cast<LineData const *>(data);
 
-        // Convert JSON config to BinaryLineSaverOptions
-        BinaryLineSaverOptions save_opts;
-        save_opts.parent_dir = config.value("parent_dir", ".");
-        save_opts.filename = config.value("filename", "line_data.capnp");
-
-        // Call the existing save function
-        if (::save(*line_data, save_opts)) {
+        if (::save(filepath, *line_data, CapnProtoLineFormat{})) {
             LoadResult result;
             result.success = true;
             return result;
@@ -66,21 +61,33 @@ std::string CapnProtoFormatLoader::getLoaderName() const {
     return "CapnProtoLoader";
 }
 
+std::vector<LoaderInfo> CapnProtoFormatLoader::getLoaderInfo() const {
+    return {
+            {.format = "capnp",
+             .data_type = DM_DataType::Line,
+             .description = "CapnProto binary line data",
+             .supports_batch = false,
+             .schema = getBinaryLineLoaderSchema(),
+             .file_filter = "CapnProto Files (*.capnp *.bin);;All Files (*)",
+             .is_directory = false},
+    };
+}
+
 std::vector<SaverInfo> CapnProtoFormatLoader::getSaverInfo() const {
     return {
-            {"capnp", DM_DataType::Line, "CapnProto binary line data",
-             extractParameterSchema<BinaryLineSaverOptions>()},
+            {.format = "capnp",
+             .data_type = DM_DataType::Line,
+             .description = "CapnProto binary line data",
+             .schema = getBinaryLineSaverSchema(),
+             .file_filter = "CapnProto Files (*.capnp *.bin);;All Files (*)",
+             .is_directory = false},
     };
 }
 
 LoadResult CapnProtoFormatLoader::loadLineDataCapnProto(std::string const & filepath,
                                                         nlohmann::json const & config) {
     try {
-        // Use existing CapnProto loading functionality
-        BinaryLineLoaderOptions opts;
-        opts.file_path = filepath;
-
-        auto loaded_line_data = ::load(opts);
+        auto loaded_line_data = ::load(filepath, CapnProtoLineFormat{});
         if (!loaded_line_data) {
             return LoadResult("Failed to load CapnProto LineData from: " + filepath);
         }

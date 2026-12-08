@@ -47,14 +47,21 @@ inline std::vector<T> readBinaryFile(BinaryAnalogOptions const & options) {
     }
 
     std::streampos const file_size = file.tellg();
+    if (file_size < static_cast<std::streamoff>(options.header_size_bytes)) {
+        std::cout << "File size is smaller than header size: " << options.file_path << std::endl;
+        return std::vector<T>();
+    }
 
     size_t const data_size_bytes = static_cast<size_t>(file_size) - options.header_size_bytes;
-    size_t num_samples = data_size_bytes / sizeof(T);
+    size_t const num_samples = data_size_bytes / sizeof(T);
+    size_t const bytes_to_read = num_samples * sizeof(T);
 
     std::vector<T> data(num_samples);
 
-    file.seekg(static_cast<std::ios::off_type>(options.header_size_bytes), std::ios::beg);
-    file.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(data_size_bytes));
+    if (bytes_to_read > 0) {
+        file.seekg(static_cast<std::ios::off_type>(options.header_size_bytes), std::ios::beg);
+        file.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(bytes_to_read));
+    }
 
 #ifdef BINARY_LOADERS_ENABLE_PROFILING
     auto t2 = std::chrono::steady_clock::now();
@@ -155,11 +162,12 @@ inline std::vector<std::vector<T>> readBinaryFileMultiChannel(BinaryAnalogOption
 template<typename T, typename std::enable_if<std::is_integral<T>::value && std::is_unsigned<T>::value, int>::type = 0>
 std::vector<int> extractDigitalData(std::vector<T> const & data, int channel) {
 
-    T const ttl_mask = 1 << channel;
+    T const ttl_mask = static_cast<T>(1) << channel;
 
     std::cout << "Extracting digital data from " << data.size() << " samples" << std::endl;
 
     std::vector<int> digital_data;
+    digital_data.reserve(data.size());
     for (auto & d: data) {
         digital_data.push_back((ttl_mask & d) > 0);
     }

@@ -105,6 +105,7 @@ void registerTypes(EditorRegistry * registry,
                                 // Create the properties widget with the shared state
                                 auto * props = new DeepLearningPropertiesWidget(state, dm);
                                 props->setKeymapManager(km);
+                                props->setEditorRegistry(reg);
                                 view->setAssembler(props->assembler());
 
                                 // Connect EditorRegistry time changes to properties widget
@@ -127,7 +128,9 @@ void registerTypes(EditorRegistry * registry,
                                                  view, &DeepLearningViewWidget::updateRecurrentProgress);
 
                                 // Register the state
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

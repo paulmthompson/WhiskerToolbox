@@ -23,7 +23,7 @@ TimeFrameInspector::TimeFrameInspector(
 }
 
 TimeFrameInspector::~TimeFrameInspector() {
-    removeCallbacks();
+    TimeFrameInspector::removeCallbacks();
 }
 
 void TimeFrameInspector::setActiveKey(std::string const & key) {

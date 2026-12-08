@@ -637,7 +637,7 @@ TEST_CASE("SincInterpolation loadPipelineFromJson",
         })";
 
         auto pipeline_result = loadPipelineFromJson(json);
-        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error()->what()));
+        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error().what()));
         REQUIRE(pipeline_result);
     }
 
@@ -656,7 +656,7 @@ TEST_CASE("SincInterpolation loadPipelineFromJson",
         })";
 
         auto pipeline_result = loadPipelineFromJson(json);
-        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error()->what()));
+        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error().what()));
         REQUIRE(pipeline_result);
     }
 
@@ -671,7 +671,7 @@ TEST_CASE("SincInterpolation loadPipelineFromJson",
         // loadPipelineFromJson should still succeed — if empty-JSON deserialization
         // fails, it falls back to a default PipelineStep with NoParams
         auto pipeline_result = loadPipelineFromJson(json);
-        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error()->what()));
+        INFO("Error: " << (pipeline_result ? "" : pipeline_result.error().what()));
         REQUIRE(pipeline_result);
     }
 

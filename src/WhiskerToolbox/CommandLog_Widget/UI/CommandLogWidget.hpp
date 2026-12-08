@@ -15,6 +15,9 @@
 
 #include <QWidget>
 
+#include <memory>
+
+class DataManager;
 class QListWidget;
 class QPushButton;
 class QLabel;
@@ -27,7 +30,8 @@ class CommandRecorder;
  * @brief Widget displaying recorded commands from a CommandRecorder
  *
  * Shows command names and parameters in a list. Provides buttons to
- * copy the full trace as JSON or clear the recorder.
+ * copy or save the trace as JSON, replay a saved JSON command sequence,
+ * or clear the recorder.
  */
 class CommandLogWidget : public QWidget {
     Q_OBJECT
@@ -36,9 +40,11 @@ public:
     /**
      * @brief Construct the Command Log widget
      * @param recorder Non-owning pointer to the shared CommandRecorder
+     * @param data_manager Shared DataManager used for replaying command sequences (optional)
      * @param parent Parent QWidget
      */
     explicit CommandLogWidget(commands::CommandRecorder * recorder,
+                              std::shared_ptr<DataManager> data_manager = nullptr,
                               QWidget * parent = nullptr);
 
     ~CommandLogWidget() override = default;
@@ -53,14 +59,19 @@ public:
 
 private slots:
     void _onCopyAsJsonClicked();
+    void _onSaveJsonClicked();
+    void _onReplayJsonClicked();
     void _onClearClicked();
 
 private:
     commands::CommandRecorder * _recorder;
-    QListWidget * _command_list;
-    QPushButton * _copy_btn;
-    QPushButton * _clear_btn;
-    QLabel * _count_label;
+    std::shared_ptr<DataManager> _data_manager;
+    QListWidget * _command_list{};
+    QPushButton * _copy_btn{};
+    QPushButton * _save_btn{};
+    QPushButton * _replay_btn{};
+    QPushButton * _clear_btn{};
+    QLabel * _count_label{};
 
     /// Track how many entries we've seen to avoid redundant full refreshes
     size_t _last_known_size = 0;

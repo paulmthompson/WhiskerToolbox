@@ -121,7 +121,8 @@ void LayoutSanityChecker::scheduleCheck() {
 
 void LayoutSanityChecker::runCheck() {
     std::vector<LayoutViolation> current;
-    for (QWidget * window: QApplication::topLevelWidgets()) {
+    auto const top_level_windows = QApplication::topLevelWidgets();
+    for (QWidget * window: top_level_windows) {
         auto violations = getViolations(window);
         for (auto & v: violations) {
             current.push_back(std::move(v));

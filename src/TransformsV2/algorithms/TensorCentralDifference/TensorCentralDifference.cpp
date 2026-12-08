@@ -176,25 +176,18 @@ auto tensorCentralDifference(
                     out_data,
                     out_rows,
                     total_out_cols,
-                    out_time_storage,
+                    std::move(out_time_storage),
                     row_desc.timeFrame(),
-                    out_col_names));
+                    std::move(out_col_names)));
+}
+
+void annotateTensorCentralDifferenceSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "boundary_policy").tooltip =
+            "How to handle the first/last row where t-1 or t+1 is missing";
+    requireField(schema, "include_original").tooltip =
+            "Include the original (unshifted) columns in the output";
 }
 
 }// namespace Neuralyzer::Transforms::V2::Examples
-
-
-/**
- * @brief ParameterUIHints specialization for TensorCentralDifferenceParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::Examples::TensorCentralDifferenceParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("boundary_policy")) {
-            f->tooltip = "How to handle the first/last row where t-1 or t+1 is missing";
-        }
-        if (auto * f = schema.field("include_original")) {
-            f->tooltip = "Include the original (unshifted) columns in the output";
-        }
-    }
-};

@@ -117,11 +117,11 @@ void registerType(EditorRegistry * registry, ZoneManager * zone_manager) {
         // Connect state persistence
         if (auto * zm_state = dynamic_cast<ZoneManagerWidgetState *>(state.get())) {
             QObject::connect(widget, &ZoneManagerWidget::configurationLoaded,
-                             [zm_state](QString const & path) {
+                             zm_state, [zm_state](QString const & path) {
                                  zm_state->setLastConfigPath(path);
                              });
             QObject::connect(widget, &ZoneManagerWidget::configurationSaved,
-                             [zm_state](QString const & path) {
+                             zm_state, [zm_state](QString const & path) {
                                  zm_state->setLastConfigPath(path);
                              });
         }

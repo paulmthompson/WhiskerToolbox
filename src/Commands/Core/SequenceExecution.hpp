@@ -10,6 +10,7 @@
 #include "CommandResult.hpp"
 #include "ICommand.hpp"
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -75,6 +76,26 @@ CommandResult executeSingleCommand(
         std::string const & command_name,
         std::string const & params_json,
         CommandContext const & ctx);
+
+/**
+ * @brief Return a copy of @p seq with relative LoadData/SaveData paths resolved against @p base_dir.
+ *
+ * Paths that are empty, already absolute, or contain template variable placeholders ("${")
+ * are left unchanged. Recursively handles nested sub-commands (e.g. ForEachKey).
+ */
+[[nodiscard]] CommandSequenceDescriptor resolveSequenceRelativePaths(
+        CommandSequenceDescriptor const & seq,
+        std::filesystem::path const & base_dir);
+
+/**
+ * @brief Return a copy of @p seq with absolute LoadData/SaveData paths under @p base_dir rewritten as relative paths.
+ *
+ * Only paths lexically inside @p base_dir (not escaping via "..") are relativized;
+ * paths outside @p base_dir or containing "${" placeholders are preserved verbatim.
+ */
+[[nodiscard]] CommandSequenceDescriptor relativizeSequencePaths(
+        CommandSequenceDescriptor const & seq,
+        std::filesystem::path const & base_dir);
 
 }// namespace commands
 

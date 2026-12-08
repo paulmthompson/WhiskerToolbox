@@ -62,19 +62,16 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
 
     // Save
     auto const csv_path = test_dir / "tensor_tfi.csv";
-    CSVTensorSaverOptions save_opts;
-    save_opts.filename = csv_path.filename().string();
-    save_opts.parent_dir = test_dir.string();
-    save_opts.precision = 6;
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 6;
 
-    REQUIRE(save(&original, save_opts));
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoaderOptions load_opts;
-    load_opts.filepath = csv_path.string();
+    CSVTensorLoadFormat load_fmt;
 
-    auto loaded = load(load_opts);
+    auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
 
     // Verify shape
@@ -122,19 +119,16 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
 
     // Save
     auto const csv_path = test_dir / "tensor_interval.csv";
-    CSVTensorSaverOptions save_opts;
-    save_opts.filename = csv_path.filename().string();
-    save_opts.parent_dir = test_dir.string();
-    save_opts.precision = 6;
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 6;
 
-    REQUIRE(save(&original, save_opts));
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoaderOptions load_opts;
-    load_opts.filepath = csv_path.string();
+    CSVTensorLoadFormat load_fmt;
 
-    auto loaded = load(load_opts);
+    auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
 
     // Verify shape
@@ -180,19 +174,16 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
 
     // Save
     auto const csv_path = test_dir / "tensor_ordinal.csv";
-    CSVTensorSaverOptions save_opts;
-    save_opts.filename = csv_path.filename().string();
-    save_opts.parent_dir = test_dir.string();
-    save_opts.precision = 6;
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 6;
 
-    REQUIRE(save(&original, save_opts));
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoaderOptions load_opts;
-    load_opts.filepath = csv_path.string();
+    CSVTensorLoadFormat load_fmt;
 
-    auto loaded = load(load_opts);
+    auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
 
     // Verify shape
@@ -230,19 +221,16 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
 
     // Save
     auto const csv_path = test_dir / "tensor_no_names.csv";
-    CSVTensorSaverOptions save_opts;
-    save_opts.filename = csv_path.filename().string();
-    save_opts.parent_dir = test_dir.string();
-    save_opts.precision = 6;
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 6;
 
-    REQUIRE(save(&original, save_opts));
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoaderOptions load_opts;
-    load_opts.filepath = csv_path.string();
+    CSVTensorLoadFormat load_fmt;
 
-    auto loaded = load(load_opts);
+    auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
 
     // Verify shape
@@ -279,20 +267,17 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
 
     // Save with tab delimiter
     auto const csv_path = test_dir / "tensor_tab.tsv";
-    CSVTensorSaverOptions save_opts;
-    save_opts.filename = csv_path.filename().string();
-    save_opts.parent_dir = test_dir.string();
-    save_opts.delimiter = "\t";
-    save_opts.precision = 6;
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.delimiter = "\t";
+    save_fmt.precision = 6;
 
-    REQUIRE(save(&original, save_opts));
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
 
     // Load with tab delimiter
-    CSVTensorLoaderOptions load_opts;
-    load_opts.filepath = csv_path.string();
-    load_opts.delimiter = "\t";
+    CSVTensorLoadFormat load_fmt;
+    load_fmt.delimiter = "\t";
 
-    auto loaded = load(load_opts);
+    auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
 
     REQUIRE(loaded->numRows() == 2);

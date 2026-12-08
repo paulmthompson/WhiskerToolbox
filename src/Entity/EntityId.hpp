@@ -12,7 +12,7 @@ struct EntityId {
     explicit EntityId(uint64_t value)
         : id{value} {}
 
-    uint64_t id;
+    uint64_t id{0};
 
     bool operator==(EntityId const & other) const {
         return id == other.id;

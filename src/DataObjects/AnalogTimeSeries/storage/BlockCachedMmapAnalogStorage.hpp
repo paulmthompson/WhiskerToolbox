@@ -50,8 +50,6 @@ public:
                "BlockCachedMmapAnalogStorage: channel out of range");
     }
 
-    ~BlockCachedMmapAnalogStorage() = default;
-
     // CRTP implementation methods
 
     [[nodiscard]] float getValueAtImpl(std::size_t index) const {

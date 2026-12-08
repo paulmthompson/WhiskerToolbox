@@ -95,6 +95,19 @@ Media_Widget::~Media_Widget() {
         _editor_registry->unregisterState(EditorInstanceId(_state->getInstanceId()));
     }
 
+    if (_data_manager) {
+        for (auto const & [key, ids] : _callback_ids) {
+            for (auto id : ids) {
+                _data_manager->removeCallbackFromData(key, id);
+            }
+        }
+        _callback_ids.clear();
+        if (_data_manager_observer_id >= 0) {
+            _data_manager->removeObserver(_data_manager_observer_id);
+            _data_manager_observer_id = -1;
+        }
+    }
+
     // Ensure hover circle is cleared before scene destruction
     if (_scene) {
         _scene->setShowHoverCircle(false);
@@ -112,17 +125,36 @@ void Media_Widget::updateMedia() {
 }
 
 void Media_Widget::setDataManager(std::shared_ptr<DataManager> data_manager) {
+    if (_data_manager) {
+        for (auto const & [key, ids] : _callback_ids) {
+            for (auto id : ids) {
+                _data_manager->removeCallbackFromData(key, id);
+            }
+        }
+        _callback_ids.clear();
+        if (_data_manager_observer_id >= 0) {
+            _data_manager->removeObserver(_data_manager_observer_id);
+            _data_manager_observer_id = -1;
+        }
+    }
+
+    if (!data_manager) {
+        std::cout << "Media_Widget::setDataManager - Data manager is null" << std::endl;
+        _data_manager.reset();
+        return;
+    }
+
     _data_manager = std::move(data_manager);
 
     // Create the Media_Window now that we have a DataManager
     _createMediaWindow();
     _createOptions();
 
-    _data_manager->addObserver([this]() {
+    _data_manager_observer_id = _data_manager->addObserver([this]() {
         _pruneRemovedFeatures();
         _createOptions();
     },
-                               "Media_Widget");
+                                                           "Media_Widget");
 
     // Wire up the scene to the graphics view immediately so that
     // data overlays render without requiring a separate media load.
@@ -149,7 +181,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         _callback_ids.erase(key);
     };
 
-    for (QString const & key_q: _state->displayOptions().keys<LineDisplayOptions>()) {
+    auto const line_keys = _state->displayOptions().keys<LineDisplayOptions>();
+    for (QString const & key_q: line_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key) || _data_manager->getType(key) != DM_DataType::Line) {
             remove_callbacks(key);
@@ -157,7 +190,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
     }
 
-    for (QString const & key_q: _state->displayOptions().keys<MaskDisplayOptions>()) {
+    auto const mask_keys = _state->displayOptions().keys<MaskDisplayOptions>();
+    for (QString const & key_q: mask_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key) || _data_manager->getType(key) != DM_DataType::Mask) {
             remove_callbacks(key);
@@ -165,7 +199,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
     }
 
-    for (QString const & key_q: _state->displayOptions().keys<PointDisplayOptions>()) {
+    auto const point_keys = _state->displayOptions().keys<PointDisplayOptions>();
+    for (QString const & key_q: point_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key) || _data_manager->getType(key) != DM_DataType::Points) {
             remove_callbacks(key);
@@ -173,7 +208,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
     }
 
-    for (QString const & key_q: _state->displayOptions().keys<DigitalIntervalDisplayOptions>()) {
+    auto const interval_keys = _state->displayOptions().keys<DigitalIntervalDisplayOptions>();
+    for (QString const & key_q: interval_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key) || _data_manager->getType(key) != DM_DataType::DigitalInterval) {
             remove_callbacks(key);
@@ -181,7 +217,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
     }
 
-    for (QString const & key_q: _state->displayOptions().keys<TensorDisplayOptions>()) {
+    auto const tensor_keys = _state->displayOptions().keys<TensorDisplayOptions>();
+    for (QString const & key_q: tensor_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key) || _data_manager->getType(key) != DM_DataType::Tensor) {
             remove_callbacks(key);
@@ -189,7 +226,8 @@ void Media_Widget::_pruneRemovedFeatures() {
         }
     }
 
-    for (QString const & key_q: _state->displayOptions().keys<MediaDisplayOptions>()) {
+    auto const media_keys = _state->displayOptions().keys<MediaDisplayOptions>();
+    for (QString const & key_q: media_keys) {
         std::string const key = key_q.toStdString();
         if (!key_still_present(key)) {
             remove_callbacks(key);

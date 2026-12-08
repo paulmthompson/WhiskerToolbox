@@ -8,7 +8,7 @@
 
 #include "PostEncoderModuleRegistry.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
 #include <rfl/json.hpp>
@@ -45,28 +45,34 @@ public:
             bool collapses_spatial_dims,
             std::function<std::unique_ptr<PostEncoderModule>(
                     Params const &,
-                    ImageSize)> typed_factory) {
+                    ImageSize)>
+                    typed_factory,
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
 
         auto factory =
                 [typed_factory = std::move(typed_factory),
                  key = key](std::string const & params_json,
                             ImageSize source_image_size) -> std::unique_ptr<PostEncoderModule> {
-                    auto parsed =
-                            rfl::json::read<Params, rfl::DefaultIfMissing>(params_json);
-                    if (!parsed) {
-                        throw std::runtime_error(
-                                "PostEncoder module '" + key +
-                                "': failed to parse parameters");
-                    }
-                    return typed_factory(*parsed, source_image_size);
-                };
+            auto parsed =
+                    rfl::json::read<Params, rfl::DefaultIfMissing>(params_json);
+            if (!parsed) {
+                throw std::runtime_error(
+                        "PostEncoder module '" + key +
+                        "': failed to parse parameters");
+            }
+            return typed_factory(*parsed, source_image_size);
+        };
 
         PostEncoderModuleEntry entry;
         entry.metadata.key = key;
         entry.metadata.display_name = std::move(display_name);
         entry.metadata.description = std::move(description);
         entry.metadata.collapses_spatial_dims = collapses_spatial_dims;
-        entry.schema = extractParameterSchema<Params>();
+        entry.schema = annotate_schema
+                               ? parameter_schema::detail::extractParameterSchema<Params>(
+                                         annotate_schema)
+                               : parameter_schema::detail::extractParameterSchema<Params>(
+                                         parameter_schema::detail::NoUIHints);
         entry.factory = std::move(factory);
 
         PostEncoderModuleRegistry::instance().registerModule(std::move(entry));

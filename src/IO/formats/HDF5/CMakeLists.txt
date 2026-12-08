@@ -12,10 +12,15 @@ set(DATAMANAGER_HDF5_SOURCES
     HDF5Loader.cpp
     HDF5FormatLoader.hpp
     HDF5FormatLoader.cpp
+    HDF5_Load_Formats.hpp
+    HDF5_Load_Formats_Schema.hpp
+    HDF5_Load_Formats_Schema.cpp
     HDF5Init.hpp
     HDF5Init.cpp
     maskdata/Mask_Data_HDF5.hpp
     maskdata/Mask_Data_HDF5.cpp
+    maskdata/Mask_Data_HDF5_Schema.hpp
+    maskdata/Mask_Data_HDF5_Schema.cpp
 )
 
 add_library(DataManagerHDF5 SHARED ${DATAMANAGER_HDF5_SOURCES})
@@ -60,6 +65,7 @@ target_link_libraries(DataManagerHDF5 PRIVATE
     DataManagerIO_Core       # For IFormatLoader interface
     NEURALYZER_GEOMETRY      # CoreGeometry for Point2D
     nlohmann_json::nlohmann_json  # For JSON config parsing
+    ParameterSchema
     DataTypeEnum
     WhiskerToolbox::LineData
     WhiskerToolbox::MaskData

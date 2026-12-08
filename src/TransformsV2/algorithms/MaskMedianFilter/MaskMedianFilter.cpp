@@ -172,7 +172,7 @@ Mask2D applyMedianFilterWithContext(
 
     ctx.reportProgress(0);
 
-    auto const result = applyMedianFilter(mask, params);
+    auto result = applyMedianFilter(mask, params);
 
     if (ctx.shouldCancel()) {
         return {};

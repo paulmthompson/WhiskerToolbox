@@ -7,6 +7,8 @@
 
 #include <QDebug>
 
+#include <utility>
+
 QVector<QColor> const GroupManager::DEFAULT_COLORS = {
         QColor(31, 119, 180), // Blue
         QColor(255, 127, 14), // Orange
@@ -54,7 +56,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
                 }
             }
             // Removed groups = known - current
-            for (int gid : m_known_group_ids) {
+            for (int gid : std::as_const(m_known_group_ids)) {
                 if (!current_set.contains(gid)) {
                     m_group_colors.remove(gid);
                     m_group_visibility.remove(gid);
@@ -406,7 +408,7 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
         }
         
         // Delete the source group
-        m_entity_group_manager->deleteGroup(source_entity_group_id);
+        static_cast<void>(m_entity_group_manager->deleteGroup(source_entity_group_id));
         
         // Clean up our mappings
         m_group_colors.remove(source_group_id);

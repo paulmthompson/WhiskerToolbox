@@ -5,11 +5,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/HDF5/HDF5Loader.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <H5Cpp.h>
@@ -171,4 +174,136 @@ TEST_CASE("HDF5FormatLoader supports digital interval and time types", "[hdf5][l
 
     REQUIRE(registry.isFormatSupported("hdf5", DM_DataType::DigitalInterval));
     REQUIRE(registry.isFormatSupported("hdf5", DM_DataType::Time));
+}
+
+TEST_CASE("HDF5 typed formats load Analog, parallel DigitalEvent, Mask, Line and validate options",
+          "[hdf5][loader][validation]") {
+    registerAllLoaders();
+    auto const test_dir = std::filesystem::temp_directory_path() / "hdf5_typed_formats_test";
+    std::filesystem::remove_all(test_dir);
+    std::filesystem::create_directories(test_dir);
+    auto const filepath = (test_dir / "typed_formats.h5").string();
+
+    {
+        H5::H5File const file(filepath, H5F_ACC_TRUNC);
+
+        // 1D double arrays for Analog and parallel DigitalEvent
+        std::vector<double> const times = {0.0, 0.5, 1.0, 1.5};
+        std::vector<double> const values = {10.0, 20.0, 30.0, 40.0};
+        std::vector<double> const indicators = {0.0, 1.0, 0.0, 1.0};
+        hsize_t const n = times.size();
+        H5::DataSpace const space(1, &n);
+        file.createDataSet("times", H5::PredType::NATIVE_DOUBLE, space)
+                .write(times.data(), H5::PredType::NATIVE_DOUBLE);
+        file.createDataSet("values", H5::PredType::NATIVE_DOUBLE, space)
+                .write(values.data(), H5::PredType::NATIVE_DOUBLE);
+        file.createDataSet("events", H5::PredType::NATIVE_DOUBLE, space)
+                .write(indicators.data(), H5::PredType::NATIVE_DOUBLE);
+
+        // Ragged arrays for Mask / Line
+        std::vector<int> const frames = {2, 5};
+        hsize_t const nf = frames.size();
+        H5::DataSpace const fspace(1, &nf);
+        file.createDataSet("frames", H5::PredType::NATIVE_INT, fspace)
+                .write(frames.data(), H5::PredType::NATIVE_INT);
+
+        std::vector<float> const row0_x = {1.0f, 2.0f};
+        std::vector<float> const row0_y = {10.0f, 20.0f};
+        std::vector<float> const row1_x = {3.0f, 4.0f, 5.0f};
+        std::vector<float> const row1_y = {30.0f, 40.0f, 50.0f};
+
+        H5::VarLenType const vlen_float(H5::PredType::NATIVE_FLOAT);
+        hvl_t x_vlen[2] = {
+                {row0_x.size(), const_cast<float *>(row0_x.data())},
+                {row1_x.size(), const_cast<float *>(row1_x.data())},
+        };
+        hvl_t y_vlen[2] = {
+                {row0_y.size(), const_cast<float *>(row0_y.data())},
+                {row1_y.size(), const_cast<float *>(row1_y.data())},
+        };
+        file.createDataSet("widths", vlen_float, fspace).write(x_vlen, vlen_float);
+        file.createDataSet("heights", vlen_float, fspace).write(y_vlen, vlen_float);
+    }
+
+    auto & registry = LoaderRegistry::getInstance();
+
+    SECTION("Analog loads with scale and rejects divide-by-zero") {
+        auto const res = registry.tryLoad(
+                "hdf5", DM_DataType::Analog, filepath,
+                nlohmann::json{{"time_key", "times"}, {"value_key", "values"}, {"scale", 10.0}});
+        REQUIRE(res.success);
+        auto const series = std::get<std::shared_ptr<AnalogTimeSeries>>(res.data);
+        REQUIRE(series != nullptr);
+        CHECK(series->getNumSamples() == 4);
+
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::Analog, filepath,
+                                    nlohmann::json{{"time_key", "times"},
+                                                   {"value_key", "values"},
+                                                   {"scale", 0.0},
+                                                   {"scale_divide", true}})
+                            .success);
+    }
+
+    SECTION("Parallel-array DigitalEvent loads and rejects invalid scale/transition/channel") {
+        auto const res = registry.tryLoad(
+                "hdf5", DM_DataType::DigitalEvent, filepath,
+                nlohmann::json{{"time_key", "times"}, {"event_key", "events"}, {"scale", 10.0}});
+        REQUIRE(res.success);
+        auto const series = std::get<std::shared_ptr<DigitalEventSeries>>(res.data);
+        REQUIRE(series != nullptr);
+        REQUIRE(series->size() == 2);
+        CHECK(series->getStoredEvent(0) == TimeFrameIndex{5});
+        CHECK(series->getStoredEvent(1) == TimeFrameIndex{15});
+
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::DigitalEvent, filepath,
+                                    nlohmann::json{{"data_key", "events"}, {"channel", 16}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::DigitalEvent, filepath,
+                                    nlohmann::json{{"data_key", "events"}, {"transition", "both"}})
+                            .success);
+    }
+
+    SECTION("Mask and Line accept canonical width/height and legacy image_width/image_height") {
+        auto const mask_res = registry.tryLoad(
+                "hdf5", DM_DataType::Mask, filepath,
+                nlohmann::json{{"width", 640}, {"height", 480}});
+        REQUIRE(mask_res.success);
+        auto const masks = std::get<std::shared_ptr<MaskData>>(mask_res.data);
+        REQUIRE(masks != nullptr);
+        CHECK(masks->getImageSize().width == 640);
+        CHECK(masks->getImageSize().height == 480);
+
+        auto const line_res = registry.tryLoad(
+                "hdf5", DM_DataType::Line, filepath,
+                nlohmann::json{{"x_key", "widths"},
+                               {"y_key", "heights"},
+                               {"image_width", 800},
+                               {"image_height", 600}});
+        REQUIRE(line_res.success);
+        auto const lines = std::get<std::shared_ptr<LineData>>(line_res.data);
+        REQUIRE(lines != nullptr);
+        CHECK(lines->getImageSize().width == 800);
+        CHECK(lines->getImageSize().height == 600);
+
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::Mask, filepath,
+                                    nlohmann::json{{"width", 0}, {"height", 480}})
+                            .success);
+    }
+
+    SECTION("TimeFrame rejects invalid time_layout and negative sweep_row") {
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::Time, filepath,
+                                    nlohmann::json{{"data_key", "frames"}, {"time_layout", "explicit"}})
+                            .success);
+        CHECK_FALSE(registry.tryLoad(
+                                    "hdf5", DM_DataType::Time, filepath,
+                                    nlohmann::json{{"data_key", "frames"}, {"sweep_row", -1}})
+                            .success);
+    }
+
+    std::filesystem::remove_all(test_dir);
 }

@@ -30,7 +30,11 @@ PythonViewWidget::PythonViewWidget(std::shared_ptr<PythonWidgetState> state,
         if (_state && _state->preludeEnabled()) {
             auto const prelude = _state->autoImportPrelude();
             if (!prelude.isEmpty()) {
-                _engine->executePrelude(prelude.toStdString());
+                if (auto const res = _engine->executePrelude(prelude.toStdString());
+                    !res.success) {
+                    std::cerr << "PythonViewWidget: prelude execution failed: "
+                              << res.stderr_text << std::endl;
+                }
             }
         }
 

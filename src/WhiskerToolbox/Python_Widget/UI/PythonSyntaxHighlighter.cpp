@@ -204,8 +204,6 @@ void PythonSyntaxHighlighter::_highlightMultilineStrings(QString const & text) {
             int length = match.capturedEnd() - start;
             setFormat(start, length, _string_format);
             start = match.capturedEnd();
-            current_state = 0;
-            delimiter = nullptr;
         } else {
             // Entire line is part of the multi-line string
             setFormat(start, text.length() - start, _string_format);

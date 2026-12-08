@@ -41,8 +41,6 @@ public:
         assert(_cache != nullptr && "MmapTensorStorage: cache must not be null");
     }
 
-    ~MmapTensorStorage() = default;
-
     // CRTP implementation methods
 
     [[nodiscard]] float getValueAtImpl(std::span<std::size_t const> indices) const {

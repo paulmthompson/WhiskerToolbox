@@ -30,8 +30,8 @@ class ImageDataView : public BaseDataView {
 
 public:
     explicit ImageDataView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~ImageDataView() override;
 
@@ -46,6 +46,10 @@ public:
     [[nodiscard]] std::vector<int> getSelectedFrames() const;
     [[nodiscard]] QTableView * tableView() const { return _table_view; }
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
     void _onDataChanged();
@@ -53,11 +57,13 @@ private slots:
 private:
     void _setupUi();
     void _connectSignals();
+    [[nodiscard]] std::shared_ptr<MediaData> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     ImageTableModel * _table_model{nullptr};
+    std::shared_ptr<MediaData> _detached_data;
     int _callback_id{-1};
 };
 
-#endif // IMAGE_DATA_VIEW_HPP
+#endif// IMAGE_DATA_VIEW_HPP

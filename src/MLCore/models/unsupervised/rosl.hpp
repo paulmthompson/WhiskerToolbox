@@ -18,6 +18,9 @@
   along with robustpca.  If not, see <http://www.gnu.org/licenses/>.
 
 ***************************************************************************/
+// Local modifications (WhiskerToolbox):
+//   - Initialize stopCrit to 0.0 in InexactALM_RLR() to avoid printing an
+//     uninitialized value when maxIter == 0.
 
 #ifndef _ROSL_HPP_
 #define _ROSL_HPP_
@@ -106,7 +109,7 @@ namespace rosl
       ooRho = 1.0 / rho;
       muBar = mu * 1E7;
 
-      double stopCrit;
+      double stopCrit = 0.0;
 
       for (size_t i = 0; i < maxIter; i++)
       {
@@ -167,7 +170,7 @@ namespace rosl
       ooRho = 1.0 / rho;
       muBar = mu * 1E7;
 
-      double stopCrit;
+      double stopCrit = 0.0;
 
       arma::Mat<T> U_, V_; // SVD variables
       arma::Col<T> S_;

@@ -331,7 +331,6 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
         REQUIRE(result != nullptr);
 
-        auto intervals = result->view();
         REQUIRE(result->size() == 2);// Both intervals should pass
     }
 
@@ -387,7 +386,6 @@ TEST_CASE_METHOD(LineGroupToIntervalsTestFixture,
 
         REQUIRE(result != nullptr);
 
-        auto intervals = result->view();
         REQUIRE(result->size() == 2);// Should remain separate
     }
 

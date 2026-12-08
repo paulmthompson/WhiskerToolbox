@@ -130,7 +130,7 @@ Params applyBindings(
     if (!result) {
         throw std::runtime_error(
             "Failed to deserialize parameters after binding: " +
-            std::string(result.error().value().what()));
+            std::string(result.error().what()));
     }
 
     return result.value();

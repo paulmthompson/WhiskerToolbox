@@ -13,6 +13,7 @@
 #include <qcheckbox.h>
 
 #include <iostream>
+#include <utility>
 
 namespace {
 
@@ -96,23 +97,31 @@ Feature_Table_Widget::Feature_Table_Widget(QWidget * parent)
 }
 
 Feature_Table_Widget::~Feature_Table_Widget() {
+    if (_data_manager && _data_manager_observer_id >= 0) {
+        _data_manager->removeObserver(_data_manager_observer_id);
+        _data_manager_observer_id = -1;
+    }
     delete ui;
 }
 
 void Feature_Table_Widget::setDataManager(std::shared_ptr<DataManager> data_manager) {
+    if (_data_manager && _data_manager_observer_id >= 0) {
+        _data_manager->removeObserver(_data_manager_observer_id);
+        _data_manager_observer_id = -1;
+    }
 
     if (!data_manager) {
         std::cout << "Feature_Table_Widget::setDataManager - Data manager is null" << std::endl;
+        _data_manager.reset();
         return;
     }
 
     _data_manager = std::move(data_manager);
-    // I want to add a callback to the data manager to be called when the data manager is updated
 
-    _data_manager->addObserver([this]() {
+    _data_manager_observer_id = _data_manager->addObserver([this]() {
         _refreshFeatures();
     },
-                               "Feature_Table_Widget");
+                                                           "Feature_Table_Widget");
 }
 
 void Feature_Table_Widget::_addFeatureName(std::string const & key, int row, int col) {
@@ -201,7 +210,7 @@ void Feature_Table_Widget::_addFeatureEnabled(std::string const & key, int row, 
     // DON'T call _updateRowAppearance here - will be called after sorting in populateTable
 
     // Connect the state change signal
-    connect(checkboxItem, &QCheckBox::stateChanged, [this, key](int state) {
+    connect(checkboxItem, &QCheckBox::stateChanged, this, [this, key](int state) {
         bool const isEnabled = (state == Qt::Checked);
 
         if (isEnabled) {
@@ -273,7 +282,7 @@ int Feature_Table_Widget::_findRowByFeatureName(QString const & featureName) {
 void Feature_Table_Widget::_updateAllRowAppearances() {
     // Only apply graying out if the Enabled column is present
     bool hasEnabledColumn = false;
-    for (auto const & _column: _columns) {
+    for (auto const & _column: std::as_const(_columns)) {
         if (_column == "Enabled") {
             hasEnabledColumn = true;
             break;
@@ -314,15 +323,11 @@ void Feature_Table_Widget::_setAdaptiveColumnWidths() {
         return;
     }
 
-    // Get the viewport width (this automatically accounts for scrollbar if present)
-    int const tableWidth = ui->available_features_table->viewport()->width();
     int const numColumns = ui->available_features_table->columnCount();
     // Calculate the maximum content width for each column
     QFontMetrics const fm(ui->available_features_table->font());
     QFontMetrics const headerFm(ui->available_features_table->horizontalHeader()->font());
 
-    // Track total width used by non-Feature columns
-    int totalFixedWidth = 0;
     int featureColumnIndex = -1;
 
     // First pass: set widths for all columns except "Feature"
@@ -358,7 +363,6 @@ void Feature_Table_Widget::_setAdaptiveColumnWidths() {
         // This prevents Qt from adjusting the column automatically
         ui->available_features_table->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Fixed);
         ui->available_features_table->horizontalHeader()->resizeSection(col, maxWidth);
-        totalFixedWidth += maxWidth;
     }
 
     // Second pass: give "Feature" column all remaining space

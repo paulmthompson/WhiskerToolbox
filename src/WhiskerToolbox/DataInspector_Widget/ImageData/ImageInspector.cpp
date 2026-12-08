@@ -14,7 +14,7 @@ ImageInspector::ImageInspector(
 }
 
 ImageInspector::~ImageInspector() {
-    removeCallbacks();
+    ImageInspector::removeCallbacks();
 }
 
 void ImageInspector::setActiveKey(std::string const & key) {

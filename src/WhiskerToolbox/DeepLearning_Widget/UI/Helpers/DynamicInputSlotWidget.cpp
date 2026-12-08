@@ -9,10 +9,10 @@
 #include "AutoParamWidget/AutoParamWidget.hpp"
 #include "DataManager/DataManager.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
+#include "DeepLearning/channel_encoding/ChannelEncoder.hpp"
 #include "DeepLearning/channel_encoding/EncoderDispatch.hpp"
-#include "DeepLearning/channel_encoding/EncoderParamSchemas.hpp"
 #include "DeepLearning/models_v2/TensorSlotDescriptor.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "Media/Media_Data.hpp"
 
 #include <QGroupBox>
 #include <QLabel>
@@ -21,6 +21,7 @@
 #include <rfl/json.hpp>
 
 #include <cassert>
+#include <type_traits>
 
 namespace dl::widget {
 
@@ -52,13 +53,35 @@ DynamicInputSlotWidget::DynamicInputSlotWidget(
         if (i > 0) shape_str += QStringLiteral(" \u00D7 ");
         shape_str += QString::number(slot.shape[i]);
     }
-    auto * shape_label = new QLabel(tr("Shape: %1").arg(shape_str), group);
+    auto const dtype_label =
+            QString::fromStdString(dl::tensorDTypeDisplayName(slot.dtype));
+    auto * shape_label = new QLabel(
+            tr("Shape: %1  |  Dtype: %2").arg(shape_str, dtype_label),
+            group);
     group_layout->addWidget(shape_label);
+
+    if (slot.dtype == dl::TensorDType::Byte &&
+        slot.recommended_encoder == "ImageEncoder") {
+        auto * dtype_info = new QLabel(
+                tr("This slot expects uint8 image tensors. The model applies "
+                   "pixel scaling internally; the ImageEncoder Normalize "
+                   "option is not used for uint8 outputs."),
+                group);
+        dtype_info->setWordWrap(true);
+        dtype_info->setStyleSheet(QStringLiteral("color: gray; font-size: 10px;"));
+        group_layout->addWidget(dtype_info);
+    }
+
+    _pixel_source_hint = new QLabel(group);
+    _pixel_source_hint->setWordWrap(true);
+    _pixel_source_hint->setStyleSheet(QStringLiteral("color: gray; font-size: 10px;"));
+    group_layout->addWidget(_pixel_source_hint);
 
     _auto_param = new AutoParamWidget(group);
     group_layout->addWidget(_auto_param);
 
-    auto schema = extractParameterSchema<DynamicInputBindingForm>();
+    auto schema = dl::getDynamicInputBindingFormSchema();
+    dl::applyDynamicInputSlotSchemaConstraints(schema, slot);
     _auto_param->setSchema(schema);
 
     if (!_recommended_encoder.empty()) {
@@ -80,8 +103,11 @@ DynamicInputSlotWidget::DynamicInputSlotWidget(
                     auto const keys = getKeysForTypes(*_dm, types);
                     _auto_param->updateAllowedValues("data_key", keys);
                 }
+                _updatePixelSourceHint();
                 emit bindingChanged();
             });
+
+    _updatePixelSourceHint();
 }
 
 DynamicInputSlotWidget::~DynamicInputSlotWidget() = default;
@@ -91,12 +117,14 @@ SlotBindingData DynamicInputSlotWidget::binding() const {
 }
 
 void DynamicInputSlotWidget::setBinding(SlotBindingData const & binding) {
-    _setForm(fromSlotBindingData(binding));
     _refreshSourceCombo();
+    _setForm(fromSlotBindingData(binding));
+    _updatePixelSourceHint();
 }
 
 void DynamicInputSlotWidget::refreshDataSources() {
     _refreshSourceCombo();
+    _updatePixelSourceHint();
 }
 
 std::string const & DynamicInputSlotWidget::slotName() const {
@@ -126,6 +154,51 @@ void DynamicInputSlotWidget::_refreshSourceCombo() {
             DM_DataType::Line};
     auto const keys = getKeysForTypes(*_dm, all_types);
     _auto_param->updateAllowedValues("data_key", keys);
+}
+
+void DynamicInputSlotWidget::_updatePixelSourceHint() {
+    if (_pixel_source_hint == nullptr) {
+        return;
+    }
+
+    auto const form = _form();
+    if (!dl::isImageEncoder(form.encoder)) {
+        _pixel_source_hint->hide();
+        return;
+    }
+
+    bool use_chain = true;
+    form.encoder.visit([&](auto const & params) {
+        using ParamsT = std::decay_t<decltype(params)>;
+        if constexpr (std::is_same_v<ParamsT, dl::ImageEncoderParams>) {
+            use_chain = params.use_media_processing_chain;
+        }
+    });
+
+    std::size_t step_count = 0;
+    if (!form.data_key.empty() && _dm) {
+        if (auto media = _dm->getData<MediaData>(form.data_key)) {
+            step_count = media->getProcessingStepCount();
+        }
+    }
+
+    if (use_chain) {
+        if (step_count > 0) {
+            _pixel_source_hint->setText(
+                    tr("%1 Media processing step(s) will be applied (same chain as "
+                       "the Media preview for this key).")
+                            .arg(static_cast<qulonglong>(step_count)));
+        } else {
+            _pixel_source_hint->setText(
+                    tr("Media processing chain enabled; no steps are active on this "
+                       "key (pixels match raw decode)."));
+        }
+    } else {
+        _pixel_source_hint->setText(
+                tr("Using raw decoded pixels. The Media preview may differ if a "
+                   "processing chain is active."));
+    }
+    _pixel_source_hint->show();
 }
 
 }// namespace dl::widget

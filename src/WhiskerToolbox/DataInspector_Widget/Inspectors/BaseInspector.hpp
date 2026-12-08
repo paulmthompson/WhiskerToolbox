@@ -99,7 +99,7 @@ public:
      * @brief Set the CommandRecorder for recording command executions
      * @param recorder Non-owning pointer to the CommandRecorder (can be nullptr)
      */
-    void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
+    virtual void setCommandRecorder(commands::CommandRecorder * recorder) { _command_recorder = recorder; }
 
     // =========================================================================
     // State Access

@@ -11,6 +11,8 @@
 #include <QPixmap>
 #include <QStyle>
 
+#include <utility>
+
 namespace {
 
 /// @brief Drop entries whose QToolButton was destroyed (QPointer is already null).
@@ -55,14 +57,14 @@ void SplitButtonHandler::setEnabled(bool enabled) {
     _enabled = enabled;
 
     // Update visibility of all tracked buttons
-    for (auto const & button_ptr: _split_buttons) {
+    for (auto const & button_ptr: std::as_const(_split_buttons)) {
         if (auto * button = button_ptr.data()) {
             button->setVisible(_enabled);
         }
     }
 
     // Update visibility of all vertical split buttons
-    for (auto const & button_ptr: _vertical_split_buttons) {
+    for (auto const & button_ptr: std::as_const(_vertical_split_buttons)) {
         if (auto * button = button_ptr.data()) {
             button->setVisible(_enabled);
         }
@@ -77,7 +79,7 @@ void SplitButtonHandler::setSplitIcon(QIcon const & icon) {
     _split_icon = icon;
 
     // Update all existing buttons
-    for (auto const & button_ptr: _split_buttons) {
+    for (auto const & button_ptr: std::as_const(_split_buttons)) {
         if (auto * button = button_ptr.data()) {
             button->setIcon(_split_icon);
         }
@@ -88,7 +90,7 @@ void SplitButtonHandler::setTooltip(QString const & tooltip) {
     _tooltip = tooltip;
 
     // Update all existing buttons
-    for (auto const & button_ptr: _split_buttons) {
+    for (auto const & button_ptr: std::as_const(_split_buttons)) {
         if (auto * button = button_ptr.data()) {
             button->setToolTip(_tooltip);
         }

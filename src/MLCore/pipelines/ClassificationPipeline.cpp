@@ -1299,6 +1299,10 @@ ClassificationPipelineResult runClassificationPipeline(
                                 auto intervals = dm.getData<DigitalIntervalSeries>(
                                         config.label_interval_key);
                                 auto time_frame = dm.getTime(TimeKey(config.time_key_str));
+                                if (!intervals || !time_frame) {
+                                    throw std::runtime_error(
+                                            "Missing interval series or time frame for prediction metrics");
+                                }
                                 return assembleLabelsFromIntervals(
                                         *intervals, *time_frame, predict_row_times, label_cfg);
 
@@ -1318,6 +1322,10 @@ ClassificationPipelineResult runClassificationPipeline(
                                 auto event_series = dm.getData<DigitalEventSeries>(
                                         config.label_event_key);
                                 auto time_frame = dm.getTime(TimeKey(config.time_key_str));
+                                if (!event_series || !time_frame) {
+                                    throw std::runtime_error(
+                                            "Missing event series or time frame for prediction metrics");
+                                }
                                 return assembleLabelsFromEvents(
                                         *event_series, *time_frame, predict_row_times, label_cfg);
 

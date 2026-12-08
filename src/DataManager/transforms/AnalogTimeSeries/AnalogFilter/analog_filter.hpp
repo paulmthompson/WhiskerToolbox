@@ -144,7 +144,7 @@ struct AnalogFilterParams : public TransformParametersBase {
      */
     static AnalogFilterParams withSpecification(FilterSpecification spec) {
         AnalogFilterParams params;
-        params.filter_specification = std::move(spec);
+        params.filter_specification = spec;
         return params;
     }
     

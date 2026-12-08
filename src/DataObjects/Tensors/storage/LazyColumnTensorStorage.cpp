@@ -132,7 +132,7 @@ std::vector<float> LazyColumnTensorStorage::materializeFlat() const {
     // Assemble row-major: flat[row * num_cols + col] = columns[col].cache[row]
     std::lock_guard lock(*_mutex);
     for (std::size_t col = 0; col < num_cols; ++col) {
-        auto const & data = *_columns[col].cache;
+        auto const & data = ensureMaterialized(col);
         for (std::size_t row = 0; row < _num_rows; ++row) {
             flat[row * num_cols + col] = data[row];
         }
@@ -165,8 +165,7 @@ float LazyColumnTensorStorage::getValueAtImpl(
     validateColumn(col);
 
     std::lock_guard lock(*_mutex);
-    ensureMaterialized(col);
-    return (*_columns[col].cache)[row];
+    return ensureMaterialized(col)[row];
 }
 
 std::span<float const> LazyColumnTensorStorage::flatDataImpl() const {
@@ -189,8 +188,7 @@ std::vector<float> LazyColumnTensorStorage::sliceAlongAxisImpl(
         std::vector<float> result(num_cols);
         std::lock_guard lock(*_mutex);
         for (std::size_t c = 0; c < num_cols; ++c) {
-            ensureMaterialized(c);
-            result[c] = (*_columns[c].cache)[index];
+            result[c] = ensureMaterialized(c)[index];
         }
         return result;
     }
@@ -208,8 +206,7 @@ std::vector<float> LazyColumnTensorStorage::sliceAlongAxisImpl(
 std::vector<float> LazyColumnTensorStorage::getColumnImpl(std::size_t col) const {
     validateColumn(col);
     std::lock_guard lock(*_mutex);
-    ensureMaterialized(col);
-    return *_columns[col].cache;
+    return ensureMaterialized(col);
 }
 
 std::vector<std::size_t> LazyColumnTensorStorage::shapeImpl() const {
@@ -231,20 +228,20 @@ TensorStorageCache LazyColumnTensorStorage::tryGetCacheImpl() const {
 // Private Helpers
 // =============================================================================
 
-void LazyColumnTensorStorage::ensureMaterialized(std::size_t col) const {
+std::vector<float> const & LazyColumnTensorStorage::ensureMaterialized(std::size_t col) const {
     // Caller must hold _mutex
-    if (_columns[col].cache.has_value()) {
-        return;
+    auto & cache = _columns[col].cache;
+    if (!cache.has_value()) {
+        auto data = _columns[col].provider();
+        if (data.size() != _num_rows) {
+            throw std::runtime_error(
+                "LazyColumnTensorStorage: column '" + _columns[col].name +
+                "' provider returned " + std::to_string(data.size()) +
+                " elements, expected " + std::to_string(_num_rows));
+        }
+        cache.emplace(std::move(data));
     }
-
-    auto data = _columns[col].provider();
-    if (data.size() != _num_rows) {
-        throw std::runtime_error(
-            "LazyColumnTensorStorage: column '" + _columns[col].name +
-            "' provider returned " + std::to_string(data.size()) +
-            " elements, expected " + std::to_string(_num_rows));
-    }
-    _columns[col].cache = std::move(data);
+    return *cache;
 }
 
 void LazyColumnTensorStorage::validateColumn(std::size_t col) const {

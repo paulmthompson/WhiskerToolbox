@@ -121,7 +121,7 @@ void AnalogViewer_Widget::_openColorDialog() {
     if (opts) {
         currentColor = QColor(QString::fromStdString(opts->hex_color()));
     } else {
-        currentColor = QColor("#0000FF");
+        currentColor = QColor(0x00, 0x00, 0xFF);
     }
 
     // Open color dialog

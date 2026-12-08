@@ -131,17 +131,18 @@ std::vector<std::string> getColumnNames(
 }
 
 
-std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions const & opts) {
-    std::ifstream file(opts.filepath);
+std::shared_ptr<DigitalIntervalSeries> load(std::string const & filepath,
+                                            MultiColumnBinaryCSVLoadFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "Error: Cannot open file: " << opts.filepath << std::endl;
+        std::cerr << "Error: Cannot open file: " << filepath << std::endl;
         return nullptr;
     }
 
-    int const header_lines = opts.getHeaderLinesToSkip();
-    int const data_col = opts.getDataColumn();
-    std::string const delimiter = opts.getDelimiter();
-    double const threshold = opts.getBinaryThreshold();
+    int const header_lines = format.header_lines_to_skip.value;
+    int const data_col = format.data_column.value;
+    std::string const & delimiter = format.delimiter.value;
+    double const threshold = format.binary_threshold;
 
     std::string line;
 
@@ -201,18 +202,18 @@ std::shared_ptr<DigitalIntervalSeries> load(MultiColumnBinaryCSVLoaderOptions co
     return std::make_shared<DigitalIntervalSeries>(intervals);
 }
 
-
-std::shared_ptr<TimeFrame> load(MultiColumnBinaryCSVTimeFrameOptions const & opts) {
-    std::ifstream file(opts.filepath);
+std::shared_ptr<TimeFrame> load(std::string const & filepath,
+                                MultiColumnBinaryCSVTimeFrameFormat const & format) {
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        std::cerr << "Error: Cannot open file: " << opts.filepath << std::endl;
+        std::cerr << "Error: Cannot open file: " << filepath << std::endl;
         return nullptr;
     }
 
-    int const header_lines = opts.getHeaderLinesToSkip();
-    int const time_col = opts.getTimeColumn();
-    std::string const delimiter = opts.getDelimiter();
-    double const sampling_rate = opts.getSamplingRate();
+    int const header_lines = format.header_lines_to_skip.value;
+    int const time_col = format.time_column.value;
+    std::string const & delimiter = format.delimiter.value;
+    double const sampling_rate = format.sampling_rate.value;
 
     std::string line;
 

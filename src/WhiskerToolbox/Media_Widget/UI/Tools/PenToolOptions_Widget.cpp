@@ -43,7 +43,8 @@ namespace {
 
 [[nodiscard]] std::vector<std::string> collectEnabledLineKeys(MediaWidgetState const & state) {
     std::vector<std::string> keys;
-    for (QString const & key: state.enabledFeatures(QStringLiteral("line"))) {
+    auto const enabled_lines = state.enabledFeatures(QStringLiteral("line"));
+    for (QString const & key: enabled_lines) {
         keys.push_back(key.toStdString());
     }
     std::ranges::sort(keys);

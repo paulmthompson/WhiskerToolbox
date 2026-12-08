@@ -1,9 +1,12 @@
 #ifndef NEURALYZER_V2_CONTAINER_REGISTRY_HPP
 #define NEURALYZER_V2_CONTAINER_REGISTRY_HPP
 
+#include <functional>
 #include <string>
 #include <typeindex>
 #include <vector>
+
+struct ParameterSchema;
 
 namespace Neuralyzer::Transforms::V2 {
 
@@ -31,6 +34,7 @@ struct ContainerTransformMetadata {
     std::string input_type_name;
     std::string output_type_name;
     std::string params_type_name;
+    std::function<void(ParameterSchema &)> annotate_schema;
 
     // Version and authorship
     std::string version = "1.0";

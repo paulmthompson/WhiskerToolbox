@@ -35,8 +35,8 @@ class LineTableView : public BaseDataView {
 
 public:
     explicit LineTableView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~LineTableView() override;
 
@@ -61,6 +61,10 @@ public:
      * @param frame The frame to scroll to
      */
     void scrollToFrame(int64_t frame);
+
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
 
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
@@ -101,12 +105,14 @@ private:
     void _setupUi();
     void _connectSignals();
     void _populateGroupSubmenu(QMenu * menu, bool for_moving);
+    [[nodiscard]] std::shared_ptr<LineData> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     LineTableModel * _table_model{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<LineData> _detached_data;
     int _callback_id{-1};
 };
 
-#endif // LINE_TABLE_VIEW_HPP
+#endif// LINE_TABLE_VIEW_HPP

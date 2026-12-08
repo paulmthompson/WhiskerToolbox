@@ -1,37 +1,36 @@
 /**
  * @file RunTransformsV2PipelineUIHints.hpp
- * @brief ParameterUIHints for RunTransformsV2Pipeline command parameters
+ * @brief ParameterSchema UI-hint annotator for RunTransformsV2Pipeline command parameters.
  */
 
 #ifndef RUN_TRANSFORMS_V2_PIPELINE_UI_HINTS_HPP
 #define RUN_TRANSFORMS_V2_PIPELINE_UI_HINTS_HPP
 
-#include "Commands/RunTransformsV2Pipeline.hpp"
-
 #include "ParameterSchema/ParameterSchema.hpp"
 
-template<>
-struct ParameterUIHints<commands::RunTransformsV2PipelineParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("input_key")) {
-            f->dynamic_combo = true;
-            f->tooltip = "DataManager key of the input data object";
-        }
-        if (auto * f = schema.field("output_key")) {
-            f->dynamic_combo = true;
-            f->tooltip = "DataManager key where pipeline output will be stored";
-        }
-        if (auto * f = schema.field("pipeline_path")) {
-            f->path_field_kind = PathFieldKind::FilePath;
-            f->file_dialog_id = "transformv2_pipeline_open";
-            f->tooltip =
-                    "Pipeline JSON file (Browse opens the user pipeline library directory)";
-        }
-        if (auto * f = schema.field("output_time_key")) {
-            f->tooltip =
-                    "TimeFrame key for output data; leave empty to inherit from input_key";
-        }
-    }
-};
+namespace commands {
+
+inline void annotateRunTransformsV2PipelineSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    auto & input_key = requireField(schema, "input_key");
+    input_key.dynamic_combo = true;
+    input_key.tooltip = "DataManager key of the input data object";
+
+    auto & output_key = requireField(schema, "output_key");
+    output_key.dynamic_combo = true;
+    output_key.tooltip = "DataManager key where pipeline output will be stored";
+
+    auto & pipeline_path = requireField(schema, "pipeline_path");
+    pipeline_path.path_field_kind = PathFieldKind::FilePath;
+    pipeline_path.file_dialog_id = "transformv2_pipeline_open";
+    pipeline_path.tooltip =
+            "Pipeline JSON file (Browse opens the user pipeline library directory)";
+
+    requireField(schema, "output_time_key").tooltip =
+            "TimeFrame key for output data; leave empty to inherit from input_key";
+}
+
+}// namespace commands
 
 #endif// RUN_TRANSFORMS_V2_PIPELINE_UI_HINTS_HPP

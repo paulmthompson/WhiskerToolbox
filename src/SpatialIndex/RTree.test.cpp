@@ -673,13 +673,13 @@ TEST_CASE("RTree Edge Cases", "[rtree][edge-cases]") {
         // Move constructor
         RTree<int> tree2 = std::move(tree1);
         REQUIRE(tree2.size() == 2);
-        REQUIRE(tree1.size() == 0);
+        REQUIRE(tree1.size() == 0);// NOLINT(bugprone-use-after-move)
         
         // Move assignment
         RTree<int> tree3;
         tree3 = std::move(tree2);
         REQUIRE(tree3.size() == 2);
-        REQUIRE(tree2.size() == 0);
+        REQUIRE(tree2.size() == 0);// NOLINT(bugprone-use-after-move)
         
         // Verify tree3 works correctly
         std::vector<RTreeEntry<int>> results;

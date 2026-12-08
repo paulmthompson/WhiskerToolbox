@@ -54,22 +54,15 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
     auto original = TensorData::createOrdinal2D(data, 3, 4, {"a", "b", "c", "d"});
 
     // Save
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "tensor_roundtrip.npy";
-    save_opts.parent_dir = test_dir.string();
-
-    REQUIRE(save(&original, save_opts));
-
     auto const npy_path = test_dir / "tensor_roundtrip.npy";
     auto const rows_path = test_dir / "tensor_roundtrip_rows.npy";
+
+    REQUIRE(save(npy_path.string(), &original, NpyTensorSaveFormat{}));
     REQUIRE(std::filesystem::exists(npy_path));
     REQUIRE(std::filesystem::exists(rows_path));
 
     // Load
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = npy_path.string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path.string(), NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     // Verify shape
@@ -96,16 +89,10 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
 
     auto original = TensorData::createOrdinal2D(data, 5, 1, {});
 
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "single_col.npy";
-    save_opts.parent_dir = test_dir.string();
+    auto const npy_path = (test_dir / "single_col.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
 
-    REQUIRE(save(&original, save_opts));
-
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = (test_dir / "single_col.npy").string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path, NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     REQUIRE(loaded->numRows() == 5);
@@ -123,19 +110,13 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
     std::vector<float> data = {1.5f, 2.5f, 3.5f, 4.5f};
     auto original = TensorData::createOrdinal2D(data, 2, 2, {"x", "y"});
 
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "ordinal.npy";
-    save_opts.parent_dir = test_dir.string();
-
-    REQUIRE(save(&original, save_opts));
+    auto const npy_path = (test_dir / "ordinal.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
 
     // Sidecar must exist
     REQUIRE(std::filesystem::exists(test_dir / "ordinal_rows.npy"));
 
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = (test_dir / "ordinal.npy").string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path, NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     REQUIRE(loaded->numRows() == 2);
@@ -157,11 +138,8 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
     std::vector<float> data = {1.0f, 2.0f, 3.0f, 4.0f};
     auto original = TensorData::createOrdinal2D(data, 2, 2, {});
 
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "no_sidecar.npy";
-    save_opts.parent_dir = test_dir.string();
-
-    REQUIRE(save(&original, save_opts));
+    auto const npy_path = (test_dir / "no_sidecar.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
 
     // Remove the sidecar
     auto const sidecar = test_dir / "no_sidecar_rows.npy";
@@ -169,10 +147,7 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
         std::filesystem::remove(sidecar);
     }
 
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = (test_dir / "no_sidecar.npy").string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path, NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     CHECK(loaded->numRows() == 2);
@@ -182,10 +157,7 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
 
 TEST_CASE("TensorData npy load throws on missing file",
           "[tensor][npy][error]") {
-    NpyTensorLoaderOptions opts;
-    opts.filepath = "/nonexistent/path/to/file.npy";
-
-    REQUIRE_THROWS_AS(load(opts), std::runtime_error);
+    REQUIRE_THROWS_AS(load("/nonexistent/path/to/file.npy", NpyTensorLoadFormat{}), std::runtime_error);
 }
 
 TEST_CASE_METHOD(TensorNpyTestFixture,
@@ -203,15 +175,10 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
 
     CHECK(original.rowType() == RowType::TimeFrameIndex);
 
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "time_rows.npy";
-    save_opts.parent_dir = test_dir.string();
-    REQUIRE(save(&original, save_opts));
+    auto const npy_path = (test_dir / "time_rows.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
 
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = (test_dir / "time_rows.npy").string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path, NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     CHECK(loaded->numRows() == 3);
@@ -248,15 +215,10 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
 
     CHECK(original.rowType() == RowType::Interval);
 
-    NpyTensorSaverOptions save_opts;
-    save_opts.filename = "interval_rows.npy";
-    save_opts.parent_dir = test_dir.string();
-    REQUIRE(save(&original, save_opts));
+    auto const npy_path = (test_dir / "interval_rows.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
 
-    NpyTensorLoaderOptions load_opts;
-    load_opts.filepath = (test_dir / "interval_rows.npy").string();
-
-    auto loaded = load(load_opts);
+    auto loaded = load(npy_path, NpyTensorLoadFormat{});
     REQUIRE(loaded);
 
     CHECK(loaded->numRows() == 2);

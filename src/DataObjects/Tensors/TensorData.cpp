@@ -424,7 +424,7 @@ TensorData TensorData::createFromArmadillo(
                 {"dim2", n_cols}};
     }
 
-    DimensionDescriptor dims{axes};
+    DimensionDescriptor dims{std::move(axes)};
     auto rows = RowDescriptor::ordinal(n_slices);
     auto storage = TensorStorageWrapper{ArmadilloTensorStorage{std::move(cube)}};
 
@@ -696,7 +696,7 @@ TensorData TensorData::materialize() const {
         axes.push_back(_dimensions.axis(i));
     }
 
-    DimensionDescriptor dims{axes};
+    DimensionDescriptor dims{std::move(axes)};
     if (_dimensions.hasColumnNames()) {
         dims.setColumnNames(
                 std::vector<std::string>(_dimensions.columnNames().begin(),
@@ -756,7 +756,7 @@ TensorData TensorData::toArmadillo() const {
             for (std::size_t i = 0; i < s.size(); ++i) {
                 axes.push_back(_dimensions.axis(i));
             }
-            DimensionDescriptor dims{axes};
+            DimensionDescriptor dims{std::move(axes)};
             if (_dimensions.hasColumnNames()) {
                 dims.setColumnNames(
                         std::vector<std::string>(_dimensions.columnNames().begin(),
@@ -856,7 +856,7 @@ TensorData TensorData::toLibTorch() const {
         for (std::size_t i = 0; i < s.size(); ++i) {
             axes.push_back(_dimensions.axis(i));
         }
-        DimensionDescriptor dims{axes};
+        DimensionDescriptor dims{std::move(axes)};
         if (_dimensions.hasColumnNames()) {
             dims.setColumnNames(
                     std::vector<std::string>(_dimensions.columnNames().begin(),
@@ -880,7 +880,7 @@ generic_path:
     for (std::size_t i = 0; i < s.size(); ++i) {
         axes.push_back(_dimensions.axis(i));
     }
-    DimensionDescriptor dims{axes};
+    DimensionDescriptor dims{std::move(axes)};
     if (_dimensions.hasColumnNames()) {
         dims.setColumnNames(
                 std::vector<std::string>(_dimensions.columnNames().begin(),
@@ -929,7 +929,7 @@ TensorData TensorData::toLibTorchStrided() const {
         for (std::size_t i = 0; i < s.size(); ++i) {
             axes.push_back(_dimensions.axis(i));
         }
-        DimensionDescriptor dims{axes};
+        DimensionDescriptor dims{std::move(axes)};
         if (_dimensions.hasColumnNames()) {
             dims.setColumnNames(
                     std::vector<std::string>(_dimensions.columnNames().begin(),

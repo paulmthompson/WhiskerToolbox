@@ -60,10 +60,11 @@ void TableTransformWidget::onApplyTransformClicked() {
 
 std::vector<std::string> TableTransformWidget::parseCommaSeparatedList(const QString& text) const {
     std::vector<std::string> out;
-    for (QString s : text.split(",", Qt::SkipEmptyParts)) {
-        s = s.trimmed();
-        if (!s.isEmpty()) {
-            out.push_back(s.toStdString());
+    auto const parts = text.split(",", Qt::SkipEmptyParts);
+    for (QString const & part : parts) {
+        QString const trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) {
+            out.push_back(trimmed.toStdString());
         }
     }
     return out;

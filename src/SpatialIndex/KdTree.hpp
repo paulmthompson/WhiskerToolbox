@@ -10,6 +10,9 @@
 // License:   BSD style license
 //            (see the file LICENSE for details)
 //
+// Local modifications (WhiskerToolbox):
+// - Initialized KdNode::index in default constructor and deleted KdTree copy
+//   operations to prevent double-free of owned raw pointers.
 
 #include <cstdlib>
 #include <queue>
@@ -34,7 +37,10 @@ struct KdNode {
     data = d;
     index = i;
   }
-  KdNode() { data = NULL; }
+  KdNode() {
+    data = NULL;
+    index = -1;
+  }
 };
 template<typename T>
 using KdNodeVector = std::vector<KdNode<T>>;
@@ -104,6 +110,8 @@ class KdTree {
   kdtree_node<T>* root;
   // distance_type can be 0 (max), 1 (city block), or 2 (euklid [squared])
   KdTree(const KdNodeVector<T>* nodes, int distance_type = 2);
+  KdTree(const KdTree&) = delete;
+  KdTree& operator=(const KdTree&) = delete;
   ~KdTree();
   void set_distance(int distance_type, const WeightVector* weights = NULL);
   void k_nearest_neighbors(const CoordPoint<T>& point, size_t k,

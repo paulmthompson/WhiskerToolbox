@@ -42,7 +42,7 @@ void SCM::load_model()
     }
 }
 
-torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> image, ImageSize image_size, int channels=3, bool smooth=false)
+torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> const & image, ImageSize image_size, int channels=3, bool smooth=false)
 {
     auto image_tensor = dl::create_tensor_from_gray8(image, image_size);
     if (channels > 1) {

@@ -1,5 +1,5 @@
 /// @file BindingParamSchemas.hpp
-/// @brief AutoParamWidget form structs and ParameterUIHints for slot bindings.
+/// @brief AutoParamWidget form structs and ParameterSchema factories for slot bindings.
 
 #ifndef DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP
 #define DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP
@@ -11,6 +11,10 @@
 #include "ParameterSchema/ParameterSchema.hpp"
 
 #include <string>
+
+namespace dl {
+struct TensorSlotDescriptor;
+}
 #include <utility>
 #include <vector>
 
@@ -191,41 +195,28 @@ struct RecurrentFrameSourceForm {
             .active = true};
 }
 
-} // namespace dl
+/**
+ * @brief Adjust AutoParam schema for a dynamic input slot (dtype-aware encoder fields).
+ *
+ * For uint8 image slots, marks ImageEncoder @c normalize as schema-hidden (still
+ * serialized by AutoParamWidget; not shown in the UI).
+ */
+void applyDynamicInputSlotSchemaConstraints(
+        ParameterSchema & schema,
+        TensorSlotDescriptor const & slot);
 
-template<>
-struct ParameterUIHints<dl::DynamicInputBindingForm> {
-    static void annotate(ParameterSchema & schema);
-};
+/// @brief Build annotated ParameterSchema for DynamicInputBindingForm (including encoder variants).
+[[nodiscard]] ParameterSchema getDynamicInputBindingFormSchema();
 
-template<>
-struct ParameterUIHints<dl::OutputBindingForm> {
-    static void annotate(ParameterSchema & schema);
-};
+/// @brief Build annotated ParameterSchema for OutputBindingForm (including decoder variants).
+[[nodiscard]] ParameterSchema getOutputBindingFormSchema();
 
-template<>
-struct ParameterUIHints<dl::DataManagerStaticSource> {
-    static void annotate(ParameterSchema & schema);
-};
+/// @brief Build annotated ParameterSchema for StaticFrameSourceForm (including source variants).
+[[nodiscard]] ParameterSchema getStaticFrameSourceFormSchema();
 
-template<>
-struct ParameterUIHints<dl::DataBankStaticSource> {
-    static void annotate(ParameterSchema & schema);
-};
+/// @brief Build annotated ParameterSchema for RecurrentFrameSourceForm (including init variants).
+[[nodiscard]] ParameterSchema getRecurrentFrameSourceFormSchema();
 
-template<>
-struct ParameterUIHints<dl::StaticFrameSourceForm> {
-    static void annotate(ParameterSchema & schema);
-};
+}// namespace dl
 
-template<>
-struct ParameterUIHints<dl::StaticCaptureInit> {
-    static void annotate(ParameterSchema & schema);
-};
-
-template<>
-struct ParameterUIHints<dl::RecurrentFrameSourceForm> {
-    static void annotate(ParameterSchema & schema);
-};
-
-#endif // DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP
+#endif// DEEP_LEARNING_BINDING_PARAM_SCHEMAS_HPP

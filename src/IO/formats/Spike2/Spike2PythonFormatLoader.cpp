@@ -6,14 +6,17 @@
 #include "Spike2PythonFormatLoader.hpp"
 
 #include "PythonEngine.hpp"
+#include "Spike2PythonFormatLoader_Schema.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <pybind11/embed.h>
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
 
 #include <filesystem>
 #include <optional>
@@ -226,17 +229,46 @@ std::string Spike2PythonFormatLoader::getLoaderName() const {
 }
 
 std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
-    auto schema = extractParameterSchema<Spike2SonPyLoaderOptions>();
+    static std::string const kSpike2Filter = "Spike2 Files (*.smr *.smrx);;All Files (*)";
+    auto schema = getSpike2SonPyLoaderSchema();
     return std::vector<LoaderInfo>{
-            {kSpike2Format, DM_DataType::Analog, "Spike2 waveform/realwave channels via SonPy", true, schema},
-            {kSpike2Format, DM_DataType::DigitalEvent, "Spike2 event channels via SonPy", true, schema},
-            {kSpike2Format, DM_DataType::DigitalInterval, "Spike2 level channels via SonPy", true, schema},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::Analog,
+             .description = "Spike2 waveform/realwave channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "Spike2 event channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
+            {.format = kSpike2Format,
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "Spike2 level channels via SonPy",
+             .supports_batch = true,
+             .schema = schema,
+             .file_filter = kSpike2Filter,
+             .is_directory = false},
     };
 }
 
 BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string const & filepath,
                                                                 DM_DataType dataType,
                                                                 nlohmann::json const & config) const {
+    nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+    auto const fmt_result = rfl::json::read<Spike2SonPyLoadFormat, rfl::DefaultIfMissing>(obj.dump());
+    if (!fmt_result) {
+        return BatchLoadResult::error("Spike2SonPyLoader parsing failed: " +
+                                      std::string(fmt_result.error().what()));
+    }
+    if (auto err = parameter_schema::detail::validateFields(fmt_result.value())) {
+        return BatchLoadResult::error("Spike2SonPyLoader validation failed: " + *err);
+    }
+
     if (!_engine.isInitialized()) {
         return BatchLoadResult::error("Spike2 import requires the embedded Python interpreter, but Python is not initialized.");
     }

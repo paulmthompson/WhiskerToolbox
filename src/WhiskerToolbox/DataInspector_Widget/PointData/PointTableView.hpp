@@ -51,8 +51,8 @@ public:
      * @param parent Parent widget
      */
     explicit PointTableView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~PointTableView() override;
 
@@ -135,6 +135,10 @@ signals:
      */
     void deletePointsRequested();
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
     void _onDataChanged();
@@ -145,12 +149,14 @@ private:
     void _connectSignals();
     void _showContextMenu(QPoint const & position);
     void _populateGroupSubmenu(QMenu * menu, bool for_moving);
+    [[nodiscard]] std::shared_ptr<PointData> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     PointTableModel * _table_model{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<PointData> _detached_data;
     int _callback_id{-1};
 };
 
-#endif // POINT_TABLE_VIEW_HPP
+#endif// POINT_TABLE_VIEW_HPP

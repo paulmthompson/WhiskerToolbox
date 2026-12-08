@@ -3,12 +3,13 @@
 
 #include "ComputeContext.hpp"
 #include "DataManager/utils/ContainerElementMapping.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema, extractParameterSchema
-#include "TransformTypes/TransformTypes.hpp"  // ElementVariant, TransformLineageType, BatchVariant
-#include "detail/ContainerExecutor.hpp"       // for IContainerExecutor
-#include "detail/ParamExecutor.hpp"           // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
-#include "extension/ContainerRegistry.hpp"    // ContainerTransformMetadata
-#include "extension/ElementTransform.hpp"     // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
+#include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
+#include "ParameterSchema/ParameterSchema.hpp"       // ParameterSchema
+#include "TransformTypes/TransformTypes.hpp"         // ElementVariant, TransformLineageType, BatchVariant
+#include "detail/ContainerExecutor.hpp"              // for IContainerExecutor
+#include "detail/ParamExecutor.hpp"                  // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
+#include "extension/ContainerRegistry.hpp"           // ContainerTransformMetadata
+#include "extension/ElementTransform.hpp"            // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
 
 #include "DataManagerTypes.hpp"
 
@@ -75,6 +76,7 @@ struct TransformMetadata {
     std::string input_type_name;
     std::string output_type_name;
     std::string params_type_name;
+    std::function<void(ParameterSchema &)> annotate_schema;
 
     // Version and authorship
     std::string version = "1.0";
@@ -166,7 +168,7 @@ public:
         output_type_to_names_[std::type_index(typeid(Out))].push_back(name);
 
         // Auto-register all parameter-related factories (JSON, validator, executor, PipelineStep)
-        registerParamDeserializerIfNeeded<In, Out, Params>();
+        registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
 
         // Register container operations for input and output types
         registerContainerOps<In>();
@@ -234,7 +236,7 @@ public:
         output_type_to_names_[std::type_index(typeid(Out))].push_back(name);
 
         // Auto-register all parameter-related factories
-        registerParamDeserializerIfNeeded<In, Out, Params>();
+        registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
 
         // Register container operations for input and output types
         registerContainerOps<In>();
@@ -304,7 +306,7 @@ public:
 
         // Auto-register all parameter-related factories
         // For binary transforms, use the tuple input type
-        registerParamDeserializerIfNeeded<TupleIn, Out, Params>();
+        registerParamDeserializerIfNeeded<TupleIn, Out, Params>(metadata.annotate_schema);
     }
 
     // ========================================================================
@@ -420,7 +422,7 @@ public:
         container_output_to_names_[typeid(OutContainer)].push_back(name);
 
         // Register parameter deserializer and executor factory
-        registerContainerParamHandling<InContainer, OutContainer, Params>();
+        registerContainerParamHandling<InContainer, OutContainer, Params>(metadata.annotate_schema);
     }
 
     /**
@@ -573,7 +575,7 @@ public:
         container_output_to_names_[typeid(OutContainer)].push_back(name);
 
         // Register parameter handling
-        registerContainerParamHandling<TupleIn, OutContainer, Params>();
+        registerContainerParamHandling<TupleIn, OutContainer, Params>(metadata.annotate_schema);
     }
 
     /**
@@ -925,10 +927,11 @@ private:
      * @tparam Params Parameter type (must be reflect-cpp serializable)
      */
     template<typename In, typename Out, typename Params>
-    void registerParamDeserializerIfNeeded() {
+    void registerParamDeserializerIfNeeded(
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
         auto type_idx = std::type_index(typeid(Params));
 
-        // Only register deserializer/validator/schema if not already present (per Params type)
+        // Only register deserializer/validator if not already present (per Params type)
         if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
             // 1. Register JSON deserializer using reflect-cpp
             param_deserializers_[type_idx] = [](std::string const & json_str) -> std::any {
@@ -948,10 +951,18 @@ private:
                     return false;
                 }
             };
+        }
 
-            // 3. Register parameter schema factory for auto-generated UI
+        // 3. Register parameter schema factory for auto-generated UI
+        if (annotate_schema) {
+            schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
+                return parameter_schema::detail::extractParameterSchema<Params>(annotator);
+            };
+            schema_cache_.erase(type_idx);
+        } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
             schema_factories_[type_idx] = []() -> ParameterSchema {
-                return extractParameterSchema<Params>();
+                return parameter_schema::detail::extractParameterSchema<Params>(
+                        parameter_schema::detail::NoUIHints);
             };
         }
 
@@ -1026,7 +1037,8 @@ private:
      * @brief Register parameter handling for container transforms
      */
     template<typename InContainer, typename OutContainer, typename Params>
-    void registerContainerParamHandling() {
+    void registerContainerParamHandling(
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
         // Register JSON deserializer (reuse element system if not exists)
         auto type_idx = std::type_index(typeid(Params));
         if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
@@ -1043,10 +1055,18 @@ private:
                     return false;
                 }
             };
+        }
 
-            // Register parameter schema factory for auto-generated UI
+        // Register parameter schema factory for auto-generated UI
+        if (annotate_schema) {
+            schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
+                return parameter_schema::detail::extractParameterSchema<Params>(annotator);
+            };
+            schema_cache_.erase(type_idx);
+        } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
             schema_factories_[type_idx] = []() -> ParameterSchema {
-                return extractParameterSchema<Params>();
+                return parameter_schema::detail::extractParameterSchema<Params>(
+                        parameter_schema::detail::NoUIHints);
             };
         }
 

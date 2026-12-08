@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace Neuralyzer::Plots {
@@ -102,8 +103,17 @@ struct AxisTickConfig {
     double const first_tick = std::ceil(min / tick_interval) * tick_interval;
 
     std::vector<double> positions;
-    for (double v = first_tick; v <= max; v += tick_interval) {
-        positions.push_back(v);
+    if (first_tick <= max) {
+        auto const max_steps = static_cast<std::size_t>(
+                std::ceil((max - first_tick) / tick_interval)) + 1;
+        positions.reserve(max_steps);
+        for (std::size_t i = 0; i < max_steps; ++i) {
+            double const v = first_tick + static_cast<double>(i) * tick_interval;
+            if (v > max) {
+                break;
+            }
+            positions.push_back(v);
+        }
     }
     return positions;
 }

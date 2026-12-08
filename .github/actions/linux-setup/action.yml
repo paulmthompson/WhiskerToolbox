@@ -59,8 +59,30 @@ runs:
     - name: Install nasm and other libraries on Linux
       shell: bash
       run: |
-        sudo apt-get install -y nasm libxi-dev libxtst-dev libxrandr-dev libomp-18-dev lcov gcovr libltdl-dev libopenblas-dev autoconf automake autoconf-archive
+        sudo apt-get update
+        sudo apt-get install -y nasm libxi-dev libxtst-dev libxrandr-dev lcov gcovr libltdl-dev libopenblas-dev autoconf automake autoconf-archive
         sudo apt-get clean
+
+    - name: Setup Clang 21
+      if: inputs.compiler == 'clang'
+      shell: bash
+      run: |
+        if ! apt-cache show clang-21 >/dev/null 2>&1; then
+          wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 21
+          rm -f /tmp/llvm.sh
+        fi
+        sudo apt-get install -y clang-21 clang-tidy-21 libomp-21-dev
+        sudo apt-get clean
+        sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-21 200
+        sudo update-alternatives --set clang /usr/bin/clang-21
+        sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-21 200
+        sudo update-alternatives --set clang++ /usr/bin/clang++-21
+        sudo update-alternatives --install /usr/bin/clang-tidy clang-tidy /usr/bin/clang-tidy-21 200
+        sudo update-alternatives --set clang-tidy /usr/bin/clang-tidy-21
+        clang++ --version
+        clang-tidy --version
 
     - name: Setup headless display
       uses: pyvista/setup-headless-display-action@v3

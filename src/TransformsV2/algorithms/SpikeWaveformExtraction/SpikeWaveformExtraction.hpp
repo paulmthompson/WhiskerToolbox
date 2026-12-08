@@ -10,7 +10,6 @@
  * waveform feature matrix suitable for dimensionality reduction, clustering, and curation.
  */
 
-#include "ParameterSchema/ParameterSchema.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <rfl.hpp>
@@ -24,6 +23,7 @@
 
 class TensorData;
 class DigitalEventSeries;
+struct ParameterSchema;
 
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
@@ -32,12 +32,12 @@ struct ComputeContext;
  * @brief Alignment mode for extracted spike waveform snippets.
  */
 enum class WaveformAlignmentMode {
-    OriginalEventTime,   ///< Extract directly around the input discrete event timestamp
-    LocalNegativeTrough, ///< Re-align to discrete local minimum on center channel
-    LocalPositivePeak,   ///< Re-align to discrete local maximum on center channel
-    SincSubSampleCOG,    ///< Sub-sample continuous V^2 energy centroid alignment
-    SincSubSampleTrough, ///< Sub-sample continuous trough alignment
-    IterativeTemplateFit ///< Sub-sample iterative multichannel template alignment
+    OriginalEventTime,  ///< Extract directly around the input discrete event timestamp
+    LocalNegativeTrough,///< Re-align to discrete local minimum on center channel
+    LocalPositivePeak,  ///< Re-align to discrete local maximum on center channel
+    SincSubSampleCOG,   ///< Sub-sample continuous V^2 energy centroid alignment
+    SincSubSampleTrough,///< Sub-sample continuous trough alignment
+    IterativeTemplateFit///< Sub-sample iterative multichannel template alignment
 };
 
 /**
@@ -111,39 +111,9 @@ struct SpikeEventDescriptor {
 
 }// namespace detail
 
-}// namespace Neuralyzer::Transforms::V2
+/// @brief Annotate ParameterSchema for SpikeWaveformExtractionParams UI hints.
+void annotateSpikeWaveformExtractionSchema(ParameterSchema & schema);
 
-/**
- * @brief ParameterUIHints specialization for SpikeWaveformExtractionParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::SpikeWaveformExtractionParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("pre_window_ms")) {
-            f->tooltip = "Pre-spike temporal extraction window in milliseconds (default: 0.50 ms)";
-        }
-        if (auto * f = schema.field("post_window_ms")) {
-            f->tooltip = "Post-spike temporal extraction window in milliseconds (default: 1.00 ms)";
-        }
-        if (auto * f = schema.field("channels_of_interest")) {
-            f->tooltip = "0-based channel indices of interest (e.g. tetrode or shank subset). Leave empty to extract all channels.";
-        }
-        if (auto * f = schema.field("filter_by_primary_channel")) {
-            f->tooltip = "If true, only events whose center channel falls within channels_of_interest are extracted.";
-        }
-        if (auto * f = schema.field("alignment_mode")) {
-            f->tooltip = "Waveform re-alignment method (OriginalEventTime, LocalNegativeTrough, SincSubSampleCOG).";
-        }
-        if (auto * f = schema.field("sinc_upsample_factor")) {
-            f->tooltip = "Upsampling factor for sub-sample sinc interpolation (default: 4x).";
-        }
-        if (auto * f = schema.field("output_upsampled_points")) {
-            f->tooltip = "If true, output columns contain the full upsampled waveform points instead of grid-resampled points.";
-        }
-        if (auto * f = schema.field("sampling_rate_hz")) {
-            f->tooltip = "Acquisition sampling rate in Hz (default: 30000 Hz).";
-        }
-    }
-};
+}// namespace Neuralyzer::Transforms::V2
 
 #endif// NEURALYZER_V2_SPIKE_WAVEFORM_EXTRACTION_HPP

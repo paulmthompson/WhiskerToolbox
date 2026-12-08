@@ -216,6 +216,7 @@ private slots:
     void openNewMediaWidget();
     void openBatchProcessingWidget();
     void openVideoExportWidget();
+    void openExportLoadConfigDialog();
     void openDataTransforms();
     void openTerminalWidget();
     void openTestWidget();
@@ -237,5 +238,8 @@ private slots:
     void openDataSynthesizerWidget();
     void openCommandLogWidget();
     void openKeybindingEditor();
+
+    void _onPipelineExecuted(QString const & json);
+    void _onTableCreated(QString const & table_id);
 };
 #endif// MAINWINDOW_HPP

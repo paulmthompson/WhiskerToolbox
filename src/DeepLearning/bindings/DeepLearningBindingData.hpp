@@ -242,7 +242,7 @@ struct MemoryFrameBinding {
  */
 [[nodiscard]] inline std::string resolvedBankEntryId(
         MemoryFrameBinding const & binding) {
-    auto const explicit_id = staticBankEntryId(binding);
+    auto explicit_id = staticBankEntryId(binding);
     if (!explicit_id.empty()) {
         return explicit_id;
     }

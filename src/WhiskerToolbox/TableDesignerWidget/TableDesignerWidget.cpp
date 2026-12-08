@@ -53,7 +53,6 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QTimer>
-#include <QtConcurrent>
 
 #include <algorithm>
 #include <fstream>
@@ -62,6 +61,7 @@
 #include <regex>
 #include <tuple>
 #include <typeindex>
+#include <utility>
 #include <vector>
 
 TableDesignerWidget::TableDesignerWidget(std::shared_ptr<DataManager> data_manager, QWidget * parent)
@@ -148,16 +148,26 @@ TableDesignerWidget::TableDesignerWidget(std::shared_ptr<DataManager> data_manag
 
     // Add observer to automatically refresh dropdowns when DataManager changes
     if (_data_manager) {
-        _data_manager->addObserver([this]() {
+        _data_manager_observer_id = _data_manager->addObserver([this]() {
             refreshAllDataSources();
         },
-                                   "TableDesignerWidget");
+                                                               "TableDesignerWidget");
     }
 
     qDebug() << "TableDesignerWidget initialized with TableViewerWidget for efficient pagination";
 }
 
 TableDesignerWidget::~TableDesignerWidget() {
+    if (_data_manager) {
+        if (_data_manager_observer_id >= 0) {
+            _data_manager->removeObserver(_data_manager_observer_id);
+            _data_manager_observer_id = -1;
+        }
+        if (_table_observer_id >= 0) {
+            _data_manager->removeTableObserver(_table_observer_id);
+            _table_observer_id = -1;
+        }
+    }
     delete ui;
 }
 
@@ -394,7 +404,7 @@ void TableDesignerWidget::connectSignals() {
 
     // Subscribe to DataManager table observer
     if (_data_manager) {
-        auto token = _data_manager->addTableObserver([this](TableEvent const & ev) {
+        _table_observer_id = _data_manager->addTableObserver([this](TableEvent const & ev) {
             switch (ev.type) {
                 case TableEventType::Created:
                     this->onTableManagerTableCreated(QString::fromStdString(ev.tableId));
@@ -410,7 +420,6 @@ void TableDesignerWidget::connectSignals() {
                     break;
             }
         });
-        (void) token;// Optionally store and remove on dtor
     }
 }
 
@@ -803,9 +812,10 @@ void TableDesignerWidget::onApplyTransform() {
 
 std::vector<std::string> TableDesignerWidget::parseCommaSeparatedList(QString const & text) const {
     std::vector<std::string> out;
-    for (QString s: text.split(",", Qt::SkipEmptyParts)) {
-        s = s.trimmed();
-        if (!s.isEmpty()) out.push_back(s.toStdString());
+    auto const parts = text.split(",", Qt::SkipEmptyParts);
+    for (QString const & part: parts) {
+        QString const trimmed = part.trimmed();
+        if (!trimmed.isEmpty()) out.push_back(trimmed.toStdString());
     }
     return out;
 }
@@ -1046,8 +1056,9 @@ int TableDesignerWidget::exportTableByGroups(TableView * view, QString const & d
         // Create filename for this group
         QString group_name = QString::fromStdString(group_desc.name);
         // Sanitize group name for filename (replace invalid characters)
-        group_name = group_name.replace(QRegularExpression("[^a-zA-Z0-9_\\-]"), "_");
-        QString filename = QString("%1/%2_%3.csv").arg(directory).arg(base_name).arg(group_name);
+        static QRegularExpression const invalid_chars(QStringLiteral("[^a-zA-Z0-9_\\-]"));
+        group_name = group_name.replace(invalid_chars, QStringLiteral("_"));
+        QString filename = QString("%1/%2_%3.csv").arg(directory, base_name, group_name);
 
         // Export this group to file
         try {
@@ -1229,7 +1240,7 @@ void TableDesignerWidget::refreshRowDataSourceCombo() {
     auto data_sources = getAvailableDataSources();
     qDebug() << "refreshRowDataSourceCombo: Found" << data_sources.size() << "data sources:" << data_sources;
 
-    for (QString const & source: data_sources) {
+    for (QString const & source: std::as_const(data_sources)) {
         // Only include valid row sources in this combo
         if (source.startsWith("TimeFrame: ") || source.startsWith("Events: ") || source.startsWith("Intervals: ")) {
             ui->row_data_source_combo->addItem(source);
@@ -1621,7 +1632,11 @@ std::unique_ptr<IRowSelector> TableDesignerWidget::createRowSelector(QString con
 
             // Use timestamps to select all rows
             std::vector<TimeFrameIndex> timestamps;
-            for (int64_t i = 0; i < timeframe->getTotalFrameCount(); ++i) {
+            auto const total_frames = timeframe->getTotalFrameCount();
+            if (total_frames > 0) {
+                timestamps.reserve(static_cast<size_t>(total_frames));
+            }
+            for (int64_t i = 0; i < total_frames; ++i) {
                 timestamps.push_back(TimeFrameIndex(i));
             }
             return std::make_unique<TimestampSelector>(std::move(timestamps), timeframe);
@@ -1832,7 +1847,7 @@ void TableDesignerWidget::rebuildPreviewNow() {
     if (!desiredOrder.isEmpty()) {
         std::vector<ColumnInfo> reordered;
         reordered.reserve(column_infos.size());
-        for (auto const & name: desiredOrder) {
+        for (auto const & name: std::as_const(desiredOrder)) {
             auto it = std::find_if(column_infos.begin(), column_infos.end(), [&](ColumnInfo const & ci) { return QString::fromStdString(ci.name) == name; });
             if (it != column_infos.end()) {
                 reordered.push_back(*it);
@@ -1856,16 +1871,14 @@ void TableDesignerWidget::rebuildPreviewNow() {
 
     // Capture the current visual order from the viewer
     QStringList currentOrder;
-    if (_table_viewer) {
-        auto * tv = _table_viewer->findChild<QTableView *>();
-        if (tv && tv->model()) {
-            auto * header = tv->horizontalHeader();
-            int cols = tv->model()->columnCount();
-            for (int v = 0; header && v < cols; ++v) {
-                int logical = header->logicalIndex(v);
-                auto name = tv->model()->headerData(logical, Qt::Horizontal, Qt::DisplayRole).toString();
-                currentOrder.push_back(name);
-            }
+    auto * tv = _table_viewer->findChild<QTableView *>();
+    if (tv && tv->model()) {
+        auto * header = tv->horizontalHeader();
+        int cols = tv->model()->columnCount();
+        for (int v = 0; header && v < cols; ++v) {
+            int logical = header->logicalIndex(v);
+            auto name = tv->model()->headerData(logical, Qt::Horizontal, Qt::DisplayRole).toString();
+            currentOrder.push_back(name);
         }
     }
     if (!currentOrder.isEmpty()) {
@@ -1874,13 +1887,13 @@ void TableDesignerWidget::rebuildPreviewNow() {
 }
 
 void TableDesignerWidget::refreshComputersTree() {
-    if (!_data_manager) return;
+    if (!_data_manager || !ui->computers_tree) return;
 
     _updating_computers_tree = true;
 
     // Preserve previous checkbox states and custom column names
     std::map<std::string, std::pair<Qt::CheckState, QString>> previous_states;
-    if (ui->computers_tree && ui->computers_tree->topLevelItemCount() > 0) {
+    if (ui->computers_tree->topLevelItemCount() > 0) {
         for (int i = 0; i < ui->computers_tree->topLevelItemCount(); ++i) {
             auto * top_level_item = ui->computers_tree->topLevelItem(i);
             // Handle both grouped and individual modes
@@ -1948,7 +1961,7 @@ void TableDesignerWidget::refreshComputersTree() {
         std::map<std::string, QStringList> groups;
 
         // First pass: group data sources by their extracted group name
-        for (QString const & data_source: data_sources) {
+        for (QString const & data_source: std::as_const(data_sources)) {
             std::string group_name = extractGroupName(data_source);
             groups[group_name].append(data_source);
         }
@@ -2076,7 +2089,7 @@ void TableDesignerWidget::refreshComputersTree() {
         }
     } else {
         // Individual mode - create tree structure: Data Source -> Computers (original behavior)
-        for (QString const & data_source: data_sources) {
+        for (QString const & data_source: std::as_const(data_sources)) {
             auto * data_source_item = new QTreeWidgetItem(ui->computers_tree);
             data_source_item->setText(0, data_source);
             data_source_item->setFlags(Qt::ItemIsEnabled);
@@ -2187,22 +2200,22 @@ void TableDesignerWidget::setJsonTemplateFromCurrentState() {
 
         QString entry = QString(
                                 "{\n  \"name\": \"%1\",\n  \"description\": \"%2\",\n  \"data_source\": \"%3\",\n  \"computer\": \"%4\"%5\n}")
-                                .arg(QString::fromStdString(c.name))
-                                .arg(QString::fromStdString(c.description))
-                                .arg(ds)
-                                .arg(QString::fromStdString(c.computerName))
-                                .arg(c.parameters.empty() ? QString() : QString(",\n  \"parameters\": {}"));
+                                .arg(QString::fromStdString(c.name),
+                                     QString::fromStdString(c.description),
+                                     ds,
+                                     QString::fromStdString(c.computerName),
+                                     c.parameters.empty() ? QString() : QString(",\n  \"parameters\": {}"));
         column_entries << entry;
     }
 
     QString table_name = _table_info_widget ? _table_info_widget->getName() : _current_table_id;
     QString json = QString(
                            "{\n  \"tables\": [\n    {\n      \"table_id\": \"%1\",\n      \"name\": \"%2\",\n      \"row_selector\": { \"type\": \"%3\", \"source\": \"%4\" },\n      \"columns\": [\n%5\n      ]\n    }\n  ]\n}")
-                           .arg(_current_table_id)
-                           .arg(table_name)
-                           .arg(row_type)
-                           .arg(row_source_name)
-                           .arg(column_entries.join(",\n"));
+                           .arg(_current_table_id,
+                                table_name,
+                                row_type,
+                                row_source_name,
+                                column_entries.join(",\n"));
 
     _table_json_widget->setJsonText(json);
 }
@@ -2319,7 +2332,7 @@ void TableDesignerWidget::applyJsonTemplateToUI(QString const & jsonText) {
         auto * tree = ui->computers_tree;
         // Avoid recursive preview rebuilds while we toggle many items
         bool prevBlocked = tree->blockSignals(true);
-        for (auto const & cval: cols) {
+        for (auto const & cval: std::as_const(cols)) {
             if (!cval.isObject()) continue;
             auto cobj = cval.toObject();
             QString data_source = cobj.value("data_source").toString();
@@ -2515,7 +2528,7 @@ std::vector<ColumnInfo> TableDesignerWidget::getEnabledColumnInfos() const {
 
                 if (is_group_computer) {
                     // This is a group computer - create columns for all members
-                    QStringList group_members = data_source.split("||");
+                    QStringList const group_members = data_source.split("||");
 
                     for (QString const & member: group_members) {
                         // Generate individual column name (e.g., "spike_1_Mean", "spike_2_Mean")

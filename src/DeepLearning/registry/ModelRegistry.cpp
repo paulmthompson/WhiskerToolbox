@@ -195,9 +195,7 @@ ModelRegistry::registerFromJson(std::filesystem::path const & json_path,
     auto spec_result = RuntimeModelSpec::fromJsonFile(json_path);
     if (!spec_result) {
         if (error_out != nullptr) {
-            if (auto const err = spec_result.error()) {
-                *error_out = err->what();
-            }
+            *error_out = spec_result.error().what();
         }
         return std::nullopt;
     }

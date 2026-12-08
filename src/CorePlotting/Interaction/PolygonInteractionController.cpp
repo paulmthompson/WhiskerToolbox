@@ -30,7 +30,7 @@ void PolygonInteractionController::startVertexDrag(
     _series_key = std::move(series_key);
     _entity_id = entity_id;
     _original_vertices = original_vertices;
-    _vertices = original_vertices;
+    _vertices = std::move(original_vertices);
 
     // Set up vertex drag handle
     _dragged_vertex.vertex_index = vertex_index;

@@ -7,6 +7,7 @@
 
 #include "CommandUIHints.hpp"
 #include "Core/CommandRegistry.hpp"
+#include "DataObjects/ChangeImageSize.hpp"
 #include "DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp"
 #include "DataObjects/DigitalTimeSeries/SetEventAtTime.hpp"
@@ -37,7 +38,8 @@ void register_core_commands() {
              .description = "Move entities in a time range from one data object to another of the same type",
              .category = "data_mutation",
              .supports_undo = true,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}});
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+            annotateMoveByTimeRangeSchema);
 
     registerTypedCommand<CopyByTimeRange, CopyByTimeRangeParams>(
             reg,
@@ -46,7 +48,8 @@ void register_core_commands() {
              .description = "Copy entities in a time range from one data object to another",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}});
+             .supported_data_types = {"LineData", "PointData", "MaskData", "DigitalEventSeries"}},
+            annotateCopyByTimeRangeSchema);
 
     registerTypedCommand<AddInterval, AddIntervalParams>(
             reg,
@@ -55,7 +58,8 @@ void register_core_commands() {
              .description = "Append an interval to a DigitalIntervalSeries, creating it if needed",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"DigitalIntervalSeries"}});
+             .supported_data_types = {"DigitalIntervalSeries"}},
+            annotateAddIntervalSchema);
 
     registerTypedCommand<AdvanceFrame, AdvanceFrameParams>(
             reg,
@@ -82,7 +86,8 @@ void register_core_commands() {
              .description = "Remove all LineData entries at a single time index",
              .category = "data_mutation",
              .supports_undo = false,
-             .supported_data_types = {"LineData"}});
+             .supported_data_types = {"LineData"}},
+            annotateClearLineDataAtTimeSchema);
 
     registerTypedCommand<FlipEventAtTime, FlipEventAtTimeParams>(
             reg,
@@ -100,7 +105,8 @@ void register_core_commands() {
              .description = "Iterate a list of values, binding each to a template variable and executing sub-commands",
              .category = "meta",
              .supports_undo = false,
-             .supported_data_types = {}});
+             .supported_data_types = {}},
+            annotateForEachKeySchema);
 
     registerTypedCommand<SaveData, SaveDataParams>(
             reg,
@@ -109,7 +115,8 @@ void register_core_commands() {
              .description = "Save a data object from DataManager to disk via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = false,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries"}});
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}},
+            annotateSaveDataSchema);
 
     registerTypedCommand<LoadData, LoadDataParams>(
             reg,
@@ -118,7 +125,18 @@ void register_core_commands() {
              .description = "Load data from disk into DataManager via the LoaderRegistry",
              .category = "persistence",
              .supports_undo = true,
-             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData"}});
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "TimeFrame"}},
+            annotateLoadDataSchema);
+
+    registerTypedCommand<ChangeImageSize, ChangeImageSizeParams>(
+            reg,
+            "ChangeImageSize",
+            {.name = "ChangeImageSize",
+             .description = "Set or rescale the ImageSize coordinate space of a spatial data object",
+             .category = "data_mutation",
+             .supports_undo = false,
+             .supported_data_types = {"PointData", "LineData", "MaskData"}},
+            annotateChangeImageSizeSchema);
 
     registerTypedCommand<UpsampleTimeFrame, UpsampleTimeFrameParams>(
             reg,
@@ -127,7 +145,8 @@ void register_core_commands() {
              .description = "Create an upsampled TimeFrame by linearly interpolating source clock values",
              .category = "timeframe",
              .supports_undo = false,
-             .supported_data_types = {}});
+             .supported_data_types = {}},
+            annotateUpsampleTimeFrameSchema);
 }
 
 }// namespace commands

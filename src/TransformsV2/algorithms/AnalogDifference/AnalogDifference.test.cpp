@@ -342,9 +342,15 @@ TEST_CASE("AnalogDifference registry integration",
     SECTION("Parameter schema contains expected fields") {
         auto const * schema = registry.getParameterSchema("AnalogDifference");
         REQUIRE(schema != nullptr);
-        REQUIRE(schema->field("method") != nullptr);
-        REQUIRE(schema->field("window") != nullptr);
-        REQUIRE(schema->field("edge_policy") != nullptr);
+        auto const * method = schema->field("method");
+        auto const * window = schema->field("window");
+        auto const * edge_policy = schema->field("edge_policy");
+        REQUIRE(method != nullptr);
+        REQUIRE(window != nullptr);
+        REQUIRE(edge_policy != nullptr);
+        CHECK_FALSE(method->tooltip.empty());
+        CHECK_FALSE(window->tooltip.empty());
+        CHECK_FALSE(edge_policy->tooltip.empty());
     }
 
     SECTION("Can execute via registry") {
@@ -380,6 +386,6 @@ TEST_CASE("AnalogDifference loadPipelineFromJson",
     })";
 
     auto pipeline_result = loadPipelineFromJson(json);
-    INFO("Error: " << (pipeline_result ? "" : pipeline_result.error()->what()));
+    INFO("Error: " << (pipeline_result ? "" : pipeline_result.error().what()));
     REQUIRE(pipeline_result);
 }

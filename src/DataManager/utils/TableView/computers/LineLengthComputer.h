@@ -75,8 +75,8 @@ public:
             } else {
                 // Lines exist at this timestamp
                 // Prefer direct entity access if entity index is present
-                if (entityIdx[r].has_value()) {
-                    auto entity_index = *entityIdx[r];
+                if (auto const opt_entity_idx = entityIdx[r]; opt_entity_idx.has_value()) {
+                    auto const entity_index = *opt_entity_idx;
                     entityIds.push_back(this_time_entityIds[entity_index]);
 
                     // Get the specific line at this entity index

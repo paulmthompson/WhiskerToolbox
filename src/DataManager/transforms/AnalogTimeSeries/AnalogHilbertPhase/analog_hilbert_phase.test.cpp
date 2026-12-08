@@ -223,9 +223,6 @@ TEST_CASE("Data Transform: Hilbert Phase - Happy Path", "[transforms][analog_hil
         }
 
         // The amplitude should vary between approximately 0.5 and 1.5 (the envelope)
-        float min_amp = *std::min_element(amplitude_values.begin(), amplitude_values.end());
-        float max_amp = *std::max_element(amplitude_values.begin(), amplitude_values.end());
-        
         // Filter out zeros for this check
         std::vector<float> non_zero_amps;
         for (auto amp : amplitude_values) {
@@ -235,8 +232,8 @@ TEST_CASE("Data Transform: Hilbert Phase - Happy Path", "[transforms][analog_hil
         }
         
         if (!non_zero_amps.empty()) {
-            min_amp = *std::min_element(non_zero_amps.begin(), non_zero_amps.end());
-            max_amp = *std::max_element(non_zero_amps.begin(), non_zero_amps.end());
+            float const min_amp = *std::min_element(non_zero_amps.begin(), non_zero_amps.end());
+            float const max_amp = *std::max_element(non_zero_amps.begin(), non_zero_amps.end());
             REQUIRE(min_amp < 1.0f);  // Should have values below 1
             REQUIRE(max_amp > 1.0f);  // Should have values above 1
         }
@@ -508,14 +505,12 @@ TEST_CASE("Data Transform: Hilbert Phase - Irregularly Sampled Data", "[transfor
     */
 
     SECTION("Data values at original times are preserved") {
-        // Get the original and transformed data
-        auto original_data = series.getAnalogTimeSeries();
+        // Get the transformed data
         auto result_data = result->getAnalogTimeSeries();
 
         // For each original point, find its corresponding point in the result
         for (size_t i = 0; i < original_times.size(); i++) {
             auto time = original_times[i].getValue();
-            auto original_value = original_data[i];
 
             // Find this time in result_times
             auto it = std::find_if(result_times.begin(), result_times.end(),

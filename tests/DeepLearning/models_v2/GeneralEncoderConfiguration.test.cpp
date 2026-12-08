@@ -10,13 +10,14 @@
 #include "models_v2/general_encoder/GeneralEncoderModelParams.hpp"
 #include "models_v2/general_encoder/GeneralEncoderParamSchemas.hpp"
 
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <rfl/json.hpp>
 
 TEST_CASE("GeneralEncoderModelParams schema extraction",
           "[dl][general_encoder][configuration]") {
-    auto schema = extractParameterSchema<dl::GeneralEncoderModelParams>();
+    auto schema = parameter_schema::detail::extractParameterSchema<dl::GeneralEncoderModelParams>(
+            dl::annotateGeneralEncoderModelSchema);
     CHECK(schema.fields.size() == 4);
 
     auto * height = schema.field("input_height");

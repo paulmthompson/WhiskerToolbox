@@ -6,6 +6,7 @@
  * @brief High-performance band-limited sinc interpolation, upsampling, and sub-sample alignment utilities.
  */
 
+#include <cstdint>
 #include <span>
 #include <utility>
 #include <vector>

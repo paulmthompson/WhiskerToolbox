@@ -14,7 +14,7 @@ GlyphRenderer::GlyphRenderer(std::string shader_base_path)
 }
 
 GlyphRenderer::~GlyphRenderer() {
-    cleanup();
+    GlyphRenderer::cleanup();
 }
 
 bool GlyphRenderer::initialize() {
@@ -77,7 +77,7 @@ void GlyphRenderer::cleanup() {
     m_point_shader.destroy();
     m_instanced_shader.destroy();
     m_initialized = false;
-    clearData();
+    GlyphRenderer::clearData();
 }
 
 bool GlyphRenderer::isInitialized() const {

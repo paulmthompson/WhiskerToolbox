@@ -107,7 +107,6 @@ void save_image(MediaData * media, int const frame_id, MediaExportOptions const 
             std::cerr << "save_image: failed to allocate 16-bit QImage" << std::endl;
             return;
         }
-        std::size_t const src_bpl = static_cast<std::size_t>(width) * sizeof(uint16_t);
         for (int y = 0; y < height; ++y) {
             uint16_t * dst = static_cast<uint16_t*>(static_cast<void*>(image.scanLine(y)));
             std::size_t const src_start = static_cast<std::size_t>(y) * static_cast<std::size_t>(width);

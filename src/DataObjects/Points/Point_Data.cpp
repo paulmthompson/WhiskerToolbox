@@ -10,6 +10,7 @@
 // ========== Constructors ==========
 
 PointData::PointData(std::map<TimeFrameIndex, Point2D<float>> const & data) {
+    _storage.reserve(data.size());
     for (auto const & [time, point]: data) {
         _storage.append(time, point, EntityId(0));
     }
@@ -42,7 +43,7 @@ void PointData::changeImageSize(ImageSize const & image_size) {
     float const scale_y = static_cast<float>(image_size.height) / static_cast<float>(_image_size.height);
 
     for (size_t i = 0; i < _storage.size(); ++i) {
-        Point2D<float>& point = _storage.getMutableData(i);
+        Point2D<float> & point = _storage.getMutableData(i);
         point.x *= scale_x;
         point.y *= scale_y;
     }

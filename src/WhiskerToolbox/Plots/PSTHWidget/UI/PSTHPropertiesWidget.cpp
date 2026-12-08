@@ -247,7 +247,7 @@ void PSTHPropertiesWidget::_onAddEventClicked() {
     }
 
     // Use the event key as the name (could be made more sophisticated)
-    QString const event_name = event_key;
+    QString const & event_name = event_key;
     _state->addPlotEvent(event_name, event_key);
 }
 
@@ -434,7 +434,7 @@ void PSTHPropertiesWidget::_onColorButtonClicked() {
     if (options) {
         current_color = QColor(QString::fromStdString(options->hex_color));
     } else {
-        current_color = QColor("#000000");// Default black
+        current_color = QColor(0x00, 0x00, 0x00);// Default black
     }
 
     // Open color dialog

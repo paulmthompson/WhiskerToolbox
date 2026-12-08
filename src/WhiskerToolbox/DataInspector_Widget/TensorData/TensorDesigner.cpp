@@ -156,7 +156,8 @@ template<typename Descriptor>
 
 [[nodiscard]] std::vector<std::string> parseSourceKeys(QString const & text) {
     std::vector<std::string> keys;
-    for (auto const & part: text.split(QStringLiteral(","), Qt::SkipEmptyParts)) {
+    auto const parts = text.split(QStringLiteral(","), Qt::SkipEmptyParts);
+    for (auto const & part: parts) {
         auto const trimmed = part.trimmed();
         if (!trimmed.isEmpty()) {
             keys.push_back(trimmed.toStdString());

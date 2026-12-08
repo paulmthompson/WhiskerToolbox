@@ -1,10 +1,11 @@
 #include "Line_Data_CSV.hpp"
 
+#include "CoreUtilities/string_manip.hpp"
 #include "IO/core/AtomicWrite.hpp"
 #include "Lines/Line_Data.hpp"
-#include "CoreUtilities/string_manip.hpp"
 
 #include <cassert>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
@@ -14,7 +15,6 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
-#include <charconv>
 
 void save_line_as_csv(Line2D const & line, std::string const & filename, int const point_precision) {
     std::fstream myfile;
@@ -28,17 +28,17 @@ void save_line_as_csv(Line2D const & line, std::string const & filename, int con
     myfile.close();
 }
 
-bool save(
-        LineData const * line_data,
-        CSVSingleFileLineSaverOptions const & opts) {
+bool save(std::string const & filepath,
+          LineData const * line_data,
+          CSVSingleFileLineSaveFormat const & format) {
     assert(line_data && "save: line_data must not be null");
 
-    auto const target_path = std::filesystem::path(opts.parent_dir) / opts.filename;
+    std::filesystem::path const target_path(filepath);
 
     bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
         // Write the header
-        if (opts.save_header) {
-            out << opts.header << "\n";
+        if (format.has_header) {
+            out << format.header << format.line_delim.value;
         }
 
         // Write the data
@@ -47,17 +47,21 @@ bool save(
             std::ostringstream y_values;
 
             for (auto const & point: line) {
-                x_values << std::fixed << std::setprecision(opts.precision) << point.x << opts.delimiter;
-                y_values << std::fixed << std::setprecision(opts.precision) << point.y << opts.delimiter;
+                x_values << std::fixed << std::setprecision(format.precision.value) << point.x << format.delimiter.value;
+                y_values << std::fixed << std::setprecision(format.precision.value) << point.y << format.delimiter.value;
             }
 
             // Remove the trailing delimiter
             std::string x_str = x_values.str();
             std::string y_str = y_values.str();
-            if (!x_str.empty()) x_str.pop_back();
-            if (!y_str.empty()) y_str.pop_back();
+            if (!x_str.empty() && !format.delimiter.value.empty()) {
+                x_str.resize(x_str.size() - format.delimiter.value.size());
+            }
+            if (!y_str.empty() && !format.delimiter.value.empty()) {
+                y_str.resize(y_str.size() - format.delimiter.value.size());
+            }
 
-            out << time.getValue() << ",\"" << x_str << "\",\"" << y_str << "\"\n";
+            out << time.getValue() << ",\"" << x_str << "\",\"" << y_str << "\"" << format.line_delim.value;
         }
         return out.good();
     });
@@ -68,15 +72,15 @@ bool save(
     return ok;
 }
 
-bool save(
-        LineData const * line_data,
-        CSVMultiFileLineSaverOptions const & opts) {
+bool save(std::string const & parent_dir,
+          LineData const * line_data,
+          CSVMultiFileLineSaveFormat const & format) {
     assert(line_data && "save: line_data must not be null");
 
     // Ensure parent directory exists
-    if (!std::filesystem::exists(opts.parent_dir)) {
-        std::filesystem::create_directories(opts.parent_dir);
-        std::cout << "Created directory: " << opts.parent_dir << std::endl;
+    if (!std::filesystem::exists(parent_dir)) {
+        std::filesystem::create_directories(parent_dir);
+        std::cout << "Created directory: " << parent_dir << std::endl;
     }
 
     int files_saved = 0;
@@ -87,26 +91,26 @@ bool save(
     for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
 
         // Generate filename with zero-padded frame number
-        std::string const padded_frame = pad_frame_id(static_cast<int>(time.getValue()), opts.frame_id_padding);
-        auto const target_path = std::filesystem::path(opts.parent_dir) / (padded_frame + ".csv");
+        std::string const padded_frame = pad_frame_id(static_cast<int>(time.getValue()), format.frame_id_padding.value);
+        auto const target_path = std::filesystem::path(parent_dir) / (padded_frame + ".csv");
 
         // Check if file exists and handle according to overwrite setting
         bool const file_exists = std::filesystem::exists(target_path);
-        if (file_exists && !opts.overwrite_existing) {
+        if (file_exists && !format.overwrite_existing) {
             files_skipped++;
             continue;
         }
 
         bool const ok = atomicWriteFile(target_path, [&](std::ostream & out) {
             // Write the header if requested
-            if (opts.save_header) {
-                out << opts.header << opts.line_delim;
+            if (format.has_header) {
+                out << format.header << format.line_delim.value;
             }
 
             // Write X and Y coordinates in separate columns
-            out << std::fixed << std::setprecision(opts.precision);
+            out << std::fixed << std::setprecision(format.precision.value);
             for (auto const & point: line) {
-                out << point.x << opts.delimiter << point.y << opts.line_delim;
+                out << point.x << format.delimiter.value << point.y << format.line_delim.value;
             }
             return out.good();
         });
@@ -159,12 +163,13 @@ std::vector<float> parse_string_to_float_vector(std::string_view str, std::strin
     return result;
 }
 
-std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptions const & opts) {
+std::vector<std::pair<TimeFrameIndex, Line2D>> load(std::string const & filepath,
+                                                    CSVSingleFileLineLoadFormat const & format) {
     auto t1 = std::chrono::high_resolution_clock::now();
     std::vector<std::pair<TimeFrameIndex, Line2D>> frame_data;
-    std::ifstream file(opts.filepath);
+    std::ifstream file(filepath);
     if (!file.is_open()) {
-        throw std::runtime_error("Could not open file: " + opts.filepath);
+        throw std::runtime_error("Could not open file: " + filepath);
     }
 
     // Use larger buffer for better I/O performance
@@ -177,13 +182,16 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
     int loaded_lines = 0;
     bool is_first_line = true;
 
-    // Get options with defaults via helper methods
-    std::string const delimiter = opts.getDelimiter();
-    std::string const coordinate_delimiter = opts.getCoordinateDelimiter();
-    bool const has_header = opts.getHasHeader();
-    std::string const header_identifier = opts.getHeaderIdentifier();
+    char const delim_char = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
+    std::string const & coordinate_delimiter = format.coordinate_delimiter.value;
+    bool const has_header = format.has_header;
+    std::string const & header_identifier = format.header_identifier;
 
     while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
         // Skip header if present
         if (is_first_line && has_header) {
             is_first_line = false;
@@ -195,7 +203,7 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
 
         // Parse line manually to avoid multiple string copies
         size_t pos = 0;
-        size_t const comma_pos = line.find(delimiter[0], pos);
+        size_t const comma_pos = line.find(delim_char, pos);
         if (comma_pos == std::string::npos) {
             continue;
         }
@@ -233,8 +241,9 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
         size_t const y_len = quote4 - y_start;
 
         // Parse coordinates directly using string_view to avoid copies
-        std::string_view const x_str(line.data() + x_start, x_len);
-        std::string_view const y_str(line.data() + y_start, y_len);
+        std::string_view const line_view(line);
+        std::string_view const x_str = line_view.substr(x_start, x_len);
+        std::string_view const y_str = line_view.substr(y_start, y_len);
 
         std::vector<float> const x_values = parse_string_to_float_vector(x_str, coordinate_delimiter);
         std::vector<float> const y_values = parse_string_to_float_vector(y_str, coordinate_delimiter);
@@ -252,17 +261,12 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVSingleFileLineLoaderOptio
     auto t2 = std::chrono::high_resolution_clock::now();
 
     auto duration = std::chrono::duration<double>(t2 - t1).count();
-    std::cout << "Loaded " << loaded_lines << " lines from " << opts.filepath << " in " << duration << "s" << std::endl;
+    std::cout << "Loaded " << loaded_lines << " lines from " << filepath << " in " << duration << "s" << std::endl;
     return frame_data;
 }
 
 std::vector<std::pair<TimeFrameIndex, Line2D>> load_line_csv(std::string const & filepath) {
-    // Wrapper function for backward compatibility
-    // Uses the new options-based load function with default settings
-    CSVSingleFileLineLoaderOptions opts;
-    opts.filepath = filepath;
-    // All other options use their default values which match the original hardcoded behavior
-    return load(opts);
+    return load(filepath, CSVSingleFileLineLoadFormat{});
 }
 
 Line2D load_line_from_csv(std::string const & filename) {
@@ -287,26 +291,26 @@ Line2D load_line_from_csv(std::string const & filename) {
     return line_output;
 }
 
-std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVMultiFileLineLoaderOptions const & opts) {
+std::vector<std::pair<TimeFrameIndex, Line2D>> load(std::string const & parent_dir,
+                                                    CSVMultiFileLineLoadFormat const & format) {
     std::vector<std::pair<TimeFrameIndex, Line2D>> frame_data;
 
     // Check if directory exists
-    if (!std::filesystem::exists(opts.parent_dir)) {
-        std::cerr << "Error: Directory does not exist: " << opts.parent_dir << std::endl;
+    if (!std::filesystem::exists(parent_dir)) {
+        std::cerr << "Error: Directory does not exist: " << parent_dir << std::endl;
         return frame_data;
     }
 
     int files_loaded = 0;
     int files_skipped = 0;
 
-    // Get options with defaults via helper methods
-    std::string const delimiter = opts.getDelimiter();
-    int const x_column = opts.getXColumn();
-    int const y_column = opts.getYColumn();
-    bool const has_header = opts.getHasHeader();
+    char const delim = format.delimiter.value.empty() ? ',' : format.delimiter.value[0];
+    int const x_column = format.x_column.value;
+    int const y_column = format.y_column.value;
+    bool const has_header = format.has_header;
 
     // Iterate through all files in the directory
-    for (auto const & entry: std::filesystem::directory_iterator(opts.parent_dir)) {
+    for (auto const & entry: std::filesystem::directory_iterator(parent_dir)) {
         if (!entry.is_regular_file()) {
             continue;
         }
@@ -345,6 +349,10 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVMultiFileLineLoaderOption
         bool first_line = true;
 
         while (std::getline(file, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+
             // Skip header if present
             if (first_line && has_header) {
                 first_line = false;
@@ -358,7 +366,6 @@ std::vector<std::pair<TimeFrameIndex, Line2D>> load(CSVMultiFileLineLoaderOption
             float x = 0.0f, y = 0.0f;
             bool x_found = false, y_found = false;
 
-            char const delim = delimiter[0];
             while (pos < line.length()) {
                 size_t next_pos = line.find(delim, pos);
                 if (next_pos == std::string::npos) {

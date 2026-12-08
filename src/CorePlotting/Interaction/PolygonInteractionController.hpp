@@ -56,8 +56,13 @@ struct PolygonVertexHandle {
     /// Check if a vertex is being dragged
     [[nodiscard]] bool isValid() const { return vertex_index.has_value(); }
 
-    /// Get the vertex index (assumes isValid() is true)
-    [[nodiscard]] std::size_t index() const { return vertex_index.value(); }
+    /// Get the vertex index (assumes isValid() is true; throws std::bad_optional_access otherwise)
+    [[nodiscard]] std::size_t index() const {
+        if (!vertex_index.has_value()) {
+            throw std::bad_optional_access();
+        }
+        return *vertex_index;
+    }
 };
 
 /**
@@ -106,13 +111,13 @@ public:
      * @brief Construct with custom configuration
      */
     explicit PolygonInteractionController(PolygonInteractionConfig config)
-        : _config(std::move(config)) {}
+        : _config(config) {}
 
     /**
      * @brief Set configuration
      */
     void setConfig(PolygonInteractionConfig config) {
-        _config = std::move(config);
+        _config = config;
     }
 
     /**

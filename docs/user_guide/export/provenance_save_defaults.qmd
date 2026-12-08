@@ -1,12 +1,35 @@
 ---
-title: "Saving Back to Loaded Files"
+title: "Exporting Data & Saving Back to Loaded Files"
 format: html
 ---
 
 ## Overview
 
-When data is loaded from disk, WhiskerToolbox records the resolved source file path for that data key. If you later save the same key with the same format from a Data Inspector, the save target defaults to the original file instead of the global output directory.
+Every Data Inspector (**Analog**, **Digital Event**, **Digital Interval**, **Line**,
+**Mask**, **Point**, and **Tensor**) includes an **Export Options** section driven by the
+registered format savers:
 
-Before writing, the existing file is moved to the same path with a `.bak` suffix. For example, saving back to `points.csv` first moves the previous file to `points.csv.bak`, then writes the new `points.csv`.
+- **Format**: Choose any registered saver format for the active data type (e.g., CSV,
+  Multi-File CSV, CapnProto, OpenCV images, NumPy).
+- **File / Directory & Browse...**: Shows the resolved destination path. You can type a
+  filename (resolved against the Data Manager output directory) or click **Browse...** to
+  choose any file or directory directly.
+- **Overwrite existing**: Prevents accidentally clobbering an existing file when unchecked.
+- **Backup before overwrite**: Moves an existing single file to `<path>.bak` before writing.
+- **Format Options**: Auto-generated controls for format-specific settings (delimiter,
+  headers, numeric precision, etc.).
+- **Command Recording**: Every export executes through `SaveData` and is recorded in
+  **Modules → Command Log** for reproducible replay.
 
-This behavior is currently applied to single-file exports. Directory-based exports still use the selected/export directory.
+## Provenance-Aware Save Defaults
+
+When data is loaded from disk, WhiskerToolbox records the resolved source file (or
+multi-file directory) path for that data key. If you later save the same key with a matching
+format from a Data Inspector:
+
+- The save target defaults to the original source file or directory instead of the global
+  output directory.
+- For single-file exports, **Backup before overwrite** is checked automatically so the
+  previous file is safely backed up to `<path>.bak` before writing the updated file.
+- For spatial inspectors (**Line**, **Mask**, **Point**), enabling **Export matching media
+  frames** exports the corresponding video/image frames alongside the saved data directory.

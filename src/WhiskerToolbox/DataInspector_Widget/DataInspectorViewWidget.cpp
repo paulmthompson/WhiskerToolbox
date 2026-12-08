@@ -12,11 +12,11 @@
 #include <QVBoxLayout>
 
 DataInspectorViewWidget::DataInspectorViewWidget(
-    std::shared_ptr<DataManager> data_manager,
-    QWidget * parent)
-    : QWidget(parent)
-    , ui(std::make_unique<Ui::DataInspectorViewWidget>())
-    , _data_manager(std::move(data_manager)) {
+        std::shared_ptr<DataManager> data_manager,
+        QWidget * parent)
+    : QWidget(parent),
+      ui(std::make_unique<Ui::DataInspectorViewWidget>()),
+      _data_manager(std::move(data_manager)) {
     ui->setupUi(this);
     _setupUi();
 }
@@ -62,7 +62,7 @@ void DataInspectorViewWidget::_onInspectedTimeFrameKeyChanged(QString const & ke
 
 void DataInspectorViewWidget::_updateViewForKey(QString const & key) {
     std::string const key_std = key.toStdString();
-    
+
     if (key_std == _current_key && _current_data_view) {
         if (_current_type == DM_DataType::Tensor) {
             _current_data_view->updateView();
@@ -94,7 +94,7 @@ void DataInspectorViewWidget::_updateViewForKey(QString const & key) {
 
     // Get the data type
     auto const data_type = _data_manager->getType(key_std);
-    
+
     // Try to create a type-specific view using the factory
     _createViewForType(data_type);
 
@@ -108,7 +108,7 @@ void DataInspectorViewWidget::_updateViewForTimeFrame(QString const & key) {
     std::string const key_std = key.toStdString();
 
     if (key_std == _current_key && _current_type == DM_DataType::Time && _current_data_view) {
-        return;  // Already showing this timeframe
+        return;// Already showing this timeframe
     }
 
     _current_key = key_std;
@@ -154,12 +154,7 @@ void DataInspectorViewWidget::_createViewForType(DM_DataType type) {
 
     if (_current_data_view) {
         _current_type = type;
-        
-        // Set the state pointer so the view can access time position
-        if (_state) {
-            _current_data_view->setState(_state);
-        }
-        
+
         ui->contentLayout->addWidget(_current_data_view.get());
 
         // Connect the view's frameSelected signal
@@ -168,13 +163,13 @@ void DataInspectorViewWidget::_createViewForType(DM_DataType type) {
     } else {
         // No view available for this type - show placeholder
         _current_type = DM_DataType::Unknown;
-        QString type_name = QString::fromStdString(convert_data_type_to_string(type));
-        
+        QString const type_name = QString::fromStdString(convert_data_type_to_string(type));
+
         auto * placeholder = new QLabel(
-            tr("No table view available for type: %1\n\n"
-               "Use the Properties panel on the right for data inspection.")
-                .arg(type_name),
-            this);
+                tr("No table view available for type: %1\n\n"
+                   "Use the Properties panel on the right for data inspection.")
+                        .arg(type_name),
+                this);
         placeholder->setAlignment(Qt::AlignCenter);
         placeholder->setWordWrap(true);
         placeholder->setStyleSheet("color: gray; padding: 20px;");
@@ -187,10 +182,10 @@ void DataInspectorViewWidget::_clearView() {
     if (_current_data_view) {
         // Disconnect signals
         disconnect(_current_data_view.get(), nullptr, this, nullptr);
-        
+
         // Remove callbacks from data
         _current_data_view->removeCallbacks();
-        
+
         // Remove from layout and delete
         ui->contentLayout->removeWidget(_current_data_view.get());
         _current_data_view.reset();

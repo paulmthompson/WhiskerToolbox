@@ -210,7 +210,7 @@ inline rfl::Result<ZoneLayoutConfig> loadFromJson(std::string const & json_str) 
 inline rfl::Result<ZoneLayoutConfig> loadFromFile(std::string const & file_path) {
     std::ifstream file(file_path);
     if (!file.is_open()) {
-        return rfl::Error("Failed to open file: " + file_path);
+        return rfl::error("Failed to open file: " + file_path);
     }
     
     std::string json_str((std::istreambuf_iterator<char>(file)),

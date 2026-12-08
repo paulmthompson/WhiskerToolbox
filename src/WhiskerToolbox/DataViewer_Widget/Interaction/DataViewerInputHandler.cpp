@@ -59,8 +59,8 @@ bool DataViewerInputHandler::handleMousePress(QMouseEvent * event) {
     auto hit_result = hitTestAtPosition(canvas_x, canvas_y);
 
     if (hit_result.hasHit() && hit_result.hit_type == CorePlotting::HitType::IntervalBody) {
-        if (hit_result.hasEntityId()) {
-            EntityId const hit_entity = hit_result.entity_id.value();
+        if (hit_result.entity_id.has_value()) {
+            EntityId const hit_entity = *hit_result.entity_id;
             bool const ctrl_pressed = (event->modifiers() & Qt::ControlModifier) != 0;
             emit entityClicked(hit_entity, ctrl_pressed);
             return true;// Don't start panning when selecting intervals

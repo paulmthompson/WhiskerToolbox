@@ -372,7 +372,7 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
  *     auto pipeline = pipeline_result.value();
  *     // Use pipeline...
  * } else {
- *     std::cerr << "Error: " << pipeline_result.error()->what() << std::endl;
+ *     std::cerr << "Error: " << pipeline_result.error().what() << std::endl;
  * }
  * ```
  * 

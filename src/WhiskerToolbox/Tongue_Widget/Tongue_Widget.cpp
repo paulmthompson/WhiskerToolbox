@@ -62,7 +62,13 @@ void Tongue_Widget::keyPressEvent(QKeyEvent *event) {
 }
 
 void Tongue_Widget::_startGrabCut(){
+    if (!_state) {
+        return;
+    }
     auto media = _data_manager->getData<MediaData>("media");
+    if (!media) {
+        return;
+    }
 
     auto const current_time = _state->current_position.index;
     auto media_data = media->getProcessedData8(current_time.getValue());
@@ -82,9 +88,7 @@ void Tongue_Widget::_startGrabCut(){
     }
 
     _grabcut_widget->setup(img, _state->current_position);
-    if (_state) {
-        _state->addProcessedFrame(current_time.getValue());
-    }
+    _state->addProcessedFrame(current_time.getValue());
     _grabcut_widget->openWidget();
 }
 

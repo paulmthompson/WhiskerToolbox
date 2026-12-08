@@ -118,6 +118,28 @@ from the build (no compilation or linking of the above paths).
 
 ---
 
+## Public Domain & Other Third-Party Source
+
+### Martinez-Rueda Polygon Boolean Operations (`bop12`)
+
+| | |
+|---|---|
+| **Upstream** | Francisco Martínez del Río, `bop12` v1.0 (2012) |
+| **License** | Public domain (as stated in upstream headers) |
+| **Files** | `src/CoreGeometry/include/CoreGeometry/bop12/*`, `src/CoreGeometry/src/bop12/*` |
+| **Notes** | Local modifications noted in headers (value-initialized `SweepEvent` fields in `booleanop.cpp` and `polygon.cpp`) |
+
+### Hungarian / Munkres Algorithm (`StateEstimation`)
+
+| | |
+|---|---|
+| **Upstream** | Fernando B. Giannasi (ported from Bob Pilgrim's Munkres tutorial) |
+| **License** | See upstream attribution in `hungarian.cpp` |
+| **Files** | `src/StateEstimation/Assignment/hungarian.hpp`, `hungarian.cpp` |
+| **Notes** | Local modifications noted in header (`hungarian_with_assignment` extension and zero-initialization of `path_row_0`/`path_col_0`) |
+
+---
+
 ## Runtime dependencies (not vendored)
 
 The following are **linked at build time** and are **not** copied into this repository.

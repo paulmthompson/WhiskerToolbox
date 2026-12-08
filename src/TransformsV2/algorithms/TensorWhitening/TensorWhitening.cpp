@@ -65,12 +65,12 @@
 #include "Tensors/storage/TensorStorageWrapper.hpp"
 
 #pragma push_macro("CHECK")
-#include <c10/core/Device.h>  // Device, kCPU, kCUDA
-#include <torch/cuda.h> // torch::cuda::is_available
-#include <ATen/core/Tensor.h> // at::Tensor
+#include <ATen/TensorIndexing.h>// at::indexing::Slice
 #include <ATen/TensorOperators.h>
-#include <c10/core/ScalarType.h> // at::kFloat, at::Double, at::kLong
-#include <ATen/TensorIndexing.h> // at::indexing::Slice
+#include <ATen/core/Tensor.h>   // at::Tensor
+#include <c10/core/Device.h>    // Device, kCPU, kCUDA
+#include <c10/core/ScalarType.h>// at::kFloat, at::Double, at::kLong
+#include <torch/cuda.h>         // torch::cuda::is_available
 #pragma pop_macro("CHECK")
 #endif
 
@@ -373,32 +373,24 @@ auto tensorWhitening(
 #endif
 }
 
+void annotateTensorWhiteningSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "mad_threshold_multiplier").tooltip =
+            "MAD multiplier used to reject noisy samples when estimating the "
+            "whitening covariance. Set <= 0 to disable sample rejection.";
+    requireField(schema, "exclude_channels").tooltip =
+            "0-based channel indices to exclude from whitening. "
+            "Excluded channels are copied through unchanged.";
+    requireField(schema, "rescale_amplitude").tooltip =
+            "When enabled, scales the whitened channels by the mean robust "
+            "channel amplitude to preserve a familiar output magnitude.";
+    requireField(schema, "epsilon").tooltip =
+            "Small diagonal regularizer added to covariance eigenvalues "
+            "before inverting their square roots.";
+    requireField(schema, "use_gpu").tooltip =
+            "Request CUDA execution. When unavailable, the transform falls "
+            "back to the LibTorch CPU path.";
+}
+
 }// namespace Neuralyzer::Transforms::V2::Examples
-
-
-
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::Examples::TensorWhiteningParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("mad_threshold_multiplier")) {
-            f->tooltip = "MAD multiplier used to reject noisy samples when estimating the "
-                         "whitening covariance. Set <= 0 to disable sample rejection.";
-        }
-        if (auto * f = schema.field("exclude_channels")) {
-            f->tooltip = "0-based channel indices to exclude from whitening. "
-                         "Excluded channels are copied through unchanged.";
-        }
-        if (auto * f = schema.field("rescale_amplitude")) {
-            f->tooltip = "When enabled, scales the whitened channels by the mean robust "
-                         "channel amplitude to preserve a familiar output magnitude.";
-        }
-        if (auto * f = schema.field("epsilon")) {
-            f->tooltip = "Small diagonal regularizer added to covariance eigenvalues "
-                         "before inverting their square roots.";
-        }
-        if (auto * f = schema.field("use_gpu")) {
-            f->tooltip = "Request CUDA execution. When unavailable, the transform falls "
-                         "back to the LibTorch CPU path.";
-        }
-    }
-};

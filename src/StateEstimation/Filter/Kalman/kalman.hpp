@@ -81,7 +81,7 @@ public:
   * Update the estimated state based on measured values,
   * using the given time step and dynamics matrix.
   */
-    void update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const A);
+    void update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const & A);
 
     /**
   * Return the current state and time.

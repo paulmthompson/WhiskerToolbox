@@ -1,0 +1,59 @@
+---
+title: "ChangeImageSize Command"
+description: "Data mutation command that sets or rescales the image coordinate space of spatial data objects"
+---
+
+## Overview
+
+`ChangeImageSize` is a composable command that updates the `ImageSize` coordinate space
+of spatial data objects (`PointData`, `LineData`, and `MaskData`) stored in `DataManager`.
+Keeping spatial scaling as a standalone command keeps `LoadDataParams` type-agnostic:
+import workflows emit `[LoadData, ChangeImageSize]` when scaling is enabled, and inspector
+widgets can emit `ChangeImageSize` directly.
+
+**Source files:**
+
+- `src/Commands/DataObjects/ChangeImageSize.hpp` / `.cpp`
+- Tests in `src/Commands/IO/LoadData.test.cpp`
+
+All code lives in the `commands` namespace with no Qt dependency.
+
+## Parameters
+
+```cpp
+struct ChangeImageSizeParams {
+    std::string data_key;              // Key of PointData, LineData, or MaskData in DataManager
+    int width = 0;                     // Target image width (> 0)
+    int height = 0;                    // Target image height (> 0)
+    std::optional<int> original_width; // Optional source width before rescaling (> 0)
+    std::optional<int> original_height;// Optional source height before rescaling (> 0)
+};
+```
+
+| Field | Description |
+|-------|-------------|
+| `data_key` | Key of an existing `PointData`, `LineData`, or `MaskData` object in `DataManager` |
+| `width`, `height` | Positive target image dimensions |
+| `original_width`, `original_height` | Optional pair specifying the source image dimensions to apply via `setImageSize()` before scaling to `(width, height)`. Both must be provided together if specified. |
+
+## Behavior
+
+1. Validates that `width > 0` and `height > 0`, and that `original_width` / `original_height` are either both absent or both positive.
+2. Looks up `data_key` in `DataManager` and checks that it holds `PointData`, `LineData`, or `MaskData`.
+3. If `original_width` and `original_height` are provided, calls `data.setImageSize({*original_width, *original_height})`.
+4. If the object's current `ImageSize` is positive and differs from `(width, height)`, calls `data.changeImageSize({width, height})` to rescale coordinates; otherwise calls `data.setImageSize({width, height})`.
+
+## JSON Example
+
+```json
+{
+    "command_name": "ChangeImageSize",
+    "parameters": {
+        "data_key": "whisker_points",
+        "width": 640,
+        "height": 480,
+        "original_width": 320,
+        "original_height": 240
+    }
+}
+```

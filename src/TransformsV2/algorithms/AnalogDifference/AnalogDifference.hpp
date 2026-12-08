@@ -16,6 +16,7 @@
 #include <memory>
 
 class AnalogTimeSeries;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -75,6 +76,9 @@ struct AnalogDifferenceParams {
         AnalogTimeSeries const & input,
         AnalogDifferenceParams const & params,
         ComputeContext const & ctx) -> std::shared_ptr<AnalogTimeSeries>;
+
+/// @brief Annotate ParameterSchema for AnalogDifferenceParams UI hints.
+void annotateAnalogDifferenceSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2::Examples
 

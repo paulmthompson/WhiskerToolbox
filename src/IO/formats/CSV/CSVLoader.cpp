@@ -1,26 +1,35 @@
 #include "CSVLoader.hpp"
 
 #include "analogtimeseries/Analog_Time_Series_CSV.hpp"
+#include "analogtimeseries/Analog_Time_Series_CSV_Schema.hpp"
 #include "common/CSV_Loaders.hpp"
 #include "digitaltimeseries/Digital_Event_Series_CSV.hpp"
+#include "digitaltimeseries/Digital_Event_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/Digital_Interval_Series_CSV.hpp"
+#include "digitaltimeseries/Digital_Interval_Series_CSV_Schema.hpp"
 #include "digitaltimeseries/MultiColumnBinaryCSV.hpp"
+#include "digitaltimeseries/MultiColumnBinaryCSV_Schema.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "IO/formats/CSV/points/Point_Data_CSV.hpp"
+#include "IO/formats/CSV/points/Point_Data_CSV_Schema.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "lines/Line_Data_CSV.hpp"
+#include "lines/Line_Data_CSV_Schema.hpp"
 #include "mask/Mask_Data_CSV.hpp"
+#include "mask/Mask_Data_CSV_Schema.hpp"
 #include "tensors/Tensor_Data_CSV.hpp"
+#include "tensors/Tensor_Data_CSV_Schema.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 
 #include <filesystem>
 #include <iostream>
@@ -37,7 +46,10 @@ LoadResult CSVLoader::load(std::string const & filepath,
             // Check if DLC format
             std::string const csv_layout = config.value("csv_layout", "");
             std::string const format = config.value("format", "csv");
-            if (csv_layout == "dlc" || format == "dlc_csv") {
+            bool const has_dlc_keys = config.is_object() &&
+                                      (config.contains("likelihood_threshold") ||
+                                       config.contains("bodypart"));
+            if (csv_layout == "dlc" || format == "dlc_csv" || has_dlc_keys) {
                 return loadPointDataDLC(filepath, config);
             }
             return loadPointDataCSV(filepath, config);
@@ -51,11 +63,20 @@ LoadResult CSVLoader::load(std::string const & filepath,
         case DM_DataType::DigitalInterval: {
             // Check for binary_state layout
             std::string const csv_layout = config.value("csv_layout", "intervals");
-            if (csv_layout == "binary_state") {
+            std::string const format = config.value("format", "csv");
+            bool const has_binary_state_keys =
+                    config.is_object() &&
+                    (config.contains("header_lines_to_skip") ||
+                     config.contains("binary_threshold") ||
+                     config.contains("data_column"));
+            if (csv_layout == "binary_state" || format == "csv_binary_state" ||
+                format == "multi_column_binary" || has_binary_state_keys) {
                 return loadDigitalIntervalBinaryState(filepath, config);
             }
             return loadDigitalIntervalCSV(filepath, config);
         }
+        case DM_DataType::Time:
+            return loadTimeFrameBinaryStateCSV(filepath, config);
         case DM_DataType::Tensor:
             return loadTensorDataCSV(filepath, config);
         default:
@@ -81,11 +102,31 @@ bool CSVLoader::supportsFormat(std::string const & format, DM_DataType dataType)
         return true;
     }
 
+    // Support csv_multi directory format for DigitalEvent and Line
+    if (format == "csv_multi" &&
+        (dataType == DM_DataType::DigitalEvent || dataType == DM_DataType::Line)) {
+        return true;
+    }
+
+    // Support csv_binary_state (and multi_column_binary alias) for DigitalInterval and Time
+    if ((format == "csv_binary_state" || format == "multi_column_binary") &&
+        (dataType == DM_DataType::DigitalInterval || dataType == DM_DataType::Time)) {
+        return true;
+    }
+
     return false;
 }
 
 bool CSVLoader::supportsBatchLoading(std::string const & format,
                                      DM_DataType dataType) const {
+    if (format == "csv_multi") {
+        return dataType == DM_DataType::DigitalEvent;
+    }
+
+    if (format == "csv_binary_state" || format == "multi_column_binary") {
+        return dataType == DM_DataType::DigitalInterval;
+    }
+
     if (format != "csv" && format != "dlc_csv") {
         return false;
     }
@@ -106,11 +147,12 @@ BatchLoadResult CSVLoader::loadBatch(std::string const & filepath,
         case DM_DataType::DigitalEvent:
             return loadDigitalEventCSVBatch(filepath, config);
         case DM_DataType::DigitalInterval: {
-            // Check for binary_state layout with all_columns
+            // Check for binary_state layout with all_columns (or explicit csv_binary_state format)
             std::string const csv_layout = config.value("csv_layout", "intervals");
+            std::string const format = config.value("format", "csv");
             bool const all_columns = config.value("all_columns", false);
 
-            if (csv_layout == "binary_state" && all_columns) {
+            if ((csv_layout == "binary_state" && all_columns) || format == "csv_binary_state") {
                 return loadDigitalIntervalBinaryStateBatch(filepath, config);
             }
             // Fall through to single load
@@ -187,72 +229,55 @@ std::string CSVLoader::getLoaderName() const {
 LoadResult CSVLoader::loadLineDataCSV(std::string const & filepath,
                                       nlohmann::json const & config) {
     try {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
         std::vector<std::pair<TimeFrameIndex, Line2D>> line_map;
+        std::optional<int> opt_width;
+        std::optional<int> opt_height;
 
-        if (config.contains("multi_file") && config["multi_file"] == true) {
-            // Multi-file CSV loading
-            CSVMultiFileLineLoaderOptions opts;
-            opts.parent_dir = filepath;
-
-            if (config.contains("delimiter")) {
-                opts.delimiter = config["delimiter"];
-            }
-            if (config.contains("x_column")) {
-                opts.x_column = config["x_column"];
-            }
-            if (config.contains("y_column")) {
-                opts.y_column = config["y_column"];
-            }
-            if (config.contains("has_header")) {
-                opts.has_header = config["has_header"];
-            }
-            if (config.contains("height")) {
-                opts.height = config["height"].get<int>();
-            }
-            if (config.contains("width")) {
-                opts.width = config["width"].get<int>();
+        bool const is_multi_file = obj.value("multi_file", false) ||
+                                   obj.value("format", "") == "csv_multi" ||
+                                   std::filesystem::is_directory(filepath);
+        if (is_multi_file) {
+            auto fmt_result = parseJson<CSVMultiFileLineLoadFormat>(obj);
+            if (!fmt_result) {
+                return LoadResult("CSVMultiFileLineLoader parsing failed: " +
+                                  std::string(fmt_result.error().what()));
             }
 
-            line_map = ::load(opts);
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSVMultiFileLineLoader validation failed: " + *err);
+            }
+
+            if (fmt.width.has_value()) opt_width = fmt.width->value;
+            if (fmt.height.has_value()) opt_height = fmt.height->value;
+            line_map = ::load(filepath, fmt);
         } else {
-            // Single-file CSV loading
-            CSVSingleFileLineLoaderOptions opts;
-            opts.filepath = filepath;
-
-            if (config.contains("delimiter")) {
-                opts.delimiter = config["delimiter"];
-            }
-            if (config.contains("coordinate_delimiter")) {
-                opts.coordinate_delimiter = config["coordinate_delimiter"];
-            }
-            if (config.contains("has_header")) {
-                opts.has_header = config["has_header"];
-            }
-            if (config.contains("header_identifier")) {
-                opts.header_identifier = config["header_identifier"];
-            }
-            if (config.contains("height")) {
-                opts.height = config["height"].get<int>();
-            }
-            if (config.contains("width")) {
-                opts.width = config["width"].get<int>();
+            auto fmt_result = parseJson<CSVSingleFileLineLoadFormat>(obj);
+            if (!fmt_result) {
+                return LoadResult("CSVSingleFileLineLoader parsing failed: " +
+                                  std::string(fmt_result.error().what()));
             }
 
-            line_map = ::load(opts);
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSVSingleFileLineLoader validation failed: " + *err);
+            }
+
+            if (fmt.width.has_value()) opt_width = fmt.width->value;
+            if (fmt.height.has_value()) opt_height = fmt.height->value;
+            line_map = ::load(filepath, fmt);
         }
 
         // Create LineData directly using the range constructor
         auto line_data = std::make_shared<LineData>(std::move(line_map));
 
-        // Apply image size if specified in config
-        // Check new-style height/width fields first, fall back to legacy image_width/image_height
-        if (config.contains("height") && config.contains("width")) {
-            int const width = config["width"];
-            int const height = config["height"];
-            line_data->setImageSize(ImageSize{width, height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
+        if (opt_width.has_value() && opt_height.has_value()) {
+            line_data->setImageSize(ImageSize{*opt_width, *opt_height});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             line_data->setImageSize(ImageSize{width, height});
         }
 
@@ -268,45 +293,50 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
                                       void const * data) {
     try {
         auto const * line_data = static_cast<LineData const *>(data);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
 
-        std::string const save_type = config.value("save_type", "single");
+        bool const has_explicit_save_type = obj.contains("save_type");
+        std::string const save_type = obj.value("save_type", "single");
+        bool const is_multi =
+                (save_type == "multi") ||
+                (!has_explicit_save_type &&
+                 (obj.value("format", "") == "csv_multi" ||
+                  obj.contains("frame_id_padding") ||
+                  obj.contains("overwrite_existing") ||
+                  std::filesystem::is_directory(filepath)));
 
-        if (save_type == "single") {
-            CSVSingleFileLineSaverOptions save_opts;
-
-            std::filesystem::path const path(filepath);
-            save_opts.parent_dir = path.parent_path().string();
-            save_opts.filename = path.filename().string();
-
-            if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-            if (config.contains("filename")) save_opts.filename = config["filename"];
-            if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-            if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-            if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-            if (config.contains("header")) save_opts.header = config["header"];
-            if (config.contains("precision")) save_opts.precision = config["precision"];
-
-            bool const ok = ::save(line_data, save_opts);
-            if (!ok) {
-                return LoadResult("CSV line save failed: I/O error writing file");
+        if (is_multi) {
+            auto fmt_result = parseJson<CSVMultiFileLineSaveFormat>(obj);
+            if (!fmt_result) {
+                return LoadResult("CSV multi-file line save parsing failed: " +
+                                  std::string(fmt_result.error().what()));
             }
 
-        } else if (save_type == "multi") {
-            CSVMultiFileLineSaverOptions save_opts;
-            save_opts.parent_dir = config.value("parent_dir", ".");
-            if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-            if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-            if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-            if (config.contains("header")) save_opts.header = config["header"];
-            if (config.contains("precision")) save_opts.precision = config["precision"];
-            if (config.contains("frame_id_padding")) save_opts.frame_id_padding = config["frame_id_padding"];
-            if (config.contains("overwrite_existing")) save_opts.overwrite_existing = config["overwrite_existing"];
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSV multi-file line save validation failed: " + *err);
+            }
 
-            bool const ok = ::save(line_data, save_opts);
+            bool const ok = ::save(filepath, line_data, fmt);
             if (!ok) {
                 return LoadResult("CSV multi-file line save failed: I/O error writing files");
             }
+        } else if (save_type == "single") {
+            auto fmt_result = parseJson<CSVSingleFileLineSaveFormat>(obj);
+            if (!fmt_result) {
+                return LoadResult("CSV line save parsing failed: " +
+                                  std::string(fmt_result.error().what()));
+            }
 
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return LoadResult("CSV line save validation failed: " + *err);
+            }
+
+            bool const ok = ::save(filepath, line_data, fmt);
+            if (!ok) {
+                return LoadResult("CSV line save failed: I/O error writing file");
+            }
         } else {
             return LoadResult("Unsupported CSV save_type: " + save_type);
         }
@@ -327,26 +357,29 @@ LoadResult CSVLoader::saveLineDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
                                        nlohmann::json const & config) {
     try {
-        auto opts_result = parseJson<CSVPointLoaderOptions>(config);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
 
-        if (!opts_result) {
+        auto fmt_result = parseJson<CSVPointLoadFormat>(obj);
+        if (!fmt_result) {
             return LoadResult("CSVPointLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+                              std::string(fmt_result.error().what()));
         }
 
-        auto opts = opts_result.value();
-        opts.filepath = filepath;
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSVPointLoader validation failed: " + *err);
+        }
 
-        auto point_map = ::load(opts);
+        auto point_map = ::load(filepath, fmt);
 
         auto point_data = std::make_shared<PointData>(point_map);
 
         // Apply image size if specified in loader options
-        if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             point_data->setImageSize(ImageSize{width, height});
         }
 
@@ -363,23 +396,22 @@ LoadResult CSVLoader::loadPointDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
                                        nlohmann::json const & config) {
     try {
-        // Add filepath to config for reflection parsing
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
-
-        auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
-
-        if (!opts_result) {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
+        if (!fmt_result) {
             return LoadResult("DLCPointLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+                              std::string(fmt_result.error().what()));
         }
 
-        auto opts = opts_result.value();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("DLCPointLoader validation failed: " + *err);
+        }
 
         // Check for specific bodypart
-        std::string const bodypart = config.value("bodypart", "");
+        std::string const bodypart = obj.value("bodypart", "");
 
-        auto all_bodyparts = load_dlc_csv(opts);
+        auto all_bodyparts = load_dlc_csv(filepath, fmt);
 
         if (all_bodyparts.empty()) {
             return LoadResult("No bodyparts found in DLC file: " + filepath);
@@ -392,10 +424,10 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
                 return LoadResult("Bodypart '" + bodypart + "' not found in DLC file");
             }
             auto point_data = std::make_shared<PointData>(it->second);
-            if (opts.height.has_value() && opts.width.has_value()) {
-                point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
-            } else if (config.contains("image_width") && config.contains("image_height")) {
-                point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
+            if (fmt.height.has_value() && fmt.width.has_value()) {
+                point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+            } else if (obj.contains("image_width") && obj.contains("image_height")) {
+                point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
             }
             std::cout << "CSVLoader: Loaded DLC bodypart '" << bodypart
                       << "' with " << it->second.size() << " frames" << std::endl;
@@ -405,10 +437,10 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
         // Return first bodypart
         auto const & first = all_bodyparts.begin();
         auto point_data = std::make_shared<PointData>(first->second);
-        if (opts.height.has_value() && opts.width.has_value()) {
-            point_data->setImageSize(ImageSize{opts.width.value().value(), opts.height.value().value()});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            point_data->setImageSize(ImageSize{config["image_width"].get<int>(), config["image_height"].get<int>()});
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            point_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            point_data->setImageSize(ImageSize{obj["image_width"].get<int>(), obj["image_height"].get<int>()});
         }
         std::cout << "CSVLoader: Loaded first DLC bodypart '" << first->first
                   << "' with " << first->second.size() << " frames" << std::endl;
@@ -422,20 +454,19 @@ LoadResult CSVLoader::loadPointDataDLC(std::string const & filepath,
 BatchLoadResult CSVLoader::loadPointDataDLCBatch(std::string const & filepath,
                                                  nlohmann::json const & config) {
     try {
-        // Add filepath to config for reflection parsing
-        nlohmann::json config_with_filepath = config;
-        config_with_filepath["filepath"] = filepath;
-
-        auto opts_result = parseJson<DLCPointLoaderOptions>(config_with_filepath);
-
-        if (!opts_result) {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<DLCPointLoadFormat>(obj);
+        if (!fmt_result) {
             return BatchLoadResult::error("DLCPointLoader parsing failed: " +
-                                          std::string(opts_result.error()->what()));
+                                          std::string(fmt_result.error().what()));
         }
 
-        auto opts = opts_result.value();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return BatchLoadResult::error("DLCPointLoader validation failed: " + *err);
+        }
 
-        auto all_bodyparts = load_dlc_csv(opts);
+        auto all_bodyparts = load_dlc_csv(filepath, fmt);
 
         if (all_bodyparts.empty()) {
             return BatchLoadResult::error("No bodyparts found in DLC file: " + filepath);
@@ -467,20 +498,19 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
     try {
         auto const * point_data = static_cast<PointData const *>(data);
 
-        CSVPointSaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVPointSaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV point save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV point save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(point_data, save_opts);
+        bool const ok = ::save(filepath, point_data, fmt);
         if (!ok) {
             return LoadResult("CSV point save failed: I/O error writing file");
         }
@@ -501,17 +531,20 @@ LoadResult CSVLoader::savePointDataCSV(std::string const & filepath,
 LoadResult CSVLoader::loadAnalogCSV(std::string const & filepath,
                                     nlohmann::json const & config) {
     try {
-        auto opts_result = parseJson<CSVAnalogLoaderOptions>(config);
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVAnalogLoadFormat>(obj);
 
-        if (!opts_result) {
+        if (!fmt_result) {
             return LoadResult("CSVAnalogLoader parsing failed: " +
-                              std::string(opts_result.error()->what()));
+                              std::string(fmt_result.error().what()));
         }
 
-        auto opts = opts_result.value();
-        opts.filepath = filepath;
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSVAnalogLoader validation failed: " + *err);
+        }
 
-        auto analog_series = ::load(opts);
+        auto analog_series = ::load(filepath, fmt);
 
         if (!analog_series) {
             return LoadResult("No data loaded from CSV file: " + filepath);
@@ -532,21 +565,19 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
     try {
         auto const * analog_data = static_cast<AnalogTimeSeries const *>(data);
 
-        CSVAnalogSaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVAnalogSaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV analog save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV analog save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(analog_data, save_opts);
+        bool const ok = ::save(filepath, analog_data, fmt);
         if (!ok) {
             return LoadResult("CSV analog save failed: I/O error writing file");
         }
@@ -567,30 +598,26 @@ LoadResult CSVLoader::saveAnalogCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalEventCSV(std::string const & filepath,
                                           nlohmann::json const & config) {
     try {
-        CSVEventLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV digital event parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
-        if (config.contains("event_column")) opts.event_column = config["event_column"];
-        if (config.contains("base_name")) opts.base_name = config["base_name"];
-
+        auto fmt = fmt_result.value();
         // For single load, don't use identifier column
-        opts.identifier_column = -1;
+        fmt.identifier_column = -1;
 
-        // Pass scale options to the loader - scaling is applied during parsing
-        // before float-to-int conversion, which is critical for sub-1.0 timestamps
-        if (config.contains("scale")) opts.scale = config["scale"];
-        if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital event validation failed: " + *err);
+        }
 
-        auto loaded_series = ::load(opts);
+        auto loaded_series = ::load(filepath, fmt);
 
         if (loaded_series.empty()) {
             return LoadResult("No data loaded from CSV file: " + filepath);
         }
-
-        // Scaling is now applied during parsing in the underlying load() function
-        // No post-processing needed here
 
         std::cout << "CSVLoader: Loaded digital event series from " << filepath << std::endl;
 
@@ -604,25 +631,30 @@ LoadResult CSVLoader::loadDigitalEventCSV(std::string const & filepath,
 BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath,
                                                     nlohmann::json const & config) {
     try {
-        if (config.value("multi_file", false)) {
-            CSVEventMultiFileLoaderOptions opts;
-            opts.parent_dir = filepath;
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        bool const is_multi_file = obj.value("multi_file", false) ||
+                                   obj.value("format", "") == "csv_multi" ||
+                                   std::filesystem::is_directory(filepath);
+        if (is_multi_file) {
+            auto fmt_result = parseJson<CSVEventMultiFileLoadFormat>(obj);
+            if (!fmt_result) {
+                return BatchLoadResult::error(
+                        "CSV digital event multi-file parsing failed: " +
+                        std::string(fmt_result.error().what()));
+            }
 
-            if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-            if (config.contains("has_header")) opts.has_header = config["has_header"];
-            if (config.contains("event_column")) opts.event_column = config["event_column"];
-            if (config.contains("base_name")) opts.base_name = config["base_name"];
-            if (config.contains("file_pattern")) opts.file_pattern = config["file_pattern"];
-            if (config.contains("scale")) opts.scale = config["scale"];
-            if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+            auto const & fmt = fmt_result.value();
+            if (auto err = parameter_schema::detail::validateFields(fmt)) {
+                return BatchLoadResult::error("CSV digital event multi-file validation failed: " + *err);
+            }
 
-            auto loaded_entries = ::load(opts);
+            auto loaded_entries = ::load(filepath, fmt);
 
             if (loaded_entries.empty()) {
                 return BatchLoadResult::error("No data loaded from directory: " + filepath);
             }
 
-            bool const append_filename = config.value("append_filename", false);
+            bool const append_filename = obj.value("append_filename", false);
 
             std::vector<LoadResult> results;
             results.reserve(loaded_entries.size());
@@ -641,22 +673,22 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
             return BatchLoadResult::fromVector(std::move(results));
         }
 
-        CSVEventLoaderOptions opts;
-        opts.filepath = filepath;
+        if (obj.contains("label_column") && !obj.contains("identifier_column")) {
+            obj["identifier_column"] = obj["label_column"];// alias
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
-        if (config.contains("event_column")) opts.event_column = config["event_column"];
-        if (config.contains("base_name")) opts.base_name = config["base_name"];
-        if (config.contains("identifier_column")) opts.identifier_column = config["identifier_column"];
-        if (config.contains("label_column")) opts.identifier_column = config["label_column"];// alias
+        auto fmt_result = parseJson<CSVEventLoadFormat>(obj);
+        if (!fmt_result) {
+            return BatchLoadResult::error("CSV digital event batch parsing failed: " +
+                                          std::string(fmt_result.error().what()));
+        }
 
-        // Pass scale options to the loader - scaling is applied during parsing
-        // before float-to-int conversion, which is critical for sub-1.0 timestamps
-        if (config.contains("scale")) opts.scale = config["scale"];
-        if (config.contains("scale_divide")) opts.scale_divide = config["scale_divide"];
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return BatchLoadResult::error("CSV digital event batch validation failed: " + *err);
+        }
 
-        auto loaded_series = ::load(opts);
+        auto loaded_series = ::load(filepath, fmt);
 
         if (loaded_series.empty()) {
             return BatchLoadResult::error("No data loaded from CSV file: " + filepath);
@@ -666,8 +698,6 @@ BatchLoadResult CSVLoader::loadDigitalEventCSVBatch(std::string const & filepath
         results.reserve(loaded_series.size());
 
         for (auto & series: loaded_series) {
-            // Scaling is now applied during parsing in the underlying load() function
-            // No post-processing needed here
             results.emplace_back(std::move(series));
         }
 
@@ -687,21 +717,19 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
     try {
         auto const * event_data = static_cast<DigitalEventSeries const *>(data);
 
-        CSVEventSaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVEventSaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV digital event save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital event save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(event_data, save_opts);
+        bool const ok = ::save(filepath, event_data, fmt);
         if (!ok) {
             return LoadResult("CSV digital event save failed: write error");
         }
@@ -722,23 +750,29 @@ LoadResult CSVLoader::saveDigitalEventCSV(std::string const & filepath,
 LoadResult CSVLoader::loadDigitalIntervalCSV(std::string const & filepath,
                                              nlohmann::json const & config) {
     try {
-        auto opts = Loader::CSVPairColumnOptions{.filename = filepath};
-
-        if (config.contains("skip_header")) {
-            opts.skip_header = config["skip_header"];
-        } else {
-            opts.skip_header = true;
+        if (!std::filesystem::exists(filepath)) {
+            return LoadResult("CSV digital interval loading failed: file not found: " + filepath);
         }
 
-        if (config.contains("delimiter")) {
-            opts.col_delimiter = config["delimiter"];
+        nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+        if (obj.value("flip_column_order", false) &&
+            !obj.contains("start_column") && !obj.contains("end_column")) {
+            obj["start_column"] = 1;
+            obj["end_column"] = 0;
         }
 
-        if (config.contains("flip_column_order")) {
-            opts.flip_column_order = config["flip_column_order"];
+        auto fmt_result = parseJson<CSVIntervalLoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV digital interval parsing failed: " +
+                              std::string(fmt_result.error().what()));
         }
 
-        auto intervals = Loader::loadPairColumnCSV(opts);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital interval validation failed: " + *err);
+        }
+
+        auto intervals = ::load(filepath, fmt);
 
         std::cout << "CSVLoader: Loaded " << intervals.size()
                   << " intervals from " << filepath << std::endl;
@@ -756,20 +790,19 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
     try {
         auto const * interval_data = static_cast<DigitalIntervalSeries const *>(data);
 
-        CSVIntervalSaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVIntervalSaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV digital interval save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV digital interval save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("line_delim")) save_opts.line_delim = config["line_delim"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(interval_data, save_opts);
+        bool const ok = ::save(filepath, interval_data, fmt);
 
         LoadResult result;
         result.success = ok;
@@ -784,53 +817,65 @@ LoadResult CSVLoader::saveDigitalIntervalCSV(std::string const & filepath,
 }
 
 // ============================================================================
-// DigitalIntervalSeries Binary State Layout Loading
+// DigitalIntervalSeries & TimeFrame Binary State Layout Loading
 // ============================================================================
 
 LoadResult CSVLoader::loadDigitalIntervalBinaryState(std::string const & filepath,
                                                      nlohmann::json const & config) {
     try {
-        MultiColumnBinaryCSVLoaderOptions opts;
-        opts.filepath = filepath;
-
-        // Parse optional configuration
-        if (config.contains("header_lines_to_skip")) {
-            opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["header_lines_to_skip"].get<int>());
-        }
-        if (config.contains("time_column")) {
-            opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["time_column"].get<int>());
-        }
-        if (config.contains("data_column")) {
-            opts.data_column = rfl::Validator<int, rfl::Minimum<0>>(
-                    config["data_column"].get<int>());
-        }
-        if (config.contains("delimiter")) {
-            opts.delimiter = config["delimiter"].get<std::string>();
-        }
-        if (config.contains("binary_threshold")) {
-            opts.binary_threshold = config["binary_threshold"].get<double>();
-        }
-        if (config.contains("sampling_rate")) {
-            opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(
-                    config["sampling_rate"].get<double>());
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<MultiColumnBinaryCSVLoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("MultiColumnBinaryCSVLoader parsing failed: " +
+                              std::string(fmt_result.error().what()));
         }
 
-        auto interval_series = ::load(opts);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("MultiColumnBinaryCSVLoader validation failed: " + *err);
+        }
+
+        auto interval_series = ::load(filepath, fmt);
 
         if (!interval_series) {
             return LoadResult("Failed to load binary state intervals from " + filepath);
         }
 
         std::cout << "CSVLoader: Loaded " << interval_series->size()
-                  << " intervals from binary state column " << opts.getDataColumn()
+                  << " intervals from binary state column " << fmt.data_column.value
                   << " in " << filepath << std::endl;
 
         return LoadResult(interval_series);
 
     } catch (std::exception const & e) {
         return LoadResult("CSV binary state interval loading failed: " + std::string(e.what()));
+    }
+}
+
+LoadResult CSVLoader::loadTimeFrameBinaryStateCSV(std::string const & filepath,
+                                                  nlohmann::json const & config) {
+    try {
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<MultiColumnBinaryCSVTimeFrameFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("MultiColumnBinaryCSVTimeFrame parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
+
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("MultiColumnBinaryCSVTimeFrame validation failed: " + *err);
+        }
+
+        auto tf = ::load(filepath, fmt);
+        if (!tf) {
+            return LoadResult("Failed to load TimeFrame from binary state CSV: " + filepath);
+        }
+
+        return LoadResult(std::move(tf));
+
+    } catch (std::exception const & e) {
+        return LoadResult("CSV binary state TimeFrame loading failed: " + std::string(e.what()));
     }
 }
 
@@ -899,29 +944,19 @@ BatchLoadResult CSVLoader::loadDigitalIntervalBinaryStateBatch(std::string const
 LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
                                       nlohmann::json const & config) {
     try {
-        CSVMaskRLELoaderOptions opts;
-        opts.filepath = filepath;
-
-        if (config.contains("delimiter")) {
-            opts.delimiter = config["delimiter"].get<std::string>();
-        }
-        if (config.contains("rle_delimiter")) {
-            opts.rle_delimiter = config["rle_delimiter"].get<std::string>();
-        }
-        if (config.contains("has_header")) {
-            opts.has_header = config["has_header"].get<bool>();
-        }
-        if (config.contains("header_identifier")) {
-            opts.header_identifier = config["header_identifier"].get<std::string>();
-        }
-        if (config.contains("height")) {
-            opts.height = config["height"].get<int>();
-        }
-        if (config.contains("width")) {
-            opts.width = config["width"].get<int>();
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVMaskRLELoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSVMaskRLELoader parsing failed: " +
+                              std::string(fmt_result.error().what()));
         }
 
-        auto mask_map = ::load(opts);
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSVMaskRLELoader validation failed: " + *err);
+        }
+
+        auto mask_map = ::load(filepath, fmt);
 
         auto mask_data = std::make_shared<MaskData>();
         for (auto & [time, masks]: mask_map) {
@@ -930,15 +965,12 @@ LoadResult CSVLoader::loadMaskDataCSV(std::string const & filepath,
             }
         }
 
-        // Apply image size if specified in config
-        // Check new-style height/width fields first, fall back to legacy image_width/image_height
-        if (config.contains("height") && config.contains("width")) {
-            int const width = config["width"];
-            int const height = config["height"];
-            mask_data->setImageSize(ImageSize{width, height});
-        } else if (config.contains("image_width") && config.contains("image_height")) {
-            int const width = config["image_width"];
-            int const height = config["image_height"];
+        // Apply image size if specified (new-style height/width first, fall back to legacy image_width/image_height)
+        if (fmt.height.has_value() && fmt.width.has_value()) {
+            mask_data->setImageSize(ImageSize{fmt.width->value, fmt.height->value});
+        } else if (obj.contains("image_width") && obj.contains("image_height")) {
+            int const width = obj["image_width"];
+            int const height = obj["image_height"];
             mask_data->setImageSize(ImageSize{width, height});
         }
 
@@ -957,20 +989,19 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
     try {
         auto const * mask_data = static_cast<MaskData const *>(data);
 
-        CSVMaskRLESaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVMaskRLESaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV mask RLE save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV mask RLE save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("rle_delimiter")) save_opts.rle_delimiter = config["rle_delimiter"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("header")) save_opts.header = config["header"];
-
-        bool const ok = ::save(mask_data, save_opts);
+        bool const ok = ::save(filepath, mask_data, fmt);
         if (!ok) {
             return LoadResult("CSV mask RLE save failed: write error");
         }
@@ -989,21 +1020,146 @@ LoadResult CSVLoader::saveMaskDataCSV(std::string const & filepath,
 // ============================================================================
 
 std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
+    static std::string const kCsvSaveFilter = "CSV Files (*.csv);;All Files (*)";
     return {
-            {"csv", DM_DataType::Points, "CSV point data (frame, x, y)",
-             extractParameterSchema<CSVPointSaverOptions>()},
-            {"csv", DM_DataType::Analog, "CSV analog time series",
-             extractParameterSchema<CSVAnalogSaverOptions>()},
-            {"csv", DM_DataType::DigitalEvent, "CSV digital event timestamps",
-             extractParameterSchema<CSVEventSaverOptions>()},
-            {"csv", DM_DataType::DigitalInterval, "CSV digital intervals (start/end)",
-             extractParameterSchema<CSVIntervalSaverOptions>()},
-            {"csv", DM_DataType::Mask, "CSV mask RLE data",
-             extractParameterSchema<CSVMaskRLESaverOptions>()},
-            {"csv", DM_DataType::Line, "CSV line data (single file)",
-             extractParameterSchema<CSVSingleFileLineSaverOptions>()},
-            {"csv", DM_DataType::Tensor, "CSV tensor data (2D matrix)",
-             extractParameterSchema<CSVTensorSaverOptions>()},
+            {.format = "csv",
+             .data_type = DM_DataType::Points,
+             .description = "CSV point data (frame, x, y)",
+             .schema = getCSVPointSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Analog,
+             .description = "CSV analog time series",
+             .schema = getCSVAnalogSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "CSV digital event timestamps",
+             .schema = getCSVEventSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "CSV digital intervals (start/end)",
+             .schema = getCSVIntervalSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Mask,
+             .description = "CSV mask RLE data",
+             .schema = getCSVMaskRLESaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (single file)",
+             .schema = getCSVSingleFileLineSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (per-frame files in directory)",
+             .schema = getCSVMultiFileLineSaverSchema(),
+             .file_filter = "",
+             .is_directory = true},
+            {.format = "csv",
+             .data_type = DM_DataType::Tensor,
+             .description = "CSV tensor data (2D matrix)",
+             .schema = getCSVTensorSaverSchema(),
+             .file_filter = kCsvSaveFilter,
+             .is_directory = false},
+    };
+}
+
+std::vector<LoaderInfo> CSVLoader::getLoaderInfo() const {
+    static std::string const kCsvLoadFilter = "CSV Files (*.csv *.txt);;All Files (*)";
+    return {
+            {.format = "csv",
+             .data_type = DM_DataType::Analog,
+             .description = "CSV analog time series",
+             .supports_batch = false,
+             .schema = getCSVAnalogLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "CSV digital event timestamps",
+             .supports_batch = true,
+             .schema = getCSVEventLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::DigitalEvent,
+             .description = "CSV digital event directory (one file per series)",
+             .supports_batch = true,
+             .schema = getCSVEventMultiFileLoaderSchema(),
+             .file_filter = "",
+             .is_directory = true},
+            {.format = "csv",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "CSV digital intervals (start/end)",
+             .supports_batch = true,
+             .schema = getCSVIntervalLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv_binary_state",
+             .data_type = DM_DataType::DigitalInterval,
+             .description = "CSV multi-column binary state intervals",
+             .supports_batch = true,
+             .schema = getMultiColumnBinaryCSVLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv_binary_state",
+             .data_type = DM_DataType::Time,
+             .description = "CSV multi-column binary state TimeFrame",
+             .supports_batch = false,
+             .schema = getMultiColumnBinaryCSVTimeFrameSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (single file)",
+             .supports_batch = false,
+             .schema = getCSVSingleFileLineLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv_multi",
+             .data_type = DM_DataType::Line,
+             .description = "CSV line data (per-frame files in directory)",
+             .supports_batch = false,
+             .schema = getCSVMultiFileLineLoaderSchema(),
+             .file_filter = "",
+             .is_directory = true},
+            {.format = "csv",
+             .data_type = DM_DataType::Mask,
+             .description = "CSV mask RLE data",
+             .supports_batch = false,
+             .schema = getCSVMaskRLELoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Points,
+             .description = "CSV point data (frame, x, y)",
+             .supports_batch = false,
+             .schema = getCSVPointLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
+            {.format = "dlc_csv",
+             .data_type = DM_DataType::Points,
+             .description = "DeepLabCut multi-bodypart CSV point data",
+             .supports_batch = true,
+             .schema = getDLCPointLoaderSchema(),
+             .file_filter = "CSV Files (*.csv);;All Files (*)",
+             .is_directory = false},
+            {.format = "csv",
+             .data_type = DM_DataType::Tensor,
+             .description = "CSV tensor data (2D matrix)",
+             .supports_batch = false,
+             .schema = getCSVTensorLoaderSchema(),
+             .file_filter = kCsvLoadFilter,
+             .is_directory = false},
     };
 }
 
@@ -1014,13 +1170,19 @@ std::vector<SaverInfo> CSVLoader::getSaverInfo() const {
 LoadResult CSVLoader::loadTensorDataCSV(std::string const & filepath,
                                         nlohmann::json const & config) {
     try {
-        CSVTensorLoaderOptions opts;
-        opts.filepath = filepath;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVTensorLoadFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV tensor loading parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        if (config.contains("delimiter")) opts.delimiter = config["delimiter"];
-        if (config.contains("has_header")) opts.has_header = config["has_header"];
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV tensor loading validation failed: " + *err);
+        }
 
-        auto tensor = ::load(opts);
+        auto tensor = ::load(filepath, fmt);
         if (!tensor) {
             return LoadResult("No data loaded from CSV file: " + filepath);
         }
@@ -1040,19 +1202,19 @@ LoadResult CSVLoader::saveTensorDataCSV(std::string const & filepath,
     try {
         auto const * tensor = static_cast<TensorData const *>(data);
 
-        CSVTensorSaverOptions save_opts;
+        nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+        auto fmt_result = parseJson<CSVTensorSaveFormat>(obj);
+        if (!fmt_result) {
+            return LoadResult("CSV tensor save parsing failed: " +
+                              std::string(fmt_result.error().what()));
+        }
 
-        std::filesystem::path const path(filepath);
-        save_opts.parent_dir = path.parent_path().string();
-        save_opts.filename = path.filename().string();
+        auto const & fmt = fmt_result.value();
+        if (auto err = parameter_schema::detail::validateFields(fmt)) {
+            return LoadResult("CSV tensor save validation failed: " + *err);
+        }
 
-        if (config.contains("parent_dir")) save_opts.parent_dir = config["parent_dir"];
-        if (config.contains("filename")) save_opts.filename = config["filename"];
-        if (config.contains("delimiter")) save_opts.delimiter = config["delimiter"];
-        if (config.contains("save_header")) save_opts.save_header = config["save_header"];
-        if (config.contains("precision")) save_opts.precision = config["precision"];
-
-        bool const ok = ::save(tensor, save_opts);
+        bool const ok = ::save(filepath, tensor, fmt);
         if (!ok) {
             return LoadResult("CSV tensor save failed: I/O error writing file");
         }

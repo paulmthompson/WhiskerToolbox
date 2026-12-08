@@ -172,6 +172,7 @@ TrackingUpdateResult TrackingSession::processObservations(
     // Create new groups for unassigned observations if enabled
     if (config_.create_new_groups && !result.unassigned_objects.empty()) {
         std::vector<FeatureVector> unassigned_features;
+        unassigned_features.reserve(result.unassigned_objects.size());
         for (auto obs_idx: result.unassigned_objects) {
             unassigned_features.push_back(observations[obs_idx]);
         }

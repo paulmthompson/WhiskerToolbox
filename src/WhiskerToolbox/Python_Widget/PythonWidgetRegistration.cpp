@@ -22,7 +22,7 @@ void registerTypes(EditorRegistry * registry,
         return;
     }
 
-    auto dm = data_manager;
+    auto const & dm = data_manager;
     auto * prefs = preferences;
 
     registry->registerType({

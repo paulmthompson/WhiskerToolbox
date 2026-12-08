@@ -46,17 +46,11 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
 
         LineData const line_data(input);
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "single_line.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "single_line.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
 
-        BinaryLineLoaderOptions load_opts;
-        load_opts.file_path = (test_dir / "single_line.capnp").string();
-
-        auto loaded = ::load(load_opts);
+        auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
         auto const times = loaded->getTimesWithData();
@@ -78,17 +72,11 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
 
         LineData const line_data(input);
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "multi_lines.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "multi_lines.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
 
-        BinaryLineLoaderOptions load_opts;
-        load_opts.file_path = (test_dir / "multi_lines.capnp").string();
-
-        auto loaded = ::load(load_opts);
+        auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
         auto const & loaded_lines = loaded->getAtTime(TimeFrameIndex(0));
@@ -105,17 +93,11 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
 
         LineData const line_data(input);
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "multi_frames.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "multi_frames.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
 
-        BinaryLineLoaderOptions load_opts;
-        load_opts.file_path = (test_dir / "multi_frames.capnp").string();
-
-        auto loaded = ::load(load_opts);
+        auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
         auto const times = loaded->getTimesWithData();
@@ -143,17 +125,11 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
 
         LineData const line_data(input);
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "negative_coords.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "negative_coords.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
 
-        BinaryLineLoaderOptions load_opts;
-        load_opts.file_path = (test_dir / "negative_coords.capnp").string();
-
-        auto loaded = ::load(load_opts);
+        auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
         auto const & loaded_lines = loaded->getAtTime(TimeFrameIndex(0));
@@ -168,17 +144,11 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
         LineData line_data(input);
         line_data.setImageSize(ImageSize{1920, 1080});
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "image_size.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "image_size.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
 
-        BinaryLineLoaderOptions load_opts;
-        load_opts.file_path = (test_dir / "image_size.capnp").string();
-
-        auto loaded = ::load(load_opts);
+        auto loaded = ::load(filepath, CapnProtoLineFormat{});
         REQUIRE(loaded != nullptr);
 
         auto const img_size = loaded->getImageSize();
@@ -192,14 +162,32 @@ TEST_CASE("DM - IO - LineData Binary Unit - Round-trip", "[LineData][Binary][IO]
 
         LineData const line_data(input);
 
-        BinaryLineSaverOptions save_opts;
-        save_opts.filename = "success_check.capnp";
-        save_opts.parent_dir = test_dir.string();
-
-        bool const ok = save(line_data, save_opts);
+        auto const filepath = (test_dir / "success_check.capnp").string();
+        bool const ok = save(filepath, line_data, CapnProtoLineFormat{});
         REQUIRE(ok);
         REQUIRE(std::filesystem::exists(test_dir / "success_check.capnp"));
         REQUIRE(std::filesystem::file_size(test_dir / "success_check.capnp") > 0);
+    }
+
+    SECTION("Path-free CapnProtoLineFormat round-trip") {
+        std::map<TimeFrameIndex, std::vector<Line2D>> input;
+        input[TimeFrameIndex(3)].push_back(Line2D{{1.25f, 2.5f}, {3.75f, 4.0f}});
+        input[TimeFrameIndex(9)].push_back(Line2D{{-5.5f, 6.5f}});
+
+        LineData line_data(input);
+        line_data.setImageSize(ImageSize{800, 600});
+
+        auto const fmt_path = (test_dir / "sub" / "format_roundtrip.capnp").string();
+        REQUIRE(save(fmt_path, line_data, CapnProtoLineFormat{}));
+
+        auto loaded = ::load(fmt_path, CapnProtoLineFormat{});
+        REQUIRE(loaded != nullptr);
+        CHECK(loaded->getImageSize().width == 800);
+        CHECK(loaded->getImageSize().height == 600);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex(3)).size() == 1);
+        REQUIRE(loaded->getAtTime(TimeFrameIndex(9)).size() == 1);
+        CHECK(loaded->getAtTime(TimeFrameIndex(3))[0][0].x == 1.25f);
+        CHECK(loaded->getAtTime(TimeFrameIndex(9))[0][0].y == 6.5f);
     }
 
     // Cleanup

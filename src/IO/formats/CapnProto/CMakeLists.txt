@@ -23,6 +23,8 @@ set(CAPNPROTO_PLUGIN_SOURCES
     common/Serialization.cpp
     linedata/Line_Data_Binary.hpp
     linedata/Line_Data_Binary.cpp
+    linedata/Line_Data_Binary_Schema.hpp
+    linedata/Line_Data_Binary_Schema.cpp
     ${CAPNP_SRCS}
     ${CAPNP_HDRS}
 )

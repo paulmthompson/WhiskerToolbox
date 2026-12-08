@@ -8,8 +8,11 @@
 #include "ParameterSchema.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <charconv>
+#include <cstdlib>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -283,3 +286,42 @@ VariantAlternative & VariantAlternative::operator=(VariantAlternative const & ot
 
 VariantAlternative::VariantAlternative(VariantAlternative && other) noexcept = default;
 VariantAlternative & VariantAlternative::operator=(VariantAlternative && other) noexcept = default;
+
+// ============================================================================
+// NestedSchemaPtr special member functions
+// ============================================================================
+
+NestedSchemaPtr::~NestedSchemaPtr() = default;
+
+NestedSchemaPtr::NestedSchemaPtr(std::unique_ptr<ParameterSchema> p) noexcept
+    : ptr(std::move(p)) {}
+
+NestedSchemaPtr::NestedSchemaPtr(NestedSchemaPtr const & other)
+    : ptr(other.ptr ? std::make_unique<ParameterSchema>(*other.ptr) : nullptr) {}
+
+NestedSchemaPtr & NestedSchemaPtr::operator=(NestedSchemaPtr const & other) {
+    if (this != &other) {
+        ptr = other.ptr ? std::make_unique<ParameterSchema>(*other.ptr) : nullptr;
+    }
+    return *this;
+}
+
+NestedSchemaPtr::NestedSchemaPtr(NestedSchemaPtr && other) noexcept = default;
+NestedSchemaPtr & NestedSchemaPtr::operator=(NestedSchemaPtr && other) noexcept = default;
+
+namespace parameter_schema::detail {
+
+ParameterFieldDescriptor & requireField(
+        ParameterSchema & schema,
+        std::string const & name) {
+    auto * const f = schema.field(name);
+    assert(f != nullptr && "Schema annotator referenced unknown field name");
+    if (f == nullptr) {
+        std::cerr << "Fatal: ParameterSchema annotator referenced unknown field '"
+                  << name << "' on " << schema.params_type_name << std::endl;
+        std::abort();
+    }
+    return *f;
+}
+
+}// namespace parameter_schema::detail

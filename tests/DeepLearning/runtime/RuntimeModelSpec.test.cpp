@@ -33,7 +33,7 @@ static SlotSpec makeSlotWithSeqDim(std::string name, std::vector<int64_t> shape,
 /// Extract error message from an rfl::Result
 template<typename T>
 static std::string errorMsg(rfl::Result<T> const & result) {
-    return std::string(result.error()->what());
+    return std::string(result.error().what());
 }
 
 // ──────────────────────────────────────────────────────────────

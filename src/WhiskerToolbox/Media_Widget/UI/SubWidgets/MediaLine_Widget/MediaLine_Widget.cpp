@@ -1385,13 +1385,13 @@ void MediaLine_Widget::_showLineContextMenu(QPoint const & position) {
         if (key != _active_key) {// Don't include the current key
             // Add to Move menu
             QAction * move_action = move_menu->addAction(QString::fromStdString(key));
-            connect(move_action, &QAction::triggered, [this, key]() {
+            connect(move_action, &QAction::triggered, this, [this, key]() {
                 _moveLineToTarget(key);
             });
 
             // Add to Copy menu
             QAction * copy_action = copy_menu->addAction(QString::fromStdString(key));
-            connect(copy_action, &QAction::triggered, [this, key]() {
+            connect(copy_action, &QAction::triggered, this, [this, key]() {
                 _copyLineToTarget(key);
             });
         }

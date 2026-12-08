@@ -221,20 +221,21 @@ void MediaPoint_Widget::_assignPoint(qreal x_media, qreal y_media) {
 }
 
 void MediaPoint_Widget::_addPointAtCurrentTime(qreal x_media, qreal y_media) {
-    if (_active_key.empty())
+    if (_active_key.empty() || !_state)
         return;
 
     auto point_data = _data_manager->getData<PointData>(_active_key);
+    if (!point_data) {
+        return;
+    }
 
     auto time_position = _state->current_position;
     auto point_time_index = time_position.convertTo(point_data->getTimeFrame().get());
 
-    if (point_data) {
-        Point2D<float> const data_coords = _mediaCoordsToDataCoords(x_media, y_media);
-        point_data->addAtTime(point_time_index, data_coords, NotifyObservers::No);
-        spdlog::debug("MediaPoint_Widget: added point at ({}, {}) at time {}", data_coords.x, data_coords.y, point_time_index.getValue());
-        point_data->notifyObservers();
-    }
+    Point2D<float> const data_coords = _mediaCoordsToDataCoords(x_media, y_media);
+    point_data->addAtTime(point_time_index, data_coords, NotifyObservers::No);
+    spdlog::debug("MediaPoint_Widget: added point at ({}, {}) at time {}", data_coords.x, data_coords.y, point_time_index.getValue());
+    point_data->notifyObservers();
 }
 
 void MediaPoint_Widget::_syncGlyphStateFromOptions() {

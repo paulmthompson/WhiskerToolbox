@@ -32,6 +32,8 @@
 #include "BatchProcessing_Widget/BatchProcessingWidgetRegistration.hpp"
 #include "CommandLog_Widget/CommandLogWidgetRegistration.hpp"
 #include "DataImport_Widget/DataImportWidgetRegistration.hpp"
+#include "DataImport_Widget/ExportLoadConfigDialog.hpp"
+#include "ImportPreview/ImportPreviewRegistration.hpp"
 #include "DataInspector_Widget/DataInspectorWidgetRegistration.hpp"
 #include "DataManager_Widget/DataManagerWidgetRegistration.hpp"
 #include "DataSynthesizer_Widget/DataSynthesizerWidgetRegistration.hpp"
@@ -40,6 +42,7 @@
 #include "DeepLearning_Widget/DeepLearningWidgetRegistration.hpp"
 #include "Export_Widgets/Export_Video_Widget/ExportVideoWidgetRegistration.hpp"
 #include "GroupManagementWidget/GroupManagementWidgetRegistration.hpp"
+#include "ImportPreview/ImportPreviewRegistration.hpp"
 #include "KeybindingEditor/KeybindingEditorRegistration.hpp"
 #include "MLCore_Widget/MLCoreWidgetRegistration.hpp"
 #include "Media_Widget/MediaWidgetRegistration.hpp"
@@ -79,8 +82,15 @@
 #include "StateManagement/WorkspaceManager.hpp"
 
 #include "AutoParamWidget/AutoParamWidget.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandDescriptor.hpp"
 #include "Commands/Core/CommandRecorder.hpp"
+#include "Commands/Core/SequenceExecution.hpp"
 #include "Commands/register_core_commands.hpp"
+
+#include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
+
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DeepLearning/register_deeplearning_commands.hpp"
 #include "KeymapSystem/KeyAction.hpp"
@@ -88,6 +98,7 @@
 #include "TransformsV2/io/PipelineLibrary.hpp"
 #include "TransformsV2/register_transformsv2_commands.hpp"
 #include "utils/DataLoadUtils.hpp"
+#include <fstream>
 
 #include <QCloseEvent>
 #include <QComboBox>
@@ -144,13 +155,20 @@ MainWindow::MainWindow(QWidget * parent)
                QString const & caption,
                QString const & filter,
                QString const & fallback,
-               bool pick_dir) -> QString {
-                if (pick_dir) {
-                    return AppFileDialog::getExistingDirectory(
-                            parent, id, caption, fallback);
+               PathFieldKind kind) -> QString {
+                switch (kind) {
+                    case PathFieldKind::DirectoryPath:
+                        return AppFileDialog::getExistingDirectory(
+                                parent, id, caption, fallback);
+                    case PathFieldKind::SaveFilePath:
+                        return AppFileDialog::getSaveFileName(
+                                parent, id, caption, filter, fallback);
+                    case PathFieldKind::FilePath:
+                    case PathFieldKind::None:
+                        return AppFileDialog::getOpenFileName(
+                                parent, id, caption, filter, fallback);
                 }
-                return AppFileDialog::getOpenFileName(
-                        parent, id, caption, filter, fallback);
+                return {};
             });
     AutoParamWidget::registerDialogFallback(
             QStringLiteral("transformv2_pipeline_open"),
@@ -464,8 +482,10 @@ void MainWindow::_createActions() {
         _recent_workspaces_menu = new QMenu(QStringLiteral("Recent Workspaces"), file_menu);
         // Insert after the Open Workspace action
         auto * after_action = ui->actionLoad_Layout;
-        file_menu->insertMenu(file_menu->actions().indexOf(after_action) < file_menu->actions().size() - 1
-                                      ? file_menu->actions()[file_menu->actions().indexOf(after_action) + 1]
+        auto const file_actions = file_menu->actions();
+        auto const after_idx = file_actions.indexOf(after_action);
+        file_menu->insertMenu((after_idx >= 0 && after_idx + 1 < file_actions.size())
+                                      ? file_actions.at(after_idx + 1)
                                       : nullptr,
                               _recent_workspaces_menu);
 
@@ -491,6 +511,7 @@ void MainWindow::_createActions() {
     connect(ui->actionBatch_Processing, &QAction::triggered, this, &MainWindow::openBatchProcessingWidget);
     connect(ui->actionData_Inspector, &QAction::triggered, this, &MainWindow::openDataInspector);
     connect(ui->actionExport_Video, &QAction::triggered, this, &MainWindow::openVideoExportWidget);
+    connect(ui->actionExport_Load_Config, &QAction::triggered, this, &MainWindow::openExportLoadConfigDialog);
     connect(ui->actionData_Transforms, &QAction::triggered, this, &MainWindow::openDataTransforms);
     connect(ui->actionTransforms_V2, &QAction::triggered, this, &MainWindow::openTransformsV2Widget);
     connect(ui->actionTriage_Session, &QAction::triggered, this, &MainWindow::openTriageSessionWidget);
@@ -569,6 +590,23 @@ void MainWindow::Load_Images() {
 }
 
 void MainWindow::_loadJSONFromFile(QString const & filename) {
+    // Check whether this JSON file contains a CommandSequenceDescriptor ("commands" array)
+    std::filesystem::path const json_path(filename.toStdString());
+    nlohmann::json root_json;
+    bool has_commands = false;
+    bool has_legacy_data = true;
+    {
+        std::ifstream ifs(json_path);
+        if (ifs.is_open()) {
+            root_json = nlohmann::json::parse(ifs, nullptr, false);
+            if (!root_json.is_discarded() && root_json.is_object() &&
+                root_json.contains("commands") && root_json["commands"].is_array()) {
+                has_commands = true;
+                has_legacy_data = root_json.contains("data") || root_json.contains("transformations");
+            }
+        }
+    }
+
     // Create progress dialog without cancel button
     QProgressDialog progress("Preparing to load data...", nullptr, 0, 100, this);
     progress.setWindowModality(Qt::WindowModal);
@@ -580,33 +618,71 @@ void MainWindow::_loadJSONFromFile(QString const & filename) {
     // Force the dialog to appear before loading starts
     QCoreApplication::processEvents();
 
-    // Create progress callback
-    auto progress_callback = [&progress](int current, int total, std::string const & message) -> bool {
-        // Update progress bar
-        if (total > 0) {
-            int const percent = (current * 100) / total;
-            progress.setValue(percent);
-        }
+    std::vector<DataInfo> data_info;
+    if (has_legacy_data) {
+        // Create progress callback
+        auto progress_callback = [&progress](int current, int total, std::string const & message) -> bool {
+            // Update progress bar
+            if (total > 0) {
+                int const percent = (current * 100) / total;
+                progress.setValue(percent);
+            }
 
-        // Update label text
-        progress.setLabelText(QString::fromStdString(message));
+            // Update label text
+            progress.setLabelText(QString::fromStdString(message));
 
-        // Process events to keep UI responsive
+            // Process events to keep UI responsive
+            QCoreApplication::processEvents();
+
+            // Always return true since we removed cancel functionality
+            return true;
+        };
+
+        // Load data with progress tracking using the utility function
+        // This will:
+        // 1. Load data into DataManager (triggers DataManager observers)
+        // 2. Emit EditorRegistry::applyDataDisplayConfig (for UI configuration)
+        data_info = loadDataAndBroadcastConfig(
+                _data_manager.get(),
+                _editor_registry.get(),
+                filename.toStdString(),
+                progress_callback);
+    }
+
+    if (has_commands) {
+        progress.setLabelText(QStringLiteral("Executing command sequence..."));
         QCoreApplication::processEvents();
 
-        // Always return true since we removed cancel functionality
-        return true;
-    };
+        auto parsed_seq = rfl::json::read<commands::CommandSequenceDescriptor>(root_json.dump());
+        if (!parsed_seq) {
+            progress.setValue(100);
+            QMessageBox::warning(
+                    this,
+                    QStringLiteral("Load JSON"),
+                    QStringLiteral("Failed to parse command sequence JSON:\n%1")
+                            .arg(QString::fromStdString(parsed_seq.error().what())));
+            return;
+        }
 
-    // Load data with progress tracking using the utility function
-    // This will:
-    // 1. Load data into DataManager (triggers DataManager observers)
-    // 2. Emit EditorRegistry::applyDataDisplayConfig (for UI configuration)
-    auto data_info = loadDataAndBroadcastConfig(
-            _data_manager.get(),
-            _editor_registry.get(),
-            filename.toStdString(),
-            progress_callback);
+        auto const resolved_seq = commands::resolveSequenceRelativePaths(
+                parsed_seq.value(), json_path.parent_path());
+
+        commands::register_core_commands();
+        commands::CommandContext ctx;
+        ctx.data_manager = _data_manager;
+        ctx.recorder = commandRecorder();
+
+        auto const seq_result = commands::executeSequence(resolved_seq, ctx, /*stop_on_error=*/true);
+        if (!seq_result.result.success) {
+            progress.setValue(100);
+            QMessageBox::warning(
+                    this,
+                    QStringLiteral("Load JSON"),
+                    QStringLiteral("Command sequence failed:\n%1")
+                            .arg(QString::fromStdString(seq_result.result.error_message)));
+            return;
+        }
+    }
 
     // Set to 100% when complete
     progress.setValue(100);
@@ -768,7 +844,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent * event) {
 }
 
 void MainWindow::dropEvent(QDropEvent * event) {
-    auto urls = event->mimeData()->urls();
+    auto const urls = event->mimeData()->urls();
     if (urls.isEmpty()) return;
 
     for (QUrl const & url: urls) {
@@ -965,6 +1041,11 @@ void MainWindow::openVideoExportWidget() {
     openEditor(QStringLiteral("ExportVideoWidget"));
 }
 
+void MainWindow::openExportLoadConfigDialog() {
+    ExportLoadConfigDialog dialog(commandRecorder(), _data_manager.get(), this);
+    dialog.exec();
+}
+
 //=================================
 // Editor Registration and Opening
 //=================================
@@ -990,7 +1071,8 @@ void MainWindow::_registerEditorTypes() {
 
     TriageSessionWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder(), _keymap_manager);
 
-    DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
+    ImportPreview::registerImportPreviewPanels();
+    DataImportWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
 
     TestWidgetModule::registerTypes(_editor_registry.get(), _data_manager);
 
@@ -1044,7 +1126,7 @@ void MainWindow::_registerEditorTypes() {
 
     DataSynthesizerWidgetModule::registerTypes(_editor_registry.get(), _data_manager, commandRecorder());
 
-    CommandLogWidgetModule::registerTypes(_editor_registry.get(), commandRecorder());
+    CommandLogWidgetModule::registerTypes(_editor_registry.get(), commandRecorder(), _data_manager);
 
     KeybindingEditorModule::registerTypes(_editor_registry.get(), _keymap_manager);
 
@@ -1071,7 +1153,8 @@ std::shared_ptr<EditorState> MainWindow::openEditor(QString const & type_id) {
                 EditorLib::EditorInstanceId const instance_id(state->getInstanceId());
 
                 // Search all dock widgets for one containing this state's widget
-                for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                for (auto * dock: dock_widgets) {
                     // Check if this dock's widget matches
                     if (dock && dock->widget()) {
                         // Show and raise the existing dock
@@ -1482,7 +1565,8 @@ void MainWindow::_closeDynamicEditors() {
     // because closing can modify the dock manager's internal map.
     std::vector<ads::CDockWidget *> to_close;
 
-    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+    for (auto * dock: dock_widgets) {
         if (!dock || !dock->widget()) {
             continue;
         }
@@ -1574,7 +1658,8 @@ void MainWindow::_restoreZoneLayout(StateManagement::WorkspaceData const & data)
             // code now uses a fixed name like "builtin_group_manager").
             // Simply calling toggleView(true) would open them as floating
             // windows, so we re-dock them into their proper zones instead.
-            for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+            auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+            for (auto * dock: dock_widgets) {
                 if (!dock || dock->features().testFlag(ads::CDockWidget::DockWidgetClosable)) {
                     continue;
                 }
@@ -1642,19 +1727,31 @@ void MainWindow::_connectProvenanceTracking() {
 
                 // Find the dock widget for this instance and connect signals
                 if (type_id.toString() == QStringLiteral("DataTransformWidget")) {
-                    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                    for (auto * dock: dock_widgets) {
                         if (auto * dtw = dynamic_cast<DataTransform_Widget *>(dock->widget())) {
-                            connect(dtw, &DataTransform_Widget::pipelineExecuted, this, [this](QString const & json) { _state_manager->workspace()->recordAppliedPipeline(
-                                                                                                                               json.toStdString()); }, Qt::UniqueConnection);
+                            connect(dtw, &DataTransform_Widget::pipelineExecuted,
+                                    this, &MainWindow::_onPipelineExecuted,
+                                    Qt::UniqueConnection);
                         }
                     }
                 } else if (type_id.toString() == QStringLiteral("TableDesignerWidget")) {
-                    for (auto * dock: _m_DockManager->dockWidgetsMap()) {
+                    auto const dock_widgets = _m_DockManager->dockWidgetsMap();
+                    for (auto * dock: dock_widgets) {
                         if (auto * tdw = dynamic_cast<TableDesignerWidget *>(dock->widget())) {
-                            connect(tdw, &TableDesignerWidget::tableCreated, this, [this](QString const & table_id) { _state_manager->workspace()->recordTableDefinition(
-                                                                                                                              table_id.toStdString()); }, Qt::UniqueConnection);
+                            connect(tdw, &TableDesignerWidget::tableCreated,
+                                    this, &MainWindow::_onTableCreated,
+                                    Qt::UniqueConnection);
                         }
                     }
                 }
             });
+}
+
+void MainWindow::_onPipelineExecuted(QString const & json) {
+    _state_manager->workspace()->recordAppliedPipeline(json.toStdString());
+}
+
+void MainWindow::_onTableCreated(QString const & table_id) {
+    _state_manager->workspace()->recordTableDefinition(table_id.toStdString());
 }

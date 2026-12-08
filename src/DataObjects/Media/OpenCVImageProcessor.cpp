@@ -35,7 +35,7 @@ void OpenCVImageProcessor::addProcessingStep(std::string const& key,
 void OpenCVImageProcessor::addOpenCVProcessingStep(std::string const& key, 
                                                  std::function<void(cv::Mat&)> processor) {
     // Wrap the cv::Mat& processor to work with void*
-    auto wrapped_processor = [processor](void* mat_ptr) {
+    auto wrapped_processor = [processor = std::move(processor)](void* mat_ptr) {
         auto* mat = static_cast<cv::Mat*>(mat_ptr);
         processor(*mat);
     };

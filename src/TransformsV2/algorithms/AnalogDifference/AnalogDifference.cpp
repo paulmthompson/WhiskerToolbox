@@ -202,24 +202,17 @@ auto analogDifference(
     return std::make_shared<AnalogTimeSeries>(std::move(output), std::move(out_times));
 }
 
-}// namespace Neuralyzer::Transforms::V2::Examples
+void annotateAnalogDifferenceSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
 
-/**
- * @brief ParameterUIHints specialization for AnalogDifferenceParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::Examples::AnalogDifferenceParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("method")) {
-            f->tooltip = "Backward: x[i] - x[i-window]. "
-                         "Central: (x[i+window] - x[i-window]) / (2*window). "
-                         "Forward: x[i+window] - x[i].";
-        }
-        if (auto * f = schema.field("window")) {
-            f->tooltip = "Lag in index-adjacent samples for the difference window";
-        }
-        if (auto * f = schema.field("edge_policy")) {
-            f->tooltip = "How to handle samples where the window extends beyond boundaries";
-        }
-    }
-};
+    requireField(schema, "method").tooltip =
+            "Backward: x[i] - x[i-window]. "
+            "Central: (x[i+window] - x[i-window]) / (2*window). "
+            "Forward: x[i+window] - x[i].";
+    requireField(schema, "window").tooltip =
+            "Lag in index-adjacent samples for the difference window";
+    requireField(schema, "edge_policy").tooltip =
+            "How to handle samples where the window extends beyond boundaries";
+}
+
+}// namespace Neuralyzer::Transforms::V2::Examples

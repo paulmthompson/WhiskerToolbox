@@ -70,7 +70,7 @@ void registerTypes(EditorRegistry * registry,
     registerEditorActions(keymap_manager);
 
     // Capture dependencies for lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
 
     registry->registerType({
         .type_id = QStringLiteral("TimeScrollBar"),

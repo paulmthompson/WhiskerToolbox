@@ -22,7 +22,7 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
     auto reg = registry;
     auto gm = group_manager;
 
@@ -82,12 +82,14 @@ void registerTypes(EditorRegistry * registry,
 
                                 if (reg) {
                                     QObject::connect(view, &LinePlotWidget::timePositionSelected,
-                                                     [reg](TimePosition position) {
+                                                     reg, [reg](TimePosition position) {
                                                          reg->setCurrentTime(position);
                                                      });
                                 }
 
-                                reg->registerState(state);
+                                if (reg) {
+                                    reg->registerState(state);
+                                }
 
                                 return EditorRegistry::EditorInstance{
                                         .state = state,

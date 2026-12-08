@@ -81,18 +81,17 @@ protected:
     }
 
     bool saveImageMaskData() {
-        ImageMaskSaverOptions save_opts;
-        save_opts.parent_dir = test_dir.string();
-        save_opts.image_format = "PNG";
-        save_opts.filename_prefix = "mask_";
-        save_opts.frame_number_padding = 4;
-        save_opts.image_width = 320;
-        save_opts.image_height = 280;
-        save_opts.background_value = 0;
-        save_opts.mask_value = 255;
-        save_opts.overwrite_existing = true;
+        ImageMaskSaveFormat save_fmt;
+        save_fmt.image_format = MaskImageFormat::PNG;
+        save_fmt.filename_prefix = "mask_";
+        save_fmt.frame_number_padding = 4;
+        save_fmt.image_width = 320;
+        save_fmt.image_height = 280;
+        save_fmt.background_value = 0;
+        save_fmt.mask_value = 255;
+        save_fmt.overwrite_existing = true;
 
-        return save(original_mask_data.get(), save_opts);
+        return save(test_dir.string(), original_mask_data.get(), save_fmt);
     }
 
     char const * getJSONConfig() {
@@ -214,15 +213,14 @@ TEST_CASE_METHOD(MaskDataImageTestFixture, "DM - IO - MaskData - MaskData image 
         REQUIRE(saveImageMaskData());
 
         // Load using image loader
-        ImageMaskLoaderOptions load_opts;
-        load_opts.directory_path = test_dir.string();
-        load_opts.file_pattern = "mask_*.png";
-        load_opts.filename_prefix = "mask_";
-        load_opts.frame_number_padding = 4;
-        load_opts.threshold_value = 128;
-        load_opts.invert_mask = false;
+        ImageMaskLoadFormat load_fmt;
+        load_fmt.file_pattern = "mask_*.png";
+        load_fmt.filename_prefix = "mask_";
+        load_fmt.frame_number_padding = 4;
+        load_fmt.threshold_value = 128;
+        load_fmt.invert_mask = false;
 
-        auto loaded_mask_data = load(load_opts);
+        auto loaded_mask_data = load(test_dir.string(), load_fmt);
         REQUIRE(loaded_mask_data != nullptr);
 
         // Verify the loaded data matches the original (approximately)

@@ -25,6 +25,7 @@
 #include "Entity/EntityId.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "fixtures/builders/LineDataBuilder.hpp"
@@ -202,7 +203,9 @@ TEST_CASE("RunTransformsV2PipelineAtTime is registered after register_transforms
 
 TEST_CASE("RunTransformsV2PipelineAtTime parameter schema has pipeline path hints",
           "[transforms][commands][RunTransformsV2PipelineAtTime][schema]") {
-    auto const schema = extractParameterSchema<RunTransformsV2PipelineAtTimeParams>();
+    auto const schema =
+            parameter_schema::detail::extractParameterSchema<RunTransformsV2PipelineAtTimeParams>(
+                    annotateRunTransformsV2PipelineAtTimeSchema);
 
     auto const * pipeline_path = schema.field("pipeline_path");
     REQUIRE(pipeline_path != nullptr);

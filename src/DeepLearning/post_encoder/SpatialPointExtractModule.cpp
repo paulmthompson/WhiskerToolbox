@@ -214,7 +214,8 @@ auto const register_spatial_point =
                    ImageSize source_image_size) -> std::unique_ptr<PostEncoderModule> {
                     return std::make_unique<SpatialPointExtractModule>(
                             source_image_size, params);
-                });
+                },
+                annotateSpatialPointModuleSchema);
 
 }// namespace
 

@@ -24,6 +24,8 @@ set(COMMAND_SOURCES
     Core/CommandRecorder.hpp
     Core/CommandRecorder.cpp
 
+    DataObjects/ChangeImageSize.hpp
+    DataObjects/ChangeImageSize.cpp
     DataObjects/DigitalTimeSeries/AddInterval.hpp
     DataObjects/DigitalTimeSeries/AddInterval.cpp
     DataObjects/DigitalTimeSeries/FlipEventAtTime.hpp
@@ -53,6 +55,8 @@ set(COMMAND_SOURCES
         IO/SavePathResolver.cpp
         IO/LoadData.hpp
         IO/LoadData.cpp
+        IO/LoadConfigBuilder.hpp
+        IO/LoadConfigBuilder.cpp
 
 )
 

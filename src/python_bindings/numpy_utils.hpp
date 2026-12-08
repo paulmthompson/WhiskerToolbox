@@ -49,7 +49,7 @@ py::array_t<T> span_to_numpy_readonly(std::span<T const> data, py::handle owner)
  */
 template<typename T>
 std::vector<T> numpy_to_vector(
-    py::array_t<T, py::array::c_style | py::array::forcecast> arr) {
+    py::array_t<T, py::array::c_style | py::array::forcecast> const & arr) {
     auto buf = arr.request();
     auto * ptr = static_cast<T *>(buf.ptr);
     return std::vector<T>(ptr, ptr + buf.size);

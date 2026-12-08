@@ -5,6 +5,7 @@
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
 
 #include <iostream>
+#include <utility>
 
 namespace {
 
@@ -44,28 +45,42 @@ void IntervalTableModel::setIntervals(DigitalIntervalSeries const * interval_dat
     _interval_data_source = interval_data;
 
     if (interval_data) {
-
         auto time_frame = interval_data->getTimeFrame();
 
-        for (auto const & interval_with_id: interval_data->view()) {
-            QString group_name = "No Group";
-            EntityId const eid = interval_with_id.id();
-
+        auto lookupGroupName = [this](EntityId eid) -> QString {
             if (_group_manager && eid != EntityId(0)) {
                 int const group_id = _group_manager->getEntityGroup(eid);
                 if (group_id != -1) {
                     auto group = _group_manager->getGroup(group_id);
                     if (group.has_value()) {
-                        group_name = group->name;
+                        return group->name;
                     }
                 }
             }
-            TimeFrameIndex const start_index = time_frame->getIndexAtTime(interval_with_id.interval.start, false);
-            TimeFrameIndex const end_index = time_frame->getIndexAtTime(interval_with_id.interval.end, true);
-            _all_data.push_back(IntervalTableRow{
-                    .interval = TimeFrameInterval{start_index, end_index},
-                    .entity_id = eid,
-                    .group_name = group_name});
+            return QStringLiteral("No Group");
+        };
+
+        if (time_frame) {
+            for (auto const & interval_with_id: interval_data->view()) {
+                EntityId const eid = interval_with_id.id();
+                TimeFrameIndex const start_index =
+                        time_frame->getIndexAtTime(interval_with_id.interval.start, false);
+                TimeFrameIndex const end_index =
+                        time_frame->getIndexAtTime(interval_with_id.interval.end, true);
+                _all_data.push_back(IntervalTableRow{
+                        .interval = TimeFrameInterval{start_index, end_index},
+                        .entity_id = eid,
+                        .group_name = lookupGroupName(eid)});
+            }
+        } else {
+            // Detached / preview series without an attached TimeFrame: read raw stored intervals
+            _all_data.reserve(interval_data->size());
+            for (size_t i = 0; i < interval_data->size(); ++i) {
+                _all_data.push_back(IntervalTableRow{
+                        .interval = interval_data->getStoredInterval(i),
+                        .entity_id = EntityId(0),
+                        .group_name = QStringLiteral("No Group")});
+            }
         }
     }
 
@@ -155,15 +170,15 @@ Qt::ItemFlags IntervalTableModel::flags(QModelIndex const & index) const {
 }
 
 IntervalTableRow IntervalTableModel::getRowData(int row) const {
-    if (row >= 0 && row < static_cast<int>(_display_data.size())) {
-        return _display_data[row];
+    if (row >= 0 && std::cmp_less(row, _display_data.size())) {
+        return _display_data[static_cast<size_t>(row)];
     }
-    return IntervalTableRow{TimeFrameInterval{TimeFrameIndex{-1}, TimeFrameIndex{-1}}, EntityId(0), "Invalid"};
+    return IntervalTableRow{.interval = TimeFrameInterval{TimeFrameIndex{-1}, TimeFrameIndex{-1}}, .entity_id = EntityId(0), .group_name = "Invalid"};
 }
 
 TimeFrameInterval IntervalTableModel::getInterval(int row) const {
-    if (row >= 0 && row < static_cast<int>(_display_data.size())) {
-        return _display_data[row].interval;
+    if (row >= 0 && std::cmp_less(row, _display_data.size())) {
+        return _display_data[static_cast<size_t>(row)].interval;
     }
     return TimeFrameInterval{TimeFrameIndex{-1}, TimeFrameIndex{-1}};
 }

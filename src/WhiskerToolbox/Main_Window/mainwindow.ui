@@ -42,6 +42,7 @@
      <property name="title">
       <string>Export</string>
      </property>
+     <addaction name="actionExport_Load_Config"/>
      <addaction name="actionExport_Video"/>
     </widget>
     <addaction name="separator"/>
@@ -238,6 +239,11 @@
   <action name="actionData_Import">
    <property name="text">
     <string>Import Data</string>
+   </property>
+  </action>
+  <action name="actionExport_Load_Config">
+   <property name="text">
+    <string>Export Load Configuration...</string>
    </property>
   </action>
   <action name="actionExport_Video">

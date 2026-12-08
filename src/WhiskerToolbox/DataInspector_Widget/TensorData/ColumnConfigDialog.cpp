@@ -716,7 +716,7 @@ void ColumnConfigDialog::_onValidateClicked() {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(
                 QStringLiteral("Pipeline load error: ") +
-                QString::fromStdString(result.error()->what()));
+                QString::fromStdString(result.error().what()));
     }
 }
 

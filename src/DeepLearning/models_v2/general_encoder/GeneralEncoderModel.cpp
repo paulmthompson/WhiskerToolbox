@@ -11,7 +11,7 @@
 #include "registry/ModelRegistry.hpp"
 #include "registry/RegisterModelConfiguration.hpp"
 
-#include <c10/core/DeviceType.h> // at::kCPU
+#include <c10/core/DeviceType.h>// at::kCPU
 
 #include <cassert>
 #include <stdexcept>
@@ -192,6 +192,7 @@ DL_REGISTER_MODEL_WITH_CONFIG(
         applyGeneralEncoderConfiguration,
         generalEncoderConfigurationComplete,
         generalEncoderFormJsonFromStored,
-        generalEncoderStoredJsonFromForm)
+        generalEncoderStoredJsonFromForm,
+        annotateGeneralEncoderModelSchema)
 
 }// namespace dl

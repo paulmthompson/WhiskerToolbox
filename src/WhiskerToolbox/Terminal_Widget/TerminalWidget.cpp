@@ -216,9 +216,9 @@ void TerminalWidget::appendOutput(QString const & text, bool isError) {
     // Create format for the text
     QTextCharFormat format;
     if (isError) {
-        format.setForeground(QColor("#FF6B6B"));// Red for errors
+        format.setForeground(QColor(0xFF, 0x6B, 0x6B));// Red for errors
     } else {
-        format.setForeground(QColor("#FFFFFF"));// White for normal output
+        format.setForeground(QColor(0xFF, 0xFF, 0xFF));// White for normal output
     }
 
     // Insert the text with formatting
@@ -242,8 +242,7 @@ void TerminalWidget::onOutputReceived(QString const & text, bool isError) {
         if (i < lines.size() - 1 || !lines[i].isEmpty()) {
             if (!lines[i].isEmpty()) {
                 timestampedText += QString("[%1] %2\n")
-                                           .arg(getCurrentTimestamp())
-                                           .arg(lines[i]);
+                                           .arg(getCurrentTimestamp(), lines[i]);
             } else {
                 timestampedText += "\n";
             }
@@ -287,7 +286,7 @@ void TerminalWidget::enforceMaxBufferSize() {
         // Add buffer trimmed message
         cursor.movePosition(QTextCursor::Start);
         QTextCharFormat format;
-        format.setForeground(QColor("#FFAA00"));// Orange for system messages
+        format.setForeground(QColor(0xFF, 0xAA, 0x00));// Orange for system messages
         cursor.insertText(QString("[%1] [SYSTEM] Buffer trimmed - oldest %2 lines removed\n")
                                   .arg(getCurrentTimestamp())
                                   .arg(linesToRemove),

@@ -172,7 +172,7 @@ void GroupAnalogViewer_Widget::_openColorDialog() {
         return;
     }
 
-    QColor current_color("#0000FF");
+    QColor current_color(0x00, 0x00, 0xFF);
     auto const * opts = _opengl_widget->state()->seriesOptions().get<AnalogSeriesOptionsData>(QString::fromStdString(_active_keys.front()));
     if (opts) {
         current_color = QColor(QString::fromStdString(opts->hex_color()));

@@ -177,9 +177,6 @@ std::vector<std::vector<Line2D>> WhiskerTracingOperation::trace_multiple_images(
 
     if (mask_data && !time_indices.empty()) {
         // Use mask-based parallel tracing
-
-        auto t0 = std::chrono::high_resolution_clock::now();
-
         std::vector<std::vector<uint8_t>> masks;
         masks.reserve(images.size());
 

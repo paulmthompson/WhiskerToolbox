@@ -5,9 +5,6 @@
 #include "TimeFrame/interval_data.hpp"
 #include "core/ComputeContext.hpp"
 
-#include <rfl/Result.hpp>
-#include <rfl/internal/enums/StringConverter.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -204,48 +201,3 @@ std::shared_ptr<DigitalIntervalSeries> digitalIntervalBoolean(
 }
 
 }// namespace Neuralyzer::Transforms::V2
-
-namespace rfl::internal::enums {
-
-template <>
-class StringConverter<Neuralyzer::Transforms::V2::DigitalIntervalBooleanParams::Operation> {
-public:
-    using Operation = Neuralyzer::Transforms::V2::DigitalIntervalBooleanParams::Operation;
-
-    static std::string enum_to_string(Operation const op) {
-        switch (op) {
-            case Operation::And:
-                return "and";
-            case Operation::Or:
-                return "or";
-            case Operation::Xor:
-                return "xor";
-            case Operation::Not:
-                return "not";
-            case Operation::and_not:
-                return "and_not";
-        }
-        return {};
-    }
-
-    static rfl::Result<Operation> string_to_enum(std::string const & str) {
-        if (str == "and") {
-            return Operation::And;
-        }
-        if (str == "or") {
-            return Operation::Or;
-        }
-        if (str == "xor") {
-            return Operation::Xor;
-        }
-        if (str == "not") {
-            return Operation::Not;
-        }
-        if (str == "and_not") {
-            return Operation::and_not;
-        }
-        return rfl::Error("Invalid operation: " + str);
-    }
-};
-
-}// namespace rfl::internal::enums

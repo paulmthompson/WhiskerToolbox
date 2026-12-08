@@ -7,6 +7,7 @@
 #include <limits>
 #include <vector>
 #include <cstddef>  // for size_t
+#include <utility>
 
 // Find putative endpoints of the line
 std::pair<size_t, size_t> find_line_endpoints(const std::vector<Point2D<float>>& points) {
@@ -194,5 +195,5 @@ Line2D order_line(
         }
     }
 
-    return Line2D(ordered_pixels);
+    return Line2D(std::move(ordered_pixels));
 }

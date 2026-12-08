@@ -151,17 +151,13 @@ static void _applySingleColorMapping(cv::Mat const& input_mat, cv::Mat& output_m
 
 // New options-based implementations
 void linear_transform(cv::Mat & mat, ContrastOptions const& options) {
-    double alpha = options.alpha;
-    int beta = options.beta;
-
     // Always calculate alpha and beta from min/max values for consistent behavior
-    if (options.display_max <= options.display_min) {
-        alpha = 1.0;
-        beta = 0;
-    } else {
-        alpha = 255.0 / (options.display_max - options.display_min);
-        beta = static_cast<int>(-alpha * options.display_min);
-    }
+    double const alpha = (options.display_max <= options.display_min)
+                                 ? 1.0
+                                 : 255.0 / (options.display_max - options.display_min);
+    int const beta = (options.display_max <= options.display_min)
+                             ? 0
+                             : static_cast<int>(-alpha * options.display_min);
 
     mat.convertTo(mat, -1, alpha, beta);
 }
@@ -465,7 +461,7 @@ void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
-        int cv_colormap = cv::COLORMAP_JET; // default
+        int cv_colormap;
         
         switch (options.colormap) {
             case ColormapType::Jet:
@@ -578,7 +574,7 @@ std::vector<uint8_t> apply_colormap_for_display(std::vector<uint8_t> const& gray
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
-        int cv_colormap = cv::COLORMAP_JET; // default
+        int cv_colormap;
         
         switch (options.colormap) {
             case ColormapType::Jet:

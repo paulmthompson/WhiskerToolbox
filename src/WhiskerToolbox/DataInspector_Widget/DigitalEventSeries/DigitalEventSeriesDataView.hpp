@@ -40,7 +40,7 @@ class DigitalEventSeriesDataView : public BaseDataView {
 
 public:
     explicit DigitalEventSeriesDataView(
-            std::shared_ptr<DataManager> data_manager,
+            std::shared_ptr<DataManager> data_manager = nullptr,
             QWidget * parent = nullptr);
 
     ~DigitalEventSeriesDataView() override;
@@ -104,6 +104,10 @@ signals:
      */
     void removeEventsFromGroupRequested();
 
+protected:
+    void setDataObjectImpl(DataViewObjectVariant const & data,
+                           std::string const & label) override;
+
 private slots:
     void _handleTableViewDoubleClicked(QModelIndex const & index);
     void _onDataChanged();
@@ -114,11 +118,13 @@ private:
     void _setupUi();
     void _connectSignals();
     void _populateGroupSubmenu(QMenu * menu, bool for_moving);
+    [[nodiscard]] std::shared_ptr<DigitalEventSeries> _resolveData() const;
 
     QVBoxLayout * _layout{nullptr};
     QTableView * _table_view{nullptr};
     EventTableModel * _table_model{nullptr};
     GroupManager * _group_manager{nullptr};
+    std::shared_ptr<DigitalEventSeries> _detached_data;
     int _callback_id{-1};
 };
 

@@ -36,6 +36,10 @@ whisker::Line2D & convert_to_whisker_Line2D(Line2D & line) {
     return reinterpret_cast<whisker::Line2D &>(line);
 }
 
+whisker::Line2D const & convert_to_whisker_Line2D(Line2D const & line) {
+    return reinterpret_cast<whisker::Line2D const &>(line);
+}
+
 std::vector<whisker::Line2D> & convert_to_whisker_Line2D(std::vector<Line2D> & lines) {
     return reinterpret_cast<std::vector<whisker::Line2D> &>(lines);
 }
@@ -219,6 +223,19 @@ Whisker_Widget::Whisker_Widget(std::shared_ptr<DataManager> data_manager,
 };
 
 Whisker_Widget::~Whisker_Widget() {
+    if (_data_manager && _data_manager_observer_id >= 0) {
+        _data_manager->removeObserver(_data_manager_observer_id);
+        _data_manager_observer_id = -1;
+    }
+
+    if (_data_manager && _whisker_pad_callback_id >= 0 && !_current_whisker_pad_key.empty()) {
+        auto point_data = _data_manager->getData<PointData>(_current_whisker_pad_key);
+        if (point_data) {
+            point_data->removeObserver(_whisker_pad_callback_id);
+        }
+        _whisker_pad_callback_id = -1;
+    }
+
     delete ui;
     delete _janelia_config_widget;
 }
@@ -229,11 +246,18 @@ void Whisker_Widget::openWidget() {
 
     // Populate the whisker pad combo box with available PointData
 
-    _data_manager->addObserver([this]() {
-        _populateWhiskerPadCombo();
-        _populateMaskCombo();
-    },
-                               "Whisker_Widget");
+    if (_data_manager && _data_manager_observer_id >= 0) {
+        _data_manager->removeObserver(_data_manager_observer_id);
+        _data_manager_observer_id = -1;
+    }
+
+    if (_data_manager) {
+        _data_manager_observer_id = _data_manager->addObserver([this]() {
+            _populateWhiskerPadCombo();
+            _populateMaskCombo();
+        },
+                                                               "Whisker_Widget");
+    }
 
     _createNewWhiskerPad();
 
@@ -637,7 +661,7 @@ void order_whiskers_by_position(
     std::vector<int> assigned_ids(whiskers.size(), -1);
 
     for (std::size_t i = 0; i < whiskers.size(); ++i) {
-        for (auto [prev_key, prev_whisker]: previous_whiskers) {
+        for (auto const & [prev_key, prev_whisker]: previous_whiskers) {
             if (matched_previous[prev_key]) continue;
 
             float const similarity = whisker::fast_discrete_frechet_matrix(
@@ -735,7 +759,13 @@ void Whisker_Widget::_updateWhiskerPadFromSelection() {
     }
 
     if (_whisker_pad_callback_id != -1) {
-        _data_manager->getData<PointData>(_current_whisker_pad_key)->removeObserver(_whisker_pad_callback_id);
+        if (_data_manager) {
+            auto prev_point_data = _data_manager->getData<PointData>(_current_whisker_pad_key);
+            if (prev_point_data) {
+                prev_point_data->removeObserver(_whisker_pad_callback_id);
+            }
+        }
+        _whisker_pad_callback_id = -1;
     }
 
     _current_whisker_pad_key = selected_text.toStdString();

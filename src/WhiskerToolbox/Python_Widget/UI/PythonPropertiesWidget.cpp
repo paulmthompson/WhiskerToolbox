@@ -17,6 +17,7 @@
 #include "StateManagement/AppPreferences.hpp"
 
 #include <filesystem>
+#include <iostream>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -392,7 +393,11 @@ void PythonPropertiesWidget::_onClearNamespace() {
         if (_state && _state->preludeEnabled()) {
             auto const prelude = _state->autoImportPrelude();
             if (!prelude.isEmpty()) {
-                _bridge->engine().executePrelude(prelude.toStdString());
+                if (auto const res = _bridge->engine().executePrelude(prelude.toStdString());
+                    !res.success) {
+                    std::cerr << "PythonPropertiesWidget: prelude execution failed: "
+                              << res.stderr_text << std::endl;
+                }
             }
         }
 

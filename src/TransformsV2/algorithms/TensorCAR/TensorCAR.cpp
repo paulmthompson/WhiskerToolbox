@@ -25,11 +25,11 @@
 #include "Tensors/storage/TensorStorageWrapper.hpp"
 
 #pragma push_macro("CHECK")
-#include <c10/core/Device.h>  // Device, kCPU, kCUDA
-#include <torch/cuda.h> // torch::cuda::is_available
-#include <ATen/core/Tensor.h> // at::Tensor
+#include <ATen/Functions.h>// at::tensor
 #include <ATen/TensorOperators.h>
-#include <ATen/Functions.h> // at::tensor
+#include <ATen/core/Tensor.h>// at::Tensor
+#include <c10/core/Device.h> // Device, kCPU, kCUDA
+#include <torch/cuda.h>      // torch::cuda::is_available
 #pragma pop_macro("CHECK")
 #endif
 
@@ -407,26 +407,18 @@ auto tensorCAR(
     }
 }
 
+void annotateTensorCARSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "method").tooltip =
+            "Mean: arithmetic mean across channels. "
+            "Median: more robust to outlier channels (recommended).";
+    requireField(schema, "exclude_channels").tooltip =
+            "0-based channel indices to exclude from reference computation. "
+            "Excluded channels still have the reference subtracted.";
+    requireField(schema, "use_gpu").tooltip =
+            "Request CUDA GPU acceleration. When unchecked, the compute "
+            "path auto-detects the storage backend (LibTorch CPU or Armadillo CPU).";
+}
+
 }// namespace Neuralyzer::Transforms::V2::Examples
-
-
-/**
- * @brief ParameterUIHints specialization for TensorCARParams
- */
-template<>
-struct ParameterUIHints<Neuralyzer::Transforms::V2::Examples::TensorCARParams> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("method")) {
-            f->tooltip = "Mean: arithmetic mean across channels. "
-                         "Median: more robust to outlier channels (recommended).";
-        }
-        if (auto * f = schema.field("exclude_channels")) {
-            f->tooltip = "0-based channel indices to exclude from reference computation. "
-                         "Excluded channels still have the reference subtracted.";
-        }
-        if (auto * f = schema.field("use_gpu")) {
-            f->tooltip = "Request CUDA GPU acceleration. When unchecked, the compute "
-                         "path auto-detects the storage backend (LibTorch CPU or Armadillo CPU).";
-        }
-    }
-};

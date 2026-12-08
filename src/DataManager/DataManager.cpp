@@ -22,9 +22,6 @@
 #include "utils/JsonDataLoadExpansion.hpp"
 #include "utils/TableView/TableRegistry.hpp"
 
-#include "IO/formats/Binary/common/binary_loaders.hpp"              // For Time data type loading
-#include "IO/formats/CSV/digitaltimeseries/MultiColumnBinaryCSV.hpp"// For multi-column binary loading
-
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "nlohmann/json.hpp"
@@ -303,7 +300,8 @@ bool tryBatchLoadFromRegistry(
         DM_DataType data_type,
         nlohmann::json const & item,
         std::string const & name,
-        TimeKey const & registration_time_key) {
+        TimeKey const & registration_time_key,
+        std::vector<std::string> * loaded_keys = nullptr) {
 
     if (!item.contains("format")) {
         return false;
@@ -327,9 +325,9 @@ bool tryBatchLoadFromRegistry(
         }
     }
 
-    // For DigitalEvent, only use batch loading when multi_file or identifier column is specified
+    // For DigitalEvent, only use batch loading when multi_file, csv_multi, or identifier column is specified
     if (data_type == DM_DataType::DigitalEvent) {
-        bool const multi_file = item.value("multi_file", false);
+        bool const multi_file = item.value("multi_file", false) || format == "csv_multi";
         bool const has_identifier = item.contains("identifier_column") && item["identifier_column"].get<int>() >= 0;
         bool const has_label = item.contains("label_column") && item["label_column"].get<int>() >= 0;
         if (!multi_file && !has_identifier && !has_label) {
@@ -357,7 +355,7 @@ bool tryBatchLoadFromRegistry(
 
         std::string channel_name;
 
-        if (item.value("multi_file", false)) {
+        if (item.value("multi_file", false) || format == "csv_multi") {
             if (item.value("append_filename", false) && !result.name.empty()) {
                 channel_name = name + "_" + result.name;
             } else {
@@ -383,10 +381,16 @@ bool tryBatchLoadFromRegistry(
                     auto tensor_data = std::get<std::shared_ptr<TensorData>>(result.data);
                     dm->setData<TensorData>(name, tensor_data, registration_time_key);
                     recordLoadedFileSource(dm, name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(name);
+                    }
                 } else if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(result.data)) {
                     auto analog_data = std::get<std::shared_ptr<AnalogTimeSeries>>(result.data);
                     dm->setData<AnalogTimeSeries>(channel_name, analog_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -395,6 +399,9 @@ bool tryBatchLoadFromRegistry(
                     auto event_data = std::get<std::shared_ptr<DigitalEventSeries>>(result.data);
                     dm->setData<DigitalEventSeries>(channel_name, event_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -403,6 +410,9 @@ bool tryBatchLoadFromRegistry(
                     auto point_data = std::get<std::shared_ptr<PointData>>(result.data);
                     dm->setData<PointData>(channel_name, point_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -411,6 +421,9 @@ bool tryBatchLoadFromRegistry(
                     auto interval_data = std::get<std::shared_ptr<DigitalIntervalSeries>>(result.data);
                     dm->setData<DigitalIntervalSeries>(channel_name, interval_data, registration_time_key);
                     recordLoadedFileSource(dm, channel_name, file_path, item);
+                    if (loaded_keys) {
+                        loaded_keys->push_back(channel_name);
+                    }
                 }
                 break;
             }
@@ -1048,26 +1061,26 @@ std::optional<MediaTimeFallbackCandidate> selectMediaForTimeFallback(DataManager
         }
     }
     if (!video_pool.empty()) {
-        if (video_pool.size() > 1) {
-            auto const chosen = pick_best(video_pool);
+        auto const chosen = pick_best(video_pool);
+        if (video_pool.size() > 1 && chosen.has_value()) {
             spdlog::warn(
                     "ensureDefaultTimeFrameFallback: multiple video media keys found; using '{}' "
                     "({} frames) for default 'time' TimeFrame",
                     chosen->key,
                     chosen->frame_count);
         }
-        return pick_best(video_pool);
+        return chosen;
     }
 
-    if (candidates.size() > 1) {
-        auto const chosen = pick_best(candidates);
+    auto const chosen = pick_best(candidates);
+    if (candidates.size() > 1 && chosen.has_value()) {
         spdlog::warn(
                 "ensureDefaultTimeFrameFallback: multiple media keys found; using '{}' "
                 "({} frames) for default 'time' TimeFrame",
                 chosen->key,
                 chosen->frame_count);
     }
-    return pick_best(candidates);
+    return chosen;
 }
 
 }// namespace
@@ -1507,7 +1520,8 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
             continue;
         }
 
-        std::string const file_path = file_exists.value();
+        std::string const & file_path = file_exists.value();
+        std::vector<std::string> batch_loaded_keys;
 
         switch (data_type) {
             case DM_DataType::Video: {
@@ -1595,7 +1609,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                 // Use batch loading for multi-channel binary files
                 // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all channels with batch loader
                 }
 
@@ -1613,7 +1627,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
 
                 // Use batch loading for multi-series CSV files
                 // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all series with batch loader
                 }
 
@@ -1630,7 +1644,7 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
             case DM_DataType::DigitalInterval: {
 
                 // Try batch loading first for multi-column binary_state CSV files
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key)) {
+                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
                     break;// Successfully loaded all series with batch loader
                 }
 
@@ -1660,120 +1674,8 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
                     break;
                 }
 
-                if (item["format"] == "uint16") {
-
-                    int const channel = item["channel"];
-                    std::string const transition = item["transition"];
-
-                    int const header_size = item.value("header_size", 0);
-
-                    auto opts = Loader::BinaryAnalogOptions{.file_path = file_path,
-                                                            .header_size_bytes = static_cast<size_t>(header_size)};
-                    auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-                    auto digital_data = Loader::extractDigitalData(data, channel);
-                    auto events = Loader::extractEvents(digital_data, transition);
-
-                    // convert to int with std::transform
-                    std::vector<int> events_int;
-                    events_int.reserve(events.size());
-                    for (auto e: events) {
-                        events_int.push_back(static_cast<int>(e.getValue()));
-                    }
-                    std::cout << "Loaded " << events_int.size() << " events for " << name << std::endl;
-
-                    auto timeframe = std::make_shared<TimeFrame>(events_int);
-                    dm->setTime(TimeKey(name), timeframe, true);
-                }
-
-                if (item["format"] == "uint16_length") {
-
-                    int const header_size = item.value("header_size", 0);
-
-                    auto opts = Loader::BinaryAnalogOptions{.file_path = file_path,
-                                                            .header_size_bytes = static_cast<size_t>(header_size)};
-                    auto data = Loader::readBinaryFile<uint16_t>(opts);
-
-                    std::vector<int> t(data.size());
-                    std::iota(std::begin(t), std::end(t), 0);
-
-                    std::cout << "Total of " << t.size() << " timestamps for " << name << std::endl;
-
-                    auto timeframe = std::make_shared<TimeFrame>(t);
-                    dm->setTime(TimeKey(name), timeframe, true);
-                }
-
-                if (item["format"] == "filename") {
-
-                    // Get required parameters
-                    std::string const & folder_path = file_path;// file path is required argument
-                    std::string const regex_pattern = item["regex_pattern"];
-
-                    // Get optional parameters with defaults
-                    std::string const file_extension = item.value("file_extension", "");
-                    std::string const mode_str = item.value("mode", "found_values");
-                    bool const sort_ascending = item.value("sort_ascending", true);
-
-                    // Convert mode string to enum
-                    FilenameTimeFrameMode mode = FilenameTimeFrameMode::FOUND_VALUES;
-                    if (mode_str == "zero_to_max") {
-                        mode = FilenameTimeFrameMode::ZERO_TO_MAX;
-                    } else if (mode_str == "min_to_max") {
-                        mode = FilenameTimeFrameMode::MIN_TO_MAX;
-                    }
-
-                    // Create options
-                    FilenameTimeFrameOptions options;
-                    options.folder_path = folder_path;
-                    options.file_extension = file_extension;
-                    options.regex_pattern = regex_pattern;
-                    options.mode = mode;
-                    options.sort_ascending = sort_ascending;
-
-                    // Create TimeFrame from filenames
-                    auto timeframe = createTimeFrameFromFilenames(options);
-                    if (timeframe) {
-                        dm->setTime(TimeKey(name), timeframe, true);
-                        std::cout << "Created TimeFrame '" << name << "' from filenames in "
-                                  << folder_path << std::endl;
-                    } else {
-                        std::cerr << "Error: Failed to create TimeFrame from filenames for "
-                                  << name << std::endl;
-                    }
-                }
-
-                if (item["format"] == "multi_column_binary") {
-                    // Load TimeFrame from multi-column binary CSV file
-                    MultiColumnBinaryCSVTimeFrameOptions opts;
-                    opts.filepath = file_path;
-
-                    // Parse optional fields from JSON
-                    if (item.contains("header_lines_to_skip")) {
-                        opts.header_lines_to_skip = rfl::Validator<int, rfl::Minimum<0>>(
-                                item["header_lines_to_skip"].get<int>());
-                    }
-                    if (item.contains("time_column")) {
-                        opts.time_column = rfl::Validator<int, rfl::Minimum<0>>(
-                                item["time_column"].get<int>());
-                    }
-                    if (item.contains("delimiter")) {
-                        opts.delimiter = item["delimiter"].get<std::string>();
-                    }
-                    if (item.contains("sampling_rate")) {
-                        opts.sampling_rate = rfl::Validator<double, rfl::Minimum<0.0>>(
-                                item["sampling_rate"].get<double>());
-                    }
-
-                    auto timeframe = load(opts);
-                    if (timeframe) {
-                        dm->setTime(TimeKey(name), timeframe, true);
-                        std::cout << "Created TimeFrame '" << name << "' from multi-column binary CSV "
-                                  << "(sampling rate: " << opts.getSamplingRate() << " Hz)" << std::endl;
-                    } else {
-                        std::cerr << "Error: Failed to create TimeFrame from multi-column binary CSV for "
-                                  << name << std::endl;
-                    }
-                }
+                std::cerr << "Error: Failed to load TimeFrame from " << file_path
+                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
                 break;
             }
             default:
@@ -1782,10 +1684,19 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
         }
         if (item.contains("clock") && item["clock"].is_string()) {
             std::string const clock_str = item["clock"].get<std::string>();
-            bool const skip_base_key = item.contains("format") && item["format"] == "dlc_csv";
-            if (!skip_base_key && dm->getTimeKey(name) != TimeKey(clock_str)) {
-                std::cout << "Deferring clock binding for " << name << " to " << clock_str << std::endl;
-                clock_mappings[name] = clock_str;
+            if (!batch_loaded_keys.empty()) {
+                for (auto const & loaded_key: batch_loaded_keys) {
+                    if (dm->getTimeKey(loaded_key) != TimeKey(clock_str)) {
+                        std::cout << "Deferring clock binding for " << loaded_key << " to " << clock_str << std::endl;
+                        clock_mappings[loaded_key] = clock_str;
+                    }
+                }
+            } else {
+                bool const skip_base_key = item.contains("format") && item["format"] == "dlc_csv";
+                if (!skip_base_key && dm->getTimeKey(name) != TimeKey(clock_str)) {
+                    std::cout << "Deferring clock binding for " << name << " to " << clock_str << std::endl;
+                    clock_mappings[name] = clock_str;
+                }
             }
         }
 

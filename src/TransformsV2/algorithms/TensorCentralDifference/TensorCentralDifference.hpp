@@ -16,6 +16,7 @@
 #include <memory>
 
 class TensorData;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -72,6 +73,9 @@ struct TensorCentralDifferenceParams {
         TensorData const & input,
         TensorCentralDifferenceParams const & params,
         ComputeContext const & ctx) -> std::shared_ptr<TensorData>;
+
+/// @brief Annotate ParameterSchema for TensorCentralDifferenceParams UI hints.
+void annotateTensorCentralDifferenceSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2::Examples
 

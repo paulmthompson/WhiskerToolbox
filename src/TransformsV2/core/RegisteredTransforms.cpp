@@ -13,6 +13,7 @@
 #include "algorithms/LineBaseFlip/LineBaseFlip.hpp"
 #include "algorithms/LineClip/LineClip.hpp"
 #include "algorithms/LineCurvature/LineCurvature.hpp"
+#include "algorithms/LineExtend/LineExtend.hpp"
 #include "algorithms/LineLength/LineLength.hpp"
 #include "algorithms/LineMinPointDist/LineMinPointDist.hpp"
 #include "algorithms/LinePointExtraction/LinePointExtraction.hpp"
@@ -28,8 +29,8 @@
 #include "algorithms/PruneOverlappingIntervals/PruneOverlappingIntervals.hpp"
 #include "algorithms/RemoveLineOutliers/RemoveLineOutliers.hpp"
 #include "algorithms/SincInterpolation/SincInterpolation.hpp"
-#include "algorithms/SumReduction/SumReduction.hpp"
 #include "algorithms/SpikeWaveformExtraction/SpikeWaveformExtraction.hpp"
+#include "algorithms/SumReduction/SumReduction.hpp"
 #include "algorithms/SwindaleEventDetection/SwindaleEventDetection.hpp"
 #include "algorithms/Temporal/NormalizeTime.hpp"
 #include "algorithms/TensorCAR/TensorCAR.hpp"
@@ -82,6 +83,7 @@ bool const init_pipeline_factories = []() {
     registerPipelineStepFactoryFor<LineAngleParams>();
     registerPipelineStepFactoryFor<LineBaseFlipParams>();
     registerPipelineStepFactoryFor<LineClipParams>();
+    registerPipelineStepFactoryFor<LineExtendParams>();
     registerPipelineStepFactoryFor<LineCurvatureParams>();
     registerPipelineStepFactoryFor<LineLengthParams>();
     registerPipelineStepFactoryFor<LineMinPointDistParams>();
@@ -441,6 +443,32 @@ auto const register_line_clip = RegisterBinaryTransform<
                 .input_type_name = "std::tuple<Line2D, Line2D>",
                 .output_type_name = "Line2D",
                 .params_type_name = "LineClipParams",
+                .is_expensive = false,
+                .is_deterministic = true,
+                .supports_cancellation = false,
+        });
+
+// Register LineExtendTransform (Binary - takes two Line2D inputs)
+auto const register_line_extend = RegisterBinaryTransform<
+        Line2D,
+        Line2D,
+        Line2D,
+        LineExtendParams>(
+        "ExtendLineAtReference",
+        extendLineAtReference,
+        TransformMetadata{
+                .name = "ExtendLineAtReference",
+                .description = "Extend a line along a smoothed tangent until it intersects a reference line",
+                .category = "Geometry",
+                .input_type = typeid(std::tuple<Line2D, Line2D>),
+                .output_type = typeid(Line2D),
+                .params_type = typeid(LineExtendParams),
+                .is_multi_input = true,
+                .input_arity = 2,
+                .lineage_type = TransformLineageType::OneToOneByTime,
+                .input_type_name = "std::tuple<Line2D, Line2D>",
+                .output_type_name = "Line2D",
+                .params_type_name = "LineExtendParams",
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = false,
@@ -855,6 +883,7 @@ auto const register_spike_waveform_extraction = RegisterBinaryContainerTransform
         ContainerTransformMetadata{
                 .description = "Extract spatio-temporal multichannel waveform snippets for detected spike events",
                 .category = "Electrophysiology",
+                .annotate_schema = annotateSpikeWaveformExtractionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -925,6 +954,7 @@ auto const register_tensor_car = RegisterContainerTransform<TensorData, TensorDa
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorCARParams",
+                .annotate_schema = annotateTensorCARSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -939,6 +969,7 @@ auto const register_tensor_whitening = RegisterContainerTransform<TensorData, Te
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorWhiteningParams",
+                .annotate_schema = annotateTensorWhiteningSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -953,6 +984,7 @@ auto const register_tensor_central_difference = RegisterContainerTransform<Tenso
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorCentralDifferenceParams",
+                .annotate_schema = annotateTensorCentralDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -967,6 +999,7 @@ auto const register_tensor_temporal_neighbors = RegisterContainerTransform<Tenso
                 .input_type_name = "TensorData",
                 .output_type_name = "TensorData",
                 .params_type_name = "TensorTemporalNeighborParams",
+                .annotate_schema = annotateTensorTemporalNeighborsSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -981,6 +1014,7 @@ auto const register_analog_difference = RegisterContainerTransform<
                 .input_type_name = "AnalogTimeSeries",
                 .output_type_name = "AnalogTimeSeries",
                 .params_type_name = "AnalogDifferenceParams",
+                .annotate_schema = annotateAnalogDifferenceSchema,
                 .is_expensive = false,
                 .is_deterministic = true,
                 .supports_cancellation = true});
@@ -1079,6 +1113,7 @@ auto const register_swindale_event_detection = RegisterContainerTransform<
                 .input_type_name = "TensorData",
                 .output_type_name = "DigitalEventSeries",
                 .params_type_name = "SwindaleEventDetectionParams",
+                .annotate_schema = annotateSwindaleEventDetectionSchema,
                 .is_expensive = true,
                 .is_deterministic = true,
                 .supports_cancellation = true});

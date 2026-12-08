@@ -78,12 +78,7 @@ bool TableRegistry::setTableView(std::string const & table_id, std::shared_ptr<T
     }
     _table_views[table_id] = std::move(table_view);
     if (auto view = _table_views[table_id]) {
-        auto column_names = view->getColumnNames();
-        std::vector<std::string> qt_column_names;
-        for (auto const & name: column_names) {
-            qt_column_names.push_back(name);
-        }
-        _table_info[table_id].columnNames = qt_column_names;
+        _table_info[table_id].columnNames = view->getColumnNames();
     }
     std::cout << "Set TableView for table: " << table_id << std::endl;
     notify(TableEventType::DataChanged, table_id);
@@ -183,12 +178,7 @@ bool TableRegistry::storeBuiltTable(std::string const & table_id, std::unique_pt
     }
     _table_views[table_id] = std::shared_ptr<TableView>(table_view.release());
     if (auto view = _table_views[table_id]) {
-        auto column_names = view->getColumnNames();
-        std::vector<std::string> qt_column_names;
-        for (auto const & name: column_names) {
-            qt_column_names.push_back(name);
-        }
-        _table_info[table_id].columnNames = qt_column_names;
+        _table_info[table_id].columnNames = view->getColumnNames();
     }
     std::cout << "Stored built table for: " << table_id << std::endl;
     notify(TableEventType::DataChanged, table_id);
@@ -234,12 +224,7 @@ bool TableRegistry::addTableColumnWithTypeInfo(std::string const & table_id, Col
 }
 
 std::vector<std::string> TableRegistry::getAvailableComputersForDataSource(std::string const & /*row_selector_type*/, std::string const & /*data_source_name*/) const {
-    std::vector<std::string> computers;
-    auto all_computer_names = _computer_registry->getAllComputerNames();
-    for (auto const & name: all_computer_names) {
-        computers.push_back(name);
-    }
-    return computers;
+    return _computer_registry->getAllComputerNames();
 }
 
 std::tuple<std::string, bool, std::string> TableRegistry::getComputerTypeInfo(std::string const & computer_name) const {

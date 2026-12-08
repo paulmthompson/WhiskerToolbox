@@ -139,7 +139,7 @@ double MultichannelTemplateRealigner::findOptimalSubSampleShift(
     // Fine continuous search within +/- 1.0 sample of best discrete shift
     double const step = 1.0 / static_cast<double>(sub_divisions);
     double const start_shift = static_cast<double>(best_discrete) - 1.0;
-    double const end_shift = static_cast<double>(best_discrete) + 1.0;
+    int const total_steps = 2 * sub_divisions;
 
     int const w_pre = tmpl.w_pre;
     int const w_post = tmpl.w_post;
@@ -149,7 +149,8 @@ double MultichannelTemplateRealigner::findOptimalSubSampleShift(
     double best_continuous_shift = static_cast<double>(best_discrete);
     double max_score = -std::numeric_limits<double>::infinity();
 
-    for (double shift = start_shift; shift <= end_shift; shift += step) {
+    for (int step_idx = 0; step_idx <= total_steps; ++step_idx) {
+        double const shift = start_shift + static_cast<double>(step_idx) * step;
         double sum_dot = 0.0;
         bool valid = true;
 

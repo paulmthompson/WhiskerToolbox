@@ -8,6 +8,8 @@
 
 #include "ProcessingStep.hpp"
 
+#include "ParameterSchema/ExtractParameterSchema.hpp"
+
 #include <rfl/json.hpp>
 #include <string>
 #include <vector>
@@ -54,8 +56,12 @@ struct RegisterStep {
     RegisterStep(
             std::string display_name,
             std::string chain_key,
-            std::function<void(cv::Mat &, Params const &)> typed_apply) {
-        auto schema = extractParameterSchema<Params>();
+            std::function<void(cv::Mat &, Params const &)> typed_apply,
+            std::function<void(ParameterSchema &)> annotate_schema = {}) {
+        auto schema = annotate_schema
+                              ? parameter_schema::detail::extractParameterSchema<Params>(annotate_schema)
+                              : parameter_schema::detail::extractParameterSchema<Params>(
+                                        parameter_schema::detail::NoUIHints);
 
         ProcessingStep step;
         step.display_name = std::move(display_name);

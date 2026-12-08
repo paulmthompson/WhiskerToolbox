@@ -25,7 +25,7 @@
 #include "DataInspector_Widget/Inspectors/BaseInspector.hpp"
 #include "TensorDesign/TensorColumnViews.hpp"
 
-class CSVTensorSaver_Widget;
+class GenericDataSaver_Widget;
 class QComboBox;
 class QLineEdit;
 class QPushButton;
@@ -66,6 +66,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -141,21 +142,9 @@ private:
     void _assignCallbacks();
     void _updateSectionVisibility();
 
-    /**
-     * @brief Generate filename for export based on active key
-     * @return Filename with .csv extension
-     */
-    [[nodiscard]] std::string _generateFilename() const;
-
-    /**
-     * @brief Update the filename line edit based on active key
-     */
-    void _updateFilename();
-
     TensorDesigner * _designer{nullptr};
     Section * _export_section{nullptr};
-    QLineEdit * _filename_edit{nullptr};
-    CSVTensorSaver_Widget * _csv_saver_widget{nullptr};
+    GenericDataSaver_Widget * _saver_widget{nullptr};
 
     Section * _column_views_section{nullptr};
     QLineEdit * _view_prefix_edit{nullptr};

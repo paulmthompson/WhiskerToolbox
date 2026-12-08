@@ -1,0 +1,26 @@
+---
+title: "ExportLoadConfigDialog"
+format: html
+---
+
+## Overview
+
+`ExportLoadConfigDialog` (`src/WhiskerToolbox/DataImport_Widget/ExportLoadConfigDialog.hpp`, `src/WhiskerToolbox/DataImport_Widget/ExportLoadConfigDialog.cpp`) is a modal Qt dialog that lets users export a clean, portable JSON load configuration from datasets imported interactively during a GUI session.
+
+It is a thin UI shell over the Qt-free [LoadConfigBuilder](../Commands/IO/LoadConfigBuilder.qmd) library.
+
+## UI Structure
+
+1. **Loaded Items Checklist (`QTableWidget`):**
+   - Populated via `commands::extractLoadConfigItems(*recorder, data_manager)` (topologically sorted `TimeFrame` → `UpsampleTimeFrame` → data objects, deduplicated, and reconciled with live `DataManager` state).
+   - Displays `[✓] Key` (annotated with `[batch]` / `[scaled]` badges), `Type`, `Format`, `Clock`, and `Source` (with full path tooltip), plus **Select All** / **Select None** controls and an empty-state message when nothing has been imported yet.
+2. **Export Options (`QFormLayout`):**
+   - Optional configuration **Name**.
+   - **Path Mode:**
+     - *Relative to saved JSON file* (`RelativeToOutputFile`, default)
+     - *Template variable (`${session_dir}`)* (`ParameterizeCommonRoot`) — shows an editable variable name and live detected common root directory from `commands::findCommonParentDir()`
+     - *Absolute paths* (`Absolute`)
+   - **Output File** path with `AppFileDialog::getSaveFileName` (`"export_load_config"` session ID), defaulting to `<common_dir>/session_load.json` when a common root directory is detected.
+3. **Live JSON Preview (`QPlainTextEdit`):**
+   - Monospace read-only preview updated live via `commands::buildLoadConfigSequence()` + `commands::serializeLoadConfigJson()`.
+   - **Copy JSON**, **Save JSON** (atomic write via `QSaveFile`), and **Cancel** buttons.

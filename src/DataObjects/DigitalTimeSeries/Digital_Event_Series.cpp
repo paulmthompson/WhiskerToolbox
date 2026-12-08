@@ -244,7 +244,7 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
     }
 
     // Create view storage referencing the shared source (no copy!)
-    auto view_storage = ViewDigitalEventStorage{shared_storage};
+    auto view_storage = ViewDigitalEventStorage{std::move(shared_storage)};
     view_storage.filterByTimeRange(start, end);
 
     auto result = std::make_shared<DigitalEventSeries>();
@@ -267,7 +267,7 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
     }
 
     // Create view storage referencing the shared source (no copy!)
-    auto view_storage = ViewDigitalEventStorage{shared_storage};
+    auto view_storage = ViewDigitalEventStorage{std::move(shared_storage)};
     view_storage.filterByEntityIds(entity_ids);
 
     auto result = std::make_shared<DigitalEventSeries>();

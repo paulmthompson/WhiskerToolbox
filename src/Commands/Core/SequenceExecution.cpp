@@ -13,9 +13,117 @@
 
 #include "DataManager/Commands/MutationGuard.hpp"
 
+#include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
+#include <utility>
+#include <vector>
 
 namespace commands {
+
+namespace {
+
+[[nodiscard]] bool hasTemplatePlaceholder(std::string const & value) {
+    return value.find("${") != std::string::npos;
+}
+
+void transformCommandPathFields(nlohmann::json & root_params,
+                                std::string const & root_command_name,
+                                std::filesystem::path const & base_dir,
+                                bool make_relative) {
+    struct Entry {
+        nlohmann::json * params;
+        std::string command_name;
+    };
+
+    std::vector<Entry> worklist;
+    worklist.push_back(Entry{.params = &root_params, .command_name = root_command_name});
+
+    while (!worklist.empty()) {
+        auto current = std::move(worklist.back());
+        worklist.pop_back();
+
+        auto & cmd_obj = *current.params;
+        if (!cmd_obj.is_object()) {
+            continue;
+        }
+
+        auto transformKey = [&](char const * key) {
+            if (!cmd_obj.contains(key) || !cmd_obj[key].is_string()) {
+                return;
+            }
+            auto const raw = cmd_obj[key].get<std::string>();
+            if (raw.empty() || hasTemplatePlaceholder(raw)) {
+                return;
+            }
+
+            std::filesystem::path const p(raw);
+            if (make_relative) {
+                if (!p.is_absolute()) {
+                    return;
+                }
+                auto const norm_base = std::filesystem::absolute(base_dir).lexically_normal();
+                auto const norm_p = p.lexically_normal();
+                auto const rel = norm_p.lexically_relative(norm_base);
+                if (!rel.empty()) {
+                    auto const rel_str = rel.generic_string();
+                    if (!rel_str.starts_with("..")) {
+                        cmd_obj[key] = rel_str;
+                    }
+                }
+            } else {
+                if (!p.is_absolute()) {
+                    cmd_obj[key] = (base_dir / p).lexically_normal().string();
+                }
+            }
+        };
+
+        if (current.command_name == "LoadData") {
+            transformKey("filepath");
+        } else if (current.command_name == "SaveData") {
+            transformKey("path");
+        } else if (current.command_name == "ForEachKey" && cmd_obj.contains("commands") &&
+                   cmd_obj["commands"].is_array()) {
+            for (auto & sub: cmd_obj["commands"]) {
+                if (sub.is_object() && sub.contains("command_name") &&
+                    sub["command_name"].is_string() && sub.contains("parameters") &&
+                    sub["parameters"].is_object()) {
+                    worklist.push_back(Entry{
+                            .params = &sub["parameters"],
+                            .command_name = sub["command_name"].get<std::string>(),
+                    });
+                }
+            }
+        }
+    }
+}
+
+CommandSequenceDescriptor transformSequencePaths(CommandSequenceDescriptor const & seq,
+                                                 std::filesystem::path const & base_dir,
+                                                 bool make_relative) {
+    if (base_dir.empty()) {
+        return seq;
+    }
+
+    CommandSequenceDescriptor out = seq;
+    for (auto & desc: out.commands) {
+        if (!desc.parameters.has_value()) {
+            continue;
+        }
+        auto const json_str = rfl::json::write(desc.parameters.value());
+        auto parsed = nlohmann::json::parse(json_str, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object()) {
+            continue;
+        }
+        transformCommandPathFields(parsed, desc.command_name, base_dir, make_relative);
+        auto updated = rfl::json::read<rfl::Generic>(parsed.dump());
+        if (updated) {
+            desc.parameters = std::move(updated.value());
+        }
+    }
+    return out;
+}
+
+}// namespace
 
 SequenceResult executeSequence(
         CommandSequenceDescriptor const & seq,
@@ -29,7 +137,7 @@ SequenceResult executeSequence(
     SequenceResult seq_result;
     std::vector<std::string> all_affected_keys;
 
-    for (int i = 0; i < static_cast<int>(seq.commands.size()); ++i) {
+    for (int i = 0; std::cmp_less(i, seq.commands.size()); ++i) {
         auto const & desc = seq.commands[static_cast<size_t>(i)];
 
         // Resolve parameters with two-pass variable substitution
@@ -144,6 +252,18 @@ CommandResult executeSingleCommand(
 
     auto seq_result = executeSequence(seq, ctx);
     return seq_result.result;
+}
+
+CommandSequenceDescriptor resolveSequenceRelativePaths(
+        CommandSequenceDescriptor const & seq,
+        std::filesystem::path const & base_dir) {
+    return transformSequencePaths(seq, base_dir, /*make_relative=*/false);
+}
+
+CommandSequenceDescriptor relativizeSequencePaths(
+        CommandSequenceDescriptor const & seq,
+        std::filesystem::path const & base_dir) {
+    return transformSequencePaths(seq, base_dir, /*make_relative=*/true);
 }
 
 }// namespace commands

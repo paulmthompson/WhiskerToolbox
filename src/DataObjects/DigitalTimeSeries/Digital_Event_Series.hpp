@@ -413,7 +413,7 @@ public:
      * 
      * @param time_frame The time frame to set
      */
-    void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) { _time_frame = time_frame; }
+    void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) { _time_frame = std::move(time_frame); }
 
     /**
      * @brief Get the time frame

@@ -76,7 +76,7 @@ public:
      * @see AnalogTimeSeries(std::vector<float> analog_vector, size_t num_samples) 
      * for a constructor that takes a vector of floats that are consecutive samples
      */
-    explicit AnalogTimeSeries(std::map<int, float> analog_map);
+    explicit AnalogTimeSeries(std::map<int, float> const & analog_map);
 
     /**
      * @brief Constructor for AnalogTimeSeries from a vector of floats and a number of samples
@@ -640,7 +640,7 @@ public:
      * 
      * @param time_frame The time frame to set
      */
-    void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) { _time_frame = time_frame; }
+    void setTimeFrame(std::shared_ptr<TimeFrame> time_frame) { _time_frame = std::move(time_frame); }
 
     /**
      * @brief Get the time frame

@@ -111,9 +111,7 @@ template<ViewStateBoundsLike ViewState>
             (before.y_bounds != after.y_bounds);
 
     if (horizontal_changed) {
-        mask = static_cast<ViewAxisRefresh>(
-                static_cast<std::uint8_t>(mask) |
-                static_cast<std::uint8_t>(ViewAxisRefresh::Horizontal));
+        mask = ViewAxisRefresh::Horizontal;
     }
     if (vertical_changed) {
         mask = static_cast<ViewAxisRefresh>(

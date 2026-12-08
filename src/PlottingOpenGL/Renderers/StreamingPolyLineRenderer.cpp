@@ -19,7 +19,7 @@ StreamingPolyLineRenderer::StreamingPolyLineRenderer(std::string shader_base_pat
 }
 
 StreamingPolyLineRenderer::~StreamingPolyLineRenderer() {
-    cleanup();
+    StreamingPolyLineRenderer::cleanup();
 }
 
 bool StreamingPolyLineRenderer::initialize() {
@@ -73,7 +73,7 @@ void StreamingPolyLineRenderer::cleanup() {
     m_gpu_buffer_capacity = 0;
     m_vbo_vertex_offset = 0;
     m_initialized = false;
-    clearData();
+    StreamingPolyLineRenderer::clearData();
 }
 
 bool StreamingPolyLineRenderer::isInitialized() const {

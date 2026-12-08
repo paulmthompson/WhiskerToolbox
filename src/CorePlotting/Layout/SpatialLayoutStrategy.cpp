@@ -106,10 +106,6 @@ SpatialTransform SpatialLayoutStrategy::computeFitTransform(
     transform.x_scale = uniform_scale;
     transform.y_scale = uniform_scale;
     
-    // Compute offsets to center the data in the viewport
-    float const scaled_data_width = data_width * uniform_scale;
-    float const scaled_data_height = data_height * uniform_scale;
-    
     // Center of data after scaling (relative to data origin)
     float const data_center_x = data_bounds.min_x + data_width / 2.0f;
     float const data_center_y = data_bounds.min_y + data_height / 2.0f;

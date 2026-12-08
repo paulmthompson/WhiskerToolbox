@@ -92,13 +92,13 @@ public:
      * @brief Construct with custom configuration
      */
     explicit RectangleInteractionController(RectangleInteractionConfig config)
-        : _config(std::move(config)) {}
+        : _config(config) {}
 
     /**
      * @brief Set configuration
      */
     void setConfig(RectangleInteractionConfig config) {
-        _config = std::move(config);
+        _config = config;
     }
 
     /**

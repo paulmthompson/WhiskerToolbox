@@ -49,7 +49,7 @@ TEST_CASE("Image struct construction and basic operations", "[Image][constructio
         REQUIRE(img.data[3] == 40);
         
         // Original data should be moved (empty)
-        REQUIRE(data.empty());
+        REQUIRE(data.empty());// NOLINT(bugprone-use-after-move)
     }
     
     SECTION("constructor with size only (zero-initialized)") {

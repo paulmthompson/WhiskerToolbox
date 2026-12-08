@@ -20,21 +20,25 @@ All code lives in the `commands` namespace with no Qt dependency.
 
 ```cpp
 struct LoadDataParams {
-    std::string data_key;                       // Key to store in DataManager
-    std::string data_type;                      // e.g., "PointData", "LineData"
-    std::string filepath;                       // Input file path
-    std::string format;                         // e.g., "csv", "capnproto"
+    std::string data_key;                       // Key to store in DataManager (or TimeKey for TimeFrame)
+    std::string data_type;                      // e.g., "PointData", "LineData", "TimeFrame"
+    std::string filepath;                       // Input file or directory path
+    std::string format;                         // e.g., "csv", "capnproto", "binary"
     std::optional<rfl::Generic> format_options; // Format-specific options (optional)
+    std::optional<std::string> time_key;        // Target TimeKey in DataManager (defaults to "time")
+    std::optional<bool> overwrite;              // Overwrite existing TimeFrame when data_type == "TimeFrame" (default: true)
 };
 ```
 
 | Field | Description |
 |-------|-------------|
-| `data_key` | Key under which the loaded data will be stored in `DataManager` |
-| `data_type` | Data type string — one of `"PointData"`, `"LineData"`, `"MaskData"`, `"AnalogTimeSeries"`, `"DigitalEventSeries"`, `"DigitalIntervalSeries"`, `"TensorData"` |
-| `filepath` | Path to the input file to load |
-| `format` | Format identifier matching a registered `IFormatLoader` (e.g., `"csv"`, `"capnproto"`) |
+| `data_key` | Key under which the loaded data will be stored in `DataManager` (for batch loads, acts as prefix for `<data_key>_<name>` / `<data_key>_tensor`; for `"TimeFrame"`, becomes the `TimeKey`) |
+| `data_type` | Data type string — one of `"PointData"`, `"LineData"`, `"MaskData"`, `"AnalogTimeSeries"`, `"DigitalEventSeries"`, `"DigitalIntervalSeries"`, `"TensorData"`, `"TimeFrame"` |
+| `filepath` | Path to the input file or directory to load |
+| `format` | Format identifier matching a registered `IFormatLoader` (e.g., `"csv"`, `"capnproto"`, `"binary"`, `"hdf5"`) |
 | `format_options` | Optional JSON object with format-specific loader options |
+| `time_key` | Optional `TimeKey` name associating the loaded data with a `TimeFrame` in `DataManager` (defaults to `"time"`; ignored when `data_type` is `"TimeFrame"`) |
+| `overwrite` | Optional overwrite flag for `"TimeFrame"` registration via `DataManager::setTime()` (defaults to `true`) |
 
 ## Supported Types
 
@@ -50,17 +54,23 @@ Any data type registered in the `LoaderRegistry`:
 
 ## Undo
 
-Undoable. `undo()` calls `DataManager::deleteData(data_key)` to remove the loaded data.
+Undoable.
+
+- For standard single or batch data objects, `undo()` deletes every key registered during `execute()` via `DataManager::deleteData()`.
+- For `data_type == "TimeFrame"`, `undo()` restores the previously registered `TimeFrame` (if one existed) or calls `DataManager::removeTime()`.
 
 ## Execution Flow
 
-1. Map `data_type` string to `DM_DataType` enum via an internal lookup.
-2. Convert `format_options` (if present) from `rfl::Generic` to `nlohmann::json`.
-3. Dispatch through `LoaderRegistry::getInstance().tryLoad()`.
-4. Convert the `LoadedDataVariant` in the result to a `DataTypeVariant`.
-5. Store in `DataManager` under `data_key` via `setData()`.
-6. Record source lineage with `FileOrigin` metadata on the session `LineageRegistry`.
-7. Return `CommandResult::ok({data_key})` on success with the data key as an affected key.
+1. Map `data_type` string to `DM_DataType` enum via an internal lookup (including `"TimeFrame"` → `DM_DataType::Time`).
+2. Convert `format_options` (if present) from `rfl::Generic` to `nlohmann::json` (defaulting to an empty JSON object `{}`).
+3. If `LoaderRegistry::isBatchLoadingSupported()` is true for `(format, io_type)` (and `io_type != DM_DataType::Time`), dispatch through `tryLoadBatch()`:
+   - A single non-`"__tensor__"` result is stored directly under `data_key`.
+   - Multi-item batches store `"__tensor__"` as `<data_key>_tensor` (recording `FileOrigin` with type `"TensorData"`) and named items as `<data_key>_<name>`.
+4. Otherwise dispatch through `LoaderRegistry::getInstance().tryLoad()`:
+   - For `DM_DataType::Time`, register via `DataManager::setTime(TimeKey(data_key), tf, overwrite)`.
+   - For all other data types, convert `LoadedDataVariant` to `DataTypeVariant` and store under `data_key` with `TimeKey(time_key.value_or("time"))`.
+5. Record source lineage with `FileOrigin` metadata on the session `LineageRegistry` for each stored data key.
+6. Return `CommandResult::ok(affected_keys)` with all created keys.
 
 The recorded `FileOrigin` stores the resolved path, format, data type, and serialized command parameters. Data inspector save handlers use this metadata to default a matching save format back to the original load file.
 

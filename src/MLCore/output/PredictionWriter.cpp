@@ -73,40 +73,36 @@ std::shared_ptr<DigitalIntervalSeries> buildIntervalsForClass(
         std::size_t class_index) {
     auto series = std::make_shared<DigitalIntervalSeries>();
 
-    std::optional<int64_t> interval_start;
-    std::optional<int64_t> interval_end;
+    std::optional<TimeFrameInterval> current_interval;
 
     for (std::size_t j = 0; j < predictions.n_elem; ++j) {
         if (predictions[j] != class_index) {
             // Flush any open interval
-            if (interval_start.has_value()) {
-                series->addEvent(TimeFrameInterval{TimeFrameIndex{*interval_start}, TimeFrameIndex{*interval_end}});
-                interval_start.reset();
-                interval_end.reset();
+            if (current_interval.has_value()) {
+                series->addEvent(*current_interval);
+                current_interval.reset();
             }
             continue;
         }
 
-        int64_t t = times[j].getValue();
+        TimeFrameIndex const t = times[j];
 
-        if (!interval_start.has_value()) {
+        if (!current_interval.has_value()) {
             // Start a new interval
-            interval_start = t;
-            interval_end = t;
-        } else if (t == *interval_end + 1) {
+            current_interval = TimeFrameInterval{t, t};
+        } else if (t.getValue() == current_interval->end.getValue() + 1) {
             // Extend current interval (contiguous)
-            interval_end = t;
+            current_interval->end = t;
         } else {
             // Gap — flush and start new
-            series->addEvent(TimeFrameInterval{TimeFrameIndex{*interval_start}, TimeFrameIndex{*interval_end}});
-            interval_start = t;
-            interval_end = t;
+            series->addEvent(*current_interval);
+            current_interval = TimeFrameInterval{t, t};
         }
     }
 
     // Flush final interval
-    if (interval_start.has_value()) {
-        series->addEvent(TimeFrameInterval{TimeFrameIndex{*interval_start}, TimeFrameIndex{*interval_end}});
+    if (current_interval.has_value()) {
+        series->addEvent(*current_interval);
     }
 
     return series;

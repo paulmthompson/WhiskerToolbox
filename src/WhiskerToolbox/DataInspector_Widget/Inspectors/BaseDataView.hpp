@@ -24,21 +24,23 @@
 
 #include "IDataView.hpp"
 
-#include "TimeFrame/TimeFrame.hpp"  // For TimePosition
+#include "TimeFrame/TimeFrame.hpp"// For TimePosition
 
 #include <QWidget>
 
 #include <memory>
 #include <string>
+#include <type_traits>
+#include <variant>
 
 class DataManager;
-class DataInspectorState;
 
 /**
  * @brief Base implementation for type-specific data view widgets
  * 
  * Provides common infrastructure for all view widgets including
- * DataManager access and frame selection signaling.
+ * optional DataManager access, detached data-object mode, and
+ * frame selection signaling.
  */
 class BaseDataView : public QWidget, public IDataView {
     Q_OBJECT
@@ -46,12 +48,12 @@ class BaseDataView : public QWidget, public IDataView {
 public:
     /**
      * @brief Construct the base data view
-     * @param data_manager Shared DataManager for data access
+     * @param data_manager Optional shared DataManager for key-backed access (may be nullptr for detached previews)
      * @param parent Parent widget
      */
     explicit BaseDataView(
-        std::shared_ptr<DataManager> data_manager,
-        QWidget * parent = nullptr);
+            std::shared_ptr<DataManager> data_manager = nullptr,
+            QWidget * parent = nullptr);
 
     ~BaseDataView() override;
 
@@ -60,26 +62,39 @@ public:
     // =========================================================================
 
     /**
-     * @brief Get the current active data key
-     * @return The currently displayed data key
+     * @brief Get the current active DataManager key
+     * @return The currently displayed key, or empty string when detached/unset
      */
     [[nodiscard]] std::string getActiveKey() const override { return _active_key; }
 
-    // =========================================================================
-    // State Access
-    // =========================================================================
+    /**
+     * @brief Check whether this view is currently displaying a detached data object
+     */
+    [[nodiscard]] bool isDetached() const override { return _is_detached; }
 
     /**
-     * @brief Set the DataInspectorState for time position access
-     * @param state Shared state pointer (can be nullptr)
+     * @brief Get the display label for the currently shown data (key name or detached label)
      */
-    void setState(std::shared_ptr<DataInspectorState> state);
+    [[nodiscard]] std::string const & displayLabel() const { return _display_label; }
 
     /**
-     * @brief Get the DataInspectorState
-     * @return Shared state pointer, or nullptr if not set
+     * @brief Convenience wrapper converting any compatible std::variant (such as
+     *        LoadedDataVariant or DataTypeVariant) into DataViewObjectVariant.
      */
-    [[nodiscard]] std::shared_ptr<DataInspectorState> state() const { return _state; }
+    template<typename... Ts>
+    void setDataObjectFromVariant(std::variant<Ts...> const & variant,
+                                  std::string const & label = {}) {
+        std::visit(
+                [this, &label](auto const & ptr) {
+                    using PtrT = std::decay_t<decltype(ptr)>;
+                    if constexpr (std::is_constructible_v<DataViewObjectVariant, PtrT>) {
+                        setDataObject(DataViewObjectVariant{ptr}, label);
+                    } else {
+                        setDataObject(std::monostate{}, label);
+                    }
+                },
+                variant);
+    }
 
 signals:
     /**
@@ -93,16 +108,17 @@ signals:
 
 protected:
     /**
-     * @brief Get the DataManager
-     * @return Shared pointer to DataManager
+     * @brief Get the DataManager (may be nullptr in detached preview mode)
+     * @return Shared pointer to DataManager, or nullptr
      */
     [[nodiscard]] std::shared_ptr<DataManager> dataManager() const { return _data_manager; }
 
     std::string _active_key;
+    std::string _display_label;
+    bool _is_detached{false};
 
 private:
     std::shared_ptr<DataManager> _data_manager;
-    std::shared_ptr<DataInspectorState> _state;
 };
 
-#endif // BASE_DATA_VIEW_HPP
+#endif// BASE_DATA_VIEW_HPP

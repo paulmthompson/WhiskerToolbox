@@ -439,7 +439,7 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     }
 
     // Create view from shared owning storage (no data copy)
-    ViewDigitalIntervalStorage view{shared_owning};
+    ViewDigitalIntervalStorage view{std::move(shared_owning)};
     view.filterByOverlappingRange(start, end);
 
     auto result = std::make_shared<DigitalIntervalSeries>();
@@ -473,7 +473,7 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     }
 
     // Create view from shared owning storage (no data copy)
-    ViewDigitalIntervalStorage view{shared_owning};
+    ViewDigitalIntervalStorage view{std::move(shared_owning)};
     view.filterByEntityIds(entity_ids);
     result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
 

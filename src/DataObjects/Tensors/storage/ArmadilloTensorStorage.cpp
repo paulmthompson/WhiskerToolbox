@@ -308,7 +308,7 @@ std::vector<float> ArmadilloTensorStorage::sliceAlongAxisImpl(
                             "ArmadilloTensorStorage::sliceAlongAxis: slice index " +
                             std::to_string(index) + " >= n_slices " + std::to_string(d.n_slices));
                 }
-                arma::fmat slice_mat = d.slice(index);
+                arma::fmat const & slice_mat = d.slice(index);
                 std::vector<float> result;
                 result.reserve(slice_mat.n_rows * slice_mat.n_cols);
                 for (std::size_t r = 0; r < slice_mat.n_rows; ++r) {

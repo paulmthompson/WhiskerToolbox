@@ -10,6 +10,7 @@
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
 
 #include <iostream>
+#include <utility>
 
 namespace {
 
@@ -38,26 +39,43 @@ void EventTableModel::setEvents(DigitalEventSeries const * event_data) {
     if (event_data) {
         auto time_frame = event_data->getTimeFrame();
 
-        for (auto const & event_with_id: event_data->view()) {
-            QString group_name = "No Group";
-            EntityId const eid = event_with_id.id();
-
+        auto lookupGroupName = [this](EntityId eid) -> QString {
             if (_group_manager && eid != EntityId(0)) {
                 int const group_id = _group_manager->getEntityGroup(eid);
                 if (group_id != -1) {
                     auto group = _group_manager->getGroup(group_id);
                     if (group.has_value()) {
-                        group_name = group->name;
+                        return group->name;
                     }
                 }
             }
+            return QStringLiteral("No Group");
+        };
 
-            TimeFrameIndex const event_index =
-                    time_frame->getIndexAtTime(event_with_id.time(), false);
-            _all_data.push_back(EventTableRow{
-                    .time = event_index,
-                    .entity_id = eid,
-                    .group_name = group_name});
+        if (time_frame) {
+            for (auto const & event_with_id: event_data->view()) {
+                EntityId const eid = event_with_id.id();
+                TimeFrameIndex const event_index =
+                        time_frame->getIndexAtTime(event_with_id.time(), false);
+                _all_data.push_back(EventTableRow{
+                        .time = event_index,
+                        .entity_id = eid,
+                        .group_name = lookupGroupName(eid)});
+            }
+        } else {
+            // Detached / preview series without an attached TimeFrame: read raw stored indices
+            _all_data.reserve(event_data->size());
+            for (size_t i = 0; i < event_data->size(); ++i) {
+                EntityId const eid = event_data->getStoredEntityId(i);
+                TimeFrameIndex const event_index =
+                        event_data->storesRelativeTimes()
+                                ? TimeFrameIndex(event_data->getStoredRelativeEvent(i).getValue())
+                                : event_data->getStoredEvent(i);
+                _all_data.push_back(EventTableRow{
+                        .time = event_index,
+                        .entity_id = eid,
+                        .group_name = lookupGroupName(eid)});
+            }
         }
     }
 
@@ -139,15 +157,15 @@ Qt::ItemFlags EventTableModel::flags(QModelIndex const & index) const {
 }
 
 EventTableRow EventTableModel::getRowData(int row) const {
-    if (row >= 0 && row < static_cast<int>(_display_data.size())) {
-        return _display_data[row];
+    if (row >= 0 && std::cmp_less(row, _display_data.size())) {
+        return _display_data[static_cast<size_t>(row)];
     }
-    return EventTableRow{TimeFrameIndex(-1), EntityId(0), "Invalid"};
+    return EventTableRow{.time = TimeFrameIndex(-1), .entity_id = EntityId(0), .group_name = "Invalid"};
 }
 
 TimeFrameIndex EventTableModel::getEvent(int row) const {
-    if (row >= 0 && row < static_cast<int>(_display_data.size())) {
-        return _display_data[row].time;
+    if (row >= 0 && std::cmp_less(row, _display_data.size())) {
+        return _display_data[static_cast<size_t>(row)].time;
     }
     return TimeFrameIndex(-1);
 }

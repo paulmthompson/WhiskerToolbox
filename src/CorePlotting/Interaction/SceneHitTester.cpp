@@ -63,7 +63,7 @@ HitTestResult SceneHitTester::queryQuadTree(
         float const abs_x = static_cast<float>(
                 static_cast<double>(nearest->x) + static_cast<double>(scene.time_axis_origin_master_absolute.getValue()));
         return HitTestResult::eventHit(
-                series_key,
+                std::move(series_key),
                 nearest->data,// QuadTree<EntityId> stores EntityId in .data
                 dist,
                 abs_x,

@@ -18,13 +18,6 @@
 
 #include <algorithm>
 
-// Ensure HDF5Explorer registration is linked when HDF5 is enabled
-#ifdef ENABLE_HDF5
-#include "HDF5Explorer_Widget/HDF5ExplorerRegistration.hpp"
-#endif
-
-#include "FileExplorer_Widgets/NpyExplorer_Widget/NpyExplorerRegistration.hpp"
-
 #ifndef NDEBUG
 #include "LayoutTesting/LayoutSanityChecker.hpp"
 #endif
@@ -66,14 +59,6 @@ int main(int argc, char * argv[]) {
 
     // https://githubuser0xffff.github.io/Qt-Advanced-Docking-System/doc/user-guide.html#opengl--ads
     QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-
-    // Explicitly trigger HDF5Explorer registration (static lib needs explicit reference)
-#ifdef ENABLE_HDF5
-    HDF5ExplorerRegistration::registerHDF5Explorer();
-#endif
-
-    // Explicitly trigger NpyExplorer registration (static lib needs explicit reference)
-    NpyExplorerRegistration::registerNpyExplorer();
 
     // Register optional Python-backed loader support before JSON-driven data loading.
     registerJsonPythonEnvironmentConfigurator();

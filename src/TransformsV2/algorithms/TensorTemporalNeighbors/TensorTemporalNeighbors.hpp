@@ -14,6 +14,7 @@
 #include <vector>
 
 class TensorData;
+struct ParameterSchema;
 namespace Neuralyzer::Transforms::V2 {
 struct ComputeContext;
 }
@@ -89,6 +90,9 @@ struct TensorTemporalNeighborParams {
         TensorData const & input,
         TensorTemporalNeighborParams const & params,
         ComputeContext const & ctx) -> std::shared_ptr<TensorData>;
+
+/// @brief Annotate ParameterSchema for TensorTemporalNeighborParams UI hints.
+void annotateTensorTemporalNeighborsSchema(ParameterSchema & schema);
 
 }// namespace Neuralyzer::Transforms::V2::Examples
 

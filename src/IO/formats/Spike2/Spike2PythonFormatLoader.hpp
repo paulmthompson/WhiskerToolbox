@@ -7,12 +7,9 @@
 #define SPIKE2_PYTHON_FORMAT_LOADER_HPP
 
 #include "IO/core/IFormatLoader.hpp"
-#include "ParameterSchema/ParameterSchema.hpp"
+#include "ParameterSchema/FieldTypes.hpp"
 
 #include <optional>
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 #include <vector>
 
@@ -27,46 +24,15 @@ struct Spike2ProcessingOptions {
 };
 
 /**
- * @brief Loader options for Spike2/SonPy JSON entries.
+ * @brief Path-free format options for Spike2/SonPy loader entries.
  *
- * Each JSON ``data[]`` entry selects one channel and output type. Use ``channel``,
- * optional ``processing``, and optional ``threshold`` for ADC-derived outputs.
+ * Each entry selects one channel and output type. Use ``channel``,
+ * ``processing``, and optional ``threshold`` for ADC-derived outputs.
  */
-struct Spike2SonPyLoaderOptions {
-    std::string filepath;
-    std::optional<int> channel;
+struct Spike2SonPyLoadFormat {
+    std::optional<parameter_schema::NonNegativeInt> channel;
     Spike2ProcessingOptions processing;
     std::optional<float> threshold;
-};
-
-template<>
-struct ParameterUIHints<Spike2ProcessingOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("invert")) {
-            f->tooltip = "Multiply waveform samples by -1 before output or thresholding";
-        }
-        if (auto * f = schema.field("subtract_mean")) {
-            f->tooltip = "Subtract the channel mean from each waveform sample before output or thresholding";
-        }
-    }
-};
-
-template<>
-struct ParameterUIHints<Spike2SonPyLoaderOptions> {
-    static void annotate(ParameterSchema & schema) {
-        if (auto * f = schema.field("filepath")) {
-            f->tooltip = "Path to a CED Spike2 .smr or .smrx file";
-        }
-        if (auto * f = schema.field("channel")) {
-            f->tooltip = "SonPy channel index to read for this data entry";
-        }
-        if (auto * f = schema.field("processing")) {
-            f->tooltip = "Optional invert and subtract-mean preprocessing applied to ADC waveforms";
-        }
-        if (auto * f = schema.field("threshold")) {
-            f->tooltip = "Threshold for deriving digital events or intervals from an ADC waveform";
-        }
-    }
 };
 
 /**

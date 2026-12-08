@@ -46,7 +46,7 @@ template<typename ParamsT>
 rfl::Result<ParamsT> loadParametersFromFile(std::string const& file_path) {
     std::ifstream file(file_path);
     if (!file.is_open()) {
-        return rfl::Error("Cannot open file: " + file_path);
+        return rfl::error("Cannot open file: " + file_path);
     }
     
     std::string json_str((std::istreambuf_iterator<char>(file)),

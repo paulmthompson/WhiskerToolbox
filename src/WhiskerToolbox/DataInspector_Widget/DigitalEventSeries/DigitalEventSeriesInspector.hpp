@@ -29,6 +29,7 @@ class DigitalEventSeriesInspector;
 }
 
 class DigitalEventSeriesDataView;
+class GenericDataSaver_Widget;
 class GroupManager;
 
 /**
@@ -58,6 +59,7 @@ public:
     // =========================================================================
 
     void setActiveKey(std::string const & key) override;
+    void setCommandRecorder(commands::CommandRecorder * recorder) override;
     void removeCallbacks() override;
     void updateView() override;
 
@@ -86,18 +88,6 @@ private:
     void _connectSignals();
     void _calculateEvents();
     void _assignCallbacks();
-
-    /**
-     * @brief Generate appropriate filename based on active key and export type
-     * 
-     * @return String containing the filename with appropriate extension
-     */
-    std::string _generateFilename() const;
-
-    /**
-     * @brief Update the filename field based on current active key and export type
-     */
-    void _updateFilename();
 
     /**
      * @brief Get the current time converted to the DigitalEventSeries timeframe
@@ -145,12 +135,11 @@ private:
 
     Ui::DigitalEventSeriesInspector * ui;
     DigitalEventSeriesDataView * _data_view{nullptr};
+    GenericDataSaver_Widget * _saver_widget{nullptr};
 
 private slots:
     void _addEventButton();
     void _removeEventButton();
-
-    void _onExportTypeChanged(int index);
 
     void _onGroupFilterChanged(int index);
     void _onGroupChanged();

@@ -23,6 +23,9 @@
 #ifndef COMMAND_LOG_WIDGET_REGISTRATION_HPP
 #define COMMAND_LOG_WIDGET_REGISTRATION_HPP
 
+#include <memory>
+
+class DataManager;
 class EditorRegistry;
 
 namespace commands {
@@ -41,9 +44,11 @@ namespace CommandLogWidgetModule {
  *
  * @param registry The EditorRegistry to register types with
  * @param recorder Non-owning pointer to the shared CommandRecorder
+ * @param data_manager Shared DataManager for replaying command sequences (optional)
  */
 void registerTypes(EditorRegistry * registry,
-                   commands::CommandRecorder * recorder);
+                   commands::CommandRecorder * recorder,
+                   std::shared_ptr<DataManager> const & data_manager = nullptr);
 
 }// namespace CommandLogWidgetModule
 

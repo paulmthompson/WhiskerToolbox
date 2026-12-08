@@ -25,7 +25,7 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    auto dm = data_manager;
+    auto const & dm = data_manager;
     auto gm = group_manager;
 
     registry->registerType({

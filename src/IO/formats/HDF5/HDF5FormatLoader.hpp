@@ -29,6 +29,11 @@ public:
     bool supportsFormat(std::string const & format, DM_DataType dataType) const override;
 
     /**
+     * @brief Return metadata for all load operations this loader supports
+     */
+    std::vector<LoaderInfo> getLoaderInfo() const override;
+
+    /**
      * @brief Get loader name for logging
      */
     std::string getLoaderName() const override;
@@ -38,37 +43,37 @@ private:
      * @brief Load MaskData from HDF5 file using existing functionality
      */
     static LoadResult loadMaskDataHDF5(std::string const & filepath,
-                                nlohmann::json const & config) ;
+                                       nlohmann::json const & config);
 
     /**
      * @brief Load LineData from HDF5 file using existing functionality
      */
     static LoadResult loadLineDataHDF5(std::string const & filepath,
-                                nlohmann::json const & config) ;
+                                       nlohmann::json const & config);
 
     /**
      * @brief Load DigitalEventSeries from HDF5 file
      */
     static LoadResult loadDigitalEventDataHDF5(std::string const & filepath,
-                                        nlohmann::json const & config) ;
+                                               nlohmann::json const & config);
 
     /**
      * @brief Load DigitalIntervalSeries from HDF5 file
      */
     static LoadResult loadDigitalIntervalDataHDF5(std::string const & filepath,
-                                           nlohmann::json const & config) ;
+                                                  nlohmann::json const & config);
 
     /**
      * @brief Load identity TimeFrame from HDF5 dataset shape
      */
     static LoadResult loadIdentityTimeFrameHDF5(std::string const & filepath,
-                                         nlohmann::json const & config) ;
+                                                nlohmann::json const & config);
 
     /**
      * @brief Load AnalogTimeSeries from HDF5 file
      */
     static LoadResult loadAnalogDataHDF5(std::string const & filepath,
-                                  nlohmann::json const & config) ;
+                                         nlohmann::json const & config);
 };
 
 #endif// HDF5_FORMAT_LOADER_HPP
