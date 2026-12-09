@@ -297,7 +297,7 @@ _execution = std::make_unique<ModelExecution>();
 _execution->loadEntries(path, {"encode_image", "encode_memory", "decode"});
 
 auto const meta = _execution->metadata("decode");
-auto enc_outputs = _execution->executeNamed("encode_image", {image_tensor});
+auto enc_outputs = _execution->execute("encode_image", {image_tensor});
 ```
 
 #### Device Management

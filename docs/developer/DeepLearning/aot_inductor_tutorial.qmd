@@ -183,7 +183,7 @@ torch._inductor.aoti_compile_and_package(
 ```
 
 In C++, `dl::ModelExecution::loadEntries()` loads each named entry and exposes its metadata via
-`metadata()` and per-entry execution via `executeNamed()`.
+`metadata()` and per-entry execution via `execute(entry_name, inputs)`.
 
 ## Step 3: Create the JSON Model Spec
 

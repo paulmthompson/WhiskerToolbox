@@ -154,7 +154,7 @@ multi-entry model packages (such as decoupled encoder/decoder `.pt2` archives):
 
 - `loadEntries(path, entry_names)` — loads an explicit list of named submodels/methods from a single archive
 - `hasMethod(method_name)` — queries whether a named entry/method is available
-- `executeNamed(method_name, inputs)` — dispatches execution to a specific loaded entry
+- `execute(method_name, inputs)` — dispatches positional execution to a specific loaded entry
 - `metadata(method_name)` — retrieves string key-value package metadata (e.g., `aot_inductor.metadata` from `.pt2` packages or embedded `metadata.json` extra files from `.pt` archives)
 
 ### Inference Backends (`models_v2/backends/`)

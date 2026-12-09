@@ -10,7 +10,21 @@ per-frame spatial probability map from a current query frame (`encoder_image`) c
 on one or more reference memory frames (`memory_images`) and their corresponding binary ROI
 masks (`memory_masks`).
 
+`NeuroSAMModel` supports two package layouts transparently:
+
+1. **3-stage multi-entry exports (`neurosam_export_schema = "1"`):** A single `.pt2` (or
+   multi-method `.pt`) archive bundling `encode_image`, `encode_memory`, and `decode`
+   subgraphs with embedded contract metadata.
+2. **Legacy single-entry monolithic exports:** Single `model` / `forward` entry accepting
+   `(encoder_image, memory_images, memory_masks)` in one call.
+
 ## Tensor Slots
+
+Before weights are loaded (or when legacy monolithic weights are active), slots report the
+default `256×256` dimensions. When a 3-stage `neurosam_export_schema = "1"` archive is
+loaded, `inputSlots()`, `outputSlots()`, `maxBatchSize()`, and `batchMode()` dynamically
+adopt `input_h`, `input_w`, `input_channels`, `mask_channels`, and `max_batch_dim` from
+the package metadata:
 
 | Direction | Slot Name | Default Shape | DType | Static | Recommended Codec |
 |-----------|-----------|---------------|-------|--------|-------------------|
@@ -18,6 +32,45 @@ masks (`memory_masks`).
 | Input | `memory_images` | `[3, 256, 256]` | `Byte` (`uint8`) | Yes | `ImageEncoder` |
 | Input | `memory_masks` | `[1, 256, 256]` | `Float32` | Yes | `Mask2DEncoder` |
 | Output | `probability_map` | `[1, 256, 256]` | `Float32` | No | `TensorToMask2D` |
+
+## 3-Stage Runtime Contract (`neurosam_export_schema = "1"`)
+
+On `loadWeights(path)`, `NeuroSAMModel` first attempts
+`ModelExecution::loadEntries(path, {"encode_image", "encode_memory", "decode"})` and
+validates `neurosam_export_schema == "1"` along with active skip and pointer flags:
+
+| Stage | Positional Inputs | Positional Outputs | Batch Semantics |
+|-------|-------------------|--------------------|-----------------|
+| `encode_image` | `encoder_inputs [B, C_in, H, W]` (`uint8`) | `(s0, s1, s2)` (`float32`) | Dynamic `B ∈ [1, max_batch_dim]` |
+| `encode_memory` | `mem_s2 [1, C_emb, H/16, W/16]`, `memory_labels [1, C_mask, H, W]` (`float32`) | `(memory_features[, object_pointers])` (`float32`) | Static `B = 1` |
+| `decode` | `query_s2`, `[query_s1]`, `[query_s0]`, `[query_image]`, `memory_features`, `[object_pointers]` | `probability_map [B, 1, H, W]` (`float32`) | Dynamic `B` on `query_*`, static `1` on memory tensors |
+
+When 3-stage weights are loaded, `prefersBatchOneStaticInputs()` returns `true` so callers
+can pass `[1, C, H, W]` `DataBank` tensors zero-copy without replicating across `B`.
+
+## Multi-Tier Embedding Caches
+
+When `cache_memory_embeddings` is enabled (`setCacheMemoryEmbeddings(true)`):
+
+- **Tier-1 `MemoryImageCache` (LRU, capacity `16`):** Maps `memory_image[0:1]` to backbone
+  `mem_s2`. Multiple object masks annotated on the same reference frame share a single
+  `encode_image` pass, and single-frame (`B = 1`) query features are also inserted so
+  recurrent tracking (`memory_images[t] == encoder_image[t-1]`) reuses `s2` on the next
+  frame without re-running `encode_image`.
+- **Tier-2 `MemoryPairCache` (LRU, capacity `64`):** Maps `(memory_image[0:1], memory_mask[0:1])`
+  to fused `(memory_features[, object_pointers])`, eliminating both `encode_image(memory)`
+  and `encode_memory` across frames and keeping up to 64 object prompts resident
+  simultaneously.
+- **`QueryBatchCache` (1-slot active chunk cache):** Retains `(q_s0, q_s1, q_s2, query_img_dev)`
+  for the active `N`-frame query batch so running `K` object prompts over the same `N`
+  frames executes `encode_image` once and runs only `decode` for prompts `2..K`. Releasable
+  at the end of a batch run via `clearQueryCache()`.
+
+Cache keys combine O(1) `c10::Storage` identity + version checks with an immutable CPU byte
+snapshot and 64-bit content digest, preventing ABA pointer-recycling false hits, catching
+raw `data_ptr()` in-place mutations, and hitting even when callers allocate fresh tensors
+with identical reference content. All caches clear automatically on `loadWeights()`,
+`setCacheMemoryEmbeddings(false)`, `clearCaches()`, or active `DeviceManager` device changes.
 
 ## Model Configuration (`NeuroSAMModelParams`)
 
