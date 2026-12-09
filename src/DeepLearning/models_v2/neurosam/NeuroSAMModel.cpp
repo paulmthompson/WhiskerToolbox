@@ -5,8 +5,11 @@
 
 #include "NeuroSAMModel.hpp"
 
+#include "NeuroSAMConfiguration.hpp"
+#include "NeuroSAMParamSchemas.hpp"
 #include "device/DeviceManager.hpp"
 #include "registry/ModelRegistry.hpp"
+#include "registry/RegisterModelConfiguration.hpp"
 
 #include <stdexcept>
 #include <utility>
@@ -124,7 +127,15 @@ BatchMode NeuroSAMModel::batchMode() const {
     // NeuroSAM supports batched inference. When used in recurrent
     // sequence mode the constraint enforcer will lock batch=1 based
     // on active recurrent bindings, so we don't need to force it here.
-    return DynamicBatch{1, 0};
+    return DynamicBatch{.min_size = 1, .max_size = 0};
+}
+
+void NeuroSAMModel::setCacheMemoryEmbeddings(bool enabled) {
+    _cache_memory_embeddings = enabled;
+}
+
+bool NeuroSAMModel::cacheMemoryEmbeddings() const noexcept {
+    return _cache_memory_embeddings;
 }
 
 // ---------------------------------------------------------------------------
@@ -169,6 +180,13 @@ NeuroSAMModel::forward(
 // ---------------------------------------------------------------------------
 // Self-registration with ModelRegistry
 // ---------------------------------------------------------------------------
-DL_REGISTER_MODEL(NeuroSAMModel)
+DL_REGISTER_MODEL_WITH_CONFIG(
+        NeuroSAMModel,
+        NeuroSAMModelParams,
+        applyNeuroSAMConfiguration,
+        neurosamConfigurationComplete,
+        neurosamFormJsonFromStored,
+        neurosamStoredJsonFromForm,
+        annotateNeuroSAMModelSchema)
 
 }// namespace dl

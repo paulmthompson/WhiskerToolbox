@@ -275,7 +275,10 @@ src/DeepLearning/
 │   │   ├── AOTInductorBackend.hpp/.cpp
 │   │   └── ExecuTorchBackend.hpp/.cpp  (optional)
 │   └── neurosam/                  # Concrete model
-│       └── NeuroSAMModel.hpp/.cpp
+│       ├── NeuroSAMModel.hpp/.cpp
+│       ├── NeuroSAMModelParams.hpp
+│       ├── NeuroSAMParamSchemas.hpp
+│       └── NeuroSAMConfiguration.hpp/.cpp
 ├── registry/                      # Model registry
 │   └── ModelRegistry.hpp/.cpp
 └── runtime/                       # JSON-defined models

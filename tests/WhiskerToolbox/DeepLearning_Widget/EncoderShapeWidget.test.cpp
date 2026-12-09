@@ -51,7 +51,7 @@ TEST_CASE("EncoderShapeWidget persists configuration to state",
     auto assembler = std::make_unique<SlotAssembler>();
     assembler->loadModel("general_encoder");
 
-    dl::widget::EncoderShapeWidget widget(state, assembler.get());
+    dl::widget::EncoderShapeWidget const widget(state, assembler.get());
 
     dl::GeneralEncoderModelParams params;
     params.input_height = 256;
@@ -90,9 +90,26 @@ TEST_CASE("EncoderShapeWidget emits bindingChanged on param changes",
     auto assembler = std::make_unique<SlotAssembler>();
     assembler->loadModel("general_encoder");
 
-    dl::widget::EncoderShapeWidget widget(state, assembler.get());
+    dl::widget::EncoderShapeWidget const widget(state, assembler.get());
 
     QSignalSpy const spy(&widget,
                          &dl::widget::EncoderShapeWidget::bindingChanged);
     REQUIRE(spy.isValid());
+}
+
+TEST_CASE("EncoderShapeWidget constructs for neurosam with configuration immediately complete",
+          "[dl_widget][encoder_shape_widget][neurosam]") {
+    REQUIRE(dl::ModelRegistry::instance().hasConfiguration("neurosam"));
+
+    auto state = std::make_shared<DeepLearningState>();
+    state->setSelectedModelId("neurosam");
+    CHECK(state->configurationComplete());
+
+    auto assembler = std::make_unique<SlotAssembler>();
+    assembler->loadModel("neurosam");
+
+    auto widget = std::make_unique<dl::widget::EncoderShapeWidget>(
+            state, assembler.get());
+    REQUIRE(widget != nullptr);
+    widget->applyFromState();
 }

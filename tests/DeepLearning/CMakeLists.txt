@@ -40,6 +40,7 @@ add_executable(test_DeepLearning
     registry/ModelRegistry.test.cpp
 
     models_v2/NeuroSAMModel.test.cpp
+    models_v2/NeuroSAMConfiguration.test.cpp
 
     models_v2/GeneralEncoderModel.test.cpp
     models_v2/GeneralEncoderConfiguration.test.cpp

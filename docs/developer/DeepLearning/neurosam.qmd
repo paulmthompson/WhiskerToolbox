@@ -1,0 +1,35 @@
+---
+title: "NeuroSAM Model"
+---
+
+## Overview
+
+`NeuroSAMModel` (`src/DeepLearning/models_v2/neurosam/`) is a concrete `ModelBase` subclass
+wrapping the NeuroSAM Segment-Anything-style neural segmentation model. It predicts a
+per-frame spatial probability map from a current query frame (`encoder_image`) conditioned
+on one or more reference memory frames (`memory_images`) and their corresponding binary ROI
+masks (`memory_masks`).
+
+## Tensor Slots
+
+| Direction | Slot Name | Default Shape | DType | Static | Recommended Codec |
+|-----------|-----------|---------------|-------|--------|-------------------|
+| Input | `encoder_image` | `[3, 256, 256]` | `Byte` (`uint8`) | No | `ImageEncoder` |
+| Input | `memory_images` | `[3, 256, 256]` | `Byte` (`uint8`) | Yes | `ImageEncoder` |
+| Input | `memory_masks` | `[1, 256, 256]` | `Float32` | Yes | `Mask2DEncoder` |
+| Output | `probability_map` | `[1, 256, 256]` | `Float32` | No | `TensorToMask2D` |
+
+## Model Configuration (`NeuroSAMModelParams`)
+
+`NeuroSAMModel` registers schema-driven configuration hooks in `ModelRegistry` via
+`DL_REGISTER_MODEL_WITH_CONFIG`, persisted in workspace state under
+`model_configurations["neurosam"]`:
+
+| File | Role |
+|------|------|
+| `NeuroSAMModelParams.hpp` | Defines `NeuroSAMModelParams` (`bool cache_memory_embeddings = false;`) |
+| `NeuroSAMParamSchemas.hpp` | Populates `ParameterSchema` UI hints (`"Cache Memory & Query Embeddings"`) for `AutoParamWidget` |
+| `NeuroSAMConfiguration.hpp` / `.cpp` | Applies `NeuroSAMModelParams` to `NeuroSAMModel`, normalizes stored/form JSON, and implements `neurosamConfigurationComplete()` |
+
+Unlike `GeneralEncoderModel`, `neurosamConfigurationComplete()` always returns `true` so
+selecting `"neurosam"` never blocks weight loading on a mandatory configuration step.

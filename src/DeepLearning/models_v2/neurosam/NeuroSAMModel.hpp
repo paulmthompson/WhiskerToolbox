@@ -61,6 +61,16 @@ public:
     [[nodiscard]] int maxBatchSize() const override;
     [[nodiscard]] dl::BatchMode batchMode() const override;
 
+    /**
+     * @brief Enable or disable caching of encoded memory frame/mask and query embeddings.
+     */
+    void setCacheMemoryEmbeddings(bool enabled);
+
+    /**
+     * @brief Whether memory and query embedding caching is enabled in configuration.
+     */
+    [[nodiscard]] bool cacheMemoryEmbeddings() const noexcept;
+
     std::unordered_map<std::string, at::Tensor>
     forward(std::unordered_map<std::string, at::Tensor> const & inputs) override;
 
@@ -85,6 +95,7 @@ public:
 private:
     ModelExecution _execution;
     std::vector<std::string> _input_order;
+    bool _cache_memory_embeddings = false;
 };
 
 }// namespace dl
