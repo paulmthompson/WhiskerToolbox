@@ -149,15 +149,24 @@ A strategy-pattern dispatcher that delegates to one of the inference backends. I
 the backend from file extension (`.pt` → TorchScript, `.pt2` → AOT Inductor) or accepts an 
 explicit `BackendType`.
 
+In addition to single-entry `load(path)` and `execute(inputs)`, `ModelExecution` supports 
+multi-entry model packages (such as decoupled encoder/decoder `.pt2` archives):
+
+- `loadEntries(path, entry_names)` — loads an explicit list of named submodels/methods from a single archive
+- `hasMethod(method_name)` — queries whether a named entry/method is available
+- `executeNamed(method_name, inputs)` — dispatches execution to a specific loaded entry
+- `metadata(method_name)` — retrieves string key-value package metadata (e.g., `aot_inductor.metadata` from `.pt2` packages or embedded `metadata.json` extra files from `.pt` archives)
+
 ### Inference Backends (`models_v2/backends/`)
 
-The `InferenceBackend` abstract interface defines `load()`, `isLoaded()`, and `execute()` 
-methods that operate on `torch::Tensor` — the common currency across all backends.
+The `InferenceBackend` abstract interface defines `load()`, `loadEntries()`, `isLoaded()`, 
+`hasMethod()`, `metadata()`, and `execute()` methods that operate on `torch::Tensor` — the 
+common currency across all backends.
 
 | Backend | Format | API | Notes |
 |---------|--------|-----|-------|
-| `TorchScriptBackend` | `.pt` | `torch::jit::load()` | JIT-interpreted execution. Deprecated by PyTorch but fully functional. Supports multiple named methods. |
-| `AOTInductorBackend` | `.pt2` | `AOTIModelPackageLoader` | Ahead-of-time compiled native kernels. Best performance. Recommended for new models. |
+| `TorchScriptBackend` | `.pt` | `torch::jit::load()` | JIT-interpreted execution. Deprecated by PyTorch but fully functional. Supports multiple named methods and optional `metadata.json` extra files. |
+| `AOTInductorBackend` | `.pt2` | `AOTIModelPackageLoader` | Ahead-of-time compiled native kernels. Best performance. Supports single-entry (`"model"`) and multi-entry `.pt2` packages plus `get_metadata()` inspection. |
 | `ExecuTorchBackend` | `.pte` | ExecuTorch runtime | Optional (behind `ENABLE_EXECUTORCH` CMake flag). Designed for edge devices, not recommended for workstation use. |
 
 ### Model Registry (`registry/`)

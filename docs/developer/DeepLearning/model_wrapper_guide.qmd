@@ -289,6 +289,17 @@ You can also force a specific backend:
 _execution = std::make_unique<ModelExecution>(BackendType::AOTInductor);
 ```
 
+For multi-stage `.pt2` or `.pt` archives that bundle multiple named submodels instead of a single
+default `"model"` / `"forward"` entry, load the entries explicitly and dispatch by name:
+
+```cpp
+_execution = std::make_unique<ModelExecution>();
+_execution->loadEntries(path, {"encode_image", "encode_memory", "decode"});
+
+auto const meta = _execution->metadata("decode");
+auto enc_outputs = _execution->executeNamed("encode_image", {image_tensor});
+```
+
 #### Device Management
 
 Always use `DeviceManager` for device placement:
