@@ -349,20 +349,20 @@ TEST_CASE("ModelExecution - multi-entry archive loadEntries, metadata, and execu
 
     auto const img_feats = exec.execute("encode_image", {img});
     REQUIRE(img_feats.size() == 3);
-    CHECK(img_feats[0].allclose(at::ones({1, 1, 2, 2}) * 2.0f));
-    CHECK(img_feats[1].allclose(at::ones({1, 1, 2, 2}) * 3.0f));
-    CHECK(img_feats[2].allclose(at::ones({1, 1, 2, 2}) * 4.0f));
+    CHECK(img_feats[0].to(at::kCPU).allclose(at::ones({1, 1, 2, 2}) * 2.0f));
+    CHECK(img_feats[1].to(at::kCPU).allclose(at::ones({1, 1, 2, 2}) * 3.0f));
+    CHECK(img_feats[2].to(at::kCPU).allclose(at::ones({1, 1, 2, 2}) * 4.0f));
 
     auto const mem_out = exec.execute("encode_memory", {img_feats[2], mask});
     REQUIRE(mem_out.size() == 2);
     // feat = 4 + 2 = 6; sum over 4 elements = 24
-    CHECK(mem_out[0].allclose(at::ones({1, 1, 2, 2}) * 6.0f));
-    CHECK(mem_out[1].allclose(at::ones({1, 1, 1}) * 24.0f));
+    CHECK(mem_out[0].to(at::kCPU).allclose(at::ones({1, 1, 2, 2}) * 6.0f));
+    CHECK(mem_out[1].to(at::kCPU).allclose(at::ones({1, 1, 1}) * 24.0f));
 
     auto const decoded = exec.execute("decode", {img_feats[2], mem_out[0], mem_out[1]});
     REQUIRE(decoded.size() == 1);
     // 4 + 6 + 24 = 34
-    CHECK(decoded[0].allclose(at::ones({1, 1, 2, 2}) * 34.0f));
+    CHECK(decoded[0].to(at::kCPU).allclose(at::ones({1, 1, 2, 2}) * 34.0f));
 
     // A subsequent failed loadEntries preserves the already-loaded backend
     CHECK_FALSE(exec.loadEntries("/nonexistent/missing.pt2", {"encode_image"}));

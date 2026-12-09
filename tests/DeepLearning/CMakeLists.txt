@@ -86,12 +86,17 @@ if (ENABLE_DETAILED_TEST_DISCOVERY)
                 "${CMAKE_BINARY_DIR}"
         )
     else()
-        catch_discover_tests(test_DeepLearning)
+        catch_discover_tests(test_DeepLearning
+                PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+        )
     endif()
 else()
     add_test(NAME test_DeepLearning_all
         COMMAND test_DeepLearning
         )
+    set_property(TEST test_DeepLearning_all
+        PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+    )
 endif()
 
 enable_whiskertoolbox_shared_test_pch(test_DeepLearning)

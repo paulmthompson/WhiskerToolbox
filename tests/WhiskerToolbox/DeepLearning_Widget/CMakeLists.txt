@@ -53,13 +53,13 @@ set_target_compiler_warnings(test_dl_widgets)
 
 if (ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_dl_widgets
-        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
     )
 else()
     add_test(NAME test_dl_widgets_all
         COMMAND test_dl_widgets
     )
-    set_property(TEST test_dl_widgets_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_dl_widgets_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 endif()
 
 enable_whiskertoolbox_shared_test_pch(test_dl_widgets)
