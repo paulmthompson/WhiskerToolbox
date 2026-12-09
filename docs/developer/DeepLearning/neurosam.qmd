@@ -104,3 +104,20 @@ selecting `"neurosam"` never blocks weight loading on a mandatory configuration 
   vs. `"✓ Loaded & validated (3-stage, caching off)"`). Loading 3-stage weights also
   refreshes `DeepLearningPropertiesWidget`'s batch-size spinbox maximum to `max_batch_dim`
   and rebuilds slot panels if metadata dimensions differ from `256×256`.
+
+## Testing & Future Minimal `.pt2` Fixture
+
+- **Current zero-weight CI tests (`NeuroSAMModel.test.cpp`, `SlotAssembler.test.cpp`):**
+  Unit tests construct self-contained multi-method TorchScript archives (`encode_image`,
+  `encode_memory`, `decode` + embedded `metadata.json`) programmatically at test runtime.
+  This exercises 3-stage loading, metadata contract validation, Tier-1/Tier-2/`QueryBatch`
+  caching, and `SlotAssembler` zero-copy `DataBank` forwarding in milliseconds without
+  checking weight files into the repository or depending on workstation `.pt2` paths.
+- **Future native AOTI `.pt2` test fixture:** Because `AOTIModelPackageLoader` `.pt2`
+  archives contain platform/device-specific compiled `.so` kernels, production checkpoints
+  should never be committed to git or referenced from local paths. To test the native `.pt2`
+  `AOTInductorBackend` multi-entry loader in CI, a tiny 1-layer-per-stage synthetic PyTorch
+  module (e.g., `1×1` convolutions with `C_emb = 4`, `32×32` spatial resolution, and
+  `neurosam_export_schema = "1"` `aot_inductor.metadata`) can be exported via
+  `torch._inductor.aoti_compile_and_package` during an optional Python fixture-generation
+  step, keeping weight size negligible and execution instantaneous.

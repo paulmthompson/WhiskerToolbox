@@ -3,8 +3,17 @@
  * @brief Integration tests for SlotAssembler static-input assembly and 3-stage NeuroSAM caching.
  */
 
+#include <ATen/Functions.h>
+#include <ATen/core/Tensor.h>
+#include <nlohmann/json.hpp>
+#include <torch/script.h>
+
+#ifdef CHECK
+#undef CHECK
+#endif
 #include <catch2/catch_test_macros.hpp>
 
+#include "DeepLearning_Widget/Core/CloneMediaForInference.hpp"
 #include "DeepLearning_Widget/Core/SlotAssembler.hpp"
 
 #include "CoreGeometry/ImageSize.hpp"
@@ -18,20 +27,18 @@
 #include "DeepLearning/registry/ModelRegistry.hpp"
 #include "DeepLearning/storage/DataBank.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Video_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
-#include <ATen/Functions.h>
-#include <ATen/core/Tensor.h>
-#include <nlohmann/json.hpp>
-#include <torch/script.h>
-
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -423,4 +430,104 @@ TEST_CASE("SlotAssembler end-to-end 3-stage NeuroSAM status, maxBatchSize, and D
     // Toggling caching off updates the status annotation immediately
     assembler.applyModelConfiguration(R"({"cache_memory_embeddings":false})");
     CHECK(assembler.weightsStatusAnnotation() == "3-stage, caching off");
+}
+
+TEST_CASE("SlotAssembler runBatchRangeOffline starting at P-frame 1 on cloned H.264 video does not hang",
+          "[dl_widget][slot_assembler][video]") {
+    std::filesystem::path const video_path =
+            std::filesystem::path(TEST_SOURCE_DIR) /
+            "tests/DataManager/data/Media/test_each_frame_number.mp4";
+    if (!std::filesystem::exists(video_path)) {
+        SKIP("Test H.264 video fixture not found");
+    }
+
+    ScopedTempFile const split_weights("neurosam_video_frame1_test.pt");
+    saveSplitNeuroSamForAssemblerTest(split_weights.path);
+
+    auto dm = makeTestDataManagerWithTime(20);
+    auto video = std::make_shared<VideoData>();
+    video->LoadMedia(video_path.string());
+    // Simulate GUI Media_Widget having already displayed frame 0 on canonical VideoData
+    video->LoadFrame(0);
+    ImageSize const vid_size = video->getImageSize();
+    REQUIRE(vid_size.width > 0);
+    REQUIRE(vid_size.height > 0);
+    dm->setData<VideoData>("media", video, TimeKey("time"));
+    dm->setData<MaskData>("test", TimeKey("time"));
+
+    SlotAssembler assembler;
+    REQUIRE(assembler.loadModel("neurosam"));
+    assembler.applyModelConfiguration(R"({"cache_memory_embeddings":true})");
+    REQUIRE(assembler.loadWeights(split_weights.path.string()));
+    REQUIRE(assembler.validateWeights().empty());
+
+    // Capture frame 0 image and mask into DataBank (matching user workflow)
+    dl::MemoryFrameBinding cap_img;
+    cap_img.slot_name = "memory_images";
+    cap_img.memory_index = 0;
+    cap_img.frame = dl::StaticFrameSource{
+            dl::DataManagerStaticSource{.data_key = "media", .time_offset = 0}};
+    REQUIRE(assembler.captureToBank(*dm, "memory_images_0", cap_img, /*frame=*/0, vid_size));
+
+    auto test_masks = dm->getData<MaskData>("test");
+    test_masks->addAtTime(
+            TimeFrameIndex(0),
+            Mask2D({Point2D<uint32_t>{10, 10}, Point2D<uint32_t>{11, 11}}),
+            NotifyObservers::No);
+    dl::MemoryFrameBinding cap_mask;
+    cap_mask.slot_name = "memory_masks";
+    cap_mask.memory_index = 0;
+    cap_mask.frame = dl::StaticFrameSource{
+            dl::DataManagerStaticSource{.data_key = "test", .time_offset = 0}};
+    REQUIRE(assembler.captureToBank(*dm, "memory_masks_0", cap_mask, /*frame=*/0, vid_size));
+
+    // Clone VideoData for worker thread (brand-new VideoDecoder, frame 0 NOT yet decoded on clone!)
+    auto cloned_media = cloneMediaForInference(*video);
+    REQUIRE(cloned_media != nullptr);
+    MediaOverrides overrides;
+    overrides["media"] = cloned_media;
+
+    SlotBindingData query_bind;
+    query_bind.slot_name = "encoder_image";
+    query_bind.data_key = "media";
+    query_bind.encoder = dl::ImageEncoderParams{};
+
+    dl::MemoryFrameBinding mem_img_bind;
+    mem_img_bind.slot_name = "memory_images";
+    mem_img_bind.memory_index = 0;
+    mem_img_bind.frame = dl::StaticFrameSource{
+            dl::DataBankStaticSource{.bank_entry_id = "memory_images_0"}};
+
+    dl::MemoryFrameBinding mem_mask_bind;
+    mem_mask_bind.slot_name = "memory_masks";
+    mem_mask_bind.memory_index = 0;
+    mem_mask_bind.frame = dl::StaticFrameSource{
+            dl::DataBankStaticSource{.bank_entry_id = "memory_masks_0"}};
+
+    OutputBindingData out_bind;
+    out_bind.slot_name = "probability_map";
+    out_bind.data_key = "test";
+    out_bind.decoder = dl::MaskDecoderParams{};
+
+    // Run frames 1..6 on a background worker thread (exact BatchInferenceWorker pattern!)
+    std::atomic<bool> cancel{false};
+    BatchInferenceResult batch_res;
+    std::thread worker([&] {
+        batch_res = assembler.runBatchRangeOffline(
+                *dm,
+                overrides,
+                {query_bind},
+                {mem_img_bind, mem_mask_bind},
+                {out_bind},
+                /*start_frame=*/1,
+                /*end_frame=*/6,
+                vid_size,
+                cancel,
+                /*batch_size=*/2);
+    });
+    worker.join();
+
+    CHECK(batch_res.success);
+    CHECK(batch_res.error_message.empty());
+    CHECK(batch_res.results.size() == 6);
 }

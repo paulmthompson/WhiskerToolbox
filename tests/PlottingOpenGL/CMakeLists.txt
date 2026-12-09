@@ -65,14 +65,14 @@ set_target_compiler_warnings(test_plottingopengl)
 
 if (ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_plottingopengl
-        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
     )
 else()
     add_test(NAME test_plottingopengl_all
         COMMAND test_plottingopengl
     )
     set_property(TEST test_plottingopengl_all
-        PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
     )
 endif()
 

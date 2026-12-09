@@ -98,6 +98,10 @@ target_include_directories(test_slot_assembler PRIVATE
     ${TORCH_INCLUDE_DIRS}
 )
 
+target_compile_definitions(test_slot_assembler PRIVATE
+    TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+
 set_target_compiler_warnings(test_slot_assembler)
 
 if (ENABLE_DETAILED_TEST_DISCOVERY)
