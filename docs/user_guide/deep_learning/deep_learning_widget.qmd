@@ -110,7 +110,7 @@ The bottom of the Properties panel has three controls:
 - **Batch Size** — how many frames to process at once (auto-set from the model's preference)
 - **Run Frame** — run inference on the specified frame number
 - **Current** — run inference on the current timeline position (tracks the global timeline)
-- **Run Batch** — *(coming soon)* process multiple consecutive frames
+- **Run Batch** — process a range of frames (or a `DigitalIntervalSeries`) on a background thread; results are merged progressively into `DataManager` and views refresh once the batch completes (or is cancelled)
 
 After running, the status updates to show "Inference complete (frame N)" and the decoded 
 results are written to the target DataManager keys.

@@ -23,6 +23,7 @@ add_executable(test_dl_widgets
     DeepLearningState.test.cpp
     EncoderShapeWidget.test.cpp
     MemorySlotWidget.test.cpp
+    ResultProcessor.test.cpp
 )
 
 target_link_libraries(test_dl_widgets PRIVATE

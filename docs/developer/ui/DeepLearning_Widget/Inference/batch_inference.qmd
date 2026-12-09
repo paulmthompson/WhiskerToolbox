@@ -11,9 +11,11 @@ output feeds into the next), batch range inference treats each frame as a
 standalone prediction — no state is carried between frames.
 
 Runs execute on a background `QThread` so the UI stays responsive during long
-jobs. Decoded geometry (masks, points, lines) appears progressively in the
-view as frames complete; feature vectors are flushed to `TensorData` when the
-run finishes.
+jobs. Decoded geometry (masks, points, lines) is drained progressively into
+`DataManager` on a 200 ms timer with `NotifyObservers::No` to keep the pending
+buffer bounded, while `notifyObservers()` (and feature-vector flushing to
+`TensorData`) is deferred until the batch finishes so open views (such as
+`Media_Window`) do not re-render the canvas every 200 ms.
 
 Orchestration lives in [`InferenceController`](inference_controller.qmd).
 Model batch-size constraints are documented in
@@ -102,10 +104,13 @@ The implementation follows the **thread confinement + merge** model from the
 2. **The worker uses private media.** Cloned `VideoData` gives the worker its
    own FFmpeg decoder. Non-video `MediaData` is shared (stateless reads).
    Static memory-frame sources that reference video are cloned the same way.
-3. **Results merge on the main thread.** `ResultProcessor` runs a `QTimer`
-   (200 ms) that drains `WriteReservation` and writes geometry via
-   `addAtTime(..., NotifyObservers::No)`, then calls `notifyObservers()` once
-   per affected key.
+3. **Results merge on the main thread with deferred observer notification.**
+   `ResultProcessor` runs a `QTimer` (200 ms) that drains `WriteReservation`
+   and writes geometry via `addAtTime(..., NotifyObservers::No)` while
+   recording dirty keys in `_pending_notify_keys`. Calling `notifyObservers()`
+   is deferred until `stopMergeTimer()` on batch completion (or cancellation)
+   so observer callbacks (e.g., `Media_Window::UpdateCanvas()`) fire once per
+   modified key instead of redrawing the scene every 200 ms during the run.
 4. **Qt signals cross threads.** `progressChanged` and completion signals use
    `Qt::QueuedConnection` automatically.
 
@@ -115,11 +120,11 @@ Worker thread                    Main thread
 runBatchRangeOffline()
   decode chunk ──→ push(results)
                                  QTimer (200 ms) ──→ drain()
-  decode chunk ──→ push(results)                     ├─ acceptResults()
-                                                     │    └─ addAtTime(...)
-                                                     └─ notifyObservers()
+  decode chunk ──→ push(results)                     └─ acceptResults(..., NotifyObservers::No)
+                                                          └─ addAtTime(..., NotifyObservers::No)
 QThread::finished ──────────────→ stopMergeTimer()
                                     ├─ final drain()
+                                    ├─ flushPendingNotifications() ──→ notifyObservers() (once per key)
                                     └─ flushFeatureVectors()
 ```
 
@@ -134,8 +139,14 @@ never touched under the lock.
 
 Owns the merge timer and writes drained results into DataManager:
 
-- **Geometry** (`Mask2D`, `Point2D<float>`, `Line2D`) — written immediately
-  via `addAtTime(..., NotifyObservers::No)`, then `notifyObservers()` per key.
+- **Geometry** (`Mask2D`, `Point2D<float>`, `Line2D`) — drained every 200 ms
+  via `addAtTime(..., NotifyObservers::No)` (keeping `WriteReservation` memory
+  bounded on long videos), with `notifyObservers()` coalesced and fired once
+  per affected key in `stopMergeTimer()` (`flushPendingNotifications()`).
+  *(Note: once `ObserverData` / `RaggedTimeSeries` supports dirty time-range
+  short-circuiting in `Media_Window`, live mid-batch notifications can be
+  selectively re-enabled without triggering full canvas redraws on unrelated
+  frames.)*
 - **Feature vectors** (`std::vector<float>`) — accumulated in
   `_pending_feature_rows` and flushed to `TensorData` via `upsertRows()` in
   `flushFeatureVectors()` when the worker finishes.
