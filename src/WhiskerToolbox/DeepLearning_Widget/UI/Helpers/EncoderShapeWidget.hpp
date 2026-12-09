@@ -79,6 +79,7 @@ private:
 
     AutoParamWidget * _auto_param = nullptr;
     QPushButton * _apply_btn = nullptr;
+    bool _live_apply = false;
 };
 
 }// namespace dl::widget

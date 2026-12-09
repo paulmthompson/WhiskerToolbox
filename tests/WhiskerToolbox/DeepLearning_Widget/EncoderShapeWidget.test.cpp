@@ -10,6 +10,8 @@
 #include "DeepLearning_Widget/Core/DeepLearningState.hpp"
 #include "DeepLearning_Widget/Core/SlotAssembler.hpp"
 
+#include <QCheckBox>
+#include <QPushButton>
 #include <QSignalSpy>
 
 #include <rfl/json.hpp>
@@ -112,4 +114,23 @@ TEST_CASE("EncoderShapeWidget constructs for neurosam with configuration immedia
             state, assembler.get());
     REQUIRE(widget != nullptr);
     widget->applyFromState();
+
+    // Live-apply models hide the deferred "Apply Configuration" button
+    auto const buttons = widget->findChildren<QPushButton *>();
+    for (auto const * btn: buttons) {
+        if (btn->text().contains(QStringLiteral("Apply Configuration"))) {
+            CHECK(btn->isHidden());
+        }
+    }
+
+    // Toggling the checkbox immediately updates both DeepLearningState and SlotAssembler
+    auto const checkboxes = widget->findChildren<QCheckBox *>();
+    REQUIRE(checkboxes.size() == 1);
+    CHECK_FALSE(checkboxes[0]->isChecked());
+
+    checkboxes[0]->click();
+    CHECK(checkboxes[0]->isChecked());
+
+    auto const updated_json = state->configurationJsonForModel("neurosam");
+    CHECK(updated_json.find("true") != std::string::npos);
 }

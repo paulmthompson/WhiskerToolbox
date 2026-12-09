@@ -121,15 +121,17 @@ NeuroSAM is a segment-anything model for neural data. It uses memory frames to g
 segmentation:
 
 1. **Select model**: Choose "NeuroSAM" from the dropdown
-2. **Load weights**: Browse to your NeuroSAM `.pt2` or `.pt` file
-3. **Configure inputs**:
+2. **Load weights**: Browse to your NeuroSAM `.pt2` (3-stage AOT Inductor package) or `.pt` file
+3. **Optional — Enable Embedding Caching**: In **Model Configuration**, check **Cache Memory & Query Embeddings** when using a 3-stage `.pt2` package so static reference memory frame/mask embeddings are encoded once and cached across frames (the Weights status label confirms `✓ Loaded & validated (3-stage, embedding cache active)`).
+4. **Configure inputs**:
+   - Capture your reference video frame and ROI mask into the **Memory Bank** (`DataBank`), or bind DataManager sources directly:
    - `encoder_image` → bind to your video data source
-   - `memory_images` → bind reference frames with time offsets (e.g., `t-1`, `t-5`)
-   - `memory_masks` → bind reference masks corresponding to the memory frames
-4. **Configure output**:
+   - `memory_images` → bind to your captured reference frame in `DataBank` (or a DataManager source with time offset)
+   - `memory_masks` → bind to your captured reference mask in `DataBank` (or a DataManager source)
+5. **Configure output**:
    - `probability_map` → set a target key (e.g., `masks/neurosam_output`)
    - Decoder: `TensorToMask2D`, Threshold: `0.5`
-5. **Run**: Click **Run Frame** or **Current**
+6. **Run**: Click **Run Frame**, **Current**, or **Run Batch**
 
 The predicted mask appears in the DataManager and can be viewed in the Media Widget.
 

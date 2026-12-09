@@ -63,3 +63,50 @@ else()
 endif()
 
 enable_whiskertoolbox_shared_test_pch(test_dl_widgets)
+
+# ─── Non-Qt SlotAssembler + LibTorch Integration Tests ──────────────────────
+# Kept in a separate translation unit/target without Qt headers so Qt's `slots`
+# macro never conflicts with libtorch headers.
+find_package(nlohmann_json CONFIG REQUIRED)
+find_package(Torch REQUIRED)
+
+add_executable(test_slot_assembler
+    SlotAssembler.test.cpp
+)
+
+target_link_libraries(test_slot_assembler PRIVATE
+    Catch2::Catch2WithMain
+    DeepLearning_Widget
+    DataManager
+    WhiskerToolbox::PointData
+    WhiskerToolbox::LineData
+    WhiskerToolbox::MaskData
+    WhiskerToolbox::MediaData
+    "${TORCH_LIBRARIES}"
+    nlohmann_json::nlohmann_json
+)
+
+if (UNIX AND NOT APPLE)
+    target_link_libraries(test_slot_assembler PRIVATE
+        -Wl,--whole-archive DeepLearning -Wl,--no-whole-archive)
+endif()
+
+target_include_directories(test_slot_assembler PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DataManager>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DeepLearning>"
+    ${TORCH_INCLUDE_DIRS}
+)
+
+set_target_compiler_warnings(test_slot_assembler)
+
+if (ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(test_slot_assembler
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+    )
+else()
+    add_test(NAME test_slot_assembler_all
+        COMMAND test_slot_assembler
+    )
+    set_property(TEST test_slot_assembler_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
+endif()

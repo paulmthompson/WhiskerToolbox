@@ -86,3 +86,21 @@ with identical reference content. All caches clear automatically on `loadWeights
 
 Unlike `GeneralEncoderModel`, `neurosamConfigurationComplete()` always returns `true` so
 selecting `"neurosam"` never blocks weight loading on a mandatory configuration step.
+
+## Widget & `SlotAssembler` Integration
+
+- **Zero-copy `DataBank` forwarding:** Because `NeuroSAMModel::prefersBatchOneStaticInputs()`
+  returns `true` on 3-stage archives, `SlotAssembler` passes `[1, C, H, W]` `DataBank`
+  tensors directly into `forward()` without allocating or copying `[B, C, H, W]` buffers.
+- **Cache lifecycle:** `SlotAssembler::validateWeights()` calls `model->clearCaches()`
+  immediately after the dummy validation pass, and `runBatchRange()` /
+  `runBatchRangeOffline()` call `model->clearQueryCache()` upon completion so transient
+  `N`-frame query tensors do not remain in VRAM while session-persistent memory pairs stay
+  cached.
+- **Live UI controls:** `EncoderShapeWidget` detects that `"neurosam"` configuration is
+  immediately complete (`_live_apply = true`), hides the deferred `"Apply Configuration"`
+  button, and pushes `"Cache Memory & Query Embeddings"` checkbox changes directly to
+  `SlotAssembler` and `_weights_status_label` (`"✓ Loaded & validated (3-stage, embedding cache active)"`
+  vs. `"✓ Loaded & validated (3-stage, caching off)"`). Loading 3-stage weights also
+  refreshes `DeepLearningPropertiesWidget`'s batch-size spinbox maximum to `max_batch_dim`
+  and rebuilds slot panels if metadata dimensions differ from `256×256`.

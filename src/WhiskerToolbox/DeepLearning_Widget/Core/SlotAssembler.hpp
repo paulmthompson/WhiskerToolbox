@@ -91,6 +91,12 @@ public:
     [[nodiscard]] bool isModelReady() const;
 
     /**
+     * @brief Optional model-specific status annotation for the loaded weights
+     *        (e.g. `"3-stage, embedding cache active"`), or empty if none.
+     */
+    [[nodiscard]] std::string weightsStatusAnnotation() const;
+
+    /**
      * @brief Currently loaded model ID, or empty.
      */
     [[nodiscard]] std::string const & currentModelId() const;
