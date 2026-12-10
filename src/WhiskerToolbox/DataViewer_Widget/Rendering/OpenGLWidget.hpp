@@ -81,6 +81,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <iostream>
@@ -373,16 +374,32 @@ public:
      */
     [[nodiscard]] DataViewerDiagnostics getDiagnostics() const;
 
+    [[nodiscard]] bool isLayoutDirty() const {
+        return _cache_state.layout_response_dirty;
+    }
+
+    /**
+     * @brief Flush pending CPU layout computation if dirty
+     *
+     * Safe to call from const accessors and synchronous queries (coordinate
+     * transforms, hit testing, diagnostics, SVG export) even before an OpenGL
+     * context or X11 Expose event exists. No-op when layout is already clean.
+     */
+    void ensureLayoutCurrent() const;
+
     /**
      * @brief Get the cached layout response
      *
-     * Returns the most recently computed layout response. Valid after the
-     * first scene build. Used by DataViewer_Widget to extract lane
-     * descriptors for the MultiLaneVerticalAxisWidget.
+     * Flushes any pending layout computation on demand and returns the current
+     * layout response. Used by DataViewer_Widget to extract lane descriptors
+     * for the MultiLaneVerticalAxisWidget.
      *
      * @return Const reference to the cached LayoutResponse
      */
     [[nodiscard]] CorePlotting::LayoutResponse const & layoutResponse() const {
+        ensureLayoutCurrent();
+        assert(!_cache_state.layout_response_dirty &&
+               "OpenGLWidget::layoutResponse() read while layout_response_dirty is true");
         return _cache_state.layout_response;
     }
 
@@ -409,7 +426,7 @@ public:
     [[nodiscard]] DataViewerState const * state() const { return _state.get(); }
 
 public slots:
-    void updateCanvas() { updateCanvas(_time); }
+    void updateCanvas();
     void updateCanvas(TimeFrameIndex time);
 
     /**
@@ -451,6 +468,15 @@ signals:
      * @param coords The data coordinates resulting from the interaction
      */
     void interactionCompleted(CorePlotting::Interaction::DataCoordinates const & coords);
+
+    /**
+     * @brief Emitted whenever the CPU layout response is recomputed
+     *
+     * Fired independently of OpenGL paintGL(), keeping lane axis descriptors
+     * and visible-lane counts synchronized even before widget exposure and
+     * avoiding redundant lane updates during X-only timeline scrolling.
+     */
+    void layoutUpdated();
 
     /**
      * @brief Emitted after the renderable scene is rebuilt
@@ -651,6 +677,11 @@ private:
      * Called automatically when _layout_response_dirty is true.
      */
     void computeAndApplyLayout();
+    void connectStateSignals();
+    void markLayoutDirty();
+
+    /// True while a single-shot event-loop flush of layout_response_dirty is pending
+    bool _layout_flush_scheduled{false};
 
     /**
      * @brief Rebuild the renderable scene from current data and state

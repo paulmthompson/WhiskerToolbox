@@ -21,6 +21,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -84,6 +85,9 @@ CorePlotting::RenderableScene SVGExporter::buildScene(
         TimeFrameIndex const master_window_start,
         TimeFrameIndex const master_window_end) const {
     CorePlotting::RenderableScene scene;
+    gl_widget_->ensureLayoutCurrent();
+    assert(!gl_widget_->isLayoutDirty() &&
+           "SVGExporter::buildScene() called while OpenGLWidget layout_response_dirty is true");
 
     auto const view_state = gl_widget_->getViewState();
     auto const * state = gl_widget_->state();
