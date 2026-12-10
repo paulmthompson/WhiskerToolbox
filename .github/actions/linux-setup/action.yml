@@ -60,7 +60,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y nasm libxi-dev libxtst-dev libxrandr-dev lcov gcovr libltdl-dev libopenblas-dev autoconf automake autoconf-archive
+        sudo apt-get install -y nasm libxi-dev libxtst-dev libxrandr-dev libcups2-dev lcov gcovr libltdl-dev libopenblas-dev autoconf automake autoconf-archive
         sudo apt-get clean
 
     - name: Setup Clang 21
