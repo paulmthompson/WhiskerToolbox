@@ -26,6 +26,14 @@ jobs:
       - name: Configure CMake with coverage
         run: cmake --preset linux-gcc-debug -DCODE_COVERAGE=ON -DenableAddressSanitizer=ON -DENABLE_ORTOOLS=OFF
 
+      - name: Install NumPy into bundled vcpkg Python environment
+        run: |
+          VCPKG_TRIPLET_DIR="${{ github.workspace }}/out/build/GCC/Debug/vcpkg_installed/x64-linux-dynamic"
+          "$VCPKG_TRIPLET_DIR/tools/python3/python3" -m ensurepip --upgrade
+          "$VCPKG_TRIPLET_DIR/tools/python3/python3" -m pip install --no-cache-dir numpy
+          mkdir -p "$VCPKG_TRIPLET_DIR/debug/lib/python3.12/site-packages"
+          echo "$VCPKG_TRIPLET_DIR/lib/python3.12/site-packages" > "$VCPKG_TRIPLET_DIR/debug/lib/python3.12/site-packages/vcpkg_release_site_packages.pth"
+
       - name: Clean vcpkg build files
         run: |
           echo "Disk usage before cleanup:"
