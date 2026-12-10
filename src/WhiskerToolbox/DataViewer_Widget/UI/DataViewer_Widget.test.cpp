@@ -24,6 +24,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -49,6 +50,8 @@ inline AnalogSeriesOptionsData const * getAnalogOptions(DataViewer_Widget & widg
  * @return Optional layout transform
  */
 inline std::optional<CorePlotting::LayoutTransform> getAnalogLayoutTransform(DataViewer_Widget & widget, std::string const & key) {
+    assert(!widget.getOpenGLWidget()->isLayoutDirty() &&
+           "getAnalogLayoutTransform() read while layout_response_dirty is true");
     auto const & series_map = widget.getOpenGLWidget()->getAnalogSeriesMap();
     auto it = series_map.find(key);
     if (it != series_map.end()) {
@@ -74,6 +77,8 @@ inline DigitalEventSeriesOptionsData const * getEventOptions(DataViewer_Widget &
  * @return Optional layout transform
  */
 inline std::optional<CorePlotting::LayoutTransform> getEventLayoutTransform(DataViewer_Widget & widget, std::string const & key) {
+    assert(!widget.getOpenGLWidget()->isLayoutDirty() &&
+           "getEventLayoutTransform() read while layout_response_dirty is true");
     auto const & series_map = widget.getOpenGLWidget()->getDigitalEventSeriesMap();
     auto it = series_map.find(key);
     if (it != series_map.end()) {
@@ -99,6 +104,8 @@ inline DigitalIntervalSeriesOptionsData const * getIntervalOptions(DataViewer_Wi
  * @return Optional layout transform
  */
 inline std::optional<CorePlotting::LayoutTransform> getIntervalLayoutTransform(DataViewer_Widget & widget, std::string const & key) {
+    assert(!widget.getOpenGLWidget()->isLayoutDirty() &&
+           "getIntervalLayoutTransform() read while layout_response_dirty is true");
     auto const & series_map = widget.getOpenGLWidget()->getDigitalIntervalSeriesMap();
     auto it = series_map.find(key);
     if (it != series_map.end()) {
@@ -275,7 +282,7 @@ TEST_CASE("DataViewer_Widget - unregisters observer on destroy", "[DataViewer_Wi
     REQUIRE_NOTHROW(data_manager->setTime(TimeKey("probe_time"), new_timeframe, true));
     std::vector<float> const values = {1.0f, 2.0f, 3.0f};
     REQUIRE_NOTHROW(data_manager->setData<AnalogTimeSeries>("probe_analog",
-            std::make_shared<AnalogTimeSeries>(values, values.size()), TimeKey("time")));
+                                                            std::make_shared<AnalogTimeSeries>(values, values.size()), TimeKey("time")));
     REQUIRE_NOTHROW(data_manager->deleteData("probe_analog"));
 
     QCoreApplication::processEvents();

@@ -5,8 +5,8 @@
 
 #include "ModelExecution.hpp"
 
-#include "backends/InferenceBackend.hpp"
 #include "backends/AOTInductorBackend.hpp"
+#include "backends/InferenceBackend.hpp"
 #include "backends/TorchScriptBackend.hpp"
 
 #ifdef DL_HAS_EXECUTORCH
@@ -60,19 +60,31 @@ std::unique_ptr<InferenceBackend> ModelExecution::createBackend(BackendType type
 }
 
 // ---------------------------------------------------------------------------
-// load
+// load / loadEntries
 // ---------------------------------------------------------------------------
+namespace {
+
+[[nodiscard]] BackendType resolveEffectiveBackend(
+        BackendType requested,
+        std::filesystem::path const & path) {
+    if (requested != BackendType::Auto) {
+        return requested;
+    }
+    auto const detected = backendTypeFromExtension(path);
+    if (detected == BackendType::Auto) {
+        std::cerr << "[ModelExecution] Cannot determine backend from extension: "
+                  << path.extension() << "\n"
+                  << "  Supported extensions: .pt (TorchScript), .pt2 (AOTInductor), .pte (ExecuTorch)\n";
+    }
+    return detected;
+}
+
+}// namespace
+
 bool ModelExecution::load(std::filesystem::path const & path) {
-    // Determine which backend to use
-    BackendType effective = _requested_backend;
+    BackendType const effective = resolveEffectiveBackend(_requested_backend, path);
     if (effective == BackendType::Auto) {
-        effective = backendTypeFromExtension(path);
-        if (effective == BackendType::Auto) {
-            std::cerr << "[ModelExecution] Cannot determine backend from extension: "
-                      << path.extension() << "\n"
-                      << "  Supported extensions: .pt (TorchScript), .pt2 (AOTInductor), .pte (ExecuTorch)\n";
-            return false;
-        }
+        return false;
     }
 
     try {
@@ -90,8 +102,31 @@ bool ModelExecution::load(std::filesystem::path const & path) {
     }
 }
 
+bool ModelExecution::loadEntries(
+        std::filesystem::path const & path,
+        std::vector<std::string> const & entry_names) {
+    BackendType const effective = resolveEffectiveBackend(_requested_backend, path);
+    if (effective == BackendType::Auto) {
+        return false;
+    }
+
+    try {
+        auto backend = createBackend(effective);
+        if (!backend->loadEntries(path, entry_names)) {
+            return false;
+        }
+        _backend = std::move(backend);
+        return true;
+
+    } catch (std::exception const & e) {
+        std::cerr << "[ModelExecution] Failed to create/load backend entries: "
+                  << e.what() << "\n";
+        return false;
+    }
+}
+
 // ---------------------------------------------------------------------------
-// isLoaded / loadedPath / activeBackend / activeBackendName
+// isLoaded / loadedPath / activeBackend / activeBackendName / hasMethod / metadata
 // ---------------------------------------------------------------------------
 bool ModelExecution::isLoaded() const {
     return _backend && _backend->isLoaded();
@@ -107,6 +142,18 @@ BackendType ModelExecution::activeBackend() const {
 
 std::string ModelExecution::activeBackendName() const {
     return _backend ? _backend->name() : backendTypeToString(_requested_backend);
+}
+
+bool ModelExecution::hasMethod(std::string const & method_name) const {
+    return isLoaded() && _backend->hasMethod(method_name);
+}
+
+std::unordered_map<std::string, std::string>
+ModelExecution::metadata(std::string const & method_name) const {
+    if (!isLoaded()) {
+        return {};
+    }
+    return _backend->metadata(method_name);
 }
 
 // ---------------------------------------------------------------------------

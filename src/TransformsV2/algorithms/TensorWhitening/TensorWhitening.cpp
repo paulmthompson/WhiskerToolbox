@@ -284,13 +284,21 @@ auto tensorWhiteningLibTorch(
 
     auto covariance = covariance_source.transpose(0, 1).matmul(covariance_source) /
                       static_cast<double>(sample_count - 1);
-    auto eigh = at::linalg_eigh(covariance);
+    // Run the small (C x C) symmetric eigendecomposition on CPU (LAPACK) rather than
+    // dlopen-ing cuSOLVER: avoids GPU solver launch overhead on small channel matrices
+    // and insulates CUDA runs from host libcusolver vs. bundled libcublas version skew.
+    auto const covariance_cpu = covariance.device().is_cpu() ? covariance : covariance.to(at::kCPU);
+    covariance.reset();
+    auto eigh = at::linalg_eigh(covariance_cpu);
     auto eigenvalues = std::get<0>(eigh);
     auto eigenvectors = std::get<1>(eigh);
     auto inv_sqrt = at::rsqrt(
             eigenvalues.clamp_min(0.0) + static_cast<double>(params.epsilon));
     auto whitening_matrix = eigenvectors.matmul(at::diag(inv_sqrt))
                                     .matmul(eigenvectors.transpose(0, 1));
+    if (whitening_matrix.device() != device) {
+        whitening_matrix = whitening_matrix.to(device);
+    }
 
     auto whitened = centered.matmul(whitening_matrix);
     if (params.rescale_amplitude) {
@@ -299,7 +307,6 @@ auto tensorWhiteningLibTorch(
     centered.reset();
     covariance_source.reset();
     robust_std.reset();
-    covariance.reset();
     eigenvalues.reset();
     eigenvectors.reset();
     inv_sqrt.reset();

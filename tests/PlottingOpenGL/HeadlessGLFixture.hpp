@@ -37,10 +37,17 @@
  */
 class HeadlessGLFixture {
 protected:
-    HeadlessGLFixture()
-    {
+    HeadlessGLFixture() {
         // Suppress noisy Qt Wayland logging
         qputenv("QT_LOGGING_RULES", "qt.qpa.wayland*=false");
+#ifdef Q_OS_LINUX
+        // OpenGL 4.3 Core requires direct rendering; LIBGL_ALWAYS_INDIRECT=1
+        // crashes Mesa 26.x dri2GalliumConfigQueryb with a null driScreen.
+        qunsetenv("LIBGL_ALWAYS_INDIRECT");
+        if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+            qputenv("QT_QPA_PLATFORM", "xcb");
+        }
+#endif
 
         // Create QApplication singleton (Catch2 re-uses the process)
         static int argc = 1;
@@ -91,9 +98,9 @@ protected:
         if (!printed) {
             auto * f = m_context->functions();
             auto const * version =
-                reinterpret_cast<char const *>(f->glGetString(GL_VERSION));
+                    reinterpret_cast<char const *>(f->glGetString(GL_VERSION));
             auto const * renderer =
-                reinterpret_cast<char const *>(f->glGetString(GL_RENDERER));
+                    reinterpret_cast<char const *>(f->glGetString(GL_RENDERER));
             std::cout << "[HeadlessGL] Version : " << (version ? version : "?")
                       << "\n"
                       << "[HeadlessGL] Renderer: " << (renderer ? renderer : "?")
@@ -102,8 +109,7 @@ protected:
         }
     }
 
-    ~HeadlessGLFixture()
-    {
+    ~HeadlessGLFixture() {
         if (m_context) {
             m_context->doneCurrent();
         }
@@ -125,4 +131,4 @@ private:
     bool m_gl_available{false};
 };
 
-#endif // HEADLESS_GL_FIXTURE_HPP
+#endif// HEADLESS_GL_FIXTURE_HPP

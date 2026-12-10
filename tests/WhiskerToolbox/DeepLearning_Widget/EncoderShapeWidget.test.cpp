@@ -10,6 +10,8 @@
 #include "DeepLearning_Widget/Core/DeepLearningState.hpp"
 #include "DeepLearning_Widget/Core/SlotAssembler.hpp"
 
+#include <QCheckBox>
+#include <QPushButton>
 #include <QSignalSpy>
 
 #include <rfl/json.hpp>
@@ -51,7 +53,7 @@ TEST_CASE("EncoderShapeWidget persists configuration to state",
     auto assembler = std::make_unique<SlotAssembler>();
     assembler->loadModel("general_encoder");
 
-    dl::widget::EncoderShapeWidget widget(state, assembler.get());
+    dl::widget::EncoderShapeWidget const widget(state, assembler.get());
 
     dl::GeneralEncoderModelParams params;
     params.input_height = 256;
@@ -90,9 +92,45 @@ TEST_CASE("EncoderShapeWidget emits bindingChanged on param changes",
     auto assembler = std::make_unique<SlotAssembler>();
     assembler->loadModel("general_encoder");
 
-    dl::widget::EncoderShapeWidget widget(state, assembler.get());
+    dl::widget::EncoderShapeWidget const widget(state, assembler.get());
 
     QSignalSpy const spy(&widget,
                          &dl::widget::EncoderShapeWidget::bindingChanged);
     REQUIRE(spy.isValid());
+}
+
+TEST_CASE("EncoderShapeWidget constructs for neurosam with configuration immediately complete",
+          "[dl_widget][encoder_shape_widget][neurosam]") {
+    REQUIRE(dl::ModelRegistry::instance().hasConfiguration("neurosam"));
+
+    auto state = std::make_shared<DeepLearningState>();
+    state->setSelectedModelId("neurosam");
+    CHECK(state->configurationComplete());
+
+    auto assembler = std::make_unique<SlotAssembler>();
+    assembler->loadModel("neurosam");
+
+    auto widget = std::make_unique<dl::widget::EncoderShapeWidget>(
+            state, assembler.get());
+    REQUIRE(widget != nullptr);
+    widget->applyFromState();
+
+    // Live-apply models hide the deferred "Apply Configuration" button
+    auto const buttons = widget->findChildren<QPushButton *>();
+    for (auto const * btn: buttons) {
+        if (btn->text().contains(QStringLiteral("Apply Configuration"))) {
+            CHECK(btn->isHidden());
+        }
+    }
+
+    // Toggling the checkbox immediately updates both DeepLearningState and SlotAssembler
+    auto const checkboxes = widget->findChildren<QCheckBox *>();
+    REQUIRE(checkboxes.size() == 1);
+    CHECK_FALSE(checkboxes[0]->isChecked());
+
+    checkboxes[0]->click();
+    CHECK(checkboxes[0]->isChecked());
+
+    auto const updated_json = state->configurationJsonForModel("neurosam");
+    CHECK(updated_json.find("true") != std::string::npos);
 }

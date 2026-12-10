@@ -52,16 +52,18 @@ bool TimeScrollBarState::fromJson(std::string const & json) {
             j["target_fps"] = 25.F * static_cast<float>(legacy);
             j.erase("play_speed");
         }
-        auto result = rfl::json::read<TimeScrollBarStateData>(j.dump());
+        auto result = rfl::json::read<TimeScrollBarStateData, rfl::DefaultIfMissing>(j.dump());
         if (result) {
             _data = std::move(result.value());
             if (!std::isfinite(_data.target_fps)) {
                 _data.target_fps = 25.F;
             }
             _data.target_fps = time_scroll_bar::snapTargetFpsToPreset(_data.target_fps);
-            // Restore instance ID from serialized data
+            // Restore instance ID from serialized data (or keep current ID if omitted in legacy JSON)
             if (!_data.instance_id.empty()) {
                 setInstanceId(QString::fromStdString(_data.instance_id));
+            } else {
+                _data.instance_id = getInstanceId().toStdString();
             }
             emit stateChanged();
             return true;

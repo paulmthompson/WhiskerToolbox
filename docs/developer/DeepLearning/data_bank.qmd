@@ -138,10 +138,17 @@ chosen static slot / memory index.
 
 `assembleInputs()` fills static slots from memory-frame bindings:
 
-- **DataBank** — `getBankCachedTensor()` copies `getEncoded()` and expands
-  batch dimension when `batch_size > 1`. Missing encoded data logs an error and
-  leaves zeros.
-- **DataManager** — re-encodes at `current_frame + time_offset` each run.
+- **DataBank** — For non-sequence static slots when `batch_size == 1` or
+  `model.prefersBatchOneStaticInputs()` is `true` (such as 3-stage `NeuroSAMModel`
+  exports), `assembleInputs()` forwards the `[1, C, H, W]` `at::Tensor` handle
+  returned by `data_bank.getEncoded(id)` **zero-copy** so downstream model-level
+  embedding caches see stable `c10::StorageImpl` pointer identity for O(1) hits.
+  When `batch_size > 1` on models that require full-batch static tensors (or on
+  sequence-axis static slots), `getBankCachedTensor()` expands the leading batch
+  dimension. Missing encoded data logs an error and leaves zeros.
+- **DataManager** — Encodes into a `{1, ...}` tensor at `current_frame + time_offset`
+  each run, forwarding `{1, ...}` directly when `model.prefersBatchOneStaticInputs()`
+  is `true` or expanding across `batch_size` so all batch elements are populated.
 
 At inference time, DataBank bindings use the **cached encoded tensor**, not
 a live re-encode from `getSource()` (source is retained for capture,

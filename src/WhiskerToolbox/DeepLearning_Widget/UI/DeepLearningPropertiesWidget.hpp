@@ -173,15 +173,15 @@ private:
     QWidget * _dynamic_container = nullptr;
 
     // SlotAssembler owns the model behind a PIMPL firewall.
-    std::unique_ptr<SlotAssembler> _assembler;
+    std::unique_ptr<SlotAssembler> _assembler{};
 
     // Dynamic input slot widgets (non-owning; owned by _dynamic_container)
-    std::vector<dl::widget::DynamicInputSlotWidget *> _dynamic_input_widgets;
+    std::vector<dl::widget::DynamicInputSlotWidget *> _dynamic_input_widgets{};
 
-    std::vector<dl::widget::MemorySlotWidget *> _memory_slot_widgets;
+    std::vector<dl::widget::MemorySlotWidget *> _memory_slot_widgets{};
 
     // Output slot widgets (non-owning; owned by _dynamic_container)
-    std::vector<dl::widget::OutputSlotWidget *> _output_slot_widgets;
+    std::vector<dl::widget::OutputSlotWidget *> _output_slot_widgets{};
 
     // Post-encoder widget (non-owning; owned by _dynamic_container)
     dl::widget::PostEncoderWidget * _post_encoder_widget = nullptr;
@@ -194,6 +194,9 @@ private:
     // Last weight-validation result; empty means validated OK.
     std::string _weights_validation_error;
 
+    // True when the most recent loadWeights() call failed for an existing file.
+    bool _weights_load_failed = false;
+
     // Current time position from EditorRegistry
     std::optional<TimePosition> _current_time_position;
 
@@ -201,7 +204,7 @@ private:
     int _dm_observer_id = -1;
 
     // Inference orchestration (owns worker thread, result merging).
-    std::unique_ptr<InferenceController> _inference_controller;
+    std::unique_ptr<InferenceController> _inference_controller{};
 
     // Keymap adapter for AlwaysRouted actions (e.g. Ctrl+R → predict current).
     KeymapSystem::KeyActionAdapter * _key_adapter{nullptr};

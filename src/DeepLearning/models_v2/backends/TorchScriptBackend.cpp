@@ -7,11 +7,14 @@
 
 #include "device/DeviceManager.hpp"
 
+#include <nlohmann/json.hpp>
 #include <torch/script.h>
 
+#include <algorithm>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 
 namespace dl {
@@ -48,6 +51,36 @@ std::vector<at::Tensor> iValueToTensors(torch::jit::IValue const & value) {
     return result;
 }
 
+[[nodiscard]] std::string normalizeJitMethodName(std::string const & method_name) {
+    if (method_name.empty() || method_name == "model") {
+        return "forward";
+    }
+    return method_name;
+}
+
+[[nodiscard]] std::unordered_map<std::string, std::string>
+parseMetadataJson(std::string const & raw_json) {
+    std::unordered_map<std::string, std::string> out;
+    if (raw_json.empty()) {
+        return out;
+    }
+
+    auto const parsed = nlohmann::json::parse(
+            raw_json, /*cb=*/nullptr, /*allow_exceptions=*/false);
+    if (!parsed.is_object()) {
+        return out;
+    }
+
+    for (auto const & [key, val]: parsed.items()) {
+        if (val.is_string()) {
+            out.emplace(key, val.get<std::string>());
+        } else {
+            out.emplace(key, val.dump());
+        }
+    }
+    return out;
+}
+
 }// anonymous namespace
 
 // ---------------------------------------------------------------------------
@@ -55,8 +88,16 @@ std::vector<at::Tensor> iValueToTensors(torch::jit::IValue const & value) {
 // ---------------------------------------------------------------------------
 struct TorchScriptBackend::Impl {
     torch::jit::Module module;
+    std::unordered_map<std::string, std::string> metadata;
     std::filesystem::path loaded_path;
     bool is_loaded = false;
+
+    void clear() {
+        module = torch::jit::Module{};
+        metadata.clear();
+        loaded_path.clear();
+        is_loaded = false;
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -78,16 +119,18 @@ BackendType TorchScriptBackend::type() const { return BackendType::TorchScript; 
 std::string TorchScriptBackend::fileExtension() const { return ".pt"; }
 
 // ---------------------------------------------------------------------------
-// load
+// load / loadEntries
 // ---------------------------------------------------------------------------
 bool TorchScriptBackend::load(std::filesystem::path const & path) {
     try {
         auto & dm = DeviceManager::instance();
-        auto module = torch::jit::load(path.string(), dm.device());
+        torch::jit::ExtraFilesMap extra_files{{"metadata.json", ""}};
+        auto module = torch::jit::load(path.string(), dm.device(), extra_files);
         module.to(dm.device());
         module.eval();
 
         _impl->module = std::move(module);
+        _impl->metadata = parseMetadataJson(extra_files["metadata.json"]);
         _impl->loaded_path = path;
         _impl->is_loaded = true;
         return true;
@@ -95,18 +138,41 @@ bool TorchScriptBackend::load(std::filesystem::path const & path) {
     } catch (c10::Error const & e) {
         std::cerr << "[TorchScriptBackend] c10 error loading " << path
                   << ": " << e.what() << "\n";
-        _impl->is_loaded = false;
+        _impl->clear();
         return false;
     } catch (std::exception const & e) {
         std::cerr << "[TorchScriptBackend] Exception loading " << path
                   << ": " << e.what() << "\n";
-        _impl->is_loaded = false;
+        _impl->clear();
         return false;
     }
 }
 
+bool TorchScriptBackend::loadEntries(
+        std::filesystem::path const & path,
+        std::vector<std::string> const & entry_names) {
+    if (entry_names.empty()) {
+        _impl->clear();
+        return false;
+    }
+    if (std::ranges::any_of(entry_names, [](auto const & name) { return name.empty(); })) {
+        _impl->clear();
+        return false;
+    }
+
+    if (!load(path)) {
+        return false;
+    }
+
+    if (!std::ranges::all_of(entry_names, [this](auto const & name) { return hasMethod(name); })) {
+        _impl->clear();
+        return false;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
-// isLoaded / loadedPath
+// isLoaded / loadedPath / hasMethod / metadata
 // ---------------------------------------------------------------------------
 bool TorchScriptBackend::isLoaded() const {
     return _impl->is_loaded;
@@ -114,6 +180,24 @@ bool TorchScriptBackend::isLoaded() const {
 
 std::filesystem::path TorchScriptBackend::loadedPath() const {
     return _impl->loaded_path;
+}
+
+bool TorchScriptBackend::hasMethod(std::string const & method_name) const {
+    if (!isLoaded()) {
+        return false;
+    }
+    return _impl->module.find_method(normalizeJitMethodName(method_name)).has_value();
+}
+
+std::unordered_map<std::string, std::string>
+TorchScriptBackend::metadata(std::string const & method_name) const {
+    if (!isLoaded()) {
+        return {};
+    }
+    if (!method_name.empty() && !hasMethod(method_name)) {
+        return {};
+    }
+    return _impl->metadata;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +218,7 @@ TorchScriptBackend::execute(std::string const & method_name,
         throw std::runtime_error("[TorchScriptBackend] No model loaded");
     }
 
+    auto const effective_method = normalizeJitMethodName(method_name);
     auto & dm = DeviceManager::instance();
 
     // Convert inputs to JIT IValues on the correct device
@@ -145,17 +230,17 @@ TorchScriptBackend::execute(std::string const & method_name,
 
     try {
         torch::jit::IValue output;
-        if (method_name == "forward") {
+        if (effective_method == "forward") {
             output = _impl->module.forward(jit_inputs);
         } else {
-            output = _impl->module.get_method(method_name)(jit_inputs);
+            output = _impl->module.get_method(effective_method)(jit_inputs);
         }
 
         return iValueToTensors(output);
 
     } catch (c10::Error const & e) {
         std::ostringstream oss;
-        oss << "[TorchScriptBackend] Execution of method '" << method_name
+        oss << "[TorchScriptBackend] Execution of method '" << effective_method
             << "' failed: " << e.what() << "\n"
             << "  Number of inputs: " << inputs.size() << "\n";
         for (size_t i = 0; i < inputs.size(); ++i) {

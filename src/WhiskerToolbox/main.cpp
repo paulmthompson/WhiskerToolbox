@@ -1,3 +1,8 @@
+/**
+ * @file main.cpp
+ * @brief Application entry point for WhiskerToolbox.
+ */
+
 #include "Main_Window/mainwindow.hpp"
 
 #include "Spike2LoaderRegistration.hpp"
@@ -6,8 +11,10 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
 #include <QEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QObject>
 #include <QPalette>
 #include <QSurfaceFormat>
@@ -20,6 +27,19 @@
 
 #ifndef NDEBUG
 #include "LayoutTesting/LayoutSanityChecker.hpp"
+#endif
+
+#if defined(__linux__)
+// Defined unconditionally on Linux so it overrides libclang_rt.asan's weak
+// default even in RelWithDebInfo presets where CMAKE_EXE_LINKER_FLAGS links
+// the ASan runtime without per-TU -fsanitize=address compile flags.
+// Without protect_shadow_gap=0, ASan's shadow-memory gap collides with NVIDIA
+// CUDA Unified Virtual Memory (cudaGetDeviceCount -> Error 2: out of memory).
+// In non-ASan builds this function is simply unused.
+extern "C" __attribute__((visibility("default"), used)) char const *
+__asan_default_options() {
+    return "protect_shadow_gap=0:detect_leaks=0";
+}
 #endif
 
 // Event filter to disable mouse wheel scrolling on combo boxes
@@ -65,6 +85,18 @@ int main(int argc, char * argv[]) {
     registerSpike2PythonLoaderIfAvailable();
 
 #ifdef Q_OS_LINUX
+    // WhiskerToolbox requires OpenGL 4.3 Core Profile (direct rendering).
+    // Legacy WSL1 setups often export LIBGL_ALWAYS_INDIRECT=1, which restricts
+    // GLX to OpenGL 1.4 and triggers a null-dereference SEGV in Mesa 26.x
+    // dri2GalliumConfigQueryb() during QApplication GLX screen initialization.
+    if (!qEnvironmentVariableIsEmpty("LIBGL_ALWAYS_INDIRECT") &&
+        qgetenv("LIBGL_ALWAYS_INDIRECT") != "0") {
+        spdlog::warn(
+                "Unsetting LIBGL_ALWAYS_INDIRECT={} (OpenGL 4.3 Core requires direct rendering)",
+                qgetenv("LIBGL_ALWAYS_INDIRECT").constData());
+        qunsetenv("LIBGL_ALWAYS_INDIRECT");
+    }
+
     // Force X11 backend on Linux for proper Qt Advanced Docking System support.
     // Wayland has issues with translucent overlay widgets and frameless window repositioning
     // used for dock drop indicators. This must be set BEFORE creating QApplication.
@@ -76,6 +108,26 @@ int main(int argc, char * argv[]) {
     // Users can override by setting WHISKER_USE_WAYLAND=1 environment variable.
     if (qEnvironmentVariableIsEmpty("WHISKER_USE_WAYLAND")) {
         qputenv("QT_QPA_PLATFORM", "xcb");
+    } else {
+        // On WSLg, WAYLAND_DISPLAY is often set to "wayland-0" while XDG_RUNTIME_DIR
+        // is unset and the socket resides in /mnt/wslg/runtime-dir/wayland-0.
+        QString const wayland_display = qEnvironmentVariable("WAYLAND_DISPLAY", QStringLiteral("wayland-0"));
+        if (!QFileInfo(wayland_display).isAbsolute()) {
+            QString const xdg_dir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+            bool const xdg_has_socket =
+                    !xdg_dir.isEmpty() &&
+                    QFileInfo::exists(QDir(xdg_dir).filePath(wayland_display));
+            if (!xdg_has_socket) {
+                QString const wslg_dir = QStringLiteral("/mnt/wslg/runtime-dir");
+                if (QFileInfo::exists(QDir(wslg_dir).filePath(wayland_display))) {
+                    spdlog::debug("Using WSLg Wayland runtime directory: {}", wslg_dir.toStdString());
+                    qputenv("XDG_RUNTIME_DIR", wslg_dir.toUtf8());
+                }
+            }
+        }
+        if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+            qputenv("QT_QPA_PLATFORM", "wayland;xcb");
+        }
     }
 #endif
 

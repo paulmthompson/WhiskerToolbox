@@ -1,0 +1,123 @@
+---
+title: "NeuroSAM Model"
+---
+
+## Overview
+
+`NeuroSAMModel` (`src/DeepLearning/models_v2/neurosam/`) is a concrete `ModelBase` subclass
+wrapping the NeuroSAM Segment-Anything-style neural segmentation model. It predicts a
+per-frame spatial probability map from a current query frame (`encoder_image`) conditioned
+on one or more reference memory frames (`memory_images`) and their corresponding binary ROI
+masks (`memory_masks`).
+
+`NeuroSAMModel` supports two package layouts transparently:
+
+1. **3-stage multi-entry exports (`neurosam_export_schema = "1"`):** A single `.pt2` (or
+   multi-method `.pt`) archive bundling `encode_image`, `encode_memory`, and `decode`
+   subgraphs with embedded contract metadata.
+2. **Legacy single-entry monolithic exports:** Single `model` / `forward` entry accepting
+   `(encoder_image, memory_images, memory_masks)` in one call.
+
+## Tensor Slots
+
+Before weights are loaded (or when legacy monolithic weights are active), slots report the
+default `256×256` dimensions. When a 3-stage `neurosam_export_schema = "1"` archive is
+loaded, `inputSlots()`, `outputSlots()`, `maxBatchSize()`, and `batchMode()` dynamically
+adopt `input_h`, `input_w`, `input_channels`, `mask_channels`, and `max_batch_dim` from
+the package metadata:
+
+| Direction | Slot Name | Default Shape | DType | Static | Recommended Codec |
+|-----------|-----------|---------------|-------|--------|-------------------|
+| Input | `encoder_image` | `[3, 256, 256]` | `Byte` (`uint8`) | No | `ImageEncoder` |
+| Input | `memory_images` | `[3, 256, 256]` | `Byte` (`uint8`) | Yes | `ImageEncoder` |
+| Input | `memory_masks` | `[1, 256, 256]` | `Float32` | Yes | `Mask2DEncoder` |
+| Output | `probability_map` | `[1, 256, 256]` | `Float32` | No | `TensorToMask2D` |
+
+## 3-Stage Runtime Contract (`neurosam_export_schema = "1"`)
+
+On `loadWeights(path)`, `NeuroSAMModel` first attempts
+`ModelExecution::loadEntries(path, {"encode_image", "encode_memory", "decode"})` and
+validates `neurosam_export_schema == "1"` along with active skip and pointer flags:
+
+| Stage | Positional Inputs | Positional Outputs | Batch Semantics |
+|-------|-------------------|--------------------|-----------------|
+| `encode_image` | `encoder_inputs [B, C_in, H, W]` (`uint8`) | `(s0, s1, s2)` (`float32`) | Dynamic `B ∈ [1, max_batch_dim]` |
+| `encode_memory` | `mem_s2 [1, C_emb, H/16, W/16]`, `memory_labels [1, C_mask, H, W]` (`float32`) | `(memory_features[, object_pointers])` (`float32`) | Static `B = 1` |
+| `decode` | `query_s2`, `[query_s1]`, `[query_s0]`, `[query_image]`, `memory_features`, `[object_pointers]` | `probability_map [B, 1, H, W]` (`float32`) | Dynamic `B` on `query_*`, static `1` on memory tensors |
+
+When 3-stage weights are loaded, `prefersBatchOneStaticInputs()` returns `true` so callers
+can pass `[1, C, H, W]` `DataBank` tensors zero-copy without replicating across `B`.
+
+## Multi-Tier Embedding Caches
+
+When `cache_memory_embeddings` is enabled (`setCacheMemoryEmbeddings(true)`):
+
+- **Tier-1 `MemoryImageCache` (LRU, capacity `16`):** Maps `memory_image[0:1]` to backbone
+  `mem_s2`. Multiple object masks annotated on the same reference frame share a single
+  `encode_image` pass, and single-frame (`B = 1`) query features are also inserted so
+  recurrent tracking (`memory_images[t] == encoder_image[t-1]`) reuses `s2` on the next
+  frame without re-running `encode_image`.
+- **Tier-2 `MemoryPairCache` (LRU, capacity `64`):** Maps `(memory_image[0:1], memory_mask[0:1])`
+  to fused `(memory_features[, object_pointers])`, eliminating both `encode_image(memory)`
+  and `encode_memory` across frames and keeping up to 64 object prompts resident
+  simultaneously.
+- **`QueryBatchCache` (1-slot active chunk cache):** Retains `(q_s0, q_s1, q_s2, query_img_dev)`
+  for the active `N`-frame query batch so running `K` object prompts over the same `N`
+  frames executes `encode_image` once and runs only `decode` for prompts `2..K`. Releasable
+  at the end of a batch run via `clearQueryCache()`.
+
+Cache keys combine O(1) `c10::Storage` identity + version checks with an immutable CPU byte
+snapshot and 64-bit content digest, preventing ABA pointer-recycling false hits, catching
+raw `data_ptr()` in-place mutations, and hitting even when callers allocate fresh tensors
+with identical reference content. All caches clear automatically on `loadWeights()`,
+`setCacheMemoryEmbeddings(false)`, `clearCaches()`, or active `DeviceManager` device changes.
+
+## Model Configuration (`NeuroSAMModelParams`)
+
+`NeuroSAMModel` registers schema-driven configuration hooks in `ModelRegistry` via
+`DL_REGISTER_MODEL_WITH_CONFIG`, persisted in workspace state under
+`model_configurations["neurosam"]`:
+
+| File | Role |
+|------|------|
+| `NeuroSAMModelParams.hpp` | Defines `NeuroSAMModelParams` (`bool cache_memory_embeddings = false;`) |
+| `NeuroSAMParamSchemas.hpp` | Populates `ParameterSchema` UI hints (`"Cache Memory & Query Embeddings"`) for `AutoParamWidget` |
+| `NeuroSAMConfiguration.hpp` / `.cpp` | Applies `NeuroSAMModelParams` to `NeuroSAMModel`, normalizes stored/form JSON, and implements `neurosamConfigurationComplete()` |
+
+Unlike `GeneralEncoderModel`, `neurosamConfigurationComplete()` always returns `true` so
+selecting `"neurosam"` never blocks weight loading on a mandatory configuration step.
+
+## Widget & `SlotAssembler` Integration
+
+- **Zero-copy `DataBank` forwarding:** Because `NeuroSAMModel::prefersBatchOneStaticInputs()`
+  returns `true` on 3-stage archives, `SlotAssembler` passes `[1, C, H, W]` `DataBank`
+  tensors directly into `forward()` without allocating or copying `[B, C, H, W]` buffers.
+- **Cache lifecycle:** `SlotAssembler::validateWeights()` calls `model->clearCaches()`
+  immediately after the dummy validation pass, and `runBatchRange()` /
+  `runBatchRangeOffline()` call `model->clearQueryCache()` upon completion so transient
+  `N`-frame query tensors do not remain in VRAM while session-persistent memory pairs stay
+  cached.
+- **Live UI controls:** `EncoderShapeWidget` detects that `"neurosam"` configuration is
+  immediately complete (`_live_apply = true`), hides the deferred `"Apply Configuration"`
+  button, and pushes `"Cache Memory & Query Embeddings"` checkbox changes directly to
+  `SlotAssembler` and `_weights_status_label` (`"✓ Loaded & validated (3-stage, embedding cache active)"`
+  vs. `"✓ Loaded & validated (3-stage, caching off)"`). Loading 3-stage weights also
+  refreshes `DeepLearningPropertiesWidget`'s batch-size spinbox maximum to `max_batch_dim`
+  and rebuilds slot panels if metadata dimensions differ from `256×256`.
+
+## Testing & Future Minimal `.pt2` Fixture
+
+- **Current zero-weight CI tests (`NeuroSAMModel.test.cpp`, `SlotAssembler.test.cpp`):**
+  Unit tests construct self-contained multi-method TorchScript archives (`encode_image`,
+  `encode_memory`, `decode` + embedded `metadata.json`) programmatically at test runtime.
+  This exercises 3-stage loading, metadata contract validation, Tier-1/Tier-2/`QueryBatch`
+  caching, and `SlotAssembler` zero-copy `DataBank` forwarding in milliseconds without
+  checking weight files into the repository or depending on workstation `.pt2` paths.
+- **Future native AOTI `.pt2` test fixture:** Because `AOTIModelPackageLoader` `.pt2`
+  archives contain platform/device-specific compiled `.so` kernels, production checkpoints
+  should never be committed to git or referenced from local paths. To test the native `.pt2`
+  `AOTInductorBackend` multi-entry loader in CI, a tiny 1-layer-per-stage synthetic PyTorch
+  module (e.g., `1×1` convolutions with `C_emb = 4`, `32×32` spatial resolution, and
+  `neurosam_export_schema = "1"` `aot_inductor.metadata`) can be exported via
+  `torch._inductor.aoti_compile_and_package` during an optional Python fixture-generation
+  step, keeping weight size negligible and execution instantaneous.

@@ -309,8 +309,8 @@ DataViewer_Widget::DataViewer_Widget(std::shared_ptr<DataManager> data_manager,
         ui->plot_layout->insertLayout(0, h_layout, 1);// stretch factor 1
     }
 
-    // Connect sceneRebuilt to update lane descriptors
-    connect(ui->openGLWidget, &OpenGLWidget::sceneRebuilt,
+    // Connect layoutUpdated to update lane descriptors independently of OpenGL paintGL()
+    connect(ui->openGLWidget, &OpenGLWidget::layoutUpdated,
             this, &DataViewer_Widget::_updateLaneDescriptors);
 
     // Connect laneReorderRequested to apply lane_order overrides via state
@@ -995,6 +995,10 @@ std::string DataViewer_Widget::buildLaneLayoutJson() const {
 
     if (_state == nullptr) {
         return rfl::json::write(layout_file);
+    }
+
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
     }
 
     std::unordered_map<std::string, int> visual_orders;
@@ -1915,6 +1919,9 @@ void DataViewer_Widget::_applyAnalogPairing(std::string const & digital_group,
 }
 
 void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id, int target_visual_slot) {
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
+    }
     auto * axis_state = _state->multiLaneAxisState();
     if (axis_state == nullptr) {
         return;
@@ -2006,6 +2013,9 @@ void DataViewer_Widget::_handleLaneReorderRequest(QString const & source_lane_id
 void DataViewer_Widget::_handleSeriesRelativePlacement(QString const & source_key,
                                                        QString const & target_key,
                                                        bool above) {
+    if (ui && ui->openGLWidget) {
+        ui->openGLWidget->ensureLayoutCurrent();
+    }
     auto * axis_state = _state->multiLaneAxisState();
     if (axis_state == nullptr) {
         return;

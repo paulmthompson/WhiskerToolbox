@@ -1,3 +1,8 @@
+/**
+ * @file Video_Data.hpp
+ * @brief FFmpeg-backed video media data wrapper.
+ */
+
 #ifndef NEURALYZER_VIDEO_DATA_HPP
 #define NEURALYZER_VIDEO_DATA_HPP
 
@@ -41,7 +46,8 @@ protected:
     void doLoadFrame(int frame_id) override;
 
 private:
-    int _last_decoded_frame{0};
+    int _last_decoded_frame{-1};
+    bool _decoder_primed{false};
     std::unique_ptr<ffmpeg_wrapper::VideoDecoder> _vd;
 };
 

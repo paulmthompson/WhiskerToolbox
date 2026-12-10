@@ -43,6 +43,18 @@ auto significantViolations(QWidget * root) -> std::vector<LayoutViolation> {
     });
     return all;
 }
+auto formatViolations(std::vector<LayoutViolation> const & violations) -> std::string {
+    std::string out;
+    for (auto const & v: violations) {
+        out += "  " + v.widgetPath.toStdString() + " — " +
+               v.description.toStdString() +
+               " (actual: " + std::to_string(v.actual.width()) + "x" +
+               std::to_string(v.actual.height()) +
+               ", expected: " + std::to_string(v.expected.width()) + "x" +
+               std::to_string(v.expected.height()) + ")\n";
+    }
+    return out;
+}
 }// namespace
 
 TEST_CASE("ColormapControls layout resilience — Auto mode width sweep", "[ui][layout]") {
@@ -60,14 +72,9 @@ TEST_CASE("ColormapControls layout resilience — Auto mode width sweep", "[ui][
 
         auto violations = significantViolations(&controls);
         if (!violations.empty()) {
-            INFO("Width: " << w);
-            for (auto const & v: violations) {
-                INFO("  " << v.widgetPath.toStdString()
-                          << " — " << v.description.toStdString()
-                          << " (actual: " << v.actual.width() << "x" << v.actual.height()
-                          << ", expected: " << v.expected.width() << "x" << v.expected.height()
-                          << ")");
-            }
+            std::string const details = formatViolations(violations);
+            INFO("Width: " << w << "\n"
+                           << details);
             CHECK(violations.empty());
         }
     }
@@ -121,11 +128,9 @@ TEST_CASE("ColormapControls layout resilience — Symmetric mode width sweep", "
 
         auto violations = significantViolations(&controls);
         if (!violations.empty()) {
-            INFO("Width: " << w);
-            for (auto const & v: violations) {
-                INFO("  " << v.widgetPath.toStdString()
-                          << " — " << v.description.toStdString());
-            }
+            std::string const details = formatViolations(violations);
+            INFO("Width: " << w << "\n"
+                           << details);
             CHECK(violations.empty());
         }
     }
@@ -153,11 +158,9 @@ TEST_CASE("ColormapControls layout resilience — mode transitions at constraine
 
             auto violations = significantViolations(&controls);
             if (!violations.empty()) {
-                INFO("Width: " << w << ", Mode: " << static_cast<int>(mode));
-                for (auto const & v: violations) {
-                    INFO("  " << v.widgetPath.toStdString()
-                              << " — " << v.description.toStdString());
-                }
+                std::string const details = formatViolations(violations);
+                INFO("Width: " << w << ", Mode: " << static_cast<int>(mode) << "\n"
+                               << details);
                 CHECK(violations.empty());
             }
         }
@@ -198,14 +201,9 @@ TEST_CASE("ColormapControls Auto->Manual introduces no new violations", "[ui][la
         }
 
         if (!new_violations.empty()) {
-            INFO("Width: " << w);
-            for (auto const & v: new_violations) {
-                INFO("  NEW: " << v.widgetPath.toStdString()
-                               << " — " << v.description.toStdString()
-                               << " (actual: " << v.actual.width() << "x" << v.actual.height()
-                               << ", expected: " << v.expected.width() << "x" << v.expected.height()
-                               << ")");
-            }
+            std::string const details = formatViolations(new_violations);
+            INFO("Width: " << w << "\n"
+                           << details);
             CHECK(new_violations.empty());
         }
     }
