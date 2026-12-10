@@ -66,6 +66,7 @@ both CPU and GPU requests.
 
 - CPU input with non-LibTorch storage is converted with `TensorData::toLibTorch()`.
 - GPU input is converted with `TensorData::toLibTorchStrided()` and moved to CUDA.
+- All $O(T \cdot C)$ and $O(T \cdot C^2)$ operations (sorting, median/MAD, clean-sample masking, $X^T X$ covariance accumulation, and $X W$ whitening projection) execute on CUDA (`cuBLAS`), while the small $C \times C$ symmetric eigendecomposition (`at::linalg_eigh`) runs on CPU LAPACK before copying the $C \times C$ `whitening_matrix` back to CUDA (avoiding GPU solver launch overhead on small channel matrices and host `libcusolver` / bundled `libcublas` minor-version skew).
 - The final output tensor is materialized as contiguous `float32` LibTorch storage.
 - CUDA results are copied back to CPU before constructing the output `TensorData`
   so the stored result remains portable in the wider application.

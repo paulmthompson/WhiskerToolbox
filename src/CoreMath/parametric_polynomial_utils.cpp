@@ -1,13 +1,17 @@
 #include "parametric_polynomial_utils.hpp"
 
-#include "CoreGeometry/lines.hpp" // For Line2D
 #include "CoreGeometry/line_geometry.hpp"
+#include "CoreGeometry/line_resampling.hpp"
+#include "CoreGeometry/lines.hpp"// For Line2D
 #include "polynomial_fit.hpp"
 
-#include <armadillo> // For arma::mat, arma::vec, arma::solve, arma::conv_to
+#include <armadillo>// For arma::mat, arma::vec, arma::solve, arma::conv_to
 
-#include <cmath>     // For std::sqrt, std::pow, std::isnan, std::isinf
+#include <algorithm>
+#include <cmath>// For std::sqrt, std::pow, std::isnan, std::isinf
 #include <optional>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 // Helper function to compute t-values based on cumulative distance
@@ -15,24 +19,24 @@ std::vector<double> compute_t_values(Line2D const & line) {
     if (line.empty()) {
         return {};
     }
-    
+
     std::vector<double> distances;
     distances.reserve(line.size());
-    distances.push_back(0.0);  // First point has distance 0
-    
+    distances.push_back(0.0);// First point has distance 0
+
     double total_distance = 0.0;
     for (size_t i = 1; i < line.size(); ++i) {
-        double dx = line[i].x - line[i-1].x;
-        double dy = line[i].y - line[i-1].y;
-        double segment_distance = std::sqrt(dx*dx + dy*dy);
+        double dx = line[i].x - line[i - 1].x;
+        double dy = line[i].y - line[i - 1].y;
+        double segment_distance = std::sqrt(dx * dx + dy * dy);
         total_distance += segment_distance;
         distances.push_back(total_distance);
     }
-    
+
     std::vector<double> t_values;
     t_values.reserve(line.size());
     if (total_distance > 0.0) {
-        for (double d : distances) {
+        for (double d: distances) {
             t_values.push_back(d / total_distance);
         }
     } else {
@@ -40,25 +44,23 @@ std::vector<double> compute_t_values(Line2D const & line) {
             t_values.push_back(static_cast<double>(i) / static_cast<double>(line.size() > 1 ? line.size() - 1 : 1));
         }
     }
-    
+
     return t_values;
 }
 
 
-
-
 // Helper function to fit a single dimension (x or y) of a parametric polynomial.
 std::vector<double> fit_single_dimension_polynomial_internal(
-    const std::vector<double>& dimension_coords,
-    const std::vector<double>& t_values,
-    int order) {
-    
+        std::vector<double> const & dimension_coords,
+        std::vector<double> const & t_values,
+        int order) {
+
     if (dimension_coords.size() <= static_cast<size_t>(order) || t_values.size() != dimension_coords.size()) {
-        return {}; // Not enough data or mismatched sizes
+        return {};// Not enough data or mismatched sizes
     }
 
     arma::mat X_vandermonde(t_values.size(), static_cast<arma::uword>(order) + 1);
-    arma::vec Y_coords(const_cast<double*>(dimension_coords.data()), dimension_coords.size(), false); // Use const_cast and non-copy for efficiency
+    arma::vec Y_coords(const_cast<double *>(dimension_coords.data()), dimension_coords.size(), false);// Use const_cast and non-copy for efficiency
 
     for (size_t i = 0; i < t_values.size(); ++i) {
         for (int j = 0; j <= order; ++j) {
@@ -118,45 +120,56 @@ Line2D generate_smoothed_line(
         return {};
     }
 
-    // Estimate total arc length from original points for determining number of samples
-    float total_length = 0.0f;
-    if (original_points.size() > 1) {
-        for (size_t i = 1; i < original_points.size(); ++i) {
-            float dx = original_points[i].x - original_points[i - 1].x;
-            float dy = original_points[i].y - original_points[i - 1].y;
-            total_length += std::sqrt(dx * dx + dy * dy);
-        }
+    auto const eval_point = [&](double t) -> Point2D<float> {
+        return {
+                static_cast<float>(evaluate_polynomial(x_coeffs, t)),
+                static_cast<float>(evaluate_polynomial(y_coeffs, t))};
+    };
+
+    if (original_points.size() <= 1 || target_spacing <= 1e-6f) {
+        return Line2D({eval_point(0.0)});
     }
 
-    // If total length is very small or zero, or only one point, just return the (fitted) first point
-    if (total_length < 1e-6f || original_points.size() <= 1 || target_spacing <= 1e-6f) {
-        if (!original_points.empty()) {
-            // Evaluate polynomial at t=0 (or use the first point if no coeffs)
-            if (!x_coeffs.empty() && !y_coeffs.empty()) {
-                float x = static_cast<float>(evaluate_polynomial(x_coeffs, 0.0));
-                float y = static_cast<float>(evaluate_polynomial(y_coeffs, 0.0));
-                return Line2D({{x, y}});
-            } else {
-                return Line2D({original_points[0]});
+    auto const sample_dense_curve = [&](size_t sample_count) -> std::pair<Line2D, float> {
+        std::vector<Point2D<float>> pts;
+        pts.reserve(sample_count);
+        float length = 0.0f;
+        for (size_t i = 0; i < sample_count; ++i) {
+            double const t = static_cast<double>(i) / static_cast<double>(sample_count - 1);
+            Point2D<float> const pt = eval_point(t);
+            if (i > 0) {
+                float const dx = pt.x - pts.back().x;
+                float const dy = pt.y - pts.back().y;
+                length += std::sqrt(dx * dx + dy * dy);
             }
-        } else {
-            return {};
+            pts.push_back(pt);
         }
+        return {Line2D(std::move(pts)), length};
+    };
+
+    constexpr size_t kMinDenseSamples = 128;
+    constexpr size_t kMaxDenseSamples = 16384;
+    size_t const initial_dense_samples = std::clamp(
+            std::max(kMinDenseSamples, original_points.size() * 4),
+            kMinDenseSamples,
+            kMaxDenseSamples);
+
+    auto [dense_curve, fitted_length] = sample_dense_curve(initial_dense_samples);
+
+    if (fitted_length < 1e-6f) {
+        return Line2D({eval_point(0.0)});
     }
 
-    // Determine number of samples based on target_spacing
-    auto num_samples = static_cast<size_t>(std::max(2.0f, std::round(total_length / target_spacing)));
-
-    std::vector<Point2D<float>> smoothed_line;
-    smoothed_line.reserve(num_samples);
-
-    for (size_t i = 0; i < num_samples; ++i) {
-        double t = static_cast<double>(i) / static_cast<double>(num_samples - 1);// t in [0,1]
-        float x = static_cast<float>(evaluate_polynomial(x_coeffs, t));
-        float y = static_cast<float>(evaluate_polynomial(y_coeffs, t));
-        smoothed_line.push_back({x, y});
+    // Refine dense sampling if target_spacing is very fine relative to curve length
+    auto const desired_dense_samples = std::clamp(
+            static_cast<size_t>(std::ceil(fitted_length / target_spacing)) * 4 + 1,
+            kMinDenseSamples,
+            kMaxDenseSamples);
+    if (desired_dense_samples > initial_dense_samples) {
+        std::tie(dense_curve, fitted_length) = sample_dense_curve(desired_dense_samples);
     }
-    return smoothed_line;
+
+    return resample_line_points(dense_curve, target_spacing);
 }
 
 std::vector<float> calculate_fitting_errors(Line2D const & points,
@@ -181,7 +194,7 @@ std::vector<float> calculate_fitting_errors(Line2D const & points,
 
         // Use squared error directly (no square root)
         float error_squared = static_cast<float>(std::pow(static_cast<double>(points[i].x) - fitted_x, 2) +
-                              std::pow(static_cast<double>(points[i].y) - fitted_y, 2));
+                                                 std::pow(static_cast<double>(points[i].y) - fitted_y, 2));
         errors.push_back(error_squared);
     }
 
@@ -252,7 +265,7 @@ Line2D remove_outliers_recursive(Line2D const & points,
 
         // Use squared error directly (no square root)
         float error_squared = static_cast<float>(std::pow(static_cast<double>(points[i].x) - fitted_x, 2) +
-                              std::pow(static_cast<double>(points[i].y) - fitted_y, 2));
+                                                 std::pow(static_cast<double>(points[i].y) - fitted_y, 2));
 
         // Keep point if error is below threshold
         if (error_squared <= error_threshold_squared) {
@@ -386,53 +399,53 @@ std::optional<Point2D<float>> extract_parametric_point(
         Line2D const & line,
         float position,
         int polynomial_order) {
-    
+
     if (line.empty()) {
         return std::nullopt;
     }
-    
+
     if (line.size() == 1) {
         return line[0];
     }
-    
+
     // Ensure valid range
     position = std::max(0.0f, std::min(1.0f, position));
-    
+
     // Need enough points for polynomial fitting
     if (line.size() < static_cast<size_t>(polynomial_order + 1)) {
         // Fall back to direct method
         return point_at_fractional_position(line, position, true);
     }
-    
+
     // Compute t-values for the entire line
     std::vector<double> t_values = compute_t_values(line);
     if (t_values.empty()) {
         return point_at_fractional_position(line, position, true);
     }
-    
+
     // Extract coordinates
     std::vector<double> x_coords, y_coords;
     x_coords.reserve(line.size());
     y_coords.reserve(line.size());
-    
-    for (auto const & point : line) {
+
+    for (auto const & point: line) {
         x_coords.push_back(static_cast<double>(point.x));
         y_coords.push_back(static_cast<double>(point.y));
     }
-    
+
     // Fit parametric polynomials
     std::vector<double> x_coeffs = fit_single_dimension_polynomial_internal(x_coords, t_values, polynomial_order);
     std::vector<double> y_coeffs = fit_single_dimension_polynomial_internal(y_coords, t_values, polynomial_order);
-    
+
     if (x_coeffs.empty() || y_coeffs.empty()) {
         // Fall back to direct method if fitting failed
         return point_at_fractional_position(line, position, true);
     }
-    
+
     // Evaluate polynomials at the specified position
     double t_eval = static_cast<double>(position);
     double x = evaluate_polynomial(x_coeffs, t_eval);
     double y = evaluate_polynomial(y_coeffs, t_eval);
-    
+
     return Point2D<float>{static_cast<float>(x), static_cast<float>(y)};
 }
