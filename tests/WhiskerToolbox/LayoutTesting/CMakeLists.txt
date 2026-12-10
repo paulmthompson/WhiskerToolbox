@@ -35,11 +35,11 @@ target_include_directories(test_layout_sanity_checker PRIVATE
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_layout_sanity_checker PROPERTIES
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
     add_test(NAME test_layout_sanity_checker_all COMMAND test_layout_sanity_checker)
-    set_property(TEST test_layout_sanity_checker_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_layout_sanity_checker_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen")
 endif()
 
 set_target_compiler_warnings(test_layout_sanity_checker)
@@ -69,11 +69,11 @@ target_include_directories(test_colormap_controls_layout PRIVATE
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_colormap_controls_layout PROPERTIES
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
     add_test(NAME test_colormap_controls_layout_all COMMAND test_colormap_controls_layout)
-    set_property(TEST test_colormap_controls_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_colormap_controls_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen")
 endif()
 
 set_target_compiler_warnings(test_colormap_controls_layout)
@@ -107,11 +107,11 @@ target_include_directories(test_property_panel_layout PRIVATE
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_property_panel_layout PROPERTIES
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
     add_test(NAME test_property_panel_layout_all COMMAND test_property_panel_layout)
-    set_property(TEST test_property_panel_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_property_panel_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen")
 endif()
 
 set_target_compiler_warnings(test_property_panel_layout)
@@ -143,11 +143,11 @@ target_include_directories(test_heatmap_properties_layout PRIVATE
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_heatmap_properties_layout PROPERTIES
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen"
     )
 else()
     add_test(NAME test_heatmap_properties_layout_all COMMAND test_heatmap_properties_layout)
-    set_property(TEST test_heatmap_properties_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_heatmap_properties_layout_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;QT_QPA_PLATFORM=offscreen")
 endif()
 
 set_target_compiler_warnings(test_heatmap_properties_layout)
