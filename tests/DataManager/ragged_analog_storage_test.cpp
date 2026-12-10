@@ -16,6 +16,7 @@
 #include "AnalogTimeSeries/storage/RaggedAnalogStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <cstddef>
 #include <ranges>
 #include <vector>
 
@@ -27,7 +28,7 @@ TEST_CASE("OwningRaggedAnalogStorage basic operations", "[RaggedAnalogStorage]")
     OwningRaggedAnalogStorage storage;
 
     SECTION("Empty storage") {
-        CHECK(storage.size() == 0);
+        CHECK(storage.empty());
         CHECK(storage.empty());
         CHECK(storage.getTimeCount() == 0);
         CHECK(storage.getStorageType() == RaggedAnalogStorageType::Owning);
@@ -81,7 +82,7 @@ TEST_CASE("OwningRaggedAnalogStorage basic operations", "[RaggedAnalogStorage]")
     }
 
     SECTION("appendBatch") {
-        std::vector<float> values = {1.0f, 2.0f, 3.0f, 4.0f};
+        std::vector<float> const values = {1.0f, 2.0f, 3.0f, 4.0f};
         storage.appendBatch(TimeFrameIndex{10}, values);
 
         CHECK(storage.size() == 4);
@@ -113,7 +114,7 @@ TEST_CASE("OwningRaggedAnalogStorage basic operations", "[RaggedAnalogStorage]")
 
         CHECK(storage.size() == 5);
 
-        size_t removed = storage.removeAtTime(TimeFrameIndex{20});
+        size_t const removed = storage.removeAtTime(TimeFrameIndex{20});
         CHECK(removed == 1);
         CHECK(storage.size() == 4);
         CHECK(storage.getTimeCount() == 2);
@@ -125,7 +126,7 @@ TEST_CASE("OwningRaggedAnalogStorage basic operations", "[RaggedAnalogStorage]")
         storage.appendBatch(TimeFrameIndex{20}, std::vector<float>{3.0f});
 
         storage.clear();
-        CHECK(storage.size() == 0);
+        CHECK(storage.empty());
         CHECK(storage.empty());
         CHECK(storage.getTimeCount() == 0);
     }
@@ -184,7 +185,7 @@ TEST_CASE("OwningRaggedAnalogStorage cache optimization", "[RaggedAnalogStorage]
     // Add some data
     for (int t = 0; t < 10; ++t) {
         for (int i = 0; i < 5; ++i) {
-            storage.append(TimeFrameIndex{t * 10}, static_cast<float>(t * 10 + i));
+            storage.append(TimeFrameIndex{static_cast<int64_t>(t * 10)}, static_cast<float>(t * 10 + i));
         }
     }
 
@@ -219,7 +220,7 @@ TEST_CASE("ViewRaggedAnalogStorage basic operations", "[RaggedAnalogStorage][vie
     ViewRaggedAnalogStorage view(source);
 
     SECTION("Empty view") {
-        CHECK(view.size() == 0);
+        CHECK(view.empty());
         CHECK(view.empty());
         CHECK(view.isView());
         CHECK(view.getStorageType() == RaggedAnalogStorageType::View);
@@ -260,7 +261,7 @@ TEST_CASE("LazyRaggedAnalogStorage basic operations", "[RaggedAnalogStorage][laz
     std::vector<std::pair<TimeFrameIndex, float>> source_data;
     for (int t = 0; t < 5; ++t) {
         for (int i = 0; i < 3; ++i) {
-            source_data.emplace_back(TimeFrameIndex{t * 10}, static_cast<float>(t * 10 + i));
+            source_data.emplace_back(TimeFrameIndex{static_cast<int64_t>(t * 10)}, static_cast<float>(t * 10 + i));
         }
     }
 
@@ -276,7 +277,7 @@ TEST_CASE("LazyRaggedAnalogStorage basic operations", "[RaggedAnalogStorage][laz
 
     auto view = std::ranges::ref_view(materialized);
 
-    LazyRaggedAnalogStorage<decltype(view)> lazy_storage(view, materialized.size());
+    LazyRaggedAnalogStorage<decltype(view)> const lazy_storage(view, materialized.size());
 
     SECTION("Lazy storage basic properties") {
         CHECK(lazy_storage.size() == 15);
@@ -314,7 +315,7 @@ TEST_CASE("LazyRaggedAnalogStorage basic operations", "[RaggedAnalogStorage][laz
 TEST_CASE("RaggedAnalogStorageWrapper type erasure", "[RaggedAnalogStorage][wrapper]") {
 
     SECTION("Default constructor creates owning storage") {
-        RaggedAnalogStorageWrapper wrapper;
+        RaggedAnalogStorageWrapper const wrapper;
 
         CHECK(wrapper.empty());
         CHECK(wrapper.getStorageType() == RaggedAnalogStorageType::Owning);
@@ -325,7 +326,7 @@ TEST_CASE("RaggedAnalogStorageWrapper type erasure", "[RaggedAnalogStorage][wrap
         owning.append(TimeFrameIndex{10}, 1.0f);
         owning.append(TimeFrameIndex{10}, 2.0f);
 
-        RaggedAnalogStorageWrapper wrapper(std::move(owning));
+        RaggedAnalogStorageWrapper const wrapper(std::move(owning));
 
         CHECK(wrapper.size() == 2);
         CHECK(wrapper.getStorageType() == RaggedAnalogStorageType::Owning);
@@ -340,7 +341,7 @@ TEST_CASE("RaggedAnalogStorageWrapper type erasure", "[RaggedAnalogStorage][wrap
         ViewRaggedAnalogStorage view(source);
         view.setAllIndices();
 
-        RaggedAnalogStorageWrapper wrapper(std::move(view));
+        RaggedAnalogStorageWrapper const wrapper(std::move(view));
 
         CHECK(wrapper.size() == 3);
         CHECK(wrapper.getStorageType() == RaggedAnalogStorageType::View);
@@ -404,7 +405,7 @@ TEST_CASE("RaggedAnalogTimeSeries with new storage", "[RaggedAnalogTimeSeries]")
         series.setDataAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
         series.setDataAtTime(TimeFrameIndex{20}, std::vector<float>{3.0f}, NotifyObservers::No);
 
-        bool cleared = series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No);
+        bool const cleared = series.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No);
         CHECK(cleared);
         CHECK_FALSE(series.hasDataAtTime(TimeFrameIndex{10}));
         CHECK(series.hasDataAtTime(TimeFrameIndex{20}));
@@ -519,7 +520,7 @@ TEST_CASE("RaggedAnalogTimeSeries range constructor", "[RaggedAnalogTimeSeries]"
                 {TimeFrameIndex{10}, 2.0f},
                 {TimeFrameIndex{20}, 3.0f}};
 
-        RaggedAnalogTimeSeries series(data);
+        RaggedAnalogTimeSeries const series(data);
 
         CHECK(series.getTotalValueCount() == 3);
         CHECK(series.getNumTimePoints() == 2);
@@ -529,10 +530,10 @@ TEST_CASE("RaggedAnalogTimeSeries range constructor", "[RaggedAnalogTimeSeries]"
         std::vector<int> indices = {0, 1, 2, 3, 4};
 
         auto transformed = indices | std::views::transform([](int i) {
-                               return std::make_pair(TimeFrameIndex{i / 2 * 10}, static_cast<float>(i));
+                               return std::make_pair(TimeFrameIndex{static_cast<int64_t>(i / 2 * 10)}, static_cast<float>(i));
                            });
 
-        RaggedAnalogTimeSeries series(transformed);
+        RaggedAnalogTimeSeries const series(transformed);
 
         CHECK(series.getTotalValueCount() == 5);
     }

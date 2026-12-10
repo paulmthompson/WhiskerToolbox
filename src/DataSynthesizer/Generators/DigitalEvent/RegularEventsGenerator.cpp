@@ -46,15 +46,18 @@ DataTypeVariant generateRegularEvents(RegularEventsParams const & params) {
     }
 
     std::mt19937_64 rng(params.seed.value_or(42ULL));
-    std::normal_distribution<float> jitter_dist(0.0f, jitter);
+    std::optional<std::normal_distribution<float>> jitter_dist;
+    if (jitter > 0.0f) {
+        jitter_dist.emplace(0.0f, jitter);
+    }
 
     auto const n = static_cast<int64_t>(params.num_samples);
     std::vector<TimeFrameIndex> events;
 
     for (int64_t t = 0; t < n; t += params.interval) {
         int64_t jittered_t = t;
-        if (jitter > 0.0f) {
-            jittered_t = t + static_cast<int64_t>(std::round(jitter_dist(rng)));
+        if (jitter_dist.has_value()) {
+            jittered_t = t + static_cast<int64_t>(std::round((*jitter_dist)(rng)));
         }
         // Clamp to [0, num_samples)
         jittered_t = std::clamp(jittered_t, int64_t{0}, n - 1);
@@ -62,8 +65,9 @@ DataTypeVariant generateRegularEvents(RegularEventsParams const & params) {
     }
 
     // Sort and deduplicate (jitter can cause out-of-order or duplicate times)
-    std::sort(events.begin(), events.end());
-    events.erase(std::unique(events.begin(), events.end()), events.end());
+    std::ranges::sort(events);
+    auto const [first, last] = std::ranges::unique(events);
+    events.erase(first, last);
 
     return std::make_shared<DigitalEventSeries>(std::move(events));
 }
