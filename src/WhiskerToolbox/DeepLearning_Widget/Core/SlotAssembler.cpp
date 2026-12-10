@@ -745,8 +745,8 @@ assembleInputs(
 
 /// @brief Verify the output data key is configured and already present in DataManager.
 void assertOutputDataKeyReady(
-        DataManager const & dm,
-        std::string const & data_key) {
+        [[maybe_unused]] DataManager const & dm,
+        [[maybe_unused]] std::string const & data_key) {
     assert(!data_key.empty() &&
            "writeDecodedGeometryToDataManager: data_key must be set before inference");
     assert(dm.getType(data_key) != DM_DataType::Unknown &&
@@ -1163,8 +1163,9 @@ bool SlotAssembler::captureToBank(
         using ParamsT = std::decay_t<decltype(enc_params)>;
         if constexpr (std::is_same_v<ParamsT, dl::ImageEncoderParams>) {
             return enc_params.use_media_processing_chain;
+        } else {
+            return true;
         }
-        return true;
     });
     if (auto const media = dm.getData<MediaData>(metadata.data_key)) {
         metadata.processing_step_count_at_capture =
