@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -504,6 +504,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-~inferencebackend">~InferenceBackend</a></strong>() =default</td>
 </tr>
 <tr class="even">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-loadentries">loadEntries</a></strong>(std::filesystem::path const &amp; path, std::vector&lt; std::string &gt; const &amp; entry_names)<br>Load one or more named submodels/methods from a model archive.</td>
+</tr>
+<tr class="odd">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-hasmethod">hasMethod</a></strong>(std::string const &amp; method_name) const<br>Whether a named method or submodel entry is loaded and callable.</td>
+</tr>
+<tr class="even">
+<td>std::unordered_map&lt; std::string, std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-metadata">metadata</a></strong>() const<br>Query string key-value metadata for the default loaded entry.</td>
+</tr>
+<tr class="odd">
+<td>virtual std::unordered_map&lt; std::string, std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-metadata">metadata</a></strong>(std::string const &amp; method_name) const<br>Query string key-value metadata embedded in the loaded package.</td>
+</tr>
+<tr class="even">
 <td></td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-inferencebackend">InferenceBackend</a></strong>(InferenceBackend const &amp; ) =delete</td>
 </tr>
@@ -640,7 +656,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classdl_1_1InferenceBackend.html#function-execute">dl::InferenceBackend::execute</a></p>
 <p>Not all backends support multiple methods. Backends that don’t should ignore the method_name and execute the default model.</p>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:52 +0000</p>
 
 
 </section>

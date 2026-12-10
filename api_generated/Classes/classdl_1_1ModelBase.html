@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -375,6 +375,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-maxbatchsize" id="toc-function-maxbatchsize" class="nav-link" data-scroll-target="#function-maxbatchsize">function maxBatchSize</a></li>
   <li><a href="#function-batchmode" id="toc-function-batchmode" class="nav-link" data-scroll-target="#function-batchmode">function batchMode</a></li>
   <li><a href="#function-recommendedpostencodermodule" id="toc-function-recommendedpostencodermodule" class="nav-link" data-scroll-target="#function-recommendedpostencodermodule">function recommendedPostEncoderModule</a></li>
+  <li><a href="#function-prefersbatchonestaticinputs" id="toc-function-prefersbatchonestaticinputs" class="nav-link" data-scroll-target="#function-prefersbatchonestaticinputs">function prefersBatchOneStaticInputs</a></li>
+  <li><a href="#function-clearcaches" id="toc-function-clearcaches" class="nav-link" data-scroll-target="#function-clearcaches">function clearCaches</a></li>
+  <li><a href="#function-clearquerycache" id="toc-function-clearquerycache" class="nav-link" data-scroll-target="#function-clearquerycache">function clearQueryCache</a></li>
   <li><a href="#function-forward" id="toc-function-forward" class="nav-link" data-scroll-target="#function-forward">function forward</a></li>
   </ul></li>
   </ul></li>
@@ -468,6 +471,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-recommendedpostencodermodule">recommendedPostEncoderModule</a></strong>() const<br>Recommended post-encoder module key for the UI (e.g.&nbsp;“global_avg_pool”).</td>
 </tr>
 <tr class="odd">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-prefersbatchonestaticinputs">prefersBatchOneStaticInputs</a></strong>() const<br>Whether non-sequence static input slots prefer batch-size-1 tensors even when dynamic inputs use <code>batch_size</code> &gt; 1.</td>
+</tr>
+<tr class="even">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-clearcaches">clearCaches</a></strong>()<br>Clear all internal model-owned caches (e.g.&nbsp;cached memory and query embeddings).</td>
+</tr>
+<tr class="odd">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-clearquerycache">clearQueryCache</a></strong>()<br>Clear transient query-batch caches while retaining session-persistent memory caches.</td>
+</tr>
+<tr class="even">
 <td>virtual std::unordered_map&lt; std::string, at::Tensor &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-forward">forward</a></strong>(std::unordered_map&lt; std::string, at::Tensor &gt; const &amp; inputs) =0<br>Run inference.</td>
 </tr>
@@ -562,11 +577,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classdl_1_1GeneralEncoderModel.html#function-recommendedpostencodermodule">dl::GeneralEncoderModel::recommendedPostEncoderModule</a>, <a href="../../api_generated/Classes/classdl_1_1RuntimeModel.html#function-recommendedpostencodermodule">dl::RuntimeModel::recommendedPostEncoderModule</a></p>
 <p>Empty string means no post-encoder module is recommended. The UI pre-selects this but the user can override it.</p>
 </section>
+<section id="function-prefersbatchonestaticinputs" class="level3">
+<h3 class="anchored" data-anchor-id="function-prefersbatchonestaticinputs">function prefersBatchOneStaticInputs</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">bool</span> prefersBatchOneStaticInputs<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether non-sequence static input slots prefer batch-size-1 tensors even when dynamic inputs use <code>batch_size</code> &gt; 1.</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-prefersbatchonestaticinputs">dl::NeuroSAMModel::prefersBatchOneStaticInputs</a></p>
+<p>Models whose compiled decoder broadcasts <code>[1, ...]</code> static memory representations across <code>[B, ...]</code> dynamic query batches (such as 3-stage NeuroSAM exports) override this to return <code>true</code> so callers can forward <code>[1, C, H, W]``[DataBank](/api_generated/Classes/classdl_1_1DataBank.md)</code> tensors zero-copy without replicating <code>[B, C, H, W]</code> buffers every batch.</p>
+</section>
+<section id="function-clearcaches" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearcaches">function clearCaches</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">void</span> clearCaches<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear all internal model-owned caches (e.g.&nbsp;cached memory and query embeddings).</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-clearcaches">dl::NeuroSAMModel::clearCaches</a></p>
+</section>
+<section id="function-clearquerycache" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearquerycache">function clearQueryCache</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="dt">void</span> clearQueryCache<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear transient query-batch caches while retaining session-persistent memory caches.</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-clearquerycache">dl::NeuroSAMModel::clearQueryCache</a></p>
+</section>
 <section id="function-forward" class="level3">
 <h3 class="anchored" data-anchor-id="function-forward">function forward</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> forward<span class="op">(</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> forward<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="dv">0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run inference.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -576,7 +610,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classdl_1_1GeneralEncoderModel.html#function-forward">dl::GeneralEncoderModel::forward</a>, <a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-forward">dl::NeuroSAMModel::forward</a>, <a href="../../api_generated/Classes/classdl_1_1RuntimeModel.html#function-forward">dl::RuntimeModel::forward</a></p>
 <p>Tensors have a leading batch dimension whose size is controlled by the caller (and bounded by <code>[maxBatchSize()](/api_generated/Classes/classdl_1_1ModelBase.md#function-maxbatchsize)</code>).</p>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:53 +0000</p>
 
 
 </section>

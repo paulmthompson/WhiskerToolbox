@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -472,6 +472,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-generalencoderformjsonfromstored" id="toc-function-generalencoderformjsonfromstored" class="nav-link" data-scroll-target="#function-generalencoderformjsonfromstored">function generalEncoderFormJsonFromStored</a></li>
   <li><a href="#function-generalencoderstoredjsonfromform" id="toc-function-generalencoderstoredjsonfromform" class="nav-link" data-scroll-target="#function-generalencoderstoredjsonfromform">function generalEncoderStoredJsonFromForm</a></li>
   <li><a href="#function-annotategeneralencodermodelschema" id="toc-function-annotategeneralencodermodelschema" class="nav-link" data-scroll-target="#function-annotategeneralencodermodelschema">function annotateGeneralEncoderModelSchema</a></li>
+  <li><a href="#function-applyneurosamconfiguration" id="toc-function-applyneurosamconfiguration" class="nav-link" data-scroll-target="#function-applyneurosamconfiguration">function applyNeuroSAMConfiguration</a></li>
+  <li><a href="#function-neurosamconfigurationcomplete" id="toc-function-neurosamconfigurationcomplete" class="nav-link" data-scroll-target="#function-neurosamconfigurationcomplete">function neurosamConfigurationComplete</a></li>
+  <li><a href="#function-neurosamformjsonfromstored" id="toc-function-neurosamformjsonfromstored" class="nav-link" data-scroll-target="#function-neurosamformjsonfromstored">function neurosamFormJsonFromStored</a></li>
+  <li><a href="#function-neurosamstoredjsonfromform" id="toc-function-neurosamstoredjsonfromform" class="nav-link" data-scroll-target="#function-neurosamstoredjsonfromform">function neurosamStoredJsonFromForm</a></li>
+  <li><a href="#function-annotateneurosammodelschema" id="toc-function-annotateneurosammodelschema" class="nav-link" data-scroll-target="#function-annotateneurosammodelschema">function annotateNeuroSAMModelSchema</a></li>
   <li><a href="#function-totorchdtype" id="toc-function-totorchdtype" class="nav-link" data-scroll-target="#function-totorchdtype">function toTorchDType</a></li>
   <li><a href="#function-isbatchlocked" id="toc-function-isbatchlocked" class="nav-link" data-scroll-target="#function-isbatchlocked">function isBatchLocked</a></li>
   <li><a href="#function-maxbatchsizefrommode" id="toc-function-maxbatchsizefrommode" class="nav-link" data-scroll-target="#function-maxbatchsizefrommode">function maxBatchSizeFromMode</a></li>
@@ -754,109 +759,113 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>class</td>
-<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html">dl::NeuroSAMModel</a></strong> <br>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM ExecuTorch model.</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html">dl::NeuroSAMModel</a></strong> <br>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM segmentation model.</td>
 </tr>
 <tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structdl_1_1NeuroSAMModelParams.html">dl::NeuroSAMModelParams</a></strong> <br>User-configurable parameters for <code>[NeuroSAMModel](/api_generated/Classes/classdl_1_1NeuroSAMModel.md)</code>.</td>
+</tr>
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1FixedBatch.html">dl::FixedBatch</a></strong> <br>Fixed batch size where the model is compiled for exactly N samples per call.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1DynamicBatch.html">dl::DynamicBatch</a></strong> <br>Dynamic batch size where the model accepts a range of batch sizes. min_size=1, max_size=0 means unlimited upper bound.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1RecurrentOnlyBatch.html">dl::RecurrentOnlyBatch</a></strong> <br>Recurrent-only mode where the batch size is locked to 1 because the model uses output→input feedback that requires sequential processing.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">dl::TensorSlotDescriptor</a></strong> <br>Describes one named tensor input or output of a model.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1GlobalAvgPoolModule.html">dl::GlobalAvgPoolModule</a></strong> <br>Reduces a spatial feature map <code>[B, C, H, W]</code> to a global descriptor <code>[B, C]</code> by averaging over all spatial positions.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1PostEncoderModule.html">dl::PostEncoderModule</a></strong> <br>Abstract base class for tensor-to-tensor post-encoder processing.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1GlobalAvgPoolModuleParams.html">dl::GlobalAvgPoolModuleParams</a></strong></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1SpatialPointModuleParams.html">dl::SpatialPointModuleParams</a></strong> <br>User-configurable params for <a href="">SpatialPointExtractModule</a>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1PostEncoderModuleMetadata.html">dl::PostEncoderModuleMetadata</a></strong> <br>Display and constraint metadata for a registered post-encoder module.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1PostEncoderModuleEntry.html">dl::PostEncoderModuleEntry</a></strong> <br>A registered post-encoder module with schema and factory.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1PostEncoderModuleRegistry.html">dl::PostEncoderModuleRegistry</a></strong> <br>Singleton registry mapping module keys to post-encoder descriptors.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1PostEncoderPipeline.html">dl::PostEncoderPipeline</a></strong> <br>A composable, ordered sequence of <code>[PostEncoderModule](/api_generated/Classes/classdl_1_1PostEncoderModule.md)</code> operations.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1RegisterPostEncoderModule.html">dl::RegisterPostEncoderModule</a></strong> <br>RAII helper for compile-time post-encoder module registration.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1SpatialPointExtractModule.html">dl::SpatialPointExtractModule</a></strong> <br>Extracts the feature vector at a 2D point location within the feature map.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1ModelConfigurationEntry.html">dl::ModelConfigurationEntry</a></strong> <br>Optional per-model configuration hooks registered at static init.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelRegistry.html">dl::ModelRegistry</a></strong> <br>A lightweight compile-time registry of available <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclasses, queryable by model ID and enumerable by the UI.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1RegisterModelConfiguration.html">dl::RegisterModelConfiguration</a></strong> <br>RAII helper for compile-time model configuration registration.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1RuntimeModel.html">dl::RuntimeModel</a></strong> <br>A <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> implementation driven entirely by a <a href="">RuntimeModelSpec</a> (JSON).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1SlotSpec.html">dl::SlotSpec</a></strong> <br>JSON-serializable description of one tensor slot (input or output).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1BatchModeSpec.html">dl::BatchModeSpec</a></strong> <br>JSON-serializable batch mode specification.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1WeightsVariant.html">dl::WeightsVariant</a></strong> <br>JSON-serializable weights variant for multi-batch-size model loading.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1PostEncoderStepSpec.html">dl::PostEncoderStepSpec</a></strong> <br>JSON-serializable specification for a single post-encoder module step.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1RuntimeModelSpec.html">dl::RuntimeModelSpec</a></strong> <br>JSON-serializable specification for a runtime-defined model.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>class</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1DataBank.html">dl::DataBank</a></strong> <br>Named library for geometry sources and channel-encoded tensors.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1DataBankEntryMetadata.html">dl::DataBankEntryMetadata</a></strong> <br>Provenance and encoding metadata for a <a href="../../api_generated/Classes/classdl_1_1DataBank.html">DataBank</a> entry.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1DataBankEntry.html">dl::DataBankEntry</a></strong> <br>A single named entry in a <a href="../../api_generated/Classes/classdl_1_1DataBank.html">DataBank</a>.</td>
 </tr>
@@ -1303,78 +1312,98 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-annotategeneralencodermodelschema">annotateGeneralEncoderModelSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
 </tr>
 <tr class="even">
-<td>torch::ScalarType</td>
-<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-totorchdtype">toTorchDType</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> dtype)<br>Convert <a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> enum to torch::ScalarType.</td>
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-applyneurosamconfiguration">applyNeuroSAMConfiguration</a></strong>(<a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html">NeuroSAMModel</a> &amp; model, <a href="../../api_generated/Classes/structdl_1_1NeuroSAMModelParams.html">NeuroSAMModelParams</a> const &amp; params)<br>Apply persisted configuration parameters to a live <code>[NeuroSAMModel]()</code> instance.</td>
 </tr>
 <tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-isbatchlocked">isBatchLocked</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> const &amp; mode)<br>Check if a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> forces batch_size = 1.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-neurosamconfigurationcomplete">neurosamConfigurationComplete</a></strong>(<a href="../../api_generated/Classes/structdl_1_1NeuroSAMModelParams.html">NeuroSAMModelParams</a> const &amp; params)<br>Whether <code>[NeuroSAMModelParams]()</code> is complete enough to allow weight loading.</td>
 </tr>
 <tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-neurosamformjsonfromstored">neurosamFormJsonFromStored</a></strong>(std::string const &amp; stored_json)<br>Normalize stored configuration JSON into canonical form JSON for <code>[AutoParamWidget](/api_generated/Classes/classAutoParamWidget.md)</code>.</td>
+</tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-neurosamstoredjsonfromform">neurosamStoredJsonFromForm</a></strong>(std::string const &amp; form_json, bool applied)<br>Convert form JSON from <code>[AutoParamWidget](/api_generated/Classes/classAutoParamWidget.md)</code> into canonical stored configuration JSON.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-annotateneurosammodelschema">annotateNeuroSAMModelSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)<br>Populate human-readable display name and tooltip hints for <code>[NeuroSAMModelParams]()</code>.</td>
+</tr>
+<tr class="odd">
+<td>torch::ScalarType</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-totorchdtype">toTorchDType</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> dtype)<br>Convert <a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> enum to torch::ScalarType.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-isbatchlocked">isBatchLocked</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> const &amp; mode)<br>Check if a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> forces batch_size = 1.</td>
+</tr>
+<tr class="odd">
 <td>int</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-maxbatchsizefrommode">maxBatchSizeFromMode</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> const &amp; mode)<br>Get the maximum batch size allowed by a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>int</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-minbatchsizefrommode">minBatchSizeFromMode</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> const &amp; mode)<br>Get the minimum batch size required by a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-batchmodedescription">batchModeDescription</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> const &amp; mode)<br>Get a human-readable description of a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-tensordtypedisplayname">tensorDTypeDisplayName</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> dtype)<br>Human-readable label for a slot tensor dtype (UI / logs).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::unordered_map&lt; std::string, at::Tensor &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-applypostencodertofirstoutputslot">applyPostEncoderToFirstOutputSlot</a></strong>(std::unordered_map&lt; std::string, at::Tensor &gt; outputs, std::vector&lt; <a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> &gt; const &amp; raw_slots, <a href="../../api_generated/Classes/classdl_1_1PostEncoderModule.html">PostEncoderModule</a> const * module)<br>Apply a post-encoder module to the first model output slot tensor.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-effectiveoutputslots">effectiveOutputSlots</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> &gt; const &amp; raw_slots, <a href="../../api_generated/Classes/classdl_1_1PostEncoderModule.html">PostEncoderModule</a> const * module)<br>Compute output slot descriptors after post-encoder shape propagation.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-annotatespatialpointmoduleschema">annotateSpatialPointModuleSchema</a></strong>(<a href="../../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> &amp; schema)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>void</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-register-deeplearning-commands">register_deeplearning_commands</a></strong>()<br>Register DeepLearning commands with the CommandRegistry singleton.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::optional&lt; std::string &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-validateentryid">validateEntryId</a></strong>(std::string_view id)<br>Validate a <a href="">DataBank</a> entry identifier.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::vector&lt; int64_t &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-perelementshape">perElementShape</a></strong>(<a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> const &amp; slot)<br>Compute the per-element shape for a sequence slot.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::vector&lt; int64_t &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-encodingshapeforslot">encodingShapeForSlot</a></strong>(<a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> const &amp; slot)<br>Shape used when encoding a single bank entry for a slot.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../../api_generated/Classes/structdl_1_1EncoderContext.html">EncoderContext</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-makeencodercontext">makeEncoderContext</a></strong>(<a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> const &amp; slot, int batch_index)<br>Build an <a href="">EncoderContext</a> from a slot’s encoding shape.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::optional&lt; at::Tensor &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-encodesourcetotensor">encodeSourceToTensor</a></strong>(<a href="../../api_generated/Namespaces/namespacedl.html#using-encodingsourcevariant">EncodingSourceVariant</a> const &amp; source, <a href="../../api_generated/Classes/structdl_1_1TensorSlotDescriptor.html">TensorSlotDescriptor</a> const &amp; slot, <a href="../../api_generated/Namespaces/namespacedl.html#using-encodervariant">EncoderVariant</a> const &amp; encoder_params, <a href="../../api_generated/Classes/structImageSize.html">ImageSize</a> source_image_size)<br>Channel-encode a source into a new single-batch tensor.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>at::Device</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-device">device</a></strong>(at::kCPU )</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>at::Device</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-get-device">get_device</a></strong>()</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::shared_ptr&lt; torch::jit::Module &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-load-torchscript-model">load_torchscript_model</a></strong>(std::string const &amp; model_file_path, at::Device device)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>at::Tensor</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-create-tensor-from-gray8">create_tensor_from_gray8</a></strong>(std::vector&lt; uint8_t &gt; const &amp; image, <a href="../../api_generated/Classes/structImageSize.html">ImageSize</a> const image_size)</td>
 </tr>
@@ -2272,59 +2301,97 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb99-2"><a href="#cb99-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
 <span id="cb99-3"><a href="#cb99-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="function-applyneurosamconfiguration" class="level3">
+<h3 class="anchored" data-anchor-id="function-applyneurosamconfiguration">function applyNeuroSAMConfiguration</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb100"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb100-1"><a href="#cb100-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> applyNeuroSAMConfiguration<span class="op">(</span></span>
+<span id="cb100-2"><a href="#cb100-2" aria-hidden="true" tabindex="-1"></a>    NeuroSAMModel <span class="op">&amp;</span> model<span class="op">,</span></span>
+<span id="cb100-3"><a href="#cb100-3" aria-hidden="true" tabindex="-1"></a>    NeuroSAMModelParams <span class="at">const</span> <span class="op">&amp;</span> params</span>
+<span id="cb100-4"><a href="#cb100-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Apply persisted configuration parameters to a live <code>[NeuroSAMModel]()</code> instance.</p>
+</section>
+<section id="function-neurosamconfigurationcomplete" class="level3">
+<h3 class="anchored" data-anchor-id="function-neurosamconfigurationcomplete">function neurosamConfigurationComplete</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb101"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb101-1"><a href="#cb101-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> neurosamConfigurationComplete<span class="op">(</span></span>
+<span id="cb101-2"><a href="#cb101-2" aria-hidden="true" tabindex="-1"></a>    NeuroSAMModelParams <span class="at">const</span> <span class="op">&amp;</span> params</span>
+<span id="cb101-3"><a href="#cb101-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether <code>[NeuroSAMModelParams]()</code> is complete enough to allow weight loading.</p>
+<p>Always returns <code>true</code> because all <code>[NeuroSAMModelParams](/api_generated/Classes/structdl_1_1NeuroSAMModelParams.md)</code> fields have valid defaults and weight loading does not require pre-applying mandatory dimensions.</p>
+</section>
+<section id="function-neurosamformjsonfromstored" class="level3">
+<h3 class="anchored" data-anchor-id="function-neurosamformjsonfromstored">function neurosamFormJsonFromStored</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb102"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb102-1"><a href="#cb102-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string neurosamFormJsonFromStored<span class="op">(</span></span>
+<span id="cb102-2"><a href="#cb102-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> stored_json</span>
+<span id="cb102-3"><a href="#cb102-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Normalize stored configuration JSON into canonical form JSON for <code>[AutoParamWidget](/api_generated/Classes/classAutoParamWidget.md)</code>.</p>
+</section>
+<section id="function-neurosamstoredjsonfromform" class="level3">
+<h3 class="anchored" data-anchor-id="function-neurosamstoredjsonfromform">function neurosamStoredJsonFromForm</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb103"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb103-1"><a href="#cb103-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string neurosamStoredJsonFromForm<span class="op">(</span></span>
+<span id="cb103-2"><a href="#cb103-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> form_json<span class="op">,</span></span>
+<span id="cb103-3"><a href="#cb103-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> applied</span>
+<span id="cb103-4"><a href="#cb103-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Convert form JSON from <code>[AutoParamWidget](/api_generated/Classes/classAutoParamWidget.md)</code> into canonical stored configuration JSON.</p>
+</section>
+<section id="function-annotateneurosammodelschema" class="level3">
+<h3 class="anchored" data-anchor-id="function-annotateneurosammodelschema">function annotateNeuroSAMModelSchema</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb104"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb104-1"><a href="#cb104-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateNeuroSAMModelSchema<span class="op">(</span></span>
+<span id="cb104-2"><a href="#cb104-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb104-3"><a href="#cb104-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Populate human-readable display name and tooltip hints for <code>[NeuroSAMModelParams]()</code>.</p>
+</section>
 <section id="function-totorchdtype" class="level3">
 <h3 class="anchored" data-anchor-id="function-totorchdtype">function toTorchDType</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb100"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb100-1"><a href="#cb100-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> torch<span class="op">::</span>ScalarType toTorchDType<span class="op">(</span></span>
-<span id="cb100-2"><a href="#cb100-2" aria-hidden="true" tabindex="-1"></a>    TensorDType dtype</span>
-<span id="cb100-3"><a href="#cb100-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb105"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb105-1"><a href="#cb105-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> torch<span class="op">::</span>ScalarType toTorchDType<span class="op">(</span></span>
+<span id="cb105-2"><a href="#cb105-2" aria-hidden="true" tabindex="-1"></a>    TensorDType dtype</span>
+<span id="cb105-3"><a href="#cb105-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Convert <a href="../../api_generated/Namespaces/namespacedl.html#enum-tensordtype">TensorDType</a> enum to torch::ScalarType.</p>
 </section>
 <section id="function-isbatchlocked" class="level3">
 <h3 class="anchored" data-anchor-id="function-isbatchlocked">function isBatchLocked</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb101"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb101-1"><a href="#cb101-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isBatchLocked<span class="op">(</span></span>
-<span id="cb101-2"><a href="#cb101-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
-<span id="cb101-3"><a href="#cb101-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb106"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb106-1"><a href="#cb106-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isBatchLocked<span class="op">(</span></span>
+<span id="cb106-2"><a href="#cb106-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
+<span id="cb106-3"><a href="#cb106-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a> forces batch_size = 1.</p>
 </section>
 <section id="function-maxbatchsizefrommode" class="level3">
 <h3 class="anchored" data-anchor-id="function-maxbatchsizefrommode">function maxBatchSizeFromMode</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb102"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb102-1"><a href="#cb102-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> maxBatchSizeFromMode<span class="op">(</span></span>
-<span id="cb102-2"><a href="#cb102-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
-<span id="cb102-3"><a href="#cb102-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb107"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb107-1"><a href="#cb107-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> maxBatchSizeFromMode<span class="op">(</span></span>
+<span id="cb107-2"><a href="#cb107-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
+<span id="cb107-3"><a href="#cb107-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the maximum batch size allowed by a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</p>
 <p><strong>Return</strong>: Maximum batch size, or 0 for unlimited.</p>
 </section>
 <section id="function-minbatchsizefrommode" class="level3">
 <h3 class="anchored" data-anchor-id="function-minbatchsizefrommode">function minBatchSizeFromMode</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb103"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb103-1"><a href="#cb103-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> minBatchSizeFromMode<span class="op">(</span></span>
-<span id="cb103-2"><a href="#cb103-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
-<span id="cb103-3"><a href="#cb103-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb108"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb108-1"><a href="#cb108-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">int</span> minBatchSizeFromMode<span class="op">(</span></span>
+<span id="cb108-2"><a href="#cb108-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
+<span id="cb108-3"><a href="#cb108-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the minimum batch size required by a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</p>
 <p><strong>Return</strong>: Minimum batch size, or 1 for <a href="../../api_generated/Classes/structdl_1_1RecurrentOnlyBatch.html">RecurrentOnlyBatch</a>.</p>
 </section>
 <section id="function-batchmodedescription" class="level3">
 <h3 class="anchored" data-anchor-id="function-batchmodedescription">function batchModeDescription</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb104"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb104-1"><a href="#cb104-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string batchModeDescription<span class="op">(</span></span>
-<span id="cb104-2"><a href="#cb104-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
-<span id="cb104-3"><a href="#cb104-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb109"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb109-1"><a href="#cb109-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string batchModeDescription<span class="op">(</span></span>
+<span id="cb109-2"><a href="#cb109-2" aria-hidden="true" tabindex="-1"></a>    BatchMode <span class="at">const</span> <span class="op">&amp;</span> mode</span>
+<span id="cb109-3"><a href="#cb109-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a human-readable description of a <a href="../../api_generated/Namespaces/namespacedl.html#using-batchmode">BatchMode</a>.</p>
 <p><strong>Return</strong>: Description string.</p>
 </section>
 <section id="function-tensordtypedisplayname" class="level3">
 <h3 class="anchored" data-anchor-id="function-tensordtypedisplayname">function tensorDTypeDisplayName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb105"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb105-1"><a href="#cb105-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string tensorDTypeDisplayName<span class="op">(</span></span>
-<span id="cb105-2"><a href="#cb105-2" aria-hidden="true" tabindex="-1"></a>    TensorDType dtype</span>
-<span id="cb105-3"><a href="#cb105-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb110"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb110-1"><a href="#cb110-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string tensorDTypeDisplayName<span class="op">(</span></span>
+<span id="cb110-2"><a href="#cb110-2" aria-hidden="true" tabindex="-1"></a>    TensorDType dtype</span>
+<span id="cb110-3"><a href="#cb110-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Human-readable label for a slot tensor dtype (UI / logs).</p>
 <p>Torch-free so Qt widgets can include this header without LibTorch.</p>
 </section>
 <section id="function-applypostencodertofirstoutputslot" class="level3">
 <h3 class="anchored" data-anchor-id="function-applypostencodertofirstoutputslot">function applyPostEncoderToFirstOutputSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb106"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb106-1"><a href="#cb106-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> applyPostEncoderToFirstOutputSlot<span class="op">(</span></span>
-<span id="cb106-2"><a href="#cb106-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> outputs<span class="op">,</span></span>
-<span id="cb106-3"><a href="#cb106-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> raw_slots<span class="op">,</span></span>
-<span id="cb106-4"><a href="#cb106-4" aria-hidden="true" tabindex="-1"></a>    PostEncoderModule <span class="at">const</span> <span class="op">*</span> <span class="kw">module</span></span>
-<span id="cb106-5"><a href="#cb106-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb111"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb111-1"><a href="#cb111-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> applyPostEncoderToFirstOutputSlot<span class="op">(</span></span>
+<span id="cb111-2"><a href="#cb111-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> outputs<span class="op">,</span></span>
+<span id="cb111-3"><a href="#cb111-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> raw_slots<span class="op">,</span></span>
+<span id="cb111-4"><a href="#cb111-4" aria-hidden="true" tabindex="-1"></a>    PostEncoderModule <span class="at">const</span> <span class="op">*</span> <span class="kw">module</span></span>
+<span id="cb111-5"><a href="#cb111-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Apply a post-encoder module to the first model output slot tensor.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2337,10 +2404,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-effectiveoutputslots" class="level3">
 <h3 class="anchored" data-anchor-id="function-effectiveoutputslots">function effectiveOutputSlots</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb107"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb107-1"><a href="#cb107-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> effectiveOutputSlots<span class="op">(</span></span>
-<span id="cb107-2"><a href="#cb107-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> raw_slots<span class="op">,</span></span>
-<span id="cb107-3"><a href="#cb107-3" aria-hidden="true" tabindex="-1"></a>    PostEncoderModule <span class="at">const</span> <span class="op">*</span> <span class="kw">module</span></span>
-<span id="cb107-4"><a href="#cb107-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb112"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb112-1"><a href="#cb112-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> effectiveOutputSlots<span class="op">(</span></span>
+<span id="cb112-2"><a href="#cb112-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TensorSlotDescriptor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> raw_slots<span class="op">,</span></span>
+<span id="cb112-3"><a href="#cb112-3" aria-hidden="true" tabindex="-1"></a>    PostEncoderModule <span class="at">const</span> <span class="op">*</span> <span class="kw">module</span></span>
+<span id="cb112-4"><a href="#cb112-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Compute output slot descriptors after post-encoder shape propagation.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2352,58 +2419,58 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-annotatespatialpointmoduleschema" class="level3">
 <h3 class="anchored" data-anchor-id="function-annotatespatialpointmoduleschema">function annotateSpatialPointModuleSchema</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb108"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb108-1"><a href="#cb108-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateSpatialPointModuleSchema<span class="op">(</span></span>
-<span id="cb108-2"><a href="#cb108-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
-<span id="cb108-3"><a href="#cb108-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb113"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb113-1"><a href="#cb113-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> annotateSpatialPointModuleSchema<span class="op">(</span></span>
+<span id="cb113-2"><a href="#cb113-2" aria-hidden="true" tabindex="-1"></a>    ParameterSchema <span class="op">&amp;</span> schema</span>
+<span id="cb113-3"><a href="#cb113-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-register_deeplearning_commands" class="level3">
 <h3 class="anchored" data-anchor-id="function-register_deeplearning_commands">function register_deeplearning_commands</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb109"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb109-1"><a href="#cb109-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> register_deeplearning_commands<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb114"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb114-1"><a href="#cb114-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> register_deeplearning_commands<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register DeepLearning commands with the CommandRegistry singleton.</p>
 <p>Must be called once at startup before any command creation or introspection. Safe to call multiple times (subsequent calls are no-ops).</p>
 </section>
 <section id="function-validateentryid" class="level3">
 <h3 class="anchored" data-anchor-id="function-validateentryid">function validateEntryId</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb110"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb110-1"><a href="#cb110-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateEntryId<span class="op">(</span></span>
-<span id="cb110-2"><a href="#cb110-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view id</span>
-<span id="cb110-3"><a href="#cb110-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb115"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb115-1"><a href="#cb115-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateEntryId<span class="op">(</span></span>
+<span id="cb115-2"><a href="#cb115-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view id</span>
+<span id="cb115-3"><a href="#cb115-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Validate a <a href="">DataBank</a> entry identifier.</p>
 <p><strong>Return</strong>: Error message on failure, or nullopt if valid</p>
 <p>Rejects empty IDs, whitespace-only IDs, IDs containing whitespace, and IDs containing ‘:’ (reserved for legacy slot-bound cache keys).</p>
 </section>
 <section id="function-perelementshape" class="level3">
 <h3 class="anchored" data-anchor-id="function-perelementshape">function perElementShape</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb111"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb111-1"><a href="#cb111-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">int64_t</span> <span class="op">&gt;</span> perElementShape<span class="op">(</span></span>
-<span id="cb111-2"><a href="#cb111-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot</span>
-<span id="cb111-3"><a href="#cb111-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb116"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb116-1"><a href="#cb116-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">int64_t</span> <span class="op">&gt;</span> perElementShape<span class="op">(</span></span>
+<span id="cb116-2"><a href="#cb116-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot</span>
+<span id="cb116-3"><a href="#cb116-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Compute the per-element shape for a sequence slot.</p>
 <p><strong>Precondition</strong>: slot.hasSequenceDim() must be true</p>
 <p>For a slot with shape {4, 3, 256, 256} and sequence_dim=0, returns {3, 256, 256}.</p>
 </section>
 <section id="function-encodingshapeforslot" class="level3">
 <h3 class="anchored" data-anchor-id="function-encodingshapeforslot">function encodingShapeForSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb112"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb112-1"><a href="#cb112-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">int64_t</span> <span class="op">&gt;</span> encodingShapeForSlot<span class="op">(</span></span>
-<span id="cb112-2"><a href="#cb112-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot</span>
-<span id="cb112-3"><a href="#cb112-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb117"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb117-1"><a href="#cb117-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">int64_t</span> <span class="op">&gt;</span> encodingShapeForSlot<span class="op">(</span></span>
+<span id="cb117-2"><a href="#cb117-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot</span>
+<span id="cb117-3"><a href="#cb117-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Shape used when encoding a single bank entry for a slot.</p>
 <p>Excludes the sequence dimension when present; otherwise returns slot.shape.</p>
 </section>
 <section id="function-makeencodercontext" class="level3">
 <h3 class="anchored" data-anchor-id="function-makeencodercontext">function makeEncoderContext</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb113"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb113-1"><a href="#cb113-1" aria-hidden="true" tabindex="-1"></a>EncoderContext makeEncoderContext<span class="op">(</span></span>
-<span id="cb113-2"><a href="#cb113-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot<span class="op">,</span></span>
-<span id="cb113-3"><a href="#cb113-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> batch_index</span>
-<span id="cb113-4"><a href="#cb113-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb118"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb118-1"><a href="#cb118-1" aria-hidden="true" tabindex="-1"></a>EncoderContext makeEncoderContext<span class="op">(</span></span>
+<span id="cb118-2"><a href="#cb118-2" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot<span class="op">,</span></span>
+<span id="cb118-3"><a href="#cb118-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> batch_index</span>
+<span id="cb118-4"><a href="#cb118-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Build an <a href="">EncoderContext</a> from a slot’s encoding shape.</p>
 </section>
 <section id="function-encodesourcetotensor" class="level3">
 <h3 class="anchored" data-anchor-id="function-encodesourcetotensor">function encodeSourceToTensor</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb114"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb114-1"><a href="#cb114-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> encodeSourceToTensor<span class="op">(</span></span>
-<span id="cb114-2"><a href="#cb114-2" aria-hidden="true" tabindex="-1"></a>    EncodingSourceVariant <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
-<span id="cb114-3"><a href="#cb114-3" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot<span class="op">,</span></span>
-<span id="cb114-4"><a href="#cb114-4" aria-hidden="true" tabindex="-1"></a>    EncoderVariant <span class="at">const</span> <span class="op">&amp;</span> encoder_params<span class="op">,</span></span>
-<span id="cb114-5"><a href="#cb114-5" aria-hidden="true" tabindex="-1"></a>    ImageSize source_image_size</span>
-<span id="cb114-6"><a href="#cb114-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb119"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb119-1"><a href="#cb119-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> encodeSourceToTensor<span class="op">(</span></span>
+<span id="cb119-2"><a href="#cb119-2" aria-hidden="true" tabindex="-1"></a>    EncodingSourceVariant <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
+<span id="cb119-3"><a href="#cb119-3" aria-hidden="true" tabindex="-1"></a>    TensorSlotDescriptor <span class="at">const</span> <span class="op">&amp;</span> slot<span class="op">,</span></span>
+<span id="cb119-4"><a href="#cb119-4" aria-hidden="true" tabindex="-1"></a>    EncoderVariant <span class="at">const</span> <span class="op">&amp;</span> encoder_params<span class="op">,</span></span>
+<span id="cb119-5"><a href="#cb119-5" aria-hidden="true" tabindex="-1"></a>    ImageSize source_image_size</span>
+<span id="cb119-6"><a href="#cb119-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Channel-encode a source into a new single-batch tensor.</p>
 <p><strong>Return</strong>: Encoded tensor on success, or nullopt on failure</p>
 <p><strong>Precondition</strong>: encoding_shape must match encodingShapeForSlot(slot)</p>
@@ -2411,29 +2478,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-device" class="level3">
 <h3 class="anchored" data-anchor-id="function-device">function device</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb115"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb115-1"><a href="#cb115-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> at<span class="op">::</span>Device device<span class="op">(</span></span>
-<span id="cb115-2"><a href="#cb115-2" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>kCPU </span>
-<span id="cb115-3"><a href="#cb115-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb120"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb120-1"><a href="#cb120-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> at<span class="op">::</span>Device device<span class="op">(</span></span>
+<span id="cb120-2"><a href="#cb120-2" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>kCPU </span>
+<span id="cb120-3"><a href="#cb120-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-get_device" class="level3">
 <h3 class="anchored" data-anchor-id="function-get_device">function get_device</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb116"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb116-1"><a href="#cb116-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Device get_device<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb121"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb121-1"><a href="#cb121-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Device get_device<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-load_torchscript_model" class="level3">
 <h3 class="anchored" data-anchor-id="function-load_torchscript_model">function load_torchscript_model</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb117"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb117-1"><a href="#cb117-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> torch<span class="op">::</span>jit<span class="op">::</span>Module <span class="op">&gt;</span> load_torchscript_model<span class="op">(</span></span>
-<span id="cb117-2"><a href="#cb117-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> model_file_path<span class="op">,</span></span>
-<span id="cb117-3"><a href="#cb117-3" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>Device device</span>
-<span id="cb117-4"><a href="#cb117-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb122"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb122-1"><a href="#cb122-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> torch<span class="op">::</span>jit<span class="op">::</span>Module <span class="op">&gt;</span> load_torchscript_model<span class="op">(</span></span>
+<span id="cb122-2"><a href="#cb122-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> model_file_path<span class="op">,</span></span>
+<span id="cb122-3"><a href="#cb122-3" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>Device device</span>
+<span id="cb122-4"><a href="#cb122-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-create_tensor_from_gray8" class="level3">
 <h3 class="anchored" data-anchor-id="function-create_tensor_from_gray8">function create_tensor_from_gray8</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb118"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb118-1"><a href="#cb118-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Tensor create_tensor_from_gray8<span class="op">(</span></span>
-<span id="cb118-2"><a href="#cb118-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">uint8_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> image<span class="op">,</span></span>
-<span id="cb118-3"><a href="#cb118-3" aria-hidden="true" tabindex="-1"></a>    ImageSize <span class="at">const</span> image_size</span>
-<span id="cb118-4"><a href="#cb118-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb123"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb123-1"><a href="#cb123-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Tensor create_tensor_from_gray8<span class="op">(</span></span>
+<span id="cb123-2"><a href="#cb123-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">uint8_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> image<span class="op">,</span></span>
+<span id="cb123-3"><a href="#cb123-3" aria-hidden="true" tabindex="-1"></a>    ImageSize <span class="at">const</span> image_size</span>
+<span id="cb123-4"><a href="#cb123-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:52 +0000</p>
 
 
 </section>

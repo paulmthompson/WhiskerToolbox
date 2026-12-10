@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1133,7 +1133,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>Batch Size</strong> — how many frames to process at once (auto-set from the model’s preference)</li>
 <li><strong>Run Frame</strong> — run inference on the specified frame number</li>
 <li><strong>Current</strong> — run inference on the current timeline position (tracks the global timeline)</li>
-<li><strong>Run Batch</strong> — <em>(coming soon)</em> process multiple consecutive frames</li>
+<li><strong>Run Batch</strong> — process a range of frames (or a <code>DigitalIntervalSeries</code>) on a background thread; results are merged progressively into <code>DataManager</code> and views refresh once the batch completes (or is cancelled)</li>
 </ul>
 <p>After running, the status updates to show “Inference complete (frame N)” and the decoded results are written to the target DataManager keys.</p>
 </section>
@@ -1143,19 +1143,21 @@ ul.task-list li input[type="checkbox"] {
 <p>NeuroSAM is a segment-anything model for neural data. It uses memory frames to guide segmentation:</p>
 <ol type="1">
 <li><strong>Select model</strong>: Choose “NeuroSAM” from the dropdown</li>
-<li><strong>Load weights</strong>: Browse to your NeuroSAM <code>.pt2</code> or <code>.pt</code> file</li>
+<li><strong>Load weights</strong>: Browse to your NeuroSAM <code>.pt2</code> (3-stage AOT Inductor package) or <code>.pt</code> file</li>
+<li><strong>Optional — Enable Embedding Caching</strong>: In <strong>Model Configuration</strong>, check <strong>Cache Memory &amp; Query Embeddings</strong> when using a 3-stage <code>.pt2</code> package so static reference memory frame/mask embeddings are encoded once and cached across frames (the Weights status label confirms <code>✓ Loaded &amp; validated (3-stage, embedding cache active)</code>).</li>
 <li><strong>Configure inputs</strong>:
 <ul>
+<li>Capture your reference video frame and ROI mask into the <strong>Memory Bank</strong> (<code>DataBank</code>), or bind DataManager sources directly:</li>
 <li><code>encoder_image</code> → bind to your video data source</li>
-<li><code>memory_images</code> → bind reference frames with time offsets (e.g., <code>t-1</code>, <code>t-5</code>)</li>
-<li><code>memory_masks</code> → bind reference masks corresponding to the memory frames</li>
+<li><code>memory_images</code> → bind to your captured reference frame in <code>DataBank</code> (or a DataManager source with time offset)</li>
+<li><code>memory_masks</code> → bind to your captured reference mask in <code>DataBank</code> (or a DataManager source)</li>
 </ul></li>
 <li><strong>Configure output</strong>:
 <ul>
 <li><code>probability_map</code> → set a target key (e.g., <code>masks/neurosam_output</code>)</li>
 <li>Decoder: <code>TensorToMask2D</code>, Threshold: <code>0.5</code></li>
 </ul></li>
-<li><strong>Run</strong>: Click <strong>Run Frame</strong> or <strong>Current</strong></li>
+<li><strong>Run</strong>: Click <strong>Run Frame</strong>, <strong>Current</strong>, or <strong>Run Batch</strong></li>
 </ol>
 <p>The predicted mask appears in the DataManager and can be viewed in the Media Widget.</p>
 </section>

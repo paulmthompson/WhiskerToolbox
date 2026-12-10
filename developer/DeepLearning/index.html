@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1739,11 +1739,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="modelexecution" class="level4">
 <h4 class="anchored" data-anchor-id="modelexecution"><code>ModelExecution</code></h4>
 <p>A strategy-pattern dispatcher that delegates to one of the inference backends. It auto-detects the backend from file extension (<code>.pt</code> → TorchScript, <code>.pt2</code> → AOT Inductor) or accepts an explicit <code>BackendType</code>.</p>
+<p>In addition to single-entry <code>load(path)</code> and <code>execute(inputs)</code>, <code>ModelExecution</code> supports multi-entry model packages (such as decoupled encoder/decoder <code>.pt2</code> archives):</p>
+<ul>
+<li><code>loadEntries(path, entry_names)</code> — loads an explicit list of named submodels/methods from a single archive</li>
+<li><code>hasMethod(method_name)</code> — queries whether a named entry/method is available</li>
+<li><code>execute(method_name, inputs)</code> — dispatches positional execution to a specific loaded entry</li>
+<li><code>metadata(method_name)</code> — retrieves string key-value package metadata (e.g., <code>aot_inductor.metadata</code> from <code>.pt2</code> packages or embedded <code>metadata.json</code> extra files from <code>.pt</code> archives)</li>
+</ul>
 </section>
 </section>
 <section id="inference-backends-models_v2backends" class="level3">
 <h3 class="anchored" data-anchor-id="inference-backends-models_v2backends">Inference Backends (<code>models_v2/backends/</code>)</h3>
-<p>The <code>InferenceBackend</code> abstract interface defines <code>load()</code>, <code>isLoaded()</code>, and <code>execute()</code> methods that operate on <code>torch::Tensor</code> — the common currency across all backends.</p>
+<p>The <code>InferenceBackend</code> abstract interface defines <code>load()</code>, <code>loadEntries()</code>, <code>isLoaded()</code>, <code>hasMethod()</code>, <code>metadata()</code>, and <code>execute()</code> methods that operate on <code>torch::Tensor</code> — the common currency across all backends.</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 31%">
@@ -1764,13 +1771,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>TorchScriptBackend</code></td>
 <td><code>.pt</code></td>
 <td><code>torch::jit::load()</code></td>
-<td>JIT-interpreted execution. Deprecated by PyTorch but fully functional. Supports multiple named methods.</td>
+<td>JIT-interpreted execution. Deprecated by PyTorch but fully functional. Supports multiple named methods and optional <code>metadata.json</code> extra files.</td>
 </tr>
 <tr class="even">
 <td><code>AOTInductorBackend</code></td>
 <td><code>.pt2</code></td>
 <td><code>AOTIModelPackageLoader</code></td>
-<td>Ahead-of-time compiled native kernels. Best performance. Recommended for new models.</td>
+<td>Ahead-of-time compiled native kernels. Best performance. Supports single-entry (<code>"model"</code>) and multi-entry <code>.pt2</code> packages plus <code>get_metadata()</code> inspection.</td>
 </tr>
 <tr class="odd">
 <td><code>ExecuTorchBackend</code></td>
@@ -1863,7 +1870,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 │   │   ├── AOTInductorBackend.hpp/.cpp
 │   │   └── ExecuTorchBackend.hpp/.cpp  (optional)
 │   └── neurosam/                  # Concrete model
-│       └── NeuroSAMModel.hpp/.cpp
+│       ├── NeuroSAMModel.hpp/.cpp
+│       ├── NeuroSAMModelParams.hpp
+│       ├── NeuroSAMParamSchemas.hpp
+│       └── NeuroSAMConfiguration.hpp/.cpp
 ├── registry/                      # Model registry
 │   └── ModelRegistry.hpp/.cpp
 └── runtime/                       # JSON-defined models

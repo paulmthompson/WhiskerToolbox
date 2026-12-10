@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,6 +359,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#dlneurosammodel" id="toc-dlneurosammodel" class="nav-link active" data-scroll-target="#dlneurosammodel">dl::NeuroSAMModel</a>
   <ul class="collapse">
+  <li><a href="#public-classes" id="toc-public-classes" class="nav-link" data-scroll-target="#public-classes">Public Classes</a></li>
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
   <li><a href="#additional-inherited-members" id="toc-additional-inherited-members" class="nav-link" data-scroll-target="#additional-inherited-members">Additional inherited members</a></li>
@@ -381,6 +382,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-preferredbatchsize" id="toc-function-preferredbatchsize" class="nav-link" data-scroll-target="#function-preferredbatchsize">function preferredBatchSize</a></li>
   <li><a href="#function-maxbatchsize" id="toc-function-maxbatchsize" class="nav-link" data-scroll-target="#function-maxbatchsize">function maxBatchSize</a></li>
   <li><a href="#function-batchmode" id="toc-function-batchmode" class="nav-link" data-scroll-target="#function-batchmode">function batchMode</a></li>
+  <li><a href="#function-prefersbatchonestaticinputs" id="toc-function-prefersbatchonestaticinputs" class="nav-link" data-scroll-target="#function-prefersbatchonestaticinputs">function prefersBatchOneStaticInputs</a></li>
+  <li><a href="#function-clearcaches" id="toc-function-clearcaches" class="nav-link" data-scroll-target="#function-clearcaches">function clearCaches</a></li>
+  <li><a href="#function-clearquerycache" id="toc-function-clearquerycache" class="nav-link" data-scroll-target="#function-clearquerycache">function clearQueryCache</a></li>
+  <li><a href="#function-clearmemorycache" id="toc-function-clearmemorycache" class="nav-link" data-scroll-target="#function-clearmemorycache">function clearMemoryCache</a></li>
+  <li><a href="#function-setcachememoryembeddings" id="toc-function-setcachememoryembeddings" class="nav-link" data-scroll-target="#function-setcachememoryembeddings">function setCacheMemoryEmbeddings</a></li>
+  <li><a href="#function-cachememoryembeddings" id="toc-function-cachememoryembeddings" class="nav-link" data-scroll-target="#function-cachememoryembeddings">function cacheMemoryEmbeddings</a></li>
+  <li><a href="#function-issplitexport" id="toc-function-issplitexport" class="nav-link" data-scroll-target="#function-issplitexport">function isSplitExport</a></li>
+  <li><a href="#function-cachedmemoryimagecount" id="toc-function-cachedmemoryimagecount" class="nav-link" data-scroll-target="#function-cachedmemoryimagecount">function cachedMemoryImageCount</a></li>
+  <li><a href="#function-cachedmemorypaircount" id="toc-function-cachedmemorypaircount" class="nav-link" data-scroll-target="#function-cachedmemorypaircount">function cachedMemoryPairCount</a></li>
+  <li><a href="#function-hascachedquerybatch" id="toc-function-hascachedquerybatch" class="nav-link" data-scroll-target="#function-hascachedquerybatch">function hasCachedQueryBatch</a></li>
   <li><a href="#function-forward" id="toc-function-forward" class="nav-link" data-scroll-target="#function-forward">function forward</a></li>
   </ul></li>
   <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
@@ -389,10 +400,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-kimagechannels" id="toc-variable-kimagechannels" class="nav-link" data-scroll-target="#variable-kimagechannels">variable kImageChannels</a></li>
   <li><a href="#variable-kmaskchannels" id="toc-variable-kmaskchannels" class="nav-link" data-scroll-target="#variable-kmaskchannels">variable kMaskChannels</a></li>
   <li><a href="#variable-koutputchannels" id="toc-variable-koutputchannels" class="nav-link" data-scroll-target="#variable-koutputchannels">variable kOutputChannels</a></li>
+  <li><a href="#variable-kmaxcachedmemoryimages" id="toc-variable-kmaxcachedmemoryimages" class="nav-link" data-scroll-target="#variable-kmaxcachedmemoryimages">variable kMaxCachedMemoryImages</a></li>
+  <li><a href="#variable-kmaxcachedmemorypairs" id="toc-variable-kmaxcachedmemorypairs" class="nav-link" data-scroll-target="#variable-kmaxcachedmemorypairs">variable kMaxCachedMemoryPairs</a></li>
   <li><a href="#variable-kencoderimageslot" id="toc-variable-kencoderimageslot" class="nav-link" data-scroll-target="#variable-kencoderimageslot">variable kEncoderImageSlot</a></li>
   <li><a href="#variable-kmemoryimagesslot" id="toc-variable-kmemoryimagesslot" class="nav-link" data-scroll-target="#variable-kmemoryimagesslot">variable kMemoryImagesSlot</a></li>
   <li><a href="#variable-kmemorymasksslot" id="toc-variable-kmemorymasksslot" class="nav-link" data-scroll-target="#variable-kmemorymasksslot">variable kMemoryMasksSlot</a></li>
   <li><a href="#variable-kprobabilitymapslot" id="toc-variable-kprobabilitymapslot" class="nav-link" data-scroll-target="#variable-kprobabilitymapslot">variable kProbabilityMapSlot</a></li>
+  <li><a href="#variable-kencodeimageentry" id="toc-variable-kencodeimageentry" class="nav-link" data-scroll-target="#variable-kencodeimageentry">variable kEncodeImageEntry</a></li>
+  <li><a href="#variable-kencodememoryentry" id="toc-variable-kencodememoryentry" class="nav-link" data-scroll-target="#variable-kencodememoryentry">variable kEncodeMemoryEntry</a></li>
+  <li><a href="#variable-kdecodeentry" id="toc-variable-kdecodeentry" class="nav-link" data-scroll-target="#variable-kdecodeentry">variable kDecodeEntry</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -423,9 +439,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="dlneurosammodel" class="level1">
 <h1>dl::NeuroSAMModel</h1>
-<p>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM ExecuTorch model. <a href="#detailed-description">More…</a></p>
+<p>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM segmentation model. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;NeuroSAMModel.hpp&gt;</code></p>
 <p>Inherits from <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">dl::ModelBase</a></p>
+<section id="public-classes" class="level2">
+<h2 class="anchored" data-anchor-id="public-classes">Public Classes</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structdl_1_1NeuroSAMModel_1_1CacheStore.html">CacheStore</a></strong></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="public-functions" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
 <table class="caption-top table">
@@ -501,6 +534,46 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-batchmode">batchMode</a></strong>() const override<br>Batch mode describing the model’s batch-size constraints.</td>
 </tr>
 <tr class="odd">
+<td>virtual bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-prefersbatchonestaticinputs">prefersBatchOneStaticInputs</a></strong>() const override<br>Whether non-sequence static input slots prefer batch-size-1 tensors even when dynamic inputs use <code>batch_size</code> &gt; 1.</td>
+</tr>
+<tr class="even">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-clearcaches">clearCaches</a></strong>() override<br>Clear all internal model-owned caches (e.g.&nbsp;cached memory and query embeddings).</td>
+</tr>
+<tr class="odd">
+<td>virtual void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-clearquerycache">clearQueryCache</a></strong>() override<br>Clear transient query-batch caches while retaining session-persistent memory caches.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-clearmemorycache">clearMemoryCache</a></strong>()</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-setcachememoryembeddings">setCacheMemoryEmbeddings</a></strong>(bool enabled)<br>Enable or disable caching of encoded memory frame/mask and query embeddings.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-cachememoryembeddings">cacheMemoryEmbeddings</a></strong>() const<br>Whether memory and query embedding caching is enabled in configuration.</td>
+</tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-issplitexport">isSplitExport</a></strong>() const<br>Whether the currently loaded weights use the 3-stage split export contract.</td>
+</tr>
+<tr class="even">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-cachedmemoryimagecount">cachedMemoryImageCount</a></strong>() const<br>Number of entries currently resident in the Tier-1 memory image feature cache.</td>
+</tr>
+<tr class="odd">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-cachedmemorypaircount">cachedMemoryPairCount</a></strong>() const<br>Number of entries currently resident in the Tier-2 fused memory pair cache.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-hascachedquerybatch">hasCachedQueryBatch</a></strong>() const<br>Whether an active N-frame query encoding is currently cached.</td>
+</tr>
+<tr class="odd">
 <td>virtual std::unordered_map&lt; std::string, at::Tensor &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#function-forward">forward</a></strong>(std::unordered_map&lt; std::string, at::Tensor &gt; const &amp; inputs) override<br>Run inference.</td>
 </tr>
@@ -534,6 +607,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-koutputchannels">kOutputChannels</a></strong></td>
 </tr>
 <tr class="odd">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kmaxcachedmemoryimages">kMaxCachedMemoryImages</a></strong></td>
+</tr>
+<tr class="even">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kmaxcachedmemorypairs">kMaxCachedMemoryPairs</a></strong></td>
+</tr>
+<tr class="odd">
 <td>char const *</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kencoderimageslot">kEncoderImageSlot</a></strong></td>
 </tr>
@@ -548,6 +629,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>char const *</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kprobabilitymapslot">kProbabilityMapSlot</a></strong></td>
+</tr>
+<tr class="odd">
+<td>char const *</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kencodeimageentry">kEncodeImageEntry</a></strong></td>
+</tr>
+<tr class="even">
+<td>char const *</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kencodememoryentry">kEncodeMemoryEntry</a></strong></td>
+</tr>
+<tr class="odd">
+<td>char const *</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1NeuroSAMModel.html#variable-kdecodeentry">kDecodeEntry</a></strong></td>
 </tr>
 </tbody>
 </table>
@@ -577,19 +670,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> dl<span class="op">::</span>NeuroSAMModel<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM ExecuTorch model.</p>
-<p>NeuroSAM is a Segment-Anything-style model for neural data that predicts a probability map from a current frame and a set of memory frames. It operates in a feedback loop where the output probability map is fed back as a memory mask for the next frame, requiring single-frame (batch=1) inference.</p>
-<p>Input slots:</p>
+<p>Concrete <a href="../../api_generated/Classes/classdl_1_1ModelBase.html">ModelBase</a> subclass wrapping the NeuroSAM segmentation model.</p>
+<p>Supports two weight package formats:</p>
+<ol type="1">
+<li><strong>3-stage multi-entry exports (<code>neurosam_export_schema = "1"</code>):</strong> Bundles <code>"encode_image"</code>, <code>"encode_memory"</code>, and <code>"decode"</code> submodels with embedded runtime contract metadata (<code>input_h</code>, <code>input_w</code>, <code>max_batch_dim</code>, active skip connections, and object pointer flags). When <code>[cacheMemoryEmbeddings()](/api_generated/Classes/classdl_1_1NeuroSAMModel.md#function-cachememoryembeddings)</code> is enabled, reference memory frame features (Tier-1 LRU, capacity 16), fused memory frame+mask embeddings (Tier-2 LRU, capacity 64), and active <code>N</code>-frame query encodings (<code>QueryBatchCache</code>) are cached on the active device.</li>
+<li><strong>Legacy single-entry monolithic exports:</strong> Falls back automatically to executing <code>(encoder_image, memory_images, memory_masks) -&gt; probability_map</code> in a single forward call.</li>
+</ol>
+<p>Default input slots (dynamically updated from package metadata on 3-stage loads):</p>
 <ul>
-<li>“encoder_image” : [3, 256, 256] — current video frame (RGB)</li>
-<li>“memory_images” : [3, 256, 256] — memory encoder frames (static, per-slot)</li>
-<li>“memory_masks” : [1, 256, 256] — memory ROI masks (static, per-slot)</li>
+<li><code>"encoder_image"</code> : <code>[3, 256, 256]</code> (<code>uint8</code>) — current video frame (RGB)</li>
+<li><code>"memory_images"</code> : <code>[3, 256, 256]</code> (<code>uint8</code>) — reference memory frame (static)</li>
+<li><code>"memory_masks"</code> : <code>[1, 256, 256]</code> (<code>float32</code>) — reference memory ROI mask (static)</li>
 </ul>
 <p>Output slots:</p>
 <ul>
-<li>“probability_map”: [1, 256, 256] — probability map (decode as mask or point)</li>
+<li><code>"probability_map"</code>: <code>[1, 256, 256]</code> (<code>float32</code>) — predicted probability map</li>
 </ul>
-<p>The non-sequence variant treats each memory slot as a separate tensor input. The UI/SlotAssembler handles stacking multiple memory entries.</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -693,11 +789,67 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>The default returns <code>[DynamicBatch](/api_generated/Classes/structdl_1_1DynamicBatch.md){1, 0}</code> (any batch size). Override in subclasses to report <code>[FixedBatch](/api_generated/Classes/structdl_1_1FixedBatch.md)</code>, <code>[RecurrentOnlyBatch](/api_generated/Classes/structdl_1_1RecurrentOnlyBatch.md)</code>, or a <code>[DynamicBatch](/api_generated/Classes/structdl_1_1DynamicBatch.md)</code> with specific limits.</p>
 <p>The widget uses this to configure the batch-size spinbox and to auto-select the correct weights variant for multi-variant models.</p>
 </section>
+<section id="function-prefersbatchonestaticinputs" class="level3">
+<h3 class="anchored" data-anchor-id="function-prefersbatchonestaticinputs">function prefersBatchOneStaticInputs</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> prefersBatchOneStaticInputs<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether non-sequence static input slots prefer batch-size-1 tensors even when dynamic inputs use <code>batch_size</code> &gt; 1.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-prefersbatchonestaticinputs">dl::ModelBase::prefersBatchOneStaticInputs</a></p>
+<p>Models whose compiled decoder broadcasts <code>[1, ...]</code> static memory representations across <code>[B, ...]</code> dynamic query batches (such as 3-stage NeuroSAM exports) override this to return <code>true</code> so callers can forward <code>[1, C, H, W]``[DataBank](/api_generated/Classes/classdl_1_1DataBank.md)</code> tensors zero-copy without replicating <code>[B, C, H, W]</code> buffers every batch.</p>
+</section>
+<section id="function-clearcaches" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearcaches">function clearCaches</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> clearCaches<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear all internal model-owned caches (e.g.&nbsp;cached memory and query embeddings).</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-clearcaches">dl::ModelBase::clearCaches</a></p>
+</section>
+<section id="function-clearquerycache" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearquerycache">function clearQueryCache</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">void</span> clearQueryCache<span class="op">()</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear transient query-batch caches while retaining session-persistent memory caches.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classdl_1_1ModelBase.html#function-clearquerycache">dl::ModelBase::clearQueryCache</a></p>
+</section>
+<section id="function-clearmemorycache" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearmemorycache">function clearMemoryCache</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clearMemoryCache<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-setcachememoryembeddings" class="level3">
+<h3 class="anchored" data-anchor-id="function-setcachememoryembeddings">function setCacheMemoryEmbeddings</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setCacheMemoryEmbeddings<span class="op">(</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> enabled</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Enable or disable caching of encoded memory frame/mask and query embeddings.</p>
+<p>Disabling caching immediately releases any cached device tensors.</p>
+</section>
+<section id="function-cachememoryembeddings" class="level3">
+<h3 class="anchored" data-anchor-id="function-cachememoryembeddings">function cacheMemoryEmbeddings</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> cacheMemoryEmbeddings<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether memory and query embedding caching is enabled in configuration.</p>
+</section>
+<section id="function-issplitexport" class="level3">
+<h3 class="anchored" data-anchor-id="function-issplitexport">function isSplitExport</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isSplitExport<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether the currently loaded weights use the 3-stage split export contract.</p>
+</section>
+<section id="function-cachedmemoryimagecount" class="level3">
+<h3 class="anchored" data-anchor-id="function-cachedmemoryimagecount">function cachedMemoryImageCount</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t cachedMemoryImageCount<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Number of entries currently resident in the Tier-1 memory image feature cache.</p>
+</section>
+<section id="function-cachedmemorypaircount" class="level3">
+<h3 class="anchored" data-anchor-id="function-cachedmemorypaircount">function cachedMemoryPairCount</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t cachedMemoryPairCount<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Number of entries currently resident in the Tier-2 fused memory pair cache.</p>
+</section>
+<section id="function-hascachedquerybatch" class="level3">
+<h3 class="anchored" data-anchor-id="function-hascachedquerybatch">function hasCachedQueryBatch</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> hasCachedQueryBatch<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether an active N-frame query encoding is currently cached.</p>
+</section>
 <section id="function-forward" class="level3">
 <h3 class="anchored" data-anchor-id="function-forward">function forward</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> forward<span class="op">(</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> forward<span class="op">(</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run inference.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -712,41 +864,63 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
 <section id="variable-kmodelsize" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kmodelsize">variable kModelSize</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kModelSize <span class="op">=</span> <span class="dv">256</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The spatial resolution expected by the model for all image/mask inputs.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kModelSize <span class="op">=</span> <span class="dv">256</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Default spatial resolution expected by the model before metadata-driven weights load.</p>
 </section>
 <section id="variable-kimagechannels" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kimagechannels">variable kImageChannels</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kImageChannels <span class="op">=</span> <span class="dv">3</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Number of input channels for image inputs (RGB).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kImageChannels <span class="op">=</span> <span class="dv">3</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Default number of input channels for image inputs (RGB).</p>
 </section>
 <section id="variable-kmaskchannels" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kmaskchannels">variable kMaskChannels</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kMaskChannels <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Number of channels for mask inputs.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kMaskChannels <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Default number of channels for mask inputs.</p>
 </section>
 <section id="variable-koutputchannels" class="level3">
 <h3 class="anchored" data-anchor-id="variable-koutputchannels">variable kOutputChannels</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kOutputChannels <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">int</span> kOutputChannels <span class="op">=</span> <span class="dv">1</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Number of channels for the output probability map.</p>
+</section>
+<section id="variable-kmaxcachedmemoryimages" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kmaxcachedmemoryimages">variable kMaxCachedMemoryImages</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>size_t kMaxCachedMemoryImages <span class="op">=</span> <span class="dv">16</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Maximum number of distinct reference memory frames cached in Tier-1 LRU.</p>
+</section>
+<section id="variable-kmaxcachedmemorypairs" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kmaxcachedmemorypairs">variable kMaxCachedMemoryPairs</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>size_t kMaxCachedMemoryPairs <span class="op">=</span> <span class="dv">64</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Maximum number of distinct (memory_image, memory_mask) pairs cached in Tier-2 LRU.</p>
 </section>
 <section id="variable-kencoderimageslot" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kencoderimageslot">variable kEncoderImageSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kEncoderImageSlot <span class="op">=</span> <span class="st">"encoder_image"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kEncoderImageSlot <span class="op">=</span> <span class="st">"encoder_image"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-kmemoryimagesslot" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kmemoryimagesslot">variable kMemoryImagesSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kMemoryImagesSlot <span class="op">=</span> <span class="st">"memory_images"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kMemoryImagesSlot <span class="op">=</span> <span class="st">"memory_images"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-kmemorymasksslot" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kmemorymasksslot">variable kMemoryMasksSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kMemoryMasksSlot <span class="op">=</span> <span class="st">"memory_masks"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kMemoryMasksSlot <span class="op">=</span> <span class="st">"memory_masks"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-kprobabilitymapslot" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kprobabilitymapslot">variable kProbabilityMapSlot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kProbabilityMapSlot <span class="op">=</span> <span class="st">"probability_map"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kProbabilityMapSlot <span class="op">=</span> <span class="st">"probability_map"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-kencodeimageentry" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kencodeimageentry">variable kEncodeImageEntry</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kEncodeImageEntry <span class="op">=</span> <span class="st">"encode_image"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-kencodememoryentry" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kencodememoryentry">variable kEncodeMemoryEntry</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kEncodeMemoryEntry <span class="op">=</span> <span class="st">"encode_memory"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-kdecodeentry" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kdecodeentry">variable kDecodeEntry</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">char</span> <span class="at">const</span>  <span class="op">*</span> kDecodeEntry <span class="op">=</span> <span class="st">"decode"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:53 +0000</p>
 
 
 </section>

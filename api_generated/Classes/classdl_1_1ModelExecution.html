@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -370,10 +370,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-modelexecution-3" id="toc-function-modelexecution-3" class="nav-link" data-scroll-target="#function-modelexecution-3">function ModelExecution</a></li>
   <li><a href="#function-operator-1" id="toc-function-operator-1" class="nav-link" data-scroll-target="#function-operator-1">function operator=</a></li>
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
+  <li><a href="#function-loadentries" id="toc-function-loadentries" class="nav-link" data-scroll-target="#function-loadentries">function loadEntries</a></li>
   <li><a href="#function-isloaded" id="toc-function-isloaded" class="nav-link" data-scroll-target="#function-isloaded">function isLoaded</a></li>
   <li><a href="#function-loadedpath" id="toc-function-loadedpath" class="nav-link" data-scroll-target="#function-loadedpath">function loadedPath</a></li>
   <li><a href="#function-activebackend" id="toc-function-activebackend" class="nav-link" data-scroll-target="#function-activebackend">function activeBackend</a></li>
   <li><a href="#function-activebackendname" id="toc-function-activebackendname" class="nav-link" data-scroll-target="#function-activebackendname">function activeBackendName</a></li>
+  <li><a href="#function-hasmethod" id="toc-function-hasmethod" class="nav-link" data-scroll-target="#function-hasmethod">function hasMethod</a></li>
+  <li><a href="#function-metadata" id="toc-function-metadata" class="nav-link" data-scroll-target="#function-metadata">function metadata</a></li>
   <li><a href="#function-execute" id="toc-function-execute" class="nav-link" data-scroll-target="#function-execute">function execute</a></li>
   <li><a href="#function-execute-1" id="toc-function-execute-1" class="nav-link" data-scroll-target="#function-execute-1">function execute</a></li>
   <li><a href="#function-executenamed" id="toc-function-executenamed" class="nav-link" data-scroll-target="#function-executenamed">function executeNamed</a></li>
@@ -445,33 +448,45 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-load">load</a></strong>(std::filesystem::path const &amp; path)<br>Load a model file.</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-load">load</a></strong>(std::filesystem::path const &amp; path)<br>Load a model file (default single-model entrypoint).</td>
 </tr>
 <tr class="even">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-isloaded">isLoaded</a></strong>() const<br>Whether a model is loaded and ready for execution.</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-loadentries">loadEntries</a></strong>(std::filesystem::path const &amp; path, std::vector&lt; std::string &gt; const &amp; entry_names)<br>Load a set of named submodels/methods from a multi-entry model archive.</td>
 </tr>
 <tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-isloaded">isLoaded</a></strong>() const<br>Whether a model is loaded and ready for execution.</td>
+</tr>
+<tr class="even">
 <td>std::filesystem::path</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-loadedpath">loadedPath</a></strong>() const<br>Get the path of the currently loaded model.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Namespaces/namespacedl.html#enum-backendtype">BackendType</a></td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-activebackend">activeBackend</a></strong>() const<br>Get the active backend type (Auto if no model is loaded yet).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-activebackendname">activeBackendName</a></strong>() const<br>Get the active backend’s human-readable name.</td>
 </tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-hasmethod">hasMethod</a></strong>(std::string const &amp; method_name) const<br>Whether a named method or submodel entry is loaded and callable.</td>
+</tr>
 <tr class="even">
-<td>std::vector&lt; at::Tensor &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-execute">execute</a></strong>(std::vector&lt; at::Tensor &gt; const &amp; inputs)<br>Execute the default “forward” method with ordered input tensors.</td>
+<td>std::unordered_map&lt; std::string, std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-metadata">metadata</a></strong>(std::string const &amp; method_name ={}) const<br>Query string key-value metadata embedded in the loaded package.</td>
 </tr>
 <tr class="odd">
 <td>std::vector&lt; at::Tensor &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-execute">execute</a></strong>(std::string const &amp; method_name, std::vector&lt; at::Tensor &gt; const &amp; inputs)<br>Execute a named method with ordered input tensors.</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-execute">execute</a></strong>(std::vector&lt; at::Tensor &gt; const &amp; inputs)<br>Execute the default “forward” method with ordered input tensors.</td>
 </tr>
 <tr class="even">
+<td>std::vector&lt; at::Tensor &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-execute">execute</a></strong>(std::string const &amp; method_name, std::vector&lt; at::Tensor &gt; const &amp; inputs)<br>Execute a named method with ordered input tensors.</td>
+</tr>
+<tr class="odd">
 <td>std::vector&lt; at::Tensor &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classdl_1_1ModelExecution.html#function-executenamed">executeNamed</a></strong>(std::unordered_map&lt; std::string, at::Tensor &gt; const &amp; named_inputs, std::vector&lt; std::string &gt; const &amp; input_order)<br>Execute the “forward” method with named input tensors.</td>
 </tr>
@@ -548,7 +563,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> load<span class="op">(</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> path</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Load a model file.</p>
+<p>Load a model file (default single-model entrypoint).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>path</strong> Path to the model file.</li>
@@ -556,31 +571,69 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: true if loading succeeded.</p>
 <p>If <a href="../../api_generated/Namespaces/namespacedl.html#enum-backendtype">BackendType</a> is Auto, selects backend from extension: .pt → TorchScript .pt2 → AOTInductor .pte → ExecuTorch (requires ENABLE_EXECUTORCH build)</p>
 </section>
+<section id="function-loadentries" class="level3">
+<h3 class="anchored" data-anchor-id="function-loadentries">function loadEntries</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> loadEntries<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> path<span class="op">,</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entry_names</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load a set of named submodels/methods from a multi-entry model archive.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>path</strong> Path to the model archive.</li>
+<li><strong>entry_names</strong> Non-empty list of non-empty entry/method names.</li>
+</ul>
+<p><strong>Return</strong>: true if all requested entries were loaded; false otherwise (leaving any previously loaded backend unchanged).</p>
+<p>Used for multi-entry <code>.pt2</code> packages (e.g.&nbsp;<code>{"encode_image", "encode_memory", "decode"}</code>) or multi-method <code>.pt</code> TorchScript archives where all listed entrypoints must exist.</p>
+</section>
 <section id="function-isloaded" class="level3">
 <h3 class="anchored" data-anchor-id="function-isloaded">function isLoaded</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isLoaded<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isLoaded<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Whether a model is loaded and ready for execution.</p>
 </section>
 <section id="function-loadedpath" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadedpath">function loadedPath</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path loadedPath<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path loadedPath<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the path of the currently loaded model.</p>
 </section>
 <section id="function-activebackend" class="level3">
 <h3 class="anchored" data-anchor-id="function-activebackend">function activeBackend</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>BackendType activeBackend<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>BackendType activeBackend<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the active backend type (Auto if no model is loaded yet).</p>
 </section>
 <section id="function-activebackendname" class="level3">
 <h3 class="anchored" data-anchor-id="function-activebackendname">function activeBackendName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string activeBackendName<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string activeBackendName<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the active backend’s human-readable name.</p>
+</section>
+<section id="function-hasmethod" class="level3">
+<h3 class="anchored" data-anchor-id="function-hasmethod">function hasMethod</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> hasMethod<span class="op">(</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> method_name</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether a named method or submodel entry is loaded and callable.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>method_name</strong> Entry/method name (empty or <code>"forward"</code> queries the default entry).</li>
+</ul>
+</section>
+<section id="function-metadata" class="level3">
+<h3 class="anchored" data-anchor-id="function-metadata">function metadata</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>string <span class="op">&gt;</span> metadata<span class="op">(</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> method_name <span class="op">={}</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Query string key-value metadata embedded in the loaded package.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>method_name</strong> Optional submodel/method name; empty queries the default loaded entry.</li>
+</ul>
+<p><strong>Return</strong>: Metadata map, or empty if unloaded or unsupported.</p>
 </section>
 <section id="function-execute" class="level3">
 <h3 class="anchored" data-anchor-id="function-execute">function execute</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> execute<span class="op">(</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> execute<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute the default “forward” method with ordered input tensors.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -594,10 +647,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-execute-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-execute-1">function execute</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> execute<span class="op">(</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> method_name<span class="op">,</span></span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> execute<span class="op">(</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> method_name<span class="op">,</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> inputs</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute a named method with ordered input tensors.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -612,10 +665,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-executenamed" class="level3">
 <h3 class="anchored" data-anchor-id="function-executenamed">function executeNamed</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> executeNamed<span class="op">(</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> named_inputs<span class="op">,</span></span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> input_order</span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> executeNamed<span class="op">(</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> at<span class="op">::</span>Tensor <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> named_inputs<span class="op">,</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> input_order</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute the “forward” method with named input tensors.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -625,7 +678,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: Ordered vector of output tensors.</p>
 <p>Reorders named inputs according to <code>input_order</code>, then delegates to <code>[execute()](/api_generated/Classes/classdl_1_1ModelExecution.md#function-execute)</code>.</p>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:53 +0000</p>
 
 
 </section>

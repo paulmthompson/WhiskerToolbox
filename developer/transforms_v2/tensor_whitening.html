@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1643,6 +1643,7 @@ window.Quarto = {
 <ul>
 <li>CPU input with non-LibTorch storage is converted with <code>TensorData::toLibTorch()</code>.</li>
 <li>GPU input is converted with <code>TensorData::toLibTorchStrided()</code> and moved to CUDA.</li>
+<li>All <span class="math inline">\(O(T \cdot C)\)</span> and <span class="math inline">\(O(T \cdot C^2)\)</span> operations (sorting, median/MAD, clean-sample masking, <span class="math inline">\(X^T X\)</span> covariance accumulation, and <span class="math inline">\(X W\)</span> whitening projection) execute on CUDA (<code>cuBLAS</code>), while the small <span class="math inline">\(C \times C\)</span> symmetric eigendecomposition (<code>at::linalg_eigh</code>) runs on CPU LAPACK before copying the <span class="math inline">\(C \times C\)</span> <code>whitening_matrix</code> back to CUDA (avoiding GPU solver launch overhead on small channel matrices and host <code>libcusolver</code> / bundled <code>libcublas</code> minor-version skew).</li>
 <li>The final output tensor is materialized as contiguous <code>float32</code> LibTorch storage.</li>
 <li>CUDA results are copied back to CPU before constructing the output <code>TensorData</code> so the stored result remains portable in the wider application.</li>
 </ul>

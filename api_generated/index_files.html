@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1226,8 +1226,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/OpenCVImageProcessor_8cpp.html#file-opencvimageprocessor.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/OpenCVImageProcessor_8hpp.html#file-opencvimageprocessor.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/VideoDataRegistration_8cpp.html#file-videodataregistration.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Video__Data_8cpp.html#file-video-data.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Video__Data_8hpp.html#file-video-data.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Video__Data_8cpp.html#file-video-data.cpp">cpp</a></strong> <br>Implementation of FFmpeg-backed <a href="../api_generated/Classes/classVideoData.html">VideoData</a> loading and frame decoding.</li>
+<li><strong>file <a href="../api_generated/Files/Video__Data_8hpp.html#file-video-data.hpp">hpp</a></strong> <br>FFmpeg-backed video media data wrapper.</li>
 <li><strong>file <a href="../api_generated/Files/Video__Data__Loader_8hpp.html#file-video-data-loader.hpp">hpp</a></strong></li>
 <li><strong>dir <a href="../api_generated/Files/dir_1db9cfcf7e11342c5994d19f92ed4fd7.html#dir-src/dataobjects/media/io">src/DataObjects/Media/IO</a></strong>
 <ul>
@@ -1473,8 +1473,12 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_435ebd36de1f22919beb4ed5eb8770bf.html#dir-src/deeplearning/models-v2/neurosam">src/DeepLearning/models_v2/neurosam</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/NeuroSAMModel_8cpp.html#file-neurosammodel.cpp">cpp</a></strong> <br>Implementation of the NeuroSAM model wrapper.</li>
+<li><strong>file <a href="../api_generated/Files/NeuroSAMConfiguration_8cpp.html#file-neurosamconfiguration.cpp">cpp</a></strong> <br>Implementation of NeuroSAMModel configuration helpers.</li>
+<li><strong>file <a href="../api_generated/Files/NeuroSAMConfiguration_8hpp.html#file-neurosamconfiguration.hpp">hpp</a></strong> <br>Apply and validate NeuroSAMModelParams against NeuroSAMModel.</li>
+<li><strong>file <a href="../api_generated/Files/NeuroSAMModel_8cpp.html#file-neurosammodel.cpp">cpp</a></strong> <br>Implementation of the NeuroSAM model wrapper with 3-stage caching support.</li>
 <li><strong>file <a href="../api_generated/Files/NeuroSAMModel_8hpp.html#file-neurosammodel.hpp">hpp</a></strong> <br>ModelBase wrapper for the NeuroSAM segment-anything-style model.</li>
+<li><strong>file <a href="../api_generated/Files/NeuroSAMModelParams_8hpp.html#file-neurosammodelparams.hpp">hpp</a></strong> <br>Serializable configuration parameters for NeuroSAMModel.</li>
+<li><strong>file <a href="../api_generated/Files/NeuroSAMParamSchemas_8hpp.html#file-neurosamparamschemas.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> UI-hint annotator for NeuroSAMModelParams.</li>
 </ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_b5eee1c355e2b26e5f38c450ac935f60.html#dir-src/deeplearning/post-encoder">src/DeepLearning/post_encoder</a></strong>
@@ -2475,7 +2479,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/Spike2LoaderRegistration_8cpp.html#file-spike2loaderregistration.cpp">cpp</a></strong> <br>Application-level registration hook for the Python-backed Spike2 loader.</li>
 <li><strong>file <a href="../api_generated/Files/Spike2LoaderRegistration_8hpp.html#file-spike2loaderregistration.hpp">hpp</a></strong> <br>Application-level registration hook for the Python-backed Spike2 loader.</li>
 <li><strong>file <a href="../api_generated/Files/color__scheme_8hpp.html#file-color-scheme.hpp">hpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/WhiskerToolbox_2main_8cpp.html#file-main.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/WhiskerToolbox_2main_8cpp.html#file-main.cpp">cpp</a></strong> <br>Application entry point for WhiskerToolbox.</li>
 <li><strong>dir <a href="../api_generated/Files/dir_b21f293bcef0eef3e52b1d97ad43b258.html#dir-src/whiskertoolbox/autoparamwidget">src/WhiskerToolbox/AutoParamWidget</a></strong>
 <ul>
 <li><strong>file <a href="../api_generated/Files/AutoParamWidget_8cpp.html#file-autoparamwidget.cpp">cpp</a></strong></li>
@@ -3068,7 +3072,7 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_61c9d07def421f456ab06c3d9e7855eb.html#dir-src/whiskertoolbox/deeplearning-widget/ui">src/WhiskerToolbox/DeepLearning_Widget/UI</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/DeepLearningPropertiesWidget_8cpp.html#file-deeplearningpropertieswidget.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/DeepLearningPropertiesWidget_8cpp.html#file-deeplearningpropertieswidget.cpp">cpp</a></strong> <br>Implementation of the deep learning properties configuration panel.</li>
 <li><strong>file <a href="../api_generated/Files/DeepLearningPropertiesWidget_8hpp.html#file-deeplearningpropertieswidget.hpp">hpp</a></strong> <br>Properties panel for configuring deep learning model inference.</li>
 <li><strong>file <a href="../api_generated/Files/DeepLearningViewWidget_8cpp.html#file-deeplearningviewwidget.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/DeepLearningViewWidget_8hpp.html#file-deeplearningviewwidget.hpp">hpp</a></strong> <br>View panel for deep learning inference results.</li>
@@ -4071,7 +4075,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/tableview__design__doc_8md.html#file-tableview-design-doc.md">tableview_design_doc.md</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:42 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:57 +0000</p>
 
 
 </section>

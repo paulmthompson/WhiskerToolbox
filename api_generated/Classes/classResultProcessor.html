@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -371,6 +371,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-resultprocessor" id="toc-function-resultprocessor" class="nav-link" data-scroll-target="#function-resultprocessor">function ResultProcessor</a></li>
   <li><a href="#function-resultprocessor-1" id="toc-function-resultprocessor-1" class="nav-link" data-scroll-target="#function-resultprocessor-1">function ~ResultProcessor</a></li>
   <li><a href="#function-acceptresults" id="toc-function-acceptresults" class="nav-link" data-scroll-target="#function-acceptresults">function acceptResults</a></li>
+  <li><a href="#function-flushpendingnotifications" id="toc-function-flushpendingnotifications" class="nav-link" data-scroll-target="#function-flushpendingnotifications">function flushPendingNotifications</a></li>
   <li><a href="#function-flushfeaturevectors" id="toc-function-flushfeaturevectors" class="nav-link" data-scroll-target="#function-flushfeaturevectors">function flushFeatureVectors</a></li>
   <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
   <li><a href="#function-setsourceimagesize" id="toc-function-setsourceimagesize" class="nav-link" data-scroll-target="#function-setsourceimagesize">function setSourceImageSize</a></li>
@@ -464,31 +465,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-acceptresults">acceptResults</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structFrameResult.html">FrameResult</a> &gt; results)<br>Process a batch of frame results: write geometry immediately, accumulate feature vectors for later flush.</td>
+<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-acceptresults">acceptResults</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structFrameResult.html">FrameResult</a> &gt; results, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify =<a href="../../api_generated/Files/Observer__Data_8hpp.html#enumvalue-yes">NotifyObservers::Yes</a>)<br>Process a batch of frame results: write geometry immediately, accumulate feature vectors for later flush.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-flushpendingnotifications">flushPendingNotifications</a></strong>()<br>Notify observers once for all geometry data keys modified with <code>[NotifyObservers::No]()</code> since the last notification flush.</td>
+</tr>
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-flushfeaturevectors">flushFeatureVectors</a></strong>()<br>Write accumulated feature vectors to <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> and clear the buffer.</td>
 </tr>
-<tr class="odd">
-<td>void</td>
-<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-clear">clear</a></strong>()<br>Clear accumulated feature vectors (call at batch start).</td>
-</tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-clear">clear</a></strong>()<br>Clear accumulated feature vectors and pending notification keys (call at batch start).</td>
+</tr>
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-setsourceimagesize">setSourceImageSize</a></strong>(<a href="../../api_generated/Classes/structImageSize.html">ImageSize</a> source_image_size)<br>Set source image size for mask output coordinate space.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-setreservation">setReservation</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classWriteReservation.html">WriteReservation</a> &gt; reservation)<br>Set the reservation to drain on timer ticks. Call before <a href="">startMergeTimer()</a>.</td>
 </tr>
-<tr class="even">
-<td>void</td>
-<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-startmergetimer">startMergeTimer</a></strong>()<br>Start periodic merge timer (200 ms). Drains reservation on each tick.</td>
-</tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-stopmergetimer">stopMergeTimer</a></strong>()<br>Stop merge timer and perform final drain.</td>
+<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-startmergetimer">startMergeTimer</a></strong>()<br>Start periodic merge timer (200 ms). Drains reservation into <a href="">DataManager</a> on each tick with <code>[NotifyObservers::No]()</code> (deferring observer notification until <code>[stopMergeTimer()]()</code>).</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classResultProcessor.html#function-stopmergetimer">stopMergeTimer</a></strong>()<br>Stop merge timer, perform final drain, and fire <code>notifyObservers()</code> once for all modified geometry keys.</td>
 </tr>
 </tbody>
 </table>
@@ -531,29 +536,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-acceptresults" class="level3">
 <h3 class="anchored" data-anchor-id="function-acceptresults">function acceptResults</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> acceptResults<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> FrameResult <span class="op">&gt;</span> results</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> FrameResult <span class="op">&gt;</span> results<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify <span class="op">=</span>NotifyObservers<span class="op">::</span>Yes</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Process a batch of frame results: write geometry immediately, accumulate feature vectors for later flush.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>results</strong> Decoded outputs from batch inference.</li>
+<li><strong>notify</strong> Whether to notify data-object observers immediately or defer until <code>[stopMergeTimer()](/api_generated/Classes/classResultProcessor.md#function-stopmergetimer)</code> / <code>[flushPendingNotifications()](/api_generated/Classes/classResultProcessor.md#function-flushpendingnotifications)</code>.</li>
 </ul>
+<p>When <code>notify</code> is <code>[NotifyObservers::No](/api_generated/Files/Observer__Data_8hpp.md#enumvalue-no)</code> (used during periodic 200 ms merge ticks), geometry is written into <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> with <code>[NotifyObservers::No](/api_generated/Files/Observer__Data_8hpp.md#enumvalue-no)</code> and modified keys are recorded for a single coalesced <code>notifyObservers()</code> pass in <code>[stopMergeTimer()](/api_generated/Classes/classResultProcessor.md#function-stopmergetimer)</code>.</p>
+</section>
+<section id="function-flushpendingnotifications" class="level3">
+<h3 class="anchored" data-anchor-id="function-flushpendingnotifications">function flushPendingNotifications</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> flushPendingNotifications<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Notify observers once for all geometry data keys modified with <code>[NotifyObservers::No]()</code> since the last notification flush.</p>
 </section>
 <section id="function-flushfeaturevectors" class="level3">
 <h3 class="anchored" data-anchor-id="function-flushfeaturevectors">function flushFeatureVectors</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> flushFeatureVectors<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> flushFeatureVectors<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Write accumulated feature vectors to <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> and clear the buffer.</p>
 </section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Clear accumulated feature vectors (call at batch start).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear accumulated feature vectors and pending notification keys (call at batch start).</p>
 </section>
 <section id="function-setsourceimagesize" class="level3">
 <h3 class="anchored" data-anchor-id="function-setsourceimagesize">function setSourceImageSize</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setSourceImageSize<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    ImageSize source_image_size</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setSourceImageSize<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    ImageSize source_image_size</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Set source image size for mask output coordinate space.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -562,9 +575,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-setreservation" class="level3">
 <h3 class="anchored" data-anchor-id="function-setreservation">function setReservation</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setReservation<span class="op">(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> WriteReservation <span class="op">&gt;</span> reservation</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setReservation<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> WriteReservation <span class="op">&gt;</span> reservation</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Set the reservation to drain on timer ticks. Call before <a href="">startMergeTimer()</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -573,15 +586,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-startmergetimer" class="level3">
 <h3 class="anchored" data-anchor-id="function-startmergetimer">function startMergeTimer</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> startMergeTimer<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Start periodic merge timer (200 ms). Drains reservation on each tick.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> startMergeTimer<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Start periodic merge timer (200 ms). Drains reservation into <a href="">DataManager</a> on each tick with <code>[NotifyObservers::No]()</code> (deferring observer notification until <code>[stopMergeTimer()]()</code>).</p>
 </section>
 <section id="function-stopmergetimer" class="level3">
 <h3 class="anchored" data-anchor-id="function-stopmergetimer">function stopMergeTimer</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> stopMergeTimer<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Stop merge timer and perform final drain.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> stopMergeTimer<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Stop merge timer, perform final drain, and fire <code>notifyObservers()</code> once for all modified geometry keys.</p>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:35 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:50 +0000</p>
 
 
 </section>

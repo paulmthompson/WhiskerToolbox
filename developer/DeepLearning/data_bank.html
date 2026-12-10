@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -655,8 +655,8 @@ ul.task-list li input[type="checkbox"] {
 <h3 class="anchored" data-anchor-id="assembly">Assembly</h3>
 <p><code>assembleInputs()</code> fills static slots from memory-frame bindings:</p>
 <ul>
-<li><strong>DataBank</strong> — <code>getBankCachedTensor()</code> copies <code>getEncoded()</code> and expands batch dimension when <code>batch_size &gt; 1</code>. Missing encoded data logs an error and leaves zeros.</li>
-<li><strong>DataManager</strong> — re-encodes at <code>current_frame + time_offset</code> each run.</li>
+<li><strong>DataBank</strong> — For non-sequence static slots when <code>batch_size == 1</code> or <code>model.prefersBatchOneStaticInputs()</code> is <code>true</code> (such as 3-stage <code>NeuroSAMModel</code> exports), <code>assembleInputs()</code> forwards the <code>[1, C, H, W]</code> <code>at::Tensor</code> handle returned by <code>data_bank.getEncoded(id)</code> <strong>zero-copy</strong> so downstream model-level embedding caches see stable <code>c10::StorageImpl</code> pointer identity for O(1) hits. When <code>batch_size &gt; 1</code> on models that require full-batch static tensors (or on sequence-axis static slots), <code>getBankCachedTensor()</code> expands the leading batch dimension. Missing encoded data logs an error and leaves zeros.</li>
+<li><strong>DataManager</strong> — Encodes into a <code>{1, ...}</code> tensor at <code>current_frame + time_offset</code> each run, forwarding <code>{1, ...}</code> directly when <code>model.prefersBatchOneStaticInputs()</code> is <code>true</code> or expanding across <code>batch_size</code> so all batch elements are populated.</li>
 </ul>
 <p>At inference time, DataBank bindings use the <strong>cached encoded tensor</strong>, not a live re-encode from <code>getSource()</code> (source is retained for capture, <code>encodeEntry()</code>, and potential future refresh paths).</p>
 </section>

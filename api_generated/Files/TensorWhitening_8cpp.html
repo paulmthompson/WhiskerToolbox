@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -680,118 +680,125 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> covariance <span class="op">=</span> covariance_source<span class="op">.</span>transpose<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">).</span>matmul<span class="op">(</span>covariance_source<span class="op">)</span> <span class="op">/</span></span>
 <span id="cb1-242"><a href="#cb1-242" aria-hidden="true" tabindex="-1"></a>                      <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>sample_count <span class="op">-</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigh <span class="op">=</span> at<span class="op">::</span>linalg_eigh<span class="op">(</span>covariance<span class="op">);</span></span>
-<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigenvalues <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;(</span>eigh<span class="op">);</span></span>
-<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigenvectors <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;(</span>eigh<span class="op">);</span></span>
-<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> inv_sqrt <span class="op">=</span> at<span class="op">::</span>rsqrt<span class="op">(</span></span>
-<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a>            eigenvalues<span class="op">.</span>clamp_min<span class="op">(</span><span class="fl">0.0</span><span class="op">)</span> <span class="op">+</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>params<span class="op">.</span>epsilon<span class="op">));</span></span>
-<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> whitening_matrix <span class="op">=</span> eigenvectors<span class="op">.</span>matmul<span class="op">(</span>at<span class="op">::</span>diag<span class="op">(</span>inv_sqrt<span class="op">))</span></span>
-<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>                                    <span class="op">.</span>matmul<span class="op">(</span>eigenvectors<span class="op">.</span>transpose<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">));</span></span>
-<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> whitened <span class="op">=</span> centered<span class="op">.</span>matmul<span class="op">(</span>whitening_matrix<span class="op">);</span></span>
-<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>rescale_amplitude<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a>        whitened <span class="op">=</span> whitened <span class="op">*</span> robust_std<span class="op">.</span>mean<span class="op">();</span></span>
-<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a>    centered<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a>    covariance_source<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a>    robust_std<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a>    covariance<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    eigenvalues<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    eigenvectors<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>    inv_sqrt<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>    whitening_matrix<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>reportProgress<span class="op">(</span><span class="dv">80</span><span class="op">);</span></span>
-<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ctx<span class="op">.</span>shouldCancel<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> at<span class="op">::</span>indexing<span class="op">::</span>Slice<span class="op">;</span></span>
-<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span><span class="va">index_put_</span><span class="op">({</span>Slice<span class="op">(),</span> channel_index_tensor<span class="op">},</span> whitened<span class="op">.</span>to<span class="op">(</span>at<span class="op">::</span>kFloat<span class="op">));</span></span>
-<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a>    whitened<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a>    input_tensor<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-273"><a href="#cb1-273" aria-hidden="true" tabindex="-1"></a>    channel_index_tensor<span class="op">.</span>reset<span class="op">();</span></span>
-<span id="cb1-274"><a href="#cb1-274" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-275"><a href="#cb1-275" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>result<span class="op">.</span>device<span class="op">().</span>type<span class="op">()</span> <span class="op">==</span> at<span class="op">::</span>kCUDA<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-276"><a href="#cb1-276" aria-hidden="true" tabindex="-1"></a>        result <span class="op">=</span> result<span class="op">.</span>to<span class="op">(</span>at<span class="op">::</span>kCPU<span class="op">);</span></span>
-<span id="cb1-277"><a href="#cb1-277" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-278"><a href="#cb1-278" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> result<span class="op">.</span>contiguous<span class="op">();</span></span>
-<span id="cb1-279"><a href="#cb1-279" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-280"><a href="#cb1-280" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>reportProgress<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
+<span id="cb1-243"><a href="#cb1-243" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Run the small (C x C) symmetric eigendecomposition on CPU (LAPACK) rather than</span></span>
+<span id="cb1-244"><a href="#cb1-244" aria-hidden="true" tabindex="-1"></a>    <span class="co">// dlopen-ing cuSOLVER: avoids GPU solver launch overhead on small channel matrices</span></span>
+<span id="cb1-245"><a href="#cb1-245" aria-hidden="true" tabindex="-1"></a>    <span class="co">// and insulates CUDA runs from host libcusolver vs. bundled libcublas version skew.</span></span>
+<span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> covariance_cpu <span class="op">=</span> covariance<span class="op">.</span>device<span class="op">().</span>is_cpu<span class="op">()</span> <span class="op">?</span> covariance <span class="op">:</span> covariance<span class="op">.</span>to<span class="op">(</span>at<span class="op">::</span>kCPU<span class="op">);</span></span>
+<span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a>    covariance<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigh <span class="op">=</span> at<span class="op">::</span>linalg_eigh<span class="op">(</span>covariance_cpu<span class="op">);</span></span>
+<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigenvalues <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;(</span>eigh<span class="op">);</span></span>
+<span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> eigenvectors <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span><span class="dv">1</span><span class="op">&gt;(</span>eigh<span class="op">);</span></span>
+<span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> inv_sqrt <span class="op">=</span> at<span class="op">::</span>rsqrt<span class="op">(</span></span>
+<span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a>            eigenvalues<span class="op">.</span>clamp_min<span class="op">(</span><span class="fl">0.0</span><span class="op">)</span> <span class="op">+</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>params<span class="op">.</span>epsilon<span class="op">));</span></span>
+<span id="cb1-253"><a href="#cb1-253" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> whitening_matrix <span class="op">=</span> eigenvectors<span class="op">.</span>matmul<span class="op">(</span>at<span class="op">::</span>diag<span class="op">(</span>inv_sqrt<span class="op">))</span></span>
+<span id="cb1-254"><a href="#cb1-254" aria-hidden="true" tabindex="-1"></a>                                    <span class="op">.</span>matmul<span class="op">(</span>eigenvectors<span class="op">.</span>transpose<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">));</span></span>
+<span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>whitening_matrix<span class="op">.</span>device<span class="op">()</span> <span class="op">!=</span> device<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a>        whitening_matrix <span class="op">=</span> whitening_matrix<span class="op">.</span>to<span class="op">(</span>device<span class="op">);</span></span>
+<span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> whitened <span class="op">=</span> centered<span class="op">.</span>matmul<span class="op">(</span>whitening_matrix<span class="op">);</span></span>
+<span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>rescale_amplitude<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>        whitened <span class="op">=</span> whitened <span class="op">*</span> robust_std<span class="op">.</span>mean<span class="op">();</span></span>
+<span id="cb1-262"><a href="#cb1-262" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-263"><a href="#cb1-263" aria-hidden="true" tabindex="-1"></a>    centered<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a>    covariance_source<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a>    robust_std<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>    eigenvalues<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a>    eigenvectors<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a>    inv_sqrt<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    whitening_matrix<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>reportProgress<span class="op">(</span><span class="dv">80</span><span class="op">);</span></span>
+<span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ctx<span class="op">.</span>shouldCancel<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-273"><a href="#cb1-273" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-274"><a href="#cb1-274" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-275"><a href="#cb1-275" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-276"><a href="#cb1-276" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> at<span class="op">::</span>indexing<span class="op">::</span>Slice<span class="op">;</span></span>
+<span id="cb1-277"><a href="#cb1-277" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span><span class="va">index_put_</span><span class="op">({</span>Slice<span class="op">(),</span> channel_index_tensor<span class="op">},</span> whitened<span class="op">.</span>to<span class="op">(</span>at<span class="op">::</span>kFloat<span class="op">));</span></span>
+<span id="cb1-278"><a href="#cb1-278" aria-hidden="true" tabindex="-1"></a>    whitened<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-279"><a href="#cb1-279" aria-hidden="true" tabindex="-1"></a>    input_tensor<span class="op">.</span>reset<span class="op">();</span></span>
+<span id="cb1-280"><a href="#cb1-280" aria-hidden="true" tabindex="-1"></a>    channel_index_tensor<span class="op">.</span>reset<span class="op">();</span></span>
 <span id="cb1-281"><a href="#cb1-281" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-282"><a href="#cb1-282" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> source_column_names <span class="op">=</span> input<span class="op">.</span>columnNames<span class="op">();</span></span>
-<span id="cb1-283"><a href="#cb1-283" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> <span class="at">const</span> column_names<span class="op">(</span></span>
-<span id="cb1-284"><a href="#cb1-284" aria-hidden="true" tabindex="-1"></a>            source_column_names<span class="op">.</span>begin<span class="op">(),</span> source_column_names<span class="op">.</span>end<span class="op">());</span></span>
-<span id="cb1-285"><a href="#cb1-285" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> buildResultFromTorch<span class="op">(</span>result<span class="op">,</span> input<span class="op">,</span> column_names<span class="op">);</span></span>
-<span id="cb1-286"><a href="#cb1-286" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-287"><a href="#cb1-287" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-288"><a href="#cb1-288" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace</span></span>
-<span id="cb1-289"><a href="#cb1-289" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// TENSOR_BACKEND_LIBTORCH</span></span>
-<span id="cb1-291"><a href="#cb1-291" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-292"><a href="#cb1-292" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> tensorWhitening<span class="op">(</span></span>
-<span id="cb1-293"><a href="#cb1-293" aria-hidden="true" tabindex="-1"></a>        TensorData <span class="at">const</span> <span class="op">&amp;</span> input<span class="op">,</span></span>
-<span id="cb1-294"><a href="#cb1-294" aria-hidden="true" tabindex="-1"></a>        TensorWhiteningParams <span class="at">const</span> <span class="op">&amp;</span> params<span class="op">,</span></span>
-<span id="cb1-295"><a href="#cb1-295" aria-hidden="true" tabindex="-1"></a>        ComputeContext <span class="at">const</span> <span class="op">&amp;</span> ctx<span class="op">)</span> <span class="op">-&gt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TensorData<span class="op">&gt;</span> <span class="op">{</span></span>
-<span id="cb1-296"><a href="#cb1-296" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-297"><a href="#cb1-297" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span></span>
-<span id="cb1-298"><a href="#cb1-298" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorWhitening: input must be 2D, got "</span> <span class="op">+</span></span>
-<span id="cb1-299"><a href="#cb1-299" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>input<span class="op">.</span>ndim<span class="op">())</span> <span class="op">+</span> <span class="st">"D"</span><span class="op">);</span></span>
-<span id="cb1-300"><a href="#cb1-300" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-301"><a href="#cb1-301" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-302"><a href="#cb1-302" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-303"><a href="#cb1-303" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>numRows<span class="op">()</span> <span class="op">&lt;</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-304"><a href="#cb1-304" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: input must contain at least 2 rows"</span><span class="op">);</span></span>
-<span id="cb1-305"><a href="#cb1-305" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-306"><a href="#cb1-306" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-307"><a href="#cb1-307" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-308"><a href="#cb1-308" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>numColumns<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-309"><a href="#cb1-309" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: input must contain at least 1 channel"</span><span class="op">);</span></span>
-<span id="cb1-310"><a href="#cb1-310" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-311"><a href="#cb1-311" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-312"><a href="#cb1-312" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-313"><a href="#cb1-313" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>epsilon <span class="op">&lt;=</span> <span class="fl">0.0</span><span class="bu">F</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-314"><a href="#cb1-314" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: epsilon must be positive"</span><span class="op">);</span></span>
-<span id="cb1-315"><a href="#cb1-315" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-316"><a href="#cb1-316" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-317"><a href="#cb1-317" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-318"><a href="#cb1-318" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifdef TENSOR_BACKEND_LIBTORCH</span></span>
-<span id="cb1-319"><a href="#cb1-319" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> <span class="at">const</span> use_cuda <span class="op">=</span> params<span class="op">.</span>use_gpu <span class="op">&amp;&amp;</span> torch<span class="op">::</span>cuda<span class="op">::</span>is_available<span class="op">();</span></span>
-<span id="cb1-320"><a href="#cb1-320" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>use_gpu <span class="op">&amp;&amp;</span> <span class="op">!</span>use_cuda<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-321"><a href="#cb1-321" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: CUDA not available; using LibTorch CPU"</span><span class="op">);</span></span>
-<span id="cb1-322"><a href="#cb1-322" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-323"><a href="#cb1-323" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> tensorWhiteningLibTorch<span class="op">(</span>input<span class="op">,</span> params<span class="op">,</span> ctx<span class="op">,</span> use_cuda<span class="op">);</span></span>
-<span id="cb1-324"><a href="#cb1-324" aria-hidden="true" tabindex="-1"></a><span class="pp">#else</span></span>
-<span id="cb1-325"><a href="#cb1-325" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> params<span class="op">;</span></span>
-<span id="cb1-326"><a href="#cb1-326" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>logMessage<span class="op">(</span></span>
-<span id="cb1-327"><a href="#cb1-327" aria-hidden="true" tabindex="-1"></a>            <span class="st">"TensorWhitening: LibTorch backend is required; rebuild with TENSOR_BACKEND_LIBTORCH"</span><span class="op">);</span></span>
-<span id="cb1-328"><a href="#cb1-328" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
-<span id="cb1-329"><a href="#cb1-329" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span></span>
-<span id="cb1-330"><a href="#cb1-330" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-331"><a href="#cb1-331" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-332"><a href="#cb1-332" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> annotateTensorWhiteningSchema<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-333"><a href="#cb1-333" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
-<span id="cb1-334"><a href="#cb1-334" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-335"><a href="#cb1-335" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"mad_threshold_multiplier"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb1-336"><a href="#cb1-336" aria-hidden="true" tabindex="-1"></a>            <span class="st">"MAD multiplier used to reject noisy samples when estimating the "</span></span>
-<span id="cb1-337"><a href="#cb1-337" aria-hidden="true" tabindex="-1"></a>            <span class="st">"whitening covariance. Set &lt;= 0 to disable sample rejection."</span><span class="op">;</span></span>
-<span id="cb1-338"><a href="#cb1-338" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"exclude_channels"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb1-339"><a href="#cb1-339" aria-hidden="true" tabindex="-1"></a>            <span class="st">"0-based channel indices to exclude from whitening. "</span></span>
-<span id="cb1-340"><a href="#cb1-340" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Excluded channels are copied through unchanged."</span><span class="op">;</span></span>
-<span id="cb1-341"><a href="#cb1-341" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"rescale_amplitude"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb1-342"><a href="#cb1-342" aria-hidden="true" tabindex="-1"></a>            <span class="st">"When enabled, scales the whitened channels by the mean robust "</span></span>
-<span id="cb1-343"><a href="#cb1-343" aria-hidden="true" tabindex="-1"></a>            <span class="st">"channel amplitude to preserve a familiar output magnitude."</span><span class="op">;</span></span>
-<span id="cb1-344"><a href="#cb1-344" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"epsilon"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb1-345"><a href="#cb1-345" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Small diagonal regularizer added to covariance eigenvalues "</span></span>
-<span id="cb1-346"><a href="#cb1-346" aria-hidden="true" tabindex="-1"></a>            <span class="st">"before inverting their square roots."</span><span class="op">;</span></span>
-<span id="cb1-347"><a href="#cb1-347" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"use_gpu"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
-<span id="cb1-348"><a href="#cb1-348" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Request CUDA execution. When unavailable, the transform falls "</span></span>
-<span id="cb1-349"><a href="#cb1-349" aria-hidden="true" tabindex="-1"></a>            <span class="st">"back to the LibTorch CPU path."</span><span class="op">;</span></span>
-<span id="cb1-350"><a href="#cb1-350" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-351"><a href="#cb1-351" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-352"><a href="#cb1-352" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace Neuralyzer::Transforms::V2::Examples</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-282"><a href="#cb1-282" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>result<span class="op">.</span>device<span class="op">().</span>type<span class="op">()</span> <span class="op">==</span> at<span class="op">::</span>kCUDA<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-283"><a href="#cb1-283" aria-hidden="true" tabindex="-1"></a>        result <span class="op">=</span> result<span class="op">.</span>to<span class="op">(</span>at<span class="op">::</span>kCPU<span class="op">);</span></span>
+<span id="cb1-284"><a href="#cb1-284" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-285"><a href="#cb1-285" aria-hidden="true" tabindex="-1"></a>    result <span class="op">=</span> result<span class="op">.</span>contiguous<span class="op">();</span></span>
+<span id="cb1-286"><a href="#cb1-286" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-287"><a href="#cb1-287" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>reportProgress<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
+<span id="cb1-288"><a href="#cb1-288" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-289"><a href="#cb1-289" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> source_column_names <span class="op">=</span> input<span class="op">.</span>columnNames<span class="op">();</span></span>
+<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> <span class="at">const</span> column_names<span class="op">(</span></span>
+<span id="cb1-291"><a href="#cb1-291" aria-hidden="true" tabindex="-1"></a>            source_column_names<span class="op">.</span>begin<span class="op">(),</span> source_column_names<span class="op">.</span>end<span class="op">());</span></span>
+<span id="cb1-292"><a href="#cb1-292" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> buildResultFromTorch<span class="op">(</span>result<span class="op">,</span> input<span class="op">,</span> column_names<span class="op">);</span></span>
+<span id="cb1-293"><a href="#cb1-293" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-294"><a href="#cb1-294" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-295"><a href="#cb1-295" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace</span></span>
+<span id="cb1-296"><a href="#cb1-296" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-297"><a href="#cb1-297" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// TENSOR_BACKEND_LIBTORCH</span></span>
+<span id="cb1-298"><a href="#cb1-298" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-299"><a href="#cb1-299" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> tensorWhitening<span class="op">(</span></span>
+<span id="cb1-300"><a href="#cb1-300" aria-hidden="true" tabindex="-1"></a>        TensorData <span class="at">const</span> <span class="op">&amp;</span> input<span class="op">,</span></span>
+<span id="cb1-301"><a href="#cb1-301" aria-hidden="true" tabindex="-1"></a>        TensorWhiteningParams <span class="at">const</span> <span class="op">&amp;</span> params<span class="op">,</span></span>
+<span id="cb1-302"><a href="#cb1-302" aria-hidden="true" tabindex="-1"></a>        ComputeContext <span class="at">const</span> <span class="op">&amp;</span> ctx<span class="op">)</span> <span class="op">-&gt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TensorData<span class="op">&gt;</span> <span class="op">{</span></span>
+<span id="cb1-303"><a href="#cb1-303" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-304"><a href="#cb1-304" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span></span>
+<span id="cb1-305"><a href="#cb1-305" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorWhitening: input must be 2D, got "</span> <span class="op">+</span></span>
+<span id="cb1-306"><a href="#cb1-306" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>input<span class="op">.</span>ndim<span class="op">())</span> <span class="op">+</span> <span class="st">"D"</span><span class="op">);</span></span>
+<span id="cb1-307"><a href="#cb1-307" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-308"><a href="#cb1-308" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-309"><a href="#cb1-309" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-310"><a href="#cb1-310" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>numRows<span class="op">()</span> <span class="op">&lt;</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-311"><a href="#cb1-311" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: input must contain at least 2 rows"</span><span class="op">);</span></span>
+<span id="cb1-312"><a href="#cb1-312" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-313"><a href="#cb1-313" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-314"><a href="#cb1-314" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-315"><a href="#cb1-315" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>input<span class="op">.</span>numColumns<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-316"><a href="#cb1-316" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: input must contain at least 1 channel"</span><span class="op">);</span></span>
+<span id="cb1-317"><a href="#cb1-317" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-318"><a href="#cb1-318" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-319"><a href="#cb1-319" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-320"><a href="#cb1-320" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>epsilon <span class="op">&lt;=</span> <span class="fl">0.0</span><span class="bu">F</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-321"><a href="#cb1-321" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: epsilon must be positive"</span><span class="op">);</span></span>
+<span id="cb1-322"><a href="#cb1-322" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-323"><a href="#cb1-323" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-324"><a href="#cb1-324" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-325"><a href="#cb1-325" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifdef TENSOR_BACKEND_LIBTORCH</span></span>
+<span id="cb1-326"><a href="#cb1-326" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> <span class="at">const</span> use_cuda <span class="op">=</span> params<span class="op">.</span>use_gpu <span class="op">&amp;&amp;</span> torch<span class="op">::</span>cuda<span class="op">::</span>is_available<span class="op">();</span></span>
+<span id="cb1-327"><a href="#cb1-327" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>params<span class="op">.</span>use_gpu <span class="op">&amp;&amp;</span> <span class="op">!</span>use_cuda<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-328"><a href="#cb1-328" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>logMessage<span class="op">(</span><span class="st">"TensorWhitening: CUDA not available; using LibTorch CPU"</span><span class="op">);</span></span>
+<span id="cb1-329"><a href="#cb1-329" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-330"><a href="#cb1-330" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> tensorWhiteningLibTorch<span class="op">(</span>input<span class="op">,</span> params<span class="op">,</span> ctx<span class="op">,</span> use_cuda<span class="op">);</span></span>
+<span id="cb1-331"><a href="#cb1-331" aria-hidden="true" tabindex="-1"></a><span class="pp">#else</span></span>
+<span id="cb1-332"><a href="#cb1-332" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> params<span class="op">;</span></span>
+<span id="cb1-333"><a href="#cb1-333" aria-hidden="true" tabindex="-1"></a>    ctx<span class="op">.</span>logMessage<span class="op">(</span></span>
+<span id="cb1-334"><a href="#cb1-334" aria-hidden="true" tabindex="-1"></a>            <span class="st">"TensorWhitening: LibTorch backend is required; rebuild with TENSOR_BACKEND_LIBTORCH"</span><span class="op">);</span></span>
+<span id="cb1-335"><a href="#cb1-335" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb1-336"><a href="#cb1-336" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span></span>
+<span id="cb1-337"><a href="#cb1-337" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-338"><a href="#cb1-338" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-339"><a href="#cb1-339" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> annotateTensorWhiteningSchema<span class="op">(</span>ParameterSchema <span class="op">&amp;</span> schema<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-340"><a href="#cb1-340" aria-hidden="true" tabindex="-1"></a>    <span class="kw">using</span> parameter_schema<span class="op">::</span>detail::requireField<span class="op">;</span></span>
+<span id="cb1-341"><a href="#cb1-341" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-342"><a href="#cb1-342" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"mad_threshold_multiplier"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb1-343"><a href="#cb1-343" aria-hidden="true" tabindex="-1"></a>            <span class="st">"MAD multiplier used to reject noisy samples when estimating the "</span></span>
+<span id="cb1-344"><a href="#cb1-344" aria-hidden="true" tabindex="-1"></a>            <span class="st">"whitening covariance. Set &lt;= 0 to disable sample rejection."</span><span class="op">;</span></span>
+<span id="cb1-345"><a href="#cb1-345" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"exclude_channels"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb1-346"><a href="#cb1-346" aria-hidden="true" tabindex="-1"></a>            <span class="st">"0-based channel indices to exclude from whitening. "</span></span>
+<span id="cb1-347"><a href="#cb1-347" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Excluded channels are copied through unchanged."</span><span class="op">;</span></span>
+<span id="cb1-348"><a href="#cb1-348" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"rescale_amplitude"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb1-349"><a href="#cb1-349" aria-hidden="true" tabindex="-1"></a>            <span class="st">"When enabled, scales the whitened channels by the mean robust "</span></span>
+<span id="cb1-350"><a href="#cb1-350" aria-hidden="true" tabindex="-1"></a>            <span class="st">"channel amplitude to preserve a familiar output magnitude."</span><span class="op">;</span></span>
+<span id="cb1-351"><a href="#cb1-351" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"epsilon"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb1-352"><a href="#cb1-352" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Small diagonal regularizer added to covariance eigenvalues "</span></span>
+<span id="cb1-353"><a href="#cb1-353" aria-hidden="true" tabindex="-1"></a>            <span class="st">"before inverting their square roots."</span><span class="op">;</span></span>
+<span id="cb1-354"><a href="#cb1-354" aria-hidden="true" tabindex="-1"></a>    requireField<span class="op">(</span>schema<span class="op">,</span> <span class="st">"use_gpu"</span><span class="op">).</span>tooltip <span class="op">=</span></span>
+<span id="cb1-355"><a href="#cb1-355" aria-hidden="true" tabindex="-1"></a>            <span class="st">"Request CUDA execution. When unavailable, the transform falls "</span></span>
+<span id="cb1-356"><a href="#cb1-356" aria-hidden="true" tabindex="-1"></a>            <span class="st">"back to the LibTorch CPU path."</span><span class="op">;</span></span>
+<span id="cb1-357"><a href="#cb1-357" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-358"><a href="#cb1-358" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-359"><a href="#cb1-359" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace Neuralyzer::Transforms::V2::Examples</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:40 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:55 +0000</p>
 
 
 </section>

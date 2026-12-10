@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -400,7 +400,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="overview" class="level2">
 <h2 class="anchored" data-anchor-id="overview">Overview</h2>
 <p>Batch range inference runs a model independently on every frame in a user-specified range <code>[start_frame, end_frame]</code>. Unlike <a href="../../../../developer/ui/DeepLearning_Widget/Inference/inference_controller.html#recurrent-sequence">recurrent inference</a> (where each frame’s output feeds into the next), batch range inference treats each frame as a standalone prediction — no state is carried between frames.</p>
-<p>Runs execute on a background <code>QThread</code> so the UI stays responsive during long jobs. Decoded geometry (masks, points, lines) appears progressively in the view as frames complete; feature vectors are flushed to <code>TensorData</code> when the run finishes.</p>
+<p>Runs execute on a background <code>QThread</code> so the UI stays responsive during long jobs. Decoded geometry (masks, points, lines) is drained progressively into <code>DataManager</code> on a 200 ms timer with <code>NotifyObservers::No</code> to keep the pending buffer bounded, while <code>notifyObservers()</code> (and feature-vector flushing to <code>TensorData</code>) is deferred until the batch finishes so open views (such as <code>Media_Window</code>) do not re-render the canvas every 200 ms.</p>
 <p>Orchestration lives in <a href="../../../../developer/ui/DeepLearning_Widget/Inference/inference_controller.html"><code>InferenceController</code></a>. Model batch-size constraints are documented in <a href="../../../../developer/DeepLearning/batch_mode_guide.html">Batch Mode Guide</a>.</p>
 </section>
 <section id="user-workflow" class="level2">
@@ -511,7 +511,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ol type="1">
 <li><strong>DataManager stays single-threaded.</strong> All writes happen on the main (Qt) thread.</li>
 <li><strong>The worker uses private media.</strong> Cloned <code>VideoData</code> gives the worker its own FFmpeg decoder. Non-video <code>MediaData</code> is shared (stateless reads). Static memory-frame sources that reference video are cloned the same way.</li>
-<li><strong>Results merge on the main thread.</strong> <code>ResultProcessor</code> runs a <code>QTimer</code> (200 ms) that drains <code>WriteReservation</code> and writes geometry via <code>addAtTime(..., NotifyObservers::No)</code>, then calls <code>notifyObservers()</code> once per affected key.</li>
+<li><strong>Results merge on the main thread with deferred observer notification.</strong> <code>ResultProcessor</code> runs a <code>QTimer</code> (200 ms) that drains <code>WriteReservation</code> and writes geometry via <code>addAtTime(..., NotifyObservers::No)</code> while recording dirty keys in <code>_pending_notify_keys</code>. Calling <code>notifyObservers()</code> is deferred until <code>stopMergeTimer()</code> on batch completion (or cancellation) so observer callbacks (e.g., <code>Media_Window::UpdateCanvas()</code>) fire once per modified key instead of redrawing the scene every 200 ms during the run.</li>
 <li><strong>Qt signals cross threads.</strong> <code>progressChanged</code> and completion signals use <code>Qt::QueuedConnection</code> automatically.</li>
 </ol>
 <pre><code>Worker thread                    Main thread
@@ -519,11 +519,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 runBatchRangeOffline()
   decode chunk ──→ push(results)
                                  QTimer (200 ms) ──→ drain()
-  decode chunk ──→ push(results)                     ├─ acceptResults()
-                                                     │    └─ addAtTime(...)
-                                                     └─ notifyObservers()
+  decode chunk ──→ push(results)                     └─ acceptResults(..., NotifyObservers::No)
+                                                          └─ addAtTime(..., NotifyObservers::No)
 QThread::finished ──────────────→ stopMergeTimer()
                                     ├─ final drain()
+                                    ├─ flushPendingNotifications() ──→ notifyObservers() (once per key)
                                     └─ flushFeatureVectors()</code></pre>
 <section id="writereservation" class="level3">
 <h3 class="anchored" data-anchor-id="writereservation">WriteReservation</h3>
@@ -533,7 +533,7 @@ QThread::finished ──────────────→ stopMergeTimer()
 <h3 class="anchored" data-anchor-id="resultprocessor">ResultProcessor</h3>
 <p>Owns the merge timer and writes drained results into DataManager:</p>
 <ul>
-<li><strong>Geometry</strong> (<code>Mask2D</code>, <code>Point2D&lt;float&gt;</code>, <code>Line2D</code>) — written immediately via <code>addAtTime(..., NotifyObservers::No)</code>, then <code>notifyObservers()</code> per key.</li>
+<li><strong>Geometry</strong> (<code>Mask2D</code>, <code>Point2D&lt;float&gt;</code>, <code>Line2D</code>) — drained every 200 ms via <code>addAtTime(..., NotifyObservers::No)</code> (keeping <code>WriteReservation</code> memory bounded on long videos), with <code>notifyObservers()</code> coalesced and fired once per affected key in <code>stopMergeTimer()</code> (<code>flushPendingNotifications()</code>). <em>(Note: once <code>ObserverData</code> / <code>RaggedTimeSeries</code> supports dirty time-range short-circuiting in <code>Media_Window</code>, live mid-batch notifications can be selectively re-enabled without triggering full canvas redraws on unrelated frames.)</em></li>
 <li><strong>Feature vectors</strong> (<code>std::vector&lt;float&gt;</code>) — accumulated in <code>_pending_feature_rows</code> and flushed to <code>TensorData</code> via <code>upsertRows()</code> in <code>flushFeatureVectors()</code> when the worker finishes.</li>
 </ul>
 <p><code>InferenceController</code> calls <code>clear()</code> at batch start, <code>startMergeTimer()</code> when the worker launches, and <code>stopMergeTimer()</code> + <code>flushFeatureVectors()</code> in the <code>QThread::finished</code> handler.</p>

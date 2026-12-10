@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-1feca705f744be8c578bb6854fad270d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-34ff0b1e80a602efd089da3ddc11c647.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,10 +359,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#dlaotinductorbackendimpl" id="toc-dlaotinductorbackendimpl" class="nav-link active" data-scroll-target="#dlaotinductorbackendimpl">dl::AOTInductorBackend::Impl</a>
   <ul class="collapse">
+  <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
+  <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
+  <ul class="collapse">
+  <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
+  </ul></li>
   <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
   <ul class="collapse">
-  <li><a href="#variable-loader" id="toc-variable-loader" class="nav-link" data-scroll-target="#variable-loader">variable loader</a></li>
+  <li><a href="#variable-loaders" id="toc-variable-loaders" class="nav-link" data-scroll-target="#variable-loaders">variable loaders</a></li>
+  <li><a href="#variable-default_entry" id="toc-variable-default_entry" class="nav-link" data-scroll-target="#variable-default_entry">variable default_entry</a></li>
   <li><a href="#variable-loaded_path" id="toc-variable-loaded_path" class="nav-link" data-scroll-target="#variable-loaded_path">variable loaded_path</a></li>
   </ul></li>
   </ul></li>
@@ -394,6 +400,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="dlaotinductorbackendimpl" class="level1">
 <h1>dl::AOTInductorBackend::Impl</h1>
+<section id="public-functions" class="level2">
+<h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/structdl_1_1AOTInductorBackend_1_1Impl.html#function-clear">clear</a></strong>()</td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="public-attributes" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
@@ -405,27 +428,42 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>std::unique_ptr&lt; torch::inductor::AOTIModelPackageLoader &gt;</td>
-<td><strong><a href="../../api_generated/Classes/structdl_1_1AOTInductorBackend_1_1Impl.html#variable-loader">loader</a></strong></td>
+<td>std::unordered_map&lt; std::string, std::unique_ptr&lt; torch::inductor::AOTIModelPackageLoader &gt; &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structdl_1_1AOTInductorBackend_1_1Impl.html#variable-loaders">loaders</a></strong></td>
 </tr>
 <tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structdl_1_1AOTInductorBackend_1_1Impl.html#variable-default-entry">default_entry</a></strong></td>
+</tr>
+<tr class="odd">
 <td>std::filesystem::path</td>
 <td><strong><a href="../../api_generated/Classes/structdl_1_1AOTInductorBackend_1_1Impl.html#variable-loaded-path">loaded_path</a></strong></td>
 </tr>
 </tbody>
 </table>
 </section>
+<section id="public-functions-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
+<section id="function-clear" class="level3">
+<h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+</section>
 <section id="public-attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
-<section id="variable-loader" class="level3">
-<h3 class="anchored" data-anchor-id="variable-loader">variable loader</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span> torch<span class="op">::</span>inductor<span class="op">::</span>AOTIModelPackageLoader <span class="op">&gt;</span> loader<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="variable-loaders" class="level3">
+<h3 class="anchored" data-anchor-id="variable-loaders">variable loaders</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>unique_ptr<span class="op">&lt;</span> torch<span class="op">::</span>inductor<span class="op">::</span>AOTIModelPackageLoader <span class="op">&gt;</span> <span class="op">&gt;</span> loaders<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-default_entry" class="level3">
+<h3 class="anchored" data-anchor-id="variable-default_entry">variable default_entry</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string default_entry<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-loaded_path" class="level3">
 <h3 class="anchored" data-anchor-id="variable-loaded_path">variable loaded_path</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path loaded_path<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path loaded_path<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-08 at 21:30:37 +0000</p>
+<p>Updated on 2026-12-10 at 04:02:52 +0000</p>
 
 
 </section>
