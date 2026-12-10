@@ -173,7 +173,7 @@ private:
     QWidget * _dynamic_container = nullptr;
 
     // SlotAssembler owns the model behind a PIMPL firewall.
-    std::unique_ptr<SlotAssembler> _assembler{};
+    std::unique_ptr<SlotAssembler> _assembler;
 
     // Dynamic input slot widgets (non-owning; owned by _dynamic_container)
     std::vector<dl::widget::DynamicInputSlotWidget *> _dynamic_input_widgets{};
@@ -204,7 +204,7 @@ private:
     int _dm_observer_id = -1;
 
     // Inference orchestration (owns worker thread, result merging).
-    std::unique_ptr<InferenceController> _inference_controller{};
+    std::unique_ptr<InferenceController> _inference_controller;
 
     // Keymap adapter for AlwaysRouted actions (e.g. Ctrl+R → predict current).
     KeymapSystem::KeyActionAdapter * _key_adapter{nullptr};

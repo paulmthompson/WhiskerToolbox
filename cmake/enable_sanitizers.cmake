@@ -43,6 +43,12 @@ if (enableAddressSanitizer)
             set(SANITIZER_FLAGS_ASAN "-fsanitize=address -fno-omit-frame-pointer")
             set(SANITIZER_LINK_FLAGS_ASAN "-fsanitize=address")
 
+            if (NOT APPLE)
+                # Enable libstdc++ bounds/precondition assertions even in optimized (-O2)
+                # sanitizer builds where __OPTIMIZE__ suppresses default STL assertions.
+                add_compile_definitions(_GLIBCXX_ASSERTIONS)
+            endif()
+
             foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
                 set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${SANITIZER_FLAGS_ASAN}")
                 set(CMAKE_C_FLAGS_${_cfg} "${CMAKE_C_FLAGS_${_cfg}} ${SANITIZER_FLAGS_ASAN}")
@@ -69,6 +75,10 @@ if (enableAddressSanitizer)
             # -fstack-protector redundant.
             set(SANITIZER_FLAGS_ASAN "-fsanitize=address -fno-omit-frame-pointer -fPIC -fno-stack-protector")
             set(SANITIZER_LINK_FLAGS_ASAN "-fsanitize=address")
+
+            # Enable libstdc++ bounds/precondition assertions across all sanitizer build types
+            # (libstdc++ only enables them by default when __OPTIMIZE__ is not defined).
+            add_compile_definitions(_GLIBCXX_ASSERTIONS)
 
             foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
                 set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${SANITIZER_FLAGS_ASAN}")
