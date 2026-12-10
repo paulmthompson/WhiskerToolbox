@@ -24,6 +24,16 @@
 #include <string>
 #include <string_view>
 
+#if defined(__linux__)
+// Keep ASan compatible with CUDA Unified Virtual Memory (protect_shadow_gap=0)
+// and suppress intentional process-lifetime CPython/pybind11/libcuda allocations
+// (detect_leaks=0) when running DataManagerPipelineRunner under AddressSanitizer.
+extern "C" __attribute__((visibility("default"), used)) char const *
+__asan_default_options() {// NOLINT(bugprone-reserved-identifier,cert-dcl37-c,cert-dcl51-cpp)
+    return "protect_shadow_gap=0:detect_leaks=0";
+}
+#endif
+
 namespace {
 
 /**

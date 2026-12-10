@@ -34,6 +34,9 @@ add_test(
         NAME DataManagerPipelineRunner_success_empty_pipeline
         COMMAND DataManagerPipelineRunner
                 "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/empty_pipeline.json")
+set_tests_properties(
+        DataManagerPipelineRunner_success_empty_pipeline
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 
 add_test(
         NAME DataManagerPipelineRunner_failure_missing_save_key
@@ -41,7 +44,9 @@ add_test(
                 "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/missing_save_key.json")
 set_tests_properties(
         DataManagerPipelineRunner_failure_missing_save_key
-        PROPERTIES WILL_FAIL TRUE)
+        PROPERTIES
+                WILL_FAIL TRUE
+                ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 
 add_test(
         NAME DataManagerPipelineRunner_run_transformsv2_sinc_pipeline
@@ -49,3 +54,6 @@ add_test(
                 --no-saves
                 --no-load-transform
                 "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}/run_transformsv2_sinc_pipeline.json")
+set_tests_properties(
+        DataManagerPipelineRunner_run_transformsv2_sinc_pipeline
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
