@@ -29,6 +29,7 @@ target_link_libraries(ZoneManager
 )
 
 target_link_libraries(ZoneManager PRIVATE reflectcpp::reflectcpp)
+target_link_libraries(ZoneManager PRIVATE nlohmann_json::nlohmann_json)
 target_link_libraries(ZoneManager PRIVATE qt6advanceddocking)
 target_link_libraries(ZoneManager PRIVATE WhiskerToolbox::StateManagement)
 

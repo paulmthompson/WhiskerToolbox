@@ -73,8 +73,8 @@ void ExpectJsonEqual(std::string const & json1, std::string const & json2) {
     auto parsed1 = nlohmann::json::parse(json1);
     auto parsed2 = nlohmann::json::parse(json2);
     EXPECT_EQ(parsed1, parsed2)
-        << "JSON mismatch:\n  First:  " << json1.substr(0, 500)
-        << "\n  Second: " << json2.substr(0, 500);
+            << "JSON mismatch:\n  First:  " << json1.substr(0, 500)
+            << "\n  Second: " << json2.substr(0, 500);
 }
 
 // ============================================================================
@@ -92,11 +92,11 @@ struct StateInfo {
 
 std::vector<StateInfo> extractStateInfo(EditorRegistry const & registry) {
     std::vector<StateInfo> infos;
-    for (auto const & s : registry.allStates()) {
+    for (auto const & s: registry.allStates()) {
         infos.push_back({
-            .instance_id = s->getInstanceId().toStdString(),
-            .type_name = s->getTypeName().toStdString(),
-            .display_name = s->getDisplayName().toStdString(),
+                .instance_id = s->getInstanceId().toStdString(),
+                .type_name = s->getTypeName().toStdString(),
+                .display_name = s->getDisplayName().toStdString(),
         });
     }
     std::sort(infos.begin(), infos.end());
@@ -108,10 +108,10 @@ std::vector<StateInfo> extractStateInfo(EditorRegistry const & registry) {
 // ============================================================================
 
 static std::vector<std::string> const kMockTypeIds = {
-    "MockTypeA", "MockTypeB", "MockTypeC"};
+        "MockTypeA", "MockTypeB", "MockTypeC"};
 
 static std::vector<Zone> const kAllZones = {
-    Zone::Left, Zone::Center, Zone::Right, Zone::Bottom};
+        Zone::Left, Zone::Center, Zone::Right, Zone::Bottom};
 
 // ============================================================================
 // Fuzz Tests
@@ -121,21 +121,21 @@ static std::vector<Zone> const kAllZones = {
 // Create random editors, serialize, restore, verify state round-trip.
 
 void FuzzWidgetPlacement(
-    std::vector<int> const & type_indices,
-    float left_ratio,
-    float center_ratio,
-    float right_ratio,
-    float bottom_ratio) {
+        std::vector<int> const & type_indices,
+        float left_ratio,
+        float center_ratio,
+        float right_ratio,
+        float bottom_ratio) {
     FuzzDockingHarness harness;
     harness.registerTypes(3);
 
     // Apply random zone ratios
     harness.zoneManager()->setZoneWidthRatios(
-        std::clamp(left_ratio, 0.05f, 0.5f),
-        std::clamp(center_ratio, 0.1f, 0.8f),
-        std::clamp(right_ratio, 0.05f, 0.5f));
+            std::clamp(left_ratio, 0.05f, 0.5f),
+            std::clamp(center_ratio, 0.1f, 0.8f),
+            std::clamp(right_ratio, 0.05f, 0.5f));
     harness.zoneManager()->setBottomHeightRatio(
-        std::clamp(bottom_ratio, 0.05f, 0.5f));
+            std::clamp(bottom_ratio, 0.05f, 0.5f));
 
     // Track which types we actually created (respecting allow_multiple)
     std::set<std::string> created_single_types;
@@ -143,12 +143,11 @@ void FuzzWidgetPlacement(
 
     int const n = std::min(static_cast<int>(type_indices.size()), 20);
     for (int i = 0; i < n; ++i) {
-        auto const & type_id = kMockTypeIds[
-            static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
+        auto const & type_id = kMockTypeIds[static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
 
         // MockTypeA and MockTypeC are single-instance; skip duplicates
         auto const type_info = harness.registry()->typeInfo(
-            EditorLib::EditorTypeId(QString::fromStdString(type_id)));
+                EditorLib::EditorTypeId(QString::fromStdString(type_id)));
         if (!type_info.allow_multiple && created_single_types.contains(type_id)) {
             continue;
         }
@@ -192,42 +191,39 @@ void FuzzWidgetPlacement(
 }
 
 FUZZ_TEST(WorkspacePlacementFuzz, FuzzWidgetPlacement)
-    .WithDomains(
-        fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(20),
-        fuzztest::InRange(0.05f, 0.5f),
-        fuzztest::InRange(0.1f, 0.8f),
-        fuzztest::InRange(0.05f, 0.5f),
-        fuzztest::InRange(0.05f, 0.5f));
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(20),
+                fuzztest::InRange(0.05f, 0.5f),
+                fuzztest::InRange(0.1f, 0.8f),
+                fuzztest::InRange(0.05f, 0.5f),
+                fuzztest::InRange(0.05f, 0.5f));
 
 // ---- FuzzWidgetPlacementWithZoneOverride ----
 // Create editors in explicitly chosen zones (not just preferred_zone).
 
 void FuzzWidgetPlacementWithZoneOverride(
-    std::vector<int> const & type_indices,
-    std::vector<int> const & zone_choices) {
+        std::vector<int> const & type_indices,
+        std::vector<int> const & zone_choices) {
     FuzzDockingHarness harness;
     harness.registerTypes(3);
 
     std::set<std::string> created_single_types;
     int expected_count = 0;
 
-    int const n = std::min({
-        static_cast<int>(type_indices.size()),
-        static_cast<int>(zone_choices.size()),
-        20});
+    int const n = std::min({static_cast<int>(type_indices.size()),
+                            static_cast<int>(zone_choices.size()),
+                            20});
 
     for (int i = 0; i < n; ++i) {
-        auto const & type_id = kMockTypeIds[
-            static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
+        auto const & type_id = kMockTypeIds[static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
 
         auto const type_info = harness.registry()->typeInfo(
-            EditorLib::EditorTypeId(QString::fromStdString(type_id)));
+                EditorLib::EditorTypeId(QString::fromStdString(type_id)));
         if (!type_info.allow_multiple && created_single_types.contains(type_id)) {
             continue;
         }
 
-        Zone const zone = kAllZones[
-            static_cast<size_t>(std::abs(zone_choices[i])) % kAllZones.size()];
+        Zone const zone = kAllZones[static_cast<size_t>(std::abs(zone_choices[i])) % kAllZones.size()];
 
         auto placed = harness.createAndPlaceInZone(type_id, zone);
         if (placed.isValid()) {
@@ -261,16 +257,16 @@ void FuzzWidgetPlacementWithZoneOverride(
 }
 
 FUZZ_TEST(WorkspacePlacementFuzz, FuzzWidgetPlacementWithZoneOverride)
-    .WithDomains(
-        fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(20),
-        fuzztest::VectorOf(fuzztest::InRange(0, 3)).WithMaxSize(20));
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(20),
+                fuzztest::VectorOf(fuzztest::InRange(0, 3)).WithMaxSize(20));
 
 // ---- FuzzDiversePlacement ----
 // Exercises float, split-below, and tab operations on placed widgets.
 
 void FuzzDiversePlacement(
-    std::vector<int> const & type_indices,
-    std::vector<int> const & placement_actions) {
+        std::vector<int> const & type_indices,
+        std::vector<int> const & placement_actions) {
     // PlacementAction: 0=Tab (default), 1=Float, 2=SplitBelow
     FuzzDockingHarness harness;
     harness.registerTypes(3);
@@ -278,17 +274,15 @@ void FuzzDiversePlacement(
     std::set<std::string> created_single_types;
     int expected_count = 0;
 
-    int const n = std::min({
-        static_cast<int>(type_indices.size()),
-        static_cast<int>(placement_actions.size()),
-        15});
+    int const n = std::min({static_cast<int>(type_indices.size()),
+                            static_cast<int>(placement_actions.size()),
+                            15});
 
     for (int i = 0; i < n; ++i) {
-        auto const & type_id = kMockTypeIds[
-            static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
+        auto const & type_id = kMockTypeIds[static_cast<size_t>(std::abs(type_indices[i])) % kMockTypeIds.size()];
 
         auto const type_info = harness.registry()->typeInfo(
-            EditorLib::EditorTypeId(QString::fromStdString(type_id)));
+                EditorLib::EditorTypeId(QString::fromStdString(type_id)));
         if (!type_info.allow_multiple && created_single_types.contains(type_id)) {
             continue;
         }
@@ -306,34 +300,34 @@ void FuzzDiversePlacement(
         // Apply a placement action
         int const action = std::abs(placement_actions[i]) % 3;
         switch (action) {
-        case 1: // Float
-            if (placed.view_dock) {
-                placed.view_dock->setFloating();
-            }
-            break;
-        case 2: // Close and re-add (exercises close/reopen logic)
-            // Closing may remove the state from the registry (the
-            // controller's cleanup signal calls unregisterState).
-            // This is expected — adjust expected_count accordingly.
-            if (placed.view_dock) {
-                auto const count_before = harness.registry()->stateCount();
-                placed.view_dock->closeDockWidget();
-                // After close, the dock widget may be disconnected from the
-                // dock manager (dockManager() returns nullptr). Calling
-                // toggleView(true) in that state crashes inside ADS when it
-                // tries to create a CFloatingDockContainer with a null
-                // manager. Only attempt re-open if the manager is still valid.
-                if (placed.view_dock->dockManager() != nullptr) {
-                    placed.view_dock->toggleView(true);
+            case 1:// Float
+                if (placed.view_dock) {
+                    placed.view_dock->setFloating();
                 }
-                auto const count_after = harness.registry()->stateCount();
-                if (count_after < count_before) {
-                    expected_count -= static_cast<int>(count_before - count_after);
+                break;
+            case 2:// Close and re-add (exercises close/reopen logic)
+                // Closing may remove the state from the registry (the
+                // controller's cleanup signal calls unregisterState).
+                // This is expected — adjust expected_count accordingly.
+                if (placed.view_dock) {
+                    auto const count_before = harness.registry()->stateCount();
+                    placed.view_dock->closeDockWidget();
+                    // After close, the dock widget may be disconnected from the
+                    // dock manager (dockManager() returns nullptr). Calling
+                    // toggleView(true) in that state crashes inside ADS when it
+                    // tries to create a CFloatingDockContainer with a null
+                    // manager. Only attempt re-open if the manager is still valid.
+                    if (placed.view_dock->dockManager() != nullptr) {
+                        placed.view_dock->toggleView(true);
+                    }
+                    auto const count_after = harness.registry()->stateCount();
+                    if (count_after < count_before) {
+                        expected_count -= static_cast<int>(count_before - count_after);
+                    }
                 }
-            }
-            break;
-        default: // 0 = Tab (already done by createAndPlace)
-            break;
+                break;
+            default:// 0 = Tab (already done by createAndPlace)
+                break;
         }
     }
 
@@ -356,9 +350,9 @@ void FuzzDiversePlacement(
 }
 
 FUZZ_TEST(WorkspacePlacementFuzz, FuzzDiversePlacement)
-    .WithDomains(
-        fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(15),
-        fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(15));
+        .WithDomains(
+                fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(15),
+                fuzztest::VectorOf(fuzztest::InRange(0, 10)).WithMaxSize(15));
 
 // ---- FuzzMultipleInstancesOfSameType ----
 // Specifically exercises allow_multiple=true (MockTypeB) with many instances.
@@ -394,7 +388,7 @@ void FuzzMultipleInstancesOfSameType(int count) {
 }
 
 FUZZ_TEST(WorkspacePlacementFuzz, FuzzMultipleInstancesOfSameType)
-    .WithDomains(fuzztest::InRange(0, 20));
+        .WithDomains(fuzztest::InRange(0, 20));
 
 // ============================================================================
 // Deterministic Tests
@@ -431,7 +425,7 @@ TEST(WorkspacePlacementDeterministic, OneOfEachTypeRoundTrip) {
     FuzzDockingHarness harness;
     harness.registerTypes(3);
 
-    for (auto const & type_id : kMockTypeIds) {
+    for (auto const & type_id: kMockTypeIds) {
         auto placed = harness.createAndPlace(type_id);
         ASSERT_TRUE(placed.isValid()) << "Failed to create " << type_id;
     }
@@ -502,7 +496,7 @@ TEST(WorkspacePlacementDeterministic, SingleInstanceTypeRejectsSecond) {
     // at least the state count should still be 1 for MockTypeA.
     auto placed2 = harness.createAndPlace("MockTypeA");
     auto const type_a_states = harness.registry()->statesByType(
-        EditorLib::EditorTypeId("MockTypeA"));
+            EditorLib::EditorTypeId("MockTypeA"));
 
     // At most one MockTypeA should exist — but some implementations may allow
     // duplicates at the registry level even if allow_multiple=false (enforcement
@@ -617,4 +611,48 @@ TEST(WorkspacePlacementDeterministic, MixedZonePlacement) {
     ExpectJsonEqual(json1, harness2.captureState());
 }
 
-} // namespace
+// ---- ReopenAfterClosePreservesDistinctInstanceIds ----
+// Regression test for FuzzDiversePlacement counterexample:
+// Closing an editor caches its JSON (including its old instance_id).
+// Reopening one or more editors of the same type must preserve each new
+// editor's freshly registered instance_id so unregisterState() and workspace
+// serialization/restore never leak or collide.
+
+TEST(WorkspacePlacementDeterministic, ReopenAfterClosePreservesDistinctInstanceIds) {
+    // 1. Exact counterexample from FuzzDiversePlacement:
+    //    1 open MockTypeB + 6 subsequent MockTypeB instances that are immediately closed.
+    FuzzDiversePlacement(
+            {7, 10, 10, 10, 10, 10, 10},
+            {0, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 1, 0});
+
+    // 2. Close one MockTypeB, then open two live MockTypeB instances.
+    //    Both must keep distinct instance_ids, survive round-trip, and unregister on close.
+    FuzzDockingHarness harness;
+    harness.registerTypes(3);
+
+    auto first = harness.createAndPlace("MockTypeB");
+    ASSERT_TRUE(first.isValid());
+    first.view_dock->closeDockWidget();
+    EXPECT_EQ(harness.registry()->stateCount(), 0u);
+
+    auto reopened1 = harness.createAndPlace("MockTypeB");
+    auto reopened2 = harness.createAndPlace("MockTypeB");
+    ASSERT_TRUE(reopened1.isValid());
+    ASSERT_TRUE(reopened2.isValid());
+    EXPECT_NE(reopened1.state->getInstanceId(), reopened2.state->getInstanceId());
+    EXPECT_EQ(harness.registry()->stateCount(), 2u);
+
+    auto const json1 = harness.captureState();
+    FuzzDockingHarness harness2;
+    harness2.registerTypes(3);
+    ASSERT_TRUE(harness2.restoreState(json1));
+    EXPECT_EQ(harness2.registry()->stateCount(), 2u);
+    EXPECT_EQ(extractStateInfo(*harness.registry()), extractStateInfo(*harness2.registry()));
+
+    reopened1.view_dock->closeDockWidget();
+    EXPECT_EQ(harness.registry()->stateCount(), 1u);
+    reopened2.view_dock->closeDockWidget();
+    EXPECT_EQ(harness.registry()->stateCount(), 0u);
+}
+
+}// namespace
