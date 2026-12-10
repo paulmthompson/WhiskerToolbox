@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cmath>
 #include <numbers>
+#include <optional>
 #include <random>
 #include <stdexcept>
 
@@ -106,17 +107,23 @@ std::vector<Point2D<float>> computeTrajectory(
             trajectory.emplace_back(x, y);
         }
     } else if (params.model == "brownian") {
+        if (params.diffusion < 0.0f) {
+            throw std::invalid_argument("computeTrajectory: diffusion must be >= 0");
+        }
         std::mt19937_64 rng(params.seed);
-        std::normal_distribution<float> dist(0.0f, params.diffusion);
+        std::optional<std::normal_distribution<float>> dist;
+        if (params.diffusion > 0.0f) {
+            dist.emplace(0.0f, params.diffusion);
+        }
         float dummy_vx = 0.0f;
         float dummy_vy = 0.0f;
         float x = start_x;
         float y = start_y;
 
         for (int t = 0; t < num_frames; ++t) {
-            if (t > 0) {
-                x += dist(rng);
-                y += dist(rng);
+            if (t > 0 && dist.has_value()) {
+                x += (*dist)(rng);
+                y += (*dist)(rng);
             }
             applyBoundary(x, dummy_vx, params.bounds_min_x, params.bounds_max_x, params.boundary_mode);
             applyBoundary(y, dummy_vy, params.bounds_min_y, params.bounds_max_y, params.boundary_mode);

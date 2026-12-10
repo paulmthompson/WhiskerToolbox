@@ -17,13 +17,13 @@ using Catch::Matchers::WithinAbs;
 // =====================================================================
 
 TEST_CASE("computeTrajectory returns correct number of positions", "[Trajectory]") {
-    TrajectoryParams params;
+    TrajectoryParams const params;
     auto traj = computeTrajectory(100.0f, 100.0f, 50, params);
     REQUIRE(traj.size() == 50);
 }
 
 TEST_CASE("computeTrajectory first position is the start position", "[Trajectory]") {
-    TrajectoryParams params;
+    TrajectoryParams const params;
     auto traj = computeTrajectory(42.0f, 99.0f, 10, params);
     REQUIRE_THAT(traj[0].x, WithinAbs(42.0f, 1e-5));
     REQUIRE_THAT(traj[0].y, WithinAbs(99.0f, 1e-5));
@@ -295,7 +295,7 @@ TEST_CASE("Wrap boundary wraps around", "[Trajectory][Boundary][Wrap]") {
 // =====================================================================
 
 TEST_CASE("computeTrajectory rejects invalid num_frames", "[Trajectory]") {
-    TrajectoryParams params;
+    TrajectoryParams const params;
     REQUIRE_THROWS_AS(computeTrajectory(0.0f, 0.0f, 0, params), std::invalid_argument);
     REQUIRE_THROWS_AS(computeTrajectory(0.0f, 0.0f, -1, params), std::invalid_argument);
 }
@@ -311,4 +311,19 @@ TEST_CASE("computeTrajectory rejects unknown model", "[Trajectory]") {
     TrajectoryParams params;
     params.model = "teleportation";
     REQUIRE_THROWS_AS(computeTrajectory(0.0f, 0.0f, 10, params), std::invalid_argument);
+}
+
+TEST_CASE("Brownian trajectory handles zero and negative diffusion", "[Trajectory][Brownian]") {
+    TrajectoryParams params;
+    params.model = "brownian";
+    params.diffusion = 0.0f;
+    auto traj = computeTrajectory(25.0f, 40.0f, 5, params);
+    REQUIRE(traj.size() == 5);
+    for (auto const & p: traj) {
+        REQUIRE_THAT(p.x, WithinAbs(25.0f, 1e-5));
+        REQUIRE_THAT(p.y, WithinAbs(40.0f, 1e-5));
+    }
+
+    params.diffusion = -0.5f;
+    REQUIRE_THROWS_AS(computeTrajectory(25.0f, 40.0f, 5, params), std::invalid_argument);
 }

@@ -5,6 +5,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataSynthesizer/GeneratorRegistry.hpp"
 
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -71,8 +72,8 @@ TEST_CASE("GaussianNoise mean is approximately correct for large N", "[GaussianN
             R"({"num_samples": 10000, "stddev": 1.0, "mean": 5.0, "seed": 42})");
     auto values = ts->getAnalogTimeSeries();
 
-    float sum = std::accumulate(values.begin(), values.end(), 0.0f);
-    float sample_mean = sum / static_cast<float>(values.size());
+    float const sum = std::accumulate(values.begin(), values.end(), 0.0f);
+    float const sample_mean = sum / static_cast<float>(values.size());
 
     // Sample mean should be within 0.1 of target with very high probability
     REQUIRE(sample_mean == Catch::Approx(target_mean).margin(0.1f));
@@ -86,8 +87,8 @@ TEST_CASE("GaussianNoise stddev scaling works", "[GaussianNoise]") {
     auto v_low = ts_low->getAnalogTimeSeries();
     auto v_high = ts_high->getAnalogTimeSeries();
 
-    float max_low = *std::max_element(v_low.begin(), v_low.end());
-    float max_high = *std::max_element(v_high.begin(), v_high.end());
+    float const max_low = *std::ranges::max_element(v_low);
+    float const max_high = *std::ranges::max_element(v_high);
 
     REQUIRE(max_high > max_low);
 }
@@ -102,4 +103,13 @@ TEST_CASE("GaussianNoise rejects negative stddev", "[GaussianNoise]") {
     auto result = GeneratorRegistry::instance().generate(
             "GaussianNoise", R"({"num_samples": 100, "stddev": -1.0})");
     REQUIRE_FALSE(result.has_value());
+}
+
+TEST_CASE("GaussianNoise zero stddev produces constant mean signal", "[GaussianNoise]") {
+    auto ts = runGaussianNoise(R"({"num_samples": 32, "stddev": 0.0, "mean": 3.5})");
+    auto values = ts->getAnalogTimeSeries();
+    REQUIRE(values.size() == 32);
+    for (float const v: values) {
+        REQUIRE(v == Catch::Approx(3.5f));
+    }
 }
