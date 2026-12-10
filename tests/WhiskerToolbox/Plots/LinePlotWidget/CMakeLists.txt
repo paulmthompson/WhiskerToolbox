@@ -49,13 +49,13 @@ set_target_properties(test_line_plot_widget PROPERTIES
 
 if(ENABLE_DETAILED_TEST_DISCOVERY)
     catch_discover_tests(test_line_plot_widget PROPERTIES 
-        ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+        ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0;QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_INDIRECT=0"
     )
 else()
     add_test(NAME test_line_plot_widget_all
         COMMAND test_line_plot_widget
         )
-    set_property(TEST test_line_plot_widget_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    set_property(TEST test_line_plot_widget_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0;QT_QPA_PLATFORM=xcb;LIBGL_ALWAYS_INDIRECT=0")
 endif()
 
 set_target_compiler_warnings(test_line_plot_widget)
