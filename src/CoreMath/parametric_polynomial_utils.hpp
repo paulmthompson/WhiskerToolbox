@@ -15,9 +15,9 @@ class Line2D;
  * where t is the normalized arc-length parameter in [0, 1].
  */
 struct ParametricCoefficients {
-    std::vector<double> x_coeffs;  ///< Polynomial coefficients for x(t)
-    std::vector<double> y_coeffs;  ///< Polynomial coefficients for y(t)
-    bool success = false;          ///< Whether the fitting was successful
+    std::vector<double> x_coeffs;///< Polynomial coefficients for x(t)
+    std::vector<double> y_coeffs;///< Polynomial coefficients for y(t)
+    bool success = false;        ///< Whether the fitting was successful
 };
 
 /**
@@ -74,19 +74,20 @@ ParametricCoefficients fit_parametric_polynomials(Line2D const & points, int ord
 /**
  * @brief Generate a smoothed line from parametric polynomial coefficients
  *
- * Creates a new line by evaluating the parametric polynomials at evenly-spaced
- * parameter values in [0, 1]. The number of output points is determined by the
- * target spacing relative to the estimated arc length of the original line.
+ * Evaluates the fitted parametric polynomials densely over t in [0, 1] and
+ * resamples along the fitted curve's own arc length at @p target_spacing (rather
+ * than using the unsmoothed input polyline's arc length, which can be inflated
+ * by high-frequency noise or ordering jumps).
  *
- * @param original_points The original line (used to estimate total arc length)
+ * @param original_points The original line (used for empty/single-point guards and dense sample floor)
  * @param x_coeffs Polynomial coefficients for x(t)
  * @param y_coeffs Polynomial coefficients for y(t)
  * @param order The polynomial order (unused, kept for API compatibility)
- * @param target_spacing Approximate spacing in pixels between output points
- * @return A new line with smoothed, evenly-spaced points, or empty if original_points or coeffs empty
+ * @param target_spacing Approximate spacing in pixels between output points along the fitted curve
+ * @return A new line with smoothed points spaced along the fitted polynomial, or empty if original_points or coeffs empty
  *
  * @pre x_coeffs and y_coeffs are not empty for meaningful smoothed points (enforcement: runtime_check)
- * @pre target_spacing > 0 for intended spacing; otherwise uses minimum 2 points (enforcement: none)
+ * @pre target_spacing > 0 for intended spacing; otherwise returns single point at t=0 (enforcement: runtime_check)
  */
 Line2D generate_smoothed_line(
         Line2D const & original_points,

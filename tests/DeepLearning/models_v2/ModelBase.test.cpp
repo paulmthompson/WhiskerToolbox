@@ -1,28 +1,33 @@
+/**
+ * @file ModelBase.test.cpp
+ * @brief Unit tests for the abstract dl::ModelBase interface.
+ */
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "models_v2/ModelBase.hpp"
 #include "models_v2/TensorSlotDescriptor.hpp"
 
-#include <ATen/core/Tensor.h> // at::Tensor
-#include <ATen/Functions.h> // at::zeros, at::ones
+#include <ATen/Functions.h>  // at::zeros, at::ones
+#include <ATen/core/Tensor.h>// at::Tensor
 
 namespace {
 
 /// A minimal concrete implementation of ModelBase for testing purposes.
 class DummyModel : public dl::ModelBase {
 public:
-    std::string modelId() const override { return "dummy"; }
-    std::string displayName() const override { return "Dummy Model"; }
-    std::string description() const override { return "A test-only model"; }
+    [[nodiscard]] std::string modelId() const override { return "dummy"; }
+    [[nodiscard]] std::string displayName() const override { return "Dummy Model"; }
+    [[nodiscard]] std::string description() const override { return "A test-only model"; }
 
-    std::vector<dl::TensorSlotDescriptor> inputSlots() const override {
+    [[nodiscard]] std::vector<dl::TensorSlotDescriptor> inputSlots() const override {
         return {
                 {.name = "image", .shape = {3, 64, 64}, .description = "Input image", .recommended_encoder = "ImageEncoder"},
                 {.name = "mask", .shape = {1, 64, 64}, .description = "Input mask", .recommended_encoder = "Mask2DEncoder", .is_static = true},
         };
     }
 
-    std::vector<dl::TensorSlotDescriptor> outputSlots() const override {
+    [[nodiscard]] std::vector<dl::TensorSlotDescriptor> outputSlots() const override {
         return {
                 {.name = "heatmap", .shape = {1, 64, 64}, .description = "Output heatmap", .recommended_decoder = "TensorToMask2D"},
         };
@@ -32,10 +37,10 @@ public:
         _ready = true;
     }
 
-    bool isReady() const override { return _ready; }
+    [[nodiscard]] bool isReady() const override { return _ready; }
 
-    int preferredBatchSize() const override { return 1; }
-    int maxBatchSize() const override { return 8; }
+    [[nodiscard]] int preferredBatchSize() const override { return 1; }
+    [[nodiscard]] int maxBatchSize() const override { return 8; }
 
     std::unordered_map<std::string, at::Tensor>
     forward(std::unordered_map<std::string, at::Tensor> const & inputs) override {
@@ -57,15 +62,15 @@ private:
 /// Another dummy model with default batch size methods.
 class MinimalModel : public dl::ModelBase {
 public:
-    std::string modelId() const override { return "minimal"; }
-    std::string displayName() const override { return "Minimal"; }
-    std::string description() const override { return "Minimal test model"; }
+    [[nodiscard]] std::string modelId() const override { return "minimal"; }
+    [[nodiscard]] std::string displayName() const override { return "Minimal"; }
+    [[nodiscard]] std::string description() const override { return "Minimal test model"; }
 
-    std::vector<dl::TensorSlotDescriptor> inputSlots() const override { return {}; }
-    std::vector<dl::TensorSlotDescriptor> outputSlots() const override { return {}; }
+    [[nodiscard]] std::vector<dl::TensorSlotDescriptor> inputSlots() const override { return {}; }
+    [[nodiscard]] std::vector<dl::TensorSlotDescriptor> outputSlots() const override { return {}; }
 
     void loadWeights(std::filesystem::path const & /*path*/) override {}
-    bool isReady() const override { return false; }
+    [[nodiscard]] bool isReady() const override { return false; }
 
     std::unordered_map<std::string, at::Tensor>
     forward(std::unordered_map<std::string, at::Tensor> const & /*inputs*/) override {
@@ -76,7 +81,7 @@ public:
 }// anonymous namespace
 
 TEST_CASE("ModelBase - DummyModel metadata", "[ModelBase]") {
-    DummyModel model;
+    DummyModel const model;
 
     CHECK(model.modelId() == "dummy");
     CHECK(model.displayName() == "Dummy Model");
@@ -84,7 +89,7 @@ TEST_CASE("ModelBase - DummyModel metadata", "[ModelBase]") {
 }
 
 TEST_CASE("ModelBase - input/output slot descriptors", "[ModelBase]") {
-    DummyModel model;
+    DummyModel const model;
 
     auto inputs = model.inputSlots();
     REQUIRE(inputs.size() == 2);
@@ -113,13 +118,13 @@ TEST_CASE("ModelBase - weight loading and readiness", "[ModelBase]") {
 
 TEST_CASE("ModelBase - batch size defaults", "[ModelBase]") {
     SECTION("DummyModel with custom batch sizes") {
-        DummyModel model;
+        DummyModel const model;
         CHECK(model.preferredBatchSize() == 1);
         CHECK(model.maxBatchSize() == 8);
     }
 
     SECTION("MinimalModel with default batch sizes") {
-        MinimalModel model;
+        MinimalModel const model;
         CHECK(model.preferredBatchSize() == 0);
         CHECK(model.maxBatchSize() == 0);
     }
@@ -127,7 +132,7 @@ TEST_CASE("ModelBase - batch size defaults", "[ModelBase]") {
 
 TEST_CASE("ModelBase - batchMode default", "[ModelBase]") {
     SECTION("DummyModel returns DynamicBatch with maxBatchSize") {
-        DummyModel model;
+        DummyModel const model;
         auto mode = model.batchMode();
         REQUIRE(std::holds_alternative<dl::DynamicBatch>(mode));
         auto const & dyn = std::get<dl::DynamicBatch>(mode);
@@ -136,7 +141,7 @@ TEST_CASE("ModelBase - batchMode default", "[ModelBase]") {
     }
 
     SECTION("MinimalModel returns DynamicBatch unlimited") {
-        MinimalModel model;
+        MinimalModel const model;
         auto mode = model.batchMode();
         REQUIRE(std::holds_alternative<dl::DynamicBatch>(mode));
         auto const & dyn = std::get<dl::DynamicBatch>(mode);
@@ -152,7 +157,7 @@ TEST_CASE("ModelBase - forward pass with DummyModel", "[ModelBase]") {
     auto image = at::randn({1, 3, 64, 64});
     auto mask = at::ones({1, 1, 64, 64});
 
-    std::unordered_map<std::string, at::Tensor> inputs{
+    std::unordered_map<std::string, at::Tensor> const inputs{
             {"image", image},
             {"mask", mask}};
 
@@ -191,4 +196,11 @@ TEST_CASE("ModelBase - forward with missing input returns empty", "[ModelBase]")
     // No "image" key → DummyModel returns empty
     auto outputs = model.forward({{"wrong_key", at::randn({1, 3, 64, 64})}});
     CHECK(outputs.empty());
+}
+
+TEST_CASE("ModelBase - default cache and static-batch virtual hooks", "[ModelBase]") {
+    MinimalModel model;
+    CHECK_FALSE(model.prefersBatchOneStaticInputs());
+    model.clearCaches();
+    model.clearQueryCache();
 }

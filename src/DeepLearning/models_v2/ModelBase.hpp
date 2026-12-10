@@ -115,6 +115,29 @@ public:
     }
 
     /**
+     * @brief Whether non-sequence static input slots prefer batch-size-1 tensors
+     *        even when dynamic inputs use @c batch_size > 1.
+     *
+     * Models whose compiled decoder broadcasts `[1, ...]` static memory representations
+     * across `[B, ...]` dynamic query batches (such as 3-stage NeuroSAM exports) override
+     * this to return @c true so callers can forward `[1, C, H, W]` `DataBank` tensors
+     * zero-copy without replicating `[B, C, H, W]` buffers every batch.
+     */
+    [[nodiscard]] virtual bool prefersBatchOneStaticInputs() const {
+        return false;
+    }
+
+    /**
+     * @brief Clear all internal model-owned caches (e.g. cached memory and query embeddings).
+     */
+    virtual void clearCaches() {}
+
+    /**
+     * @brief Clear transient query-batch caches while retaining session-persistent memory caches.
+     */
+    virtual void clearQueryCache() {}
+
+    /**
      * @brief Run inference.
      *
      * @param inputs Map of slot_name → Tensor, each with a leading batch dimension.

@@ -166,7 +166,7 @@ void registerTypes(EditorRegistry * registry,
                                             response.visibleSeriesIds(eff.y_min, eff.y_max).size());
                                     props->updateVisibleLaneCount(visible, total);
                                 };
-                                QObject::connect(opengl_widget, &OpenGLWidget::sceneRebuilt, props, update_lane_count);
+                                QObject::connect(opengl_widget, &OpenGLWidget::layoutUpdated, props, update_lane_count);
                                 QObject::connect(state.get(), &DataViewerState::viewStateChanged, props, update_lane_count);
 
                                 // Register the state

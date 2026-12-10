@@ -158,6 +158,33 @@ torch._inductor.aoti_compile_and_package(
 )
 ```
 
+#### Multi-Entry Packages and Embedded Metadata
+
+Models with decoupled stages (for example, separate image encoder, memory encoder, and decoder
+subgraphs) can be bundled into a single `.pt2` archive by passing a dictionary of
+`ExportedProgram` objects to `aoti_compile_and_package`, along with string key-value metadata via
+`aot_inductor.metadata`:
+
+```python
+metadata = {
+    "input_h": "256",
+    "input_w": "256",
+    "max_batch_dim": "8",
+}
+
+torch._inductor.aoti_compile_and_package(
+    {
+        "encode_image": exported_encode_image,
+        "decode": exported_decode,
+    },
+    package_path="split_segmenter.pt2",
+    inductor_configs={"aot_inductor.metadata": metadata},
+)
+```
+
+In C++, `dl::ModelExecution::loadEntries()` loads each named entry and exposes its metadata via
+`metadata()` and per-entry execution via `execute(entry_name, inputs)`.
+
 ## Step 3: Create the JSON Model Spec
 
 Create `toy_segmenter.json` next to the `.pt2` file:

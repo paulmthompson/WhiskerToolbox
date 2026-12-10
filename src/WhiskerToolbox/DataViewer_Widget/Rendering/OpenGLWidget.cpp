@@ -58,65 +58,14 @@ OpenGLWidget::OpenGLWidget(QWidget * parent)
       _state(std::make_shared<DataViewerState>()) {
     setMouseTracking(true);// Enable mouse tracking for hover events
 
-    // Connect state signals — separate time window changes from Y-axis changes
-    // Time window changes require scene rebuild (different data in viewport)
-    connect(_state.get(), &DataViewerState::timeWindowChanged, this, [this]() {
-        _cache_state.layout_response_dirty = true;
-        _cache_state.scene_dirty = true;
-        _cache_state.series_in_scene.clear();
-        _cached_view_state = _state->viewState();
-        _previous_time_start = _state->timeStart();
-        _previous_time_end = _state->timeEnd();
-        updateMatrices();
-        update();
-    });
-    // View state changes (Y bounds, pan, zoom) only need matrix update
-    connect(_state.get(), &DataViewerState::viewStateChanged, this, [this]() {
-        _cached_view_state = _state->viewState();
-        updateMatrices();
-        // global_y_scale is baked into per-series vertices, so changes require scene rebuild
-        auto const current_scale = _state->globalYScale();
-        if (std::abs(current_scale - _cached_global_y_scale) > 1e-6f) {
-            _cached_global_y_scale = current_scale;
-            _cache_state.scene_dirty = true;
-            _cache_state.series_in_scene.clear();
-        }
-        // Layout may need recompute if Y bounds changed
-        _cache_state.layout_response_dirty = true;
-        update();
-    });
-    connect(_state.get(), &DataViewerState::themeChanged, this, [this]() {
-        update();
-    });
-    connect(_state.get(), &DataViewerState::gridChanged, this, [this]() {
-        update();
-    });
-    // Layout config changes (lane sizing policy, height, gap) require scene rebuild
-    // because layout transforms are baked into per-series vertices
-    connect(_state.get(), &DataViewerState::layoutConfigChanged, this, [this]() {
-        _cache_state.layout_response_dirty = true;
-        _cache_state.scene_dirty = true;
-        _cache_state.series_in_scene.clear();
-        update();
-    });
-    connect(_state.get(), &DataViewerState::seriesLaneOverrideChanged, this, [this](QString const &) {
-        _cache_state.layout_response_dirty = true;
-        _cache_state.scene_dirty = true;
-        _cache_state.series_in_scene.clear();
-        update();
-    });
-    connect(_state.get(), &DataViewerState::laneOverrideChanged, this, [this](QString const &) {
-        _cache_state.layout_response_dirty = true;
-        _cache_state.scene_dirty = true;
-        _cache_state.series_in_scene.clear();
-        update();
-    });
+    connectStateSignals();
 
     // Initialize data store and connect to state's series options registry
     _data_store = std::make_unique<DataViewer::TimeSeriesDataStore>(this);
     _data_store->setSeriesOptionsRegistry(&_state->seriesOptions());
     connect(_data_store.get(), &DataViewer::TimeSeriesDataStore::layoutDirty, this, [this]() {
-        _cache_state.layout_response_dirty = true;
+        markLayoutDirty();
+        _cache_state.series_in_scene.clear();
         updateCanvas(_time);
     });
 
@@ -233,6 +182,8 @@ OpenGLWidget::OpenGLWidget(QWidget * parent)
     connect(_interaction_manager.get(), &DataViewer::DataViewerInteractionManager::cursorChangeRequested, this, [this](Qt::CursorShape cursor) {
         setCursor(cursor);
     });
+
+    markLayoutDirty();
 }
 
 OpenGLWidget::~OpenGLWidget() {
@@ -242,6 +193,123 @@ OpenGLWidget::~OpenGLWidget() {
         _gl_state.ctx_about_to_be_destroyed_conn = QMetaObject::Connection();
     }
     cleanup();
+}
+
+void OpenGLWidget::connectStateSignals() {
+    if (!_state) {
+        return;
+    }
+
+    _cached_view_state = _state->viewState();
+    _previous_time_start = _state->timeStart();
+    _previous_time_end = _state->timeEnd();
+    _cached_global_y_scale = _state->globalYScale();
+
+    // Time window changes are X-only: require scene rebuild, NOT Y-layout recompute.
+    // Only update cached X bounds here so viewStateChanged() can still detect simultaneous Y-bound edits.
+    connect(_state.get(), &DataViewerState::timeWindowChanged, this, [this]() {
+        _cache_state.scene_dirty = true;
+        _cache_state.series_in_scene.clear();
+        auto const & view = _state->viewState();
+        _cached_view_state.x_min = view.x_min;
+        _cached_view_state.x_max = view.x_max;
+        _previous_time_start = _state->timeStart();
+        _previous_time_end = _state->timeEnd();
+        updateMatrices();
+        update();
+    });
+
+    // View state changes (Y bounds, pan, zoom, global Y scale)
+    connect(_state.get(), &DataViewerState::viewStateChanged, this, [this]() {
+        auto const & new_view = _state->viewState();
+        constexpr double y_eps = 1e-6;
+        bool const y_bounds_changed =
+                std::abs(new_view.y_min - _cached_view_state.y_min) > y_eps ||
+                std::abs(new_view.y_max - _cached_view_state.y_max) > y_eps;
+        _cached_view_state = new_view;
+        updateMatrices();
+
+        // global_y_scale is baked into per-series vertices, so changes require scene rebuild
+        auto const current_scale = _state->globalYScale();
+        if (std::abs(current_scale - _cached_global_y_scale) > 1e-6f) {
+            _cached_global_y_scale = current_scale;
+            _cache_state.scene_dirty = true;
+            _cache_state.series_in_scene.clear();
+        }
+
+        if (y_bounds_changed) {
+            markLayoutDirty();
+            _cache_state.scene_dirty = true;
+            _cache_state.series_in_scene.clear();
+        }
+        update();
+    });
+
+    connect(_state.get(), &DataViewerState::themeChanged, this, [this]() {
+        update();
+    });
+    connect(_state.get(), &DataViewerState::gridChanged, this, [this]() {
+        update();
+    });
+
+    auto const mark_layout_and_scene_dirty = [this]() {
+        markLayoutDirty();
+        _cache_state.scene_dirty = true;
+        _cache_state.series_in_scene.clear();
+        update();
+    };
+
+    connect(_state.get(), &DataViewerState::layoutConfigChanged, this, mark_layout_and_scene_dirty);
+    connect(_state.get(), &DataViewerState::orderingConstraintsChanged, this, mark_layout_and_scene_dirty);
+    connect(_state.get(), &DataViewerState::seriesLaneOverrideChanged, this, [mark_layout_and_scene_dirty](QString const &) {
+        mark_layout_and_scene_dirty();
+    });
+    connect(_state.get(), &DataViewerState::laneOverrideChanged, this, [mark_layout_and_scene_dirty](QString const &) {
+        mark_layout_and_scene_dirty();
+    });
+    connect(_state.get(), &DataViewerState::seriesOptionsChanged, this, [mark_layout_and_scene_dirty](QString const &, QString const &) {
+        mark_layout_and_scene_dirty();
+    });
+    connect(_state.get(), &DataViewerState::seriesOptionsRemoved, this, [mark_layout_and_scene_dirty](QString const &, QString const &) {
+        mark_layout_and_scene_dirty();
+    });
+    connect(_state.get(), &DataViewerState::seriesVisibilityChanged, this, [mark_layout_and_scene_dirty](QString const &, QString const &, bool) {
+        mark_layout_and_scene_dirty();
+    });
+    connect(_state.get(), &DataViewerState::groupScalingChanged, this, [this](QString const &) {
+        _cache_state.scene_dirty = true;
+        _cache_state.series_in_scene.clear();
+        update();
+    });
+}
+
+void OpenGLWidget::markLayoutDirty() {
+    _cache_state.layout_response_dirty = true;
+    if (!_layout_flush_scheduled) {
+        _layout_flush_scheduled = true;
+        QPointer<OpenGLWidget> const self(this);
+        QTimer::singleShot(0, this, [self]() {
+            if (!self) {
+                return;
+            }
+            self->_layout_flush_scheduled = false;
+            self->computeAndApplyLayout();
+        });
+    }
+}
+
+void OpenGLWidget::ensureLayoutCurrent() const {
+    if (_cache_state.layout_response_dirty) {
+        const_cast<OpenGLWidget *>(this)->computeAndApplyLayout();
+    }
+    assert(!_cache_state.layout_response_dirty &&
+           "OpenGLWidget::ensureLayoutCurrent() failed to clear layout_response_dirty");
+}
+
+void OpenGLWidget::updateCanvas() {
+    markLayoutDirty();
+    _cache_state.series_in_scene.clear();
+    updateCanvas(_time);
 }
 
 void OpenGLWidget::updateCanvas(TimeFrameIndex time) {
@@ -259,9 +327,7 @@ void OpenGLWidget::updateCanvas(TimeFrameIndex time) {
     view.x_max = static_cast<double>(new_end);
     _state->setViewState(view);
 
-    // Mark layout and scene as dirty since external changes may have occurred
-    // (e.g., display_mode changes, series visibility changes)
-    _cache_state.layout_response_dirty = true;
+    // Mark scene as dirty for the new time range (Y-layout does not depend on X time)
     _cache_state.scene_dirty = true;
 
     update();
@@ -270,6 +336,8 @@ void OpenGLWidget::updateCanvas(TimeFrameIndex time) {
 
 // Mouse event handlers - delegate to input handler and interaction manager
 void OpenGLWidget::mousePressEvent(QMouseEvent * event) {
+    ensureLayoutCurrent();
+
     // Update input handler context before processing
     DataViewer::InputContext ctx;
     ctx.view_state = &_state->viewState();
@@ -301,6 +369,7 @@ void OpenGLWidget::mouseMoveEvent(QMouseEvent * event) {
     }
 
     // Update input handler context
+    ensureLayoutCurrent();
     DataViewer::InputContext ctx;
     ctx.view_state = &_state->viewState();
     ctx.layout_response = &_cache_state.layout_response;
@@ -345,6 +414,10 @@ void OpenGLWidget::leaveEvent(QEvent * event) {
 }
 
 void OpenGLWidget::setState(std::shared_ptr<DataViewerState> state) {
+    if (!state) {
+        return;
+    }
+
     if (_state) {
         // Disconnect old state signals
         disconnect(_state.get(), nullptr, this, nullptr);
@@ -352,62 +425,14 @@ void OpenGLWidget::setState(std::shared_ptr<DataViewerState> state) {
 
     _state = std::move(state);
 
-    if (_state) {
-        // Connect state signals — separate time window from Y-axis changes
-        connect(_state.get(), &DataViewerState::timeWindowChanged, this, [this]() {
-            _cache_state.layout_response_dirty = true;
-            _cache_state.scene_dirty = true;
-            _cached_view_state = _state->viewState();
-            _previous_time_start = _state->timeStart();
-            _previous_time_end = _state->timeEnd();
-            updateMatrices();
-            update();
-        });
-        connect(_state.get(), &DataViewerState::viewStateChanged, this, [this]() {
-            _cached_view_state = _state->viewState();
-            updateMatrices();
-            // global_y_scale is baked into per-series vertices, so changes require scene rebuild
-            auto const current_scale = _state->globalYScale();
-            if (std::abs(current_scale - _cached_global_y_scale) > 1e-6f) {
-                _cached_global_y_scale = current_scale;
-                _cache_state.scene_dirty = true;
-            }
-            _cache_state.layout_response_dirty = true;
-            update();
-        });
-        connect(_state.get(), &DataViewerState::themeChanged, this, [this]() {
-            update();
-        });
-        connect(_state.get(), &DataViewerState::gridChanged, this, [this]() {
-            update();
-        });
-        // Layout config changes (lane sizing policy, height, gap) require scene rebuild
-        connect(_state.get(), &DataViewerState::layoutConfigChanged, this, [this]() {
-            _cache_state.layout_response_dirty = true;
-            _cache_state.scene_dirty = true;
-            _cache_state.series_in_scene.clear();
-            update();
-        });
-        connect(_state.get(), &DataViewerState::seriesLaneOverrideChanged, this, [this](QString const &) {
-            _cache_state.layout_response_dirty = true;
-            _cache_state.scene_dirty = true;
-            _cache_state.series_in_scene.clear();
-            update();
-        });
-        connect(_state.get(), &DataViewerState::laneOverrideChanged, this, [this](QString const &) {
-            _cache_state.layout_response_dirty = true;
-            _cache_state.scene_dirty = true;
-            _cache_state.series_in_scene.clear();
-            update();
-        });
+    connectStateSignals();
 
-        // Update data store's reference to series options registry
-        if (_data_store) {
-            _data_store->setSeriesOptionsRegistry(&_state->seriesOptions());
-        }
+    // Update data store's reference to series options registry
+    if (_data_store) {
+        _data_store->setSeriesOptionsRegistry(&_state->seriesOptions());
     }
 
-    updateCanvas(_time);
+    updateCanvas();
 }
 
 CorePlotting::ViewStateData const & OpenGLWidget::getViewState() const {
@@ -839,6 +864,9 @@ float OpenGLWidget::canvasXToTime(float canvas_x) const {
 }
 
 float OpenGLWidget::canvasYToAnalogValue(float canvas_y, std::string const & series_key) const {
+    ensureLayoutCurrent();
+    assert(!_cache_state.layout_response_dirty &&
+           "OpenGLWidget::canvasYToAnalogValue() called while layout_response_dirty is true");
     // Find the series using data store
     auto const & analog_series = _data_store->analogSeries();
     auto const analog_it = analog_series.find(series_key);
@@ -860,13 +888,14 @@ float OpenGLWidget::canvasYToAnalogValue(float canvas_y, std::string const & ser
 
     // Step 2: Get layout from cached response
     auto const * series_layout = _cache_state.layout_response.findLayout(series_key);
-    CorePlotting::SeriesLayout layout = *series_layout;
-    layout = *series_layout;
+    if (!series_layout) {
+        return 0.0f;
+    }
 
     // Step 3: Compose the same Y transform used for rendering
     // Data cache is stored in the entry, user scaling options in state
     CorePlotting::LayoutTransform const y_transform = DataViewer::composeAnalogYTransform(
-            layout,
+            *series_layout,
             entry.data_cache.cached_mean,
             entry.data_cache.cached_std_dev,
             entry.data_cache.intrinsic_scale,
@@ -1058,11 +1087,8 @@ std::optional<std::pair<std::string, std::string>> OpenGLWidget::findSeriesAtPos
     // Use CorePlotting SceneHitTester for comprehensive hit testing
     // This queries both spatial index (for discrete elements) and layout (for series regions)
 
-    // Compute layout if dirty (const_cast needed for lazy evaluation pattern)
-    // Note: This is safe because computeAndApplyLayout only modifies cache state
-    if (_cache_state.layout_response_dirty) {
-        const_cast<OpenGLWidget *>(this)->computeAndApplyLayout();
-    }
+    // Ensure layout is current before querying regions
+    ensureLayoutCurrent();
 
     if (_cache_state.layout_response.layouts.empty()) {
         return std::nullopt;
@@ -1334,6 +1360,8 @@ bool OpenGLWidget::hasNewVisibleSeries() const {
 }
 
 void OpenGLWidget::addAnalogBatchesToBuilder(CorePlotting::SceneBuilder & builder) {
+    assert(!_cache_state.layout_response_dirty &&
+           "addAnalogBatchesToBuilder() called while layout_response_dirty is true");
     if (!_master_time_frame) {
         return;
     }
@@ -1444,6 +1472,8 @@ void OpenGLWidget::addAnalogBatchesToBuilder(CorePlotting::SceneBuilder & builde
 }
 
 void OpenGLWidget::addEventBatchesToBuilder(CorePlotting::SceneBuilder & builder) {
+    assert(!_cache_state.layout_response_dirty &&
+           "addEventBatchesToBuilder() called while layout_response_dirty is true");
     if (!_master_time_frame) {
         return;
     }
@@ -1563,6 +1593,8 @@ void OpenGLWidget::addEventBatchesToBuilder(CorePlotting::SceneBuilder & builder
 }
 
 void OpenGLWidget::addIntervalBatchesToBuilder(CorePlotting::SceneBuilder & builder) {
+    assert(!_cache_state.layout_response_dirty &&
+           "addIntervalBatchesToBuilder() called while layout_response_dirty is true");
     if (!_master_time_frame) {
         return;
     }
@@ -1661,6 +1693,8 @@ void OpenGLWidget::computeAndApplyLayout() {
     if (!_cache_state.layout_response_dirty) {
         return;
     }
+    assert(_state != nullptr && _data_store != nullptr &&
+           "OpenGLWidget::computeAndApplyLayout() requires non-null state and data store");
 
     auto t_start = std::chrono::steady_clock::now();
 
@@ -1675,6 +1709,8 @@ void OpenGLWidget::computeAndApplyLayout() {
     if (ms > 2) {
         spdlog::debug("Performance Warning [Layout]: computeAndApplyLayout took {}ms", ms);
     }
+    assert(!_cache_state.layout_response_dirty);
+    emit layoutUpdated();
 }
 
 void OpenGLWidget::loadSpikeSorterConfiguration(std::string const & group_name,
@@ -2045,6 +2081,9 @@ void OpenGLWidget::loadSpikeToAnalogPairing(std::string const & digital_group,
 }
 
 DataViewerDiagnostics OpenGLWidget::getDiagnostics() const {
+    ensureLayoutCurrent();
+    assert(!_cache_state.layout_response_dirty &&
+           "OpenGLWidget::getDiagnostics() called while layout_response_dirty is true");
     DataViewerDiagnostics diag;
 
     auto const & view_state = _state->viewState();

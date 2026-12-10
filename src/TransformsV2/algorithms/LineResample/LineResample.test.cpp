@@ -129,9 +129,28 @@ TEST_CASE("V2 Element Transform: LineResample - PolynomialSmooth Algorithm",
             noisy.push_back(Point2D<float>{x, y});
         }
 
-        auto const smoothed = resampleLine(noisy, params);
-        REQUIRE(smoothed.size() >= 2);
-        REQUIRE(smoothed.size() < noisy.size());
+        auto const compute_arc_length = [](Line2D const & poly) {
+            float length = 0.0f;
+            for (size_t i = 1; i < poly.size(); ++i) {
+                float const dx = poly[i].x - poly[i - 1].x;
+                float const dy = poly[i].y - poly[i - 1].y;
+                length += std::sqrt(dx * dx + dy * dy);
+            }
+            return length;
+        };
+
+        // At target_spacing = 5.0 on a ~111.8 px trend line (~224.8 px noisy sawtooth),
+        // sample count must reflect the smoothed curve (~23 pts), NOT the noisy sawtooth (~45 pts).
+        auto const smoothed_5px = resampleLine(noisy, params);
+        REQUIRE(smoothed_5px.size() >= 22);
+        REQUIRE(smoothed_5px.size() <= 24);
+        REQUIRE(compute_arc_length(smoothed_5px) < compute_arc_length(noisy) * 0.6f);
+
+        // Coarser target_spacing (10.0 > 5.59 px trend step) both smooths and downsamples
+        params.target_spacing = 10.0f;
+        auto const smoothed_10px = resampleLine(noisy, params);
+        REQUIRE(smoothed_10px.size() >= 2);
+        REQUIRE(smoothed_10px.size() < noisy.size());
     }
 
     SECTION("Too few points for order returns unchanged") {

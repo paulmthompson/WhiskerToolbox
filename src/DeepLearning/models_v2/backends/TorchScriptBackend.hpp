@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace dl {
@@ -49,8 +50,15 @@ public:
     [[nodiscard]] std::string fileExtension() const override;
 
     bool load(std::filesystem::path const & path) override;
+    bool loadEntries(std::filesystem::path const & path,
+                     std::vector<std::string> const & entry_names) override;
     [[nodiscard]] bool isLoaded() const override;
     [[nodiscard]] std::filesystem::path loadedPath() const override;
+
+    [[nodiscard]] bool hasMethod(std::string const & method_name) const override;
+    using InferenceBackend::metadata;
+    [[nodiscard]] std::unordered_map<std::string, std::string>
+    metadata(std::string const & method_name) const override;
 
     [[nodiscard]] std::vector<at::Tensor>
     execute(std::vector<at::Tensor> const & inputs) override;

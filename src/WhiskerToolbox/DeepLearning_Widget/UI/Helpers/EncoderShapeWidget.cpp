@@ -29,9 +29,14 @@ EncoderShapeWidget::EncoderShapeWidget(
     assert(_state && "EncoderShapeWidget: state must not be null");
 
     auto const model_id = _state->selectedModelId();
-    auto const schema =
-            dl::ModelRegistry::instance().getConfigurationSchema(model_id);
+    auto const & registry = dl::ModelRegistry::instance();
+    auto const schema = registry.getConfigurationSchema(model_id);
     assert(schema.has_value() && "EncoderShapeWidget: model has no configuration schema");
+
+    // Models whose default configuration is already complete (e.g. NeuroSAM runtime options)
+    // apply changes live without blocking on an "Apply Configuration" step.
+    _live_apply = registry.configurationComplete(
+            model_id, registry.defaultConfigurationJson(model_id));
 
     auto * main_layout = new QVBoxLayout(this);
     main_layout->setContentsMargins(0, 0, 0, 0);
@@ -39,7 +44,9 @@ EncoderShapeWidget::EncoderShapeWidget(
     auto * group = new QGroupBox(tr("Model Configuration"), this);
     group->setObjectName(QStringLiteral("model_configuration_group"));
     group->setToolTip(
-            tr("Configure model-specific parameters before loading weights."));
+            _live_apply
+                    ? tr("Configure runtime model options.")
+                    : tr("Configure model-specific parameters before loading weights."));
     main_layout->addWidget(group);
 
     auto * group_layout = new QVBoxLayout(group);
@@ -50,13 +57,13 @@ EncoderShapeWidget::EncoderShapeWidget(
 
     auto const stored_json = _state->configurationJsonForModel(model_id);
     _auto_param->fromJson(
-            dl::ModelRegistry::instance().configurationFormJson(
-                    model_id, stored_json));
+            registry.configurationFormJson(model_id, stored_json));
 
     _apply_btn = new QPushButton(tr("Apply Configuration"), group);
     _apply_btn->setToolTip(
             tr("Apply the configured parameters to the model.\n"
                "You must re-load weights after changing configuration."));
+    _apply_btn->setVisible(!_live_apply);
     group_layout->addWidget(_apply_btn);
 
     connect(_auto_param, &AutoParamWidget::parametersChanged, this, [this]() {
@@ -89,7 +96,10 @@ void EncoderShapeWidget::_syncToState() {
     _state->setConfigurationJsonForModel(
             model_id,
             dl::ModelRegistry::instance().configurationStoredJson(
-                    model_id, form_json, false));
+                    model_id, form_json, _live_apply));
+    if (_live_apply) {
+        applyConfigurationFromState(_state.get(), _assembler);
+    }
 }
 
 void EncoderShapeWidget::_onApplyClicked() {

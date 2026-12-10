@@ -1,3 +1,8 @@
+/**
+ * @file DeepLearningPropertiesWidget.cpp
+ * @brief Implementation of the deep learning properties configuration panel.
+ */
+
 #include "DeepLearningPropertiesWidget.hpp"
 
 #include "DeepLearning/constraints/ConstraintEnforcer.hpp"
@@ -5,16 +10,16 @@
 #include "DeepLearning_Widget/Core/SlotAssembler.hpp"
 #include "DeepLearning_Widget/Inference/InferenceController.hpp"
 
+#include "DeepLearning_Widget/UI/DataBank/DataBankPropertiesWidget.hpp"
+#include "DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.hpp"
+#include "DeepLearning_Widget/UI/Helpers/EncoderShapeWidget.hpp"
+#include "DeepLearning_Widget/UI/Helpers/MemorySlotWidget.hpp"
+#include "DeepLearning_Widget/UI/Helpers/OutputSlotWidget.hpp"
+#include "DeepLearning_Widget/UI/Helpers/PostEncoderWidget.hpp"
 #include "EditorState/EditorRegistry.hpp"
 #include "Media_Widget/Core/MediaWidgetState.hpp"
 #include "Media_Widget/DisplayOptions/DisplayOptions.hpp"
 #include "Media_Widget/DisplayOptions/MediaDisplayProcessingOptions.hpp"
-#include "DeepLearning_Widget/UI/DataBank/DataBankPropertiesWidget.hpp"
-#include "DeepLearning_Widget/UI/Helpers/DynamicInputSlotWidget.hpp"
-#include "DeepLearning_Widget/UI/Helpers/EncoderShapeWidget.hpp"
-#include "DeepLearning_Widget/UI/Helpers/OutputSlotWidget.hpp"
-#include "DeepLearning_Widget/UI/Helpers/PostEncoderWidget.hpp"
-#include "DeepLearning_Widget/UI/Helpers/MemorySlotWidget.hpp"
 
 #include "DataManager/DataManager.hpp"
 #include "DataManager/utils/DataManagerKeys.hpp"
@@ -375,6 +380,7 @@ void DeepLearningPropertiesWidget::_onModelComboChanged(
     _state->setSelectedModelId(model_id);
 
     _weights_validation_error.clear();
+    _weights_load_failed = false;
 
     if (model_id.empty()) {
         _model_desc_label->setText(tr("Select a model to configure."));
@@ -466,13 +472,51 @@ void DeepLearningPropertiesWidget::_loadModelIfReady() {
     }
 
     _weights_validation_error.clear();
+    _weights_load_failed = false;
 
     auto const & path = _state->weightsPath();
     if (!path.empty() && !_assembler->currentModelId().empty()) {
         try {
             if (std::filesystem::exists(path)) {
-                _assembler->loadWeights(path);
-                _weights_validation_error = _assembler->validateWeights();
+                auto const prev_info = _current_info;
+                if (_assembler->loadWeights(path)) {
+                    if (dl::ModelRegistry::instance().hasConfiguration(
+                                _assembler->currentModelId())) {
+                        dl::widget::EncoderShapeWidget::applyConfigurationFromState(
+                                _state.get(), _assembler.get());
+                    }
+                    _weights_validation_error = _assembler->validateWeights();
+                    if (auto const info = _assembler->currentModelInfo()) {
+                        _current_info = info;
+                    }
+
+                    bool slots_changed = false;
+                    if (prev_info && _current_info) {
+                        auto const same_shapes =
+                                [](std::vector<dl::TensorSlotDescriptor> const & a,
+                                   std::vector<dl::TensorSlotDescriptor> const & b) {
+                                    if (a.size() != b.size()) {
+                                        return false;
+                                    }
+                                    for (std::size_t i = 0; i < a.size(); ++i) {
+                                        if (a[i].name != b[i].name ||
+                                            a[i].shape != b[i].shape) {
+                                            return false;
+                                        }
+                                    }
+                                    return true;
+                                };
+                        slots_changed =
+                                !same_shapes(prev_info->inputs, _current_info->inputs) ||
+                                !same_shapes(prev_info->outputs, _current_info->outputs);
+                    }
+                    if (slots_changed) {
+                        _rebuildSlotPanels();
+                    }
+                    _updateBatchSizeConstraint();
+                } else {
+                    _weights_load_failed = true;
+                }
                 _updateWeightsStatus();
             }
         } catch (std::exception const & e) {
@@ -527,9 +571,19 @@ void DeepLearningPropertiesWidget::_updateWeightsStatus() {
     } else if (!std::filesystem::exists(path)) {
         _weights_status_label->setText(tr("\u2717 File not found"));
         _weights_status_label->setStyleSheet(QStringLiteral("color: red;"));
+    } else if (_weights_load_failed) {
+        _weights_status_label->setText(tr("\u2717 Failed to load weights"));
+        _weights_status_label->setStyleSheet(QStringLiteral("color: red;"));
     } else if (_assembler->isModelReady()) {
         if (_weights_validation_error.empty()) {
-            _weights_status_label->setText(tr("\u2713 Loaded & validated"));
+            auto const note = _assembler->weightsStatusAnnotation();
+            if (note.empty()) {
+                _weights_status_label->setText(tr("\u2713 Loaded & validated"));
+            } else {
+                _weights_status_label->setText(
+                        tr("\u2713 Loaded & validated (%1)")
+                                .arg(QString::fromStdString(note)));
+            }
             _weights_status_label->setStyleSheet(
                     QStringLiteral("color: green;"));
         } else {
@@ -588,6 +642,12 @@ void DeepLearningPropertiesWidget::_rebuildSlotPanels() {
                     _rebuildSlotPanels();
                     _loadModelIfReady();
                 });
+        connect(_encoder_shape_widget,
+                &dl::widget::EncoderShapeWidget::bindingChanged,
+                this,
+                [this]() {
+                    _updateWeightsStatus();
+                });
         _dynamic_layout->addWidget(_encoder_shape_widget);
     }
 
@@ -604,8 +664,8 @@ void DeepLearningPropertiesWidget::_rebuildSlotPanels() {
             auto * slot_widget = new dl::widget::DynamicInputSlotWidget(
                     slot, _data_manager, _dynamic_container);
             auto const & saved_inputs = _state->inputBindings();
-            auto input_it = std::find_if(
-                    saved_inputs.begin(), saved_inputs.end(),
+            auto input_it = std::ranges::find_if(
+                    saved_inputs,
                     [&slot](SlotBindingData const & b) {
                         return b.slot_name == slot.name;
                     });
@@ -679,10 +739,10 @@ void DeepLearningPropertiesWidget::_rebuildSlotPanels() {
         auto * slot_widget = new dl::widget::OutputSlotWidget(
                 slot, _data_manager, _dynamic_container);
         auto const & saved = _state->outputBindings();
-        auto it = std::find_if(saved.begin(), saved.end(),
-                               [&slot](OutputBindingData const & b) {
-                                   return b.slot_name == slot.name;
-                               });
+        auto it = std::ranges::find_if(saved,
+                                       [&slot](OutputBindingData const & b) {
+                                           return b.slot_name == slot.name;
+                                       });
         if (it != saved.end()) {
             slot_widget->setBinding(*it);
         }
@@ -833,6 +893,10 @@ void DeepLearningPropertiesWidget::_refreshBankEntryCombos() {
 
 void DeepLearningPropertiesWidget::_syncBindingsFromUi() {
     if (!_current_info) return;
+
+    if (_encoder_shape_widget && _state->configurationComplete()) {
+        _encoder_shape_widget->applyFromState();
+    }
 
     // ── Input bindings (from DynamicInputSlotWidgets) ──
     std::vector<SlotBindingData> input_bindings;
@@ -1024,6 +1088,11 @@ void DeepLearningPropertiesWidget::_onInferenceBatchFinished(bool success,
 void DeepLearningPropertiesWidget::_onInferenceRunningChanged(bool running) {
     if (_run_single_btn) _run_single_btn->setEnabled(!running);
     if (_run_recurrent_btn) _run_recurrent_btn->setEnabled(!running);
+    if (_encoder_shape_widget) _encoder_shape_widget->setEnabled(!running);
+    if (_model_combo) _model_combo->setEnabled(!running);
+    if (_weights_path_edit) _weights_path_edit->setEnabled(!running && _state->configurationComplete());
+    if (_weights_browse_btn) _weights_browse_btn->setEnabled(!running && _state->configurationComplete());
+    if (_device_combo) _device_combo->setEnabled(!running);
     if (_run_batch_btn) {
         _run_batch_btn->setText(running ? tr("Cancel Batch") : tr("Run Batch"));
     }

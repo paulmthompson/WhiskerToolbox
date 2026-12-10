@@ -69,7 +69,7 @@ public:
     ModelExecution & operator=(ModelExecution &&) noexcept;
 
     /**
-     * @brief Load a model file.
+     * @brief Load a model file (default single-model entrypoint).
      *
      * If BackendType is Auto, selects backend from extension:
      *   .pt  → TorchScript
@@ -80,6 +80,20 @@ public:
      * @return true if loading succeeded.
      */
     bool load(std::filesystem::path const & path);
+
+    /**
+     * @brief Load a set of named submodels/methods from a multi-entry model archive.
+     *
+     * Used for multi-entry `.pt2` packages (e.g. `{"encode_image", "encode_memory", "decode"}`)
+     * or multi-method `.pt` TorchScript archives where all listed entrypoints must exist.
+     *
+     * @param path Path to the model archive.
+     * @param entry_names Non-empty list of non-empty entry/method names.
+     * @return true if all requested entries were loaded; false otherwise (leaving any
+     *         previously loaded backend unchanged).
+     */
+    bool loadEntries(std::filesystem::path const & path,
+                     std::vector<std::string> const & entry_names);
 
     /**
      * @brief Whether a model is loaded and ready for execution.
@@ -100,6 +114,22 @@ public:
      * @brief Get the active backend's human-readable name.
      */
     [[nodiscard]] std::string activeBackendName() const;
+
+    /**
+     * @brief Whether a named method or submodel entry is loaded and callable.
+     *
+     * @param method_name Entry/method name (empty or `"forward"` queries the default entry).
+     */
+    [[nodiscard]] bool hasMethod(std::string const & method_name) const;
+
+    /**
+     * @brief Query string key-value metadata embedded in the loaded package.
+     *
+     * @param method_name Optional submodel/method name; empty queries the default loaded entry.
+     * @return Metadata map, or empty if unloaded or unsupported.
+     */
+    [[nodiscard]] std::unordered_map<std::string, std::string>
+    metadata(std::string const & method_name = {}) const;
 
     /**
      * @brief Execute the default "forward" method with ordered input tensors.

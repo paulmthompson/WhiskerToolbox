@@ -16,6 +16,7 @@
 
 #include "CoreGeometry/ImageSize.hpp"
 #include "DeepLearning_Widget/Inference/BatchInferenceResult.hpp"// FrameResult
+#include "Observer/Observer_Data.hpp"                            // NotifyObservers
 
 #include <QObject>
 
@@ -51,10 +52,23 @@ public:
     /**
      * @brief Process a batch of frame results: write geometry immediately, accumulate
      *        feature vectors for later flush.
-     * 
+     *
+     * When @p notify is `NotifyObservers::No` (used during periodic 200 ms merge ticks),
+     * geometry is written into DataManager with `NotifyObservers::No` and modified keys
+     * are recorded for a single coalesced `notifyObservers()` pass in `stopMergeTimer()`.
+     *
      * @param results Decoded outputs from batch inference.
+     * @param notify Whether to notify data-object observers immediately or defer until
+     *        `stopMergeTimer()` / `flushPendingNotifications()`.
      */
-    void acceptResults(std::vector<FrameResult> results);
+    void acceptResults(std::vector<FrameResult> results,
+                       NotifyObservers notify = NotifyObservers::Yes);
+
+    /**
+     * @brief Notify observers once for all geometry data keys modified with
+     *        `NotifyObservers::No` since the last notification flush.
+     */
+    void flushPendingNotifications();
 
     /**
      * @brief Write accumulated feature vectors to TensorData and clear the buffer.
@@ -62,7 +76,7 @@ public:
     void flushFeatureVectors();
 
     /**
-     * @brief Clear accumulated feature vectors (call at batch start).
+     * @brief Clear accumulated feature vectors and pending notification keys (call at batch start).
      */
     void clear();
 
@@ -81,12 +95,15 @@ public:
     void setReservation(std::shared_ptr<WriteReservation> reservation);
 
     /**
-     * @brief Start periodic merge timer (200 ms). Drains reservation on each tick.
+     * @brief Start periodic merge timer (200 ms). Drains reservation into DataManager
+     *        on each tick with `NotifyObservers::No` (deferring observer notification
+     *        until `stopMergeTimer()`).
      */
     void startMergeTimer();
 
     /**
-     * @brief Stop merge timer and perform final drain.
+     * @brief Stop merge timer, perform final drain, and fire `notifyObservers()` once
+     *        for all modified geometry keys.
      */
     void stopMergeTimer();
 

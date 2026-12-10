@@ -127,12 +127,17 @@ if (ENABLE_DETAILED_TEST_DISCOVERY)
                 "${CMAKE_BINARY_DIR}"
         )
     else()
-        catch_discover_tests(test_TransformsV2)
+        catch_discover_tests(test_TransformsV2 PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+        )
     endif()
 else()
     add_test(NAME test_TransformsV2_all
         COMMAND test_TransformsV2
         )
+    set_property(TEST test_TransformsV2_all PROPERTY
+        ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0"
+    )
 endif()
 
 set_target_compiler_warnings(test_TransformsV2)

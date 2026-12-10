@@ -89,6 +89,10 @@ set(DEEP_LEARNING_SOURCES
 
     models_v2/neurosam/NeuroSAMModel.hpp
     models_v2/neurosam/NeuroSAMModel.cpp
+    models_v2/neurosam/NeuroSAMModelParams.hpp
+    models_v2/neurosam/NeuroSAMParamSchemas.hpp
+    models_v2/neurosam/NeuroSAMConfiguration.hpp
+    models_v2/neurosam/NeuroSAMConfiguration.cpp
 
     models_v2/general_encoder/GeneralEncoderModel.hpp
     models_v2/general_encoder/GeneralEncoderModel.cpp

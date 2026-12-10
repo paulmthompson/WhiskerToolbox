@@ -300,6 +300,15 @@ otherwise from deterministic series-derived fallback labels.
 rules (explicit lane order, optional spike-sorter fallback, and deterministic
 type/key fallback) from rendering code.
 
+### Event-Loop-Coalesced Layout Lifecycle
+
+Because `CorePlotting::LayoutEngine` is pure CPU work, layout freshness is decoupled from OpenGL `paintGL()` exposure:
+
+- **Event-loop coalescing (`markLayoutDirty()`)**: Mutations that affect vertical lane allocation (series add/remove, visibility/stacking option changes, lane/series overrides, ordering constraints, layout margin config, or Y viewport bounds `y_min`/`y_max`) schedule a single `QTimer::singleShot(0)` flush per event-loop turn, avoiding $O(N^2)$ layout recomputations during batch additions (`addFeatures()`).
+- **X-only scrolling isolation**: Horizontal timeline playback (`updateCanvas(TimeFrameIndex)` / `timeWindowChanged`) marks only `scene_dirty`, leaving `layout_response_dirty = false` so 60 FPS scrubbing performs zero layout recomputations or lane-axis descriptor rebuilds.
+- **Demand-driven synchronous reads (`ensureLayoutCurrent()`)**: Synchronous queries (`layoutResponse()`, `canvasYToAnalogValue()`, `findSeriesAtPosition()`, `getDiagnostics()`, `SVGExporter::buildScene()`, and lane-order queries) flush any pending layout computation immediately, guaranteeing valid layout state even before window exposure or under headless execution.
+- **`layoutUpdated()` signal**: Emitted whenever `computeAndApplyLayout()` finishes, driving `DataViewer_Widget::_updateLaneDescriptors()` (`MultiLaneVerticalAxisState`) and the properties panel's visible-lane counter independently of OpenGL frame rendering.
+
 # Visualization Capabilities
 
 ## Series Types

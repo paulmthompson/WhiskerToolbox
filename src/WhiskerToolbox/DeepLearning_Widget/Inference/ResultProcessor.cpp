@@ -20,7 +20,10 @@
 
 #include <QTimer>
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
+#include <exception>
 #include <set>
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -32,8 +35,9 @@ struct ResultProcessor::Impl {
     std::shared_ptr<DeepLearningState> _state;
     std::shared_ptr<WriteReservation> _write_reservation;
     QTimer * _merge_timer = nullptr;
-    ImageSize _source_image_size{-1, -1};
+    ImageSize _source_image_size{.width = -1, .height = -1};
 
+    std::set<std::string> _pending_notify_keys;
     std::map<std::string, std::vector<std::pair<int, std::vector<float>>>>
             _pending_feature_rows;
 };
@@ -52,10 +56,17 @@ ResultProcessor::ResultProcessor(std::shared_ptr<DataManager> dm,
 }
 
 ResultProcessor::~ResultProcessor() {
-    stopMergeTimer();
+    try {
+        stopMergeTimer();
+    } catch (std::exception const & e) {
+        spdlog::error("ResultProcessor::~ResultProcessor: {}", e.what());
+    } catch (...) {
+        spdlog::error("ResultProcessor::~ResultProcessor: unknown exception");
+    }
 }
 
-void ResultProcessor::acceptResults(std::vector<FrameResult> results) {
+void ResultProcessor::acceptResults(std::vector<FrameResult> results,
+                                    NotifyObservers const notify) {
     std::set<std::string> affected_keys;
 
     for (auto & fr: results) {
@@ -124,10 +135,13 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results) {
                 fr.data);
     }
 
-    for (auto const & key: affected_keys) {
-        if (auto d = _impl->_dm->getData<MaskData>(key)) d->notifyObservers();
-        if (auto d = _impl->_dm->getData<PointData>(key)) d->notifyObservers();
-        if (auto d = _impl->_dm->getData<LineData>(key)) d->notifyObservers();
+    if (!affected_keys.empty()) {
+        _impl->_pending_notify_keys.insert(
+                affected_keys.begin(), affected_keys.end());
+    }
+
+    if (notify == NotifyObservers::Yes) {
+        flushPendingNotifications();
     }
 
     if (!affected_keys.empty()) {
@@ -135,11 +149,26 @@ void ResultProcessor::acceptResults(std::vector<FrameResult> results) {
     }
 }
 
+void ResultProcessor::flushPendingNotifications() {
+    if (_impl->_pending_notify_keys.empty() || !_impl->_dm) {
+        return;
+    }
+
+    std::set<std::string> keys_to_notify;
+    keys_to_notify.swap(_impl->_pending_notify_keys);
+
+    for (auto const & key: keys_to_notify) {
+        if (auto d = _impl->_dm->getData<MaskData>(key)) d->notifyObservers();
+        if (auto d = _impl->_dm->getData<PointData>(key)) d->notifyObservers();
+        if (auto d = _impl->_dm->getData<LineData>(key)) d->notifyObservers();
+    }
+}
+
 void ResultProcessor::flushFeatureVectors() {
     for (auto & [key, rows]: _impl->_pending_feature_rows) {
         if (rows.empty()) continue;
-        std::sort(rows.begin(), rows.end(),
-                  [](auto const & a, auto const & b) { return a.first < b.first; });
+        std::ranges::sort(rows,
+                          [](auto const & a, auto const & b) { return a.first < b.first; });
 
         // Get or create the TensorData for this key
         auto tensor = _impl->_dm->getData<TensorData>(key);
@@ -157,7 +186,8 @@ void ResultProcessor::flushFeatureVectors() {
 
 void ResultProcessor::clear() {
     _impl->_pending_feature_rows.clear();
-    _impl->_source_image_size = {-1, -1};
+    _impl->_pending_notify_keys.clear();
+    _impl->_source_image_size = {.width = -1, .height = -1};
 }
 
 void ResultProcessor::setSourceImageSize(ImageSize source_image_size) {
@@ -179,7 +209,10 @@ void ResultProcessor::startMergeTimer() {
         auto pending = _impl->_write_reservation->drain();
         if (pending.empty()) return;
 
-        acceptResults(std::move(pending));
+        // Write geometry progressively to bound WriteReservation memory, but
+        // defer data-object notifyObservers() until stopMergeTimer() so views
+        // (e.g., Media_Window) do not redraw on every 200 ms tick.
+        acceptResults(std::move(pending), NotifyObservers::No);
     });
     _impl->_merge_timer->start(200);
 }
@@ -194,8 +227,10 @@ void ResultProcessor::stopMergeTimer() {
     if (_impl->_write_reservation) {
         auto pending = _impl->_write_reservation->drain();
         if (!pending.empty()) {
-            acceptResults(std::move(pending));
+            acceptResults(std::move(pending), NotifyObservers::No);
         }
         _impl->_write_reservation.reset();
     }
+
+    flushPendingNotifications();
 }
