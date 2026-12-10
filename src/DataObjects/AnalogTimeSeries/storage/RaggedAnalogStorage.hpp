@@ -292,7 +292,8 @@ public:
             return 0;
         }
 
-        auto [start, end] = it->second;
+        _assertValidRange(time, it->second);
+        auto const [start, end] = it->second;
         size_t const count = end - start;
 
         // Erase the range from all vectors
@@ -301,8 +302,16 @@ public:
         _values.erase(_values.begin() + static_cast<std::ptrdiff_t>(start),
                       _values.begin() + static_cast<std::ptrdiff_t>(end));
 
-        // Rebuild acceleration structures
-        _rebuildTimeRanges();
+        _time_ranges.erase(it);
+        for (auto & [unused_time, range]: _time_ranges) {
+            (void) unused_time;
+            assert(range.second <= start || range.first >= end);
+            if (range.first >= end) {
+                range.first -= count;
+                range.second -= count;
+            }
+        }
+        assert(_times.size() == _values.size());
 
         return count;
     }
@@ -334,7 +343,11 @@ public:
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
         auto it = _time_ranges.find(time);
-        return it != _time_ranges.end() ? it->second : std::pair<size_t, size_t>{0, 0};
+        if (it == _time_ranges.end()) {
+            return {0, 0};
+        }
+        _assertValidRange(time, it->second);
+        return it->second;
     }
 
     [[nodiscard]] size_t getTimeCountImpl() const { return _time_ranges.size(); }
@@ -348,6 +361,7 @@ public:
         if (it == _time_ranges.end()) {
             return {};
         }
+        _assertValidRange(time, it->second);
         auto [start, end] = it->second;
         return std::span<float const>(_values.data() + start, end - start);
     }
@@ -383,20 +397,32 @@ public:
     }
 
 private:
+    void _assertValidRange([[maybe_unused]] TimeFrameIndex time,
+                           [[maybe_unused]] std::pair<size_t, size_t> range) const {
+        assert(range.first < range.second);
+        assert(range.second <= _times.size());
+        assert(_times[range.first] == time);
+        assert(_times[range.second - 1] == time);
+    }
+
     [[nodiscard]] size_t _resolveInsertIndex(TimeFrameIndex time) const {
         auto const it = _time_ranges.find(time);
         if (it == _time_ranges.end()) {
             return _times.size();
         }
+        _assertValidRange(time, it->second);
         return it->second.second;
     }
 
     void _insertValuesAtTime(TimeFrameIndex time, std::span<float const> values) {
-        size_t const insert_idx = _resolveInsertIndex(time);
         size_t const count = values.size();
+        if (count == 0) {
+            return;
+        }
+        size_t const insert_idx = _resolveInsertIndex(time);
 
         if (insert_idx == _times.size()) {
-            for (float value: values) {
+            for (float const value: values) {
                 _times.push_back(time);
                 _values.push_back(value);
             }
@@ -405,10 +431,11 @@ private:
             if (it == _time_ranges.end()) {
                 _time_ranges[time] = {insert_idx, insert_idx + count};
             } else {
+                assert(it->second.first < it->second.second);
                 assert(insert_idx == it->second.second);
                 it->second.second = insert_idx + count;
             }
-            assert(count == 0 || _times[insert_idx] == time);
+            assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
         } else {
             std::vector<TimeFrameIndex> times_chunk(count, time);
             auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
@@ -425,93 +452,10 @@ private:
                     range.second += count;
                 }
             }
-            assert(count == 0 || _times[insert_idx] == time);
+            assert(insert_idx > 0 && _times[insert_idx - 1] == time);
+            assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
         }
-    }
-
-    void _updateTimeRanges(TimeFrameIndex time, size_t idx) {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
-            _time_ranges[time] = {idx, idx + 1};
-        } else {
-            assert(idx == it->second.second);
-            it->second.second = idx + 1;
-        }
-    }
-
-    [[nodiscard]] bool _hasValidTimeRanges() const {
-        for (auto const & [time, range]: _time_ranges) {
-            if (range.first >= range.second) {
-                return false;
-            }
-            for (size_t i = range.first; i < range.second; ++i) {
-                if (_times[i] != time) {
-                    return false;
-                }
-            }
-        }
-        for (size_t i = 0; i < _times.size(); ++i) {
-            auto const it = _time_ranges.find(_times[i]);
-            if (it == _time_ranges.end()) {
-                return false;
-            }
-            if (i < it->second.first || i >= it->second.second) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    void _compactTimeBlocks() {
-        struct Entry {
-            TimeFrameIndex time;
-            float value;
-            size_t orig_index;
-        };
-
-        std::vector<Entry> entries;
-        entries.reserve(_times.size());
-        for (size_t i = 0; i < _times.size(); ++i) {
-            entries.push_back({_times[i], _values[i], i});
-        }
-
-        std::stable_sort(entries.begin(), entries.end(), [](Entry const & a, Entry const & b) {
-            if (a.time != b.time) {
-                return a.time < b.time;
-            }
-            return a.orig_index < b.orig_index;
-        });
-
-        _times.clear();
-        _values.clear();
-        for (auto const & entry: entries) {
-            _times.push_back(entry.time);
-            _values.push_back(entry.value);
-        }
-    }
-
-    void _rebuildTimeRanges() {
-        if (!_hasValidTimeRanges()) {
-            _compactTimeBlocks();
-        }
-
-        _time_ranges.clear();
-        for (size_t i = 0; i < _times.size(); ++i) {
-            _updateTimeRanges(_times[i], i);
-        }
-
-        _validateTimeRanges();
-    }
-
-    void _validateTimeRanges() const {
-#ifndef NDEBUG
-        for (auto const & [time, range]: _time_ranges) {
-            assert(range.first < range.second);
-            for (size_t i = range.first; i < range.second; ++i) {
-                assert(_times[i] == time);
-            }
-        }
-#endif
+        assert(_times.size() == _values.size());
     }
 
     std::vector<TimeFrameIndex> _times;

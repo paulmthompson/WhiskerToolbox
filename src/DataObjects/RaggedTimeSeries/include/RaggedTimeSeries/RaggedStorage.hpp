@@ -303,6 +303,7 @@ public:
         }
 
         size_t const idx = it->second;
+        assert(idx < _times.size() && _entity_ids[idx] == entity_id);
 
         // Erase from arrays
         _times.erase(_times.begin() + static_cast<std::ptrdiff_t>(idx));
@@ -366,6 +367,7 @@ public:
             return 0;
         }
 
+        _assertValidRange(time, it->second);
         auto [start, end] = it->second;
         size_t const count = end - start;
 
@@ -395,12 +397,20 @@ public:
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
         auto it = _entity_to_index.find(id);
-        return it != _entity_to_index.end() ? std::optional{it->second} : std::nullopt;
+        if (it == _entity_to_index.end()) {
+            return std::nullopt;
+        }
+        assert(it->second < _times.size() && _entity_ids[it->second] == id);
+        return it->second;
     }
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
         auto it = _time_ranges.find(time);
-        return it != _time_ranges.end() ? it->second : std::pair<size_t, size_t>{0, 0};
+        if (it == _time_ranges.end()) {
+            return {0, 0};
+        }
+        _assertValidRange(time, it->second);
+        return it->second;
     }
 
     [[nodiscard]] size_t getTimeCountImpl() const { return _time_ranges.size(); }
@@ -449,6 +459,14 @@ public:
     }
 
 private:
+    void _assertValidRange([[maybe_unused]] TimeFrameIndex time,
+                           [[maybe_unused]] std::pair<size_t, size_t> range) const {
+        assert(range.first < range.second);
+        assert(range.second <= _times.size());
+        assert(_times[range.first] == time);
+        assert(_times[range.second - 1] == time);
+    }
+
     /**
      * @brief Resolve the flat index where a new entry for @p time should be inserted.
      */
@@ -457,6 +475,7 @@ private:
         if (it == _time_ranges.end()) {
             return _times.size();
         }
+        _assertValidRange(time, it->second);
         return it->second.second;
     }
 
@@ -476,6 +495,7 @@ private:
             if (it == _time_ranges.end()) {
                 _time_ranges[time] = {insert_idx, insert_idx + 1};
             } else {
+                assert(it->second.first < it->second.second);
                 assert(insert_idx == it->second.second);
                 it->second.second = insert_idx + 1;
             }
@@ -504,111 +524,32 @@ private:
                     ++range.second;
                 }
             }
+            assert(insert_idx > 0 && _times[insert_idx - 1] == time);
             assert(_times[insert_idx] == time);
         }
-    }
-
-    /**
-     * @brief Extend or create the time range for @p time during rebuild.
-     *
-     * @pre Entries for @p time form a single contiguous block in @_times.
-     */
-    void _updateTimeRanges(TimeFrameIndex time, size_t idx) {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
-            _time_ranges[time] = {idx, idx + 1};
-        } else {
-            assert(idx == it->second.second);
-            it->second.second = idx + 1;
-        }
-    }
-
-    /**
-     * @brief @return true when every stored index lies in the correct time range.
-     */
-    [[nodiscard]] bool _hasValidTimeRanges() const {
-        for (auto const & [time, range]: _time_ranges) {
-            if (range.first >= range.second) {
-                return false;
-            }
-            for (size_t i = range.first; i < range.second; ++i) {
-                if (_times[i] != time) {
-                    return false;
-                }
-            }
-        }
-        for (size_t i = 0; i < _times.size(); ++i) {
-            auto const it = _time_ranges.find(_times[i]);
-            if (it == _time_ranges.end()) {
-                return false;
-            }
-            if (i < it->second.first || i >= it->second.second) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * @brief Stable-group entries by time, preserving within-time append order.
-     */
-    void _compactTimeBlocks() {
-        struct Entry {
-            TimeFrameIndex time;
-            TData data;
-            EntityId entity_id;
-            size_t orig_index;
-        };
-
-        std::vector<Entry> entries;
-        entries.reserve(_times.size());
-        for (size_t i = 0; i < _times.size(); ++i) {
-            entries.push_back(
-                    {_times[i], std::move(_data[i]), _entity_ids[i], i});
-        }
-
-        std::stable_sort(entries.begin(), entries.end(), [](Entry const & a, Entry const & b) {
-            if (a.time != b.time) {
-                return a.time < b.time;
-            }
-            return a.orig_index < b.orig_index;
-        });
-
-        _times.clear();
-        _data.clear();
-        _entity_ids.clear();
-        for (auto & entry: entries) {
-            _times.push_back(entry.time);
-            _data.push_back(std::move(entry.data));
-            _entity_ids.push_back(entry.entity_id);
-        }
+        assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
     }
 
     void _rebuildAccelerationStructures() {
-        if (!_hasValidTimeRanges()) {
-            _compactTimeBlocks();
-        }
+        assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
 
         _entity_to_index.clear();
         _time_ranges.clear();
 
-        for (size_t i = 0; i < _times.size(); ++i) {
+        size_t i = 0;
+        while (i < _times.size()) {
+            TimeFrameIndex const time = _times[i];
+            size_t const start = i;
             _entity_to_index[_entity_ids[i]] = i;
-            _updateTimeRanges(_times[i], i);
-        }
-
-        _validateTimeRanges();
-    }
-
-    void _validateTimeRanges() const {
-#ifndef NDEBUG
-        for (auto const & [time, range]: _time_ranges) {
-            assert(range.first < range.second);
-            for (size_t i = range.first; i < range.second; ++i) {
-                assert(_times[i] == time);
+            ++i;
+            while (i < _times.size() && _times[i] == time) {
+                _entity_to_index[_entity_ids[i]] = i;
+                ++i;
             }
+            [[maybe_unused]] auto const [it, inserted] =
+                    _time_ranges.emplace(time, std::pair<size_t, size_t>{start, i});
+            assert(inserted && "Time blocks in OwningRaggedStorage must be contiguous");
         }
-#endif
     }
 
     std::vector<TimeFrameIndex> _times;
