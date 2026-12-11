@@ -8,7 +8,6 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "IO/core/IFormatLoader.hpp"
 #include "IO/core/LoaderInfo.hpp"
-#include "ImportPreviewContext.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -22,6 +21,7 @@
 
 class AutoParamWidget;
 class DataManager;
+struct ImportPreviewContext;
 class Scaling_Widget;
 class QComboBox;
 class QFormLayout;

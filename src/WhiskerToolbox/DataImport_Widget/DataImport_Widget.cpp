@@ -7,6 +7,7 @@
 #include "ExportLoadConfigDialog.hpp"
 #include "GenericDataImport_Widget.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "ImportPreviewContext.hpp"
 
 #include <QComboBox>
 #include <QLabel>

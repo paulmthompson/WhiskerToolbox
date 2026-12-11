@@ -6,6 +6,7 @@
 #include "DataManager/DataManager.hpp"
 #include "EditorState/EditorRegistry.hpp"
 #include "GenericDataImport_Widget.hpp"
+#include "ImportPreviewContext.hpp"
 
 #include <QObject>
 

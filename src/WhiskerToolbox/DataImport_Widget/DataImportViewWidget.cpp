@@ -9,6 +9,7 @@
 #include "DataInspector_Widget/Inspectors/ViewFactory.hpp"
 #include "ImportPreview/IImportPreviewPanel.hpp"
 #include "ImportPreview/ImportPreviewRegistry.hpp"
+#include "ImportPreviewContext.hpp"
 
 #include <QComboBox>
 #include <QHBoxLayout>
