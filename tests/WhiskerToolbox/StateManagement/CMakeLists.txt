@@ -40,7 +40,7 @@ endif()
 
 set_target_compiler_warnings(test_state_management_data)
 
-enable_whiskertoolbox_shared_test_pch(test_state_management_data)
+enable_whiskertoolbox_shared_qt_test_pch(test_state_management_data)
 
 # Qt integration tests (AppPreferences, SessionStore, StateManager — need QCoreApplication)
 add_executable(test_state_management
@@ -76,4 +76,4 @@ endif()
 
 set_target_compiler_warnings(test_state_management)
 
-enable_whiskertoolbox_shared_test_pch(test_state_management)
+enable_whiskertoolbox_shared_qt_test_pch(test_state_management)

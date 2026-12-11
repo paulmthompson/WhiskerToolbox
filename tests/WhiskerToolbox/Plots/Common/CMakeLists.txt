@@ -45,7 +45,7 @@ endif()
 
 set_target_compiler_warnings(test_plot_alignment_gather)
 
-enable_whiskertoolbox_shared_test_pch(test_plot_alignment_gather)
+enable_whiskertoolbox_shared_qt_test_pch(test_plot_alignment_gather)
 
 # ── PlotInteractionHelpers tests ──────────────────────────────────────────────
 
@@ -172,7 +172,7 @@ endif()
 
 set_target_compiler_warnings(test_event_rate_estimation)
 
-enable_whiskertoolbox_shared_test_pch(test_event_rate_estimation)
+enable_whiskertoolbox_shared_qt_test_pch(test_event_rate_estimation)
 
 # ── Common DataManager integration tests (template-based) ────────────────────
 
@@ -224,4 +224,4 @@ endif()
 
 set_target_compiler_warnings(test_plot_widget_common)
 
-enable_whiskertoolbox_shared_test_pch(test_plot_widget_common)
+enable_whiskertoolbox_shared_qt_test_pch(test_plot_widget_common)

@@ -76,4 +76,4 @@ else()
     )
 endif()
 
-enable_whiskertoolbox_shared_test_pch(test_plottingopengl)
+enable_whiskertoolbox_shared_qt_test_pch(test_plottingopengl)

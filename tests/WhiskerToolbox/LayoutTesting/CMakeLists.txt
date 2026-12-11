@@ -44,7 +44,7 @@ endif()
 
 set_target_compiler_warnings(test_layout_sanity_checker)
 
-enable_whiskertoolbox_shared_test_pch(test_layout_sanity_checker)
+enable_whiskertoolbox_shared_qt_test_pch(test_layout_sanity_checker)
 
 # ── ColormapControls layout sweep tests ───────────────────────────────────────
 
@@ -78,7 +78,7 @@ endif()
 
 set_target_compiler_warnings(test_colormap_controls_layout)
 
-enable_whiskertoolbox_shared_test_pch(test_colormap_controls_layout)
+enable_whiskertoolbox_shared_qt_test_pch(test_colormap_controls_layout)
 
 # ── Property panel layout sweep tests ─────────────────────────────────────────
 
@@ -116,7 +116,7 @@ endif()
 
 set_target_compiler_warnings(test_property_panel_layout)
 
-enable_whiskertoolbox_shared_test_pch(test_property_panel_layout)
+enable_whiskertoolbox_shared_qt_test_pch(test_property_panel_layout)
 
 # ── HeatmapProperties layout integration tests ───────────────────────────────
 
@@ -152,4 +152,4 @@ endif()
 
 set_target_compiler_warnings(test_heatmap_properties_layout)
 
-enable_whiskertoolbox_shared_test_pch(test_heatmap_properties_layout)
+enable_whiskertoolbox_shared_qt_test_pch(test_heatmap_properties_layout)

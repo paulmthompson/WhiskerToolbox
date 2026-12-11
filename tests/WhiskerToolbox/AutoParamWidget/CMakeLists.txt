@@ -46,6 +46,8 @@ else()
     set_property(TEST test_auto_param_widget_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
 
+enable_whiskertoolbox_shared_qt_test_pch(test_auto_param_widget)
+
 add_executable(test_io_registry_autoparam_smoke
     IORegistryAutoParamSmoke.test.cpp
 )
@@ -83,3 +85,5 @@ else()
     )
     set_property(TEST test_io_registry_autoparam_smoke_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
+
+enable_whiskertoolbox_shared_qt_test_pch(test_io_registry_autoparam_smoke)

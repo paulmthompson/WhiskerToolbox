@@ -59,4 +59,4 @@ endif()
 
 set_target_compiler_warnings(test_table_designer_widget)
 
-enable_whiskertoolbox_shared_test_pch(test_table_designer_widget)
+enable_whiskertoolbox_shared_qt_test_pch(test_table_designer_widget)

@@ -63,7 +63,7 @@ else()
     set_property(TEST test_dl_widgets_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 endif()
 
-enable_whiskertoolbox_shared_test_pch(test_dl_widgets)
+enable_whiskertoolbox_shared_qt_test_pch(test_dl_widgets)
 
 # ─── Non-Qt SlotAssembler + LibTorch Integration Tests ──────────────────────
 # Kept in a separate translation unit/target without Qt headers so Qt's `slots`
@@ -115,3 +115,7 @@ else()
     )
     set_property(TEST test_slot_assembler_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=protect_shadow_gap=0:detect_leaks=0")
 endif()
+
+# Use STL-only shared PCH: SlotAssembler.test.cpp includes <torch/script.h>
+# before Catch2 and `#undef CHECK`s LibTorch's CHECK macro (plus Qt `slots` conflict).
+enable_whiskertoolbox_shared_pch(test_slot_assembler)

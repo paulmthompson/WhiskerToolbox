@@ -52,3 +52,5 @@ else()
         )
     set_property(TEST test_mediamask_widget_integration_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
+
+enable_whiskertoolbox_shared_qt_test_pch(test_mediamask_widget_integration)

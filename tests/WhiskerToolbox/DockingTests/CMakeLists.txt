@@ -100,3 +100,8 @@ set_target_properties(MinimalDockingTest PROPERTIES
     AUTOMOC ON
     WIN32_EXECUTABLE FALSE
 )
+
+enable_whiskertoolbox_shared_qt_pch(BasicDockingTest)
+enable_whiskertoolbox_shared_qt_pch(ZoneManagerDockingTest)
+enable_whiskertoolbox_shared_qt_pch(DockingDebugTest)
+enable_whiskertoolbox_shared_qt_pch(MinimalDockingTest)

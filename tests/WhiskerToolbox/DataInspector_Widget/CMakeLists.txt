@@ -84,7 +84,7 @@ endif()
 
 set_target_compiler_warnings(test_data_inspector_widget)
 
-enable_whiskertoolbox_shared_test_pch(test_data_inspector_widget)
+enable_whiskertoolbox_shared_qt_test_pch(test_data_inspector_widget)
 
 # =============================================================================
 # Standalone DataViews test — verifies DataViews builds and runs without
@@ -132,4 +132,4 @@ else()
 endif()
 
 set_target_compiler_warnings(DataViews_test)
-enable_whiskertoolbox_shared_test_pch(DataViews_test)
+enable_whiskertoolbox_shared_qt_test_pch(DataViews_test)

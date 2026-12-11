@@ -1,17 +1,19 @@
 #[[
 EnablePCH.cmake — Precompiled header support for WhiskerToolbox
 
-Provides six functions:
+Provides eight functions:
 
   Per-target PCH (default — each target compiles its own PCH):
     enable_whiskertoolbox_pch(<target>)
     enable_whiskertoolbox_qt_pch(<target>)
     enable_whiskertoolbox_test_pch(<target>)
+    enable_whiskertoolbox_qt_test_pch(<target>)
 
   Shared PCH (opt-in — many targets reuse a single compiled PCH):
     enable_whiskertoolbox_shared_pch(<target>)
     enable_whiskertoolbox_shared_qt_pch(<target>)
     enable_whiskertoolbox_shared_test_pch(<target>)
+    enable_whiskertoolbox_shared_qt_test_pch(<target>)
 
 The shared variants use CMake's REUSE_FROM mechanism: the PCH is compiled
 once on a small host target, and every consumer target reuses that binary.
@@ -47,6 +49,16 @@ macro(_whiskertoolbox_pch_guard target result_var)
         if(_pch_tt STREQUAL "SHARED_LIBRARY")
             set(${result_var} TRUE)
         endif()
+    endif()
+endmacro()
+
+# ── Internal: ensure consumer matches host's -fPIC on Clang/GCC ──────
+#  PCH hosts are compiled with CLANG_OPTIONS / GCC_WARNINGS (which include
+#  -fPIC). Executables that omit set_target_compiler_warnings() and don't link
+#  Qt6 default to -fPIE on Linux, causing Clang's "is pie differs" PCH error.
+macro(_whiskertoolbox_ensure_shared_pch_pic target)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(${target} PRIVATE -fPIC)
     endif()
 endmacro()
 
@@ -133,6 +145,38 @@ macro(_whiskertoolbox_ensure_test_pch_host)
     endif()
 endmacro()
 
+# ── Internal: create the Qt test PCH host (called once, lazily) ──────
+#  Deferred because both Qt6::Widgets and Catch2::Catch2 are loaded in
+#  subdirectories after this file is include()'d from the root.
+macro(_whiskertoolbox_ensure_qt_test_pch_host)
+    if(NOT TARGET _whiskertoolbox_qt_test_pch_host)
+        set(_qt_test_pch_host_src "${CMAKE_BINARY_DIR}/_pch_qt_test_host.cpp")
+        file(WRITE "${_qt_test_pch_host_src}" "// Qt Test PCH host translation unit — do not edit\n")
+
+        add_library(_whiskertoolbox_qt_test_pch_host STATIC "${_qt_test_pch_host_src}")
+
+        set_target_properties(_whiskertoolbox_qt_test_pch_host PROPERTIES
+            AUTOMOC OFF
+            AUTOUIC OFF
+            AUTORCC OFF
+        )
+
+        target_link_libraries(_whiskertoolbox_qt_test_pch_host PRIVATE Qt6::Widgets Catch2::Catch2)
+
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${CLANG_OPTIONS})
+        elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${GCC_WARNINGS})
+        elseif(MSVC)
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${MSVC_WARNINGS})
+        endif()
+
+        target_precompile_headers(_whiskertoolbox_qt_test_pch_host PRIVATE
+            ${CMAKE_SOURCE_DIR}/tests/whiskertoolbox_qt_test_pch.hpp
+        )
+    endif()
+endmacro()
+
 # ══════════════════════════════════════════════════════════════════════
 # Public API
 # ══════════════════════════════════════════════════════════════════════
@@ -192,6 +236,24 @@ function(enable_whiskertoolbox_test_pch target)
 endfunction()
 
 #[[
+enable_whiskertoolbox_qt_test_pch(<target>)
+
+Per-target Qt test PCH (includes STL + Qt6 Core/Gui/Widgets + Catch2 headers).
+Use this for Qt test targets with non-standard compile options.
+]]
+function(enable_whiskertoolbox_qt_test_pch target)
+    _whiskertoolbox_pch_guard(${target} _skip)
+    if(_skip)
+        return()
+    endif()
+
+    target_precompile_headers(${target}
+        PRIVATE
+            ${CMAKE_SOURCE_DIR}/tests/whiskertoolbox_qt_test_pch.hpp
+    )
+endfunction()
+
+#[[
 enable_whiskertoolbox_shared_pch(<target>)
 
 Reuse a single compiled PCH across many targets.  Falls back to per-target
@@ -218,6 +280,7 @@ function(enable_whiskertoolbox_shared_pch target)
     endif()
 
     _whiskertoolbox_ensure_pch_host()
+    _whiskertoolbox_ensure_shared_pch_pic(${target})
     target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_pch_host)
 endfunction()
 
@@ -246,6 +309,7 @@ function(enable_whiskertoolbox_shared_qt_pch target)
     endif()
 
     _whiskertoolbox_ensure_qt_pch_host()
+    _whiskertoolbox_ensure_shared_pch_pic(${target})
     target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_qt_pch_host)
 endfunction()
 
@@ -270,5 +334,35 @@ function(enable_whiskertoolbox_shared_test_pch target)
     endif()
 
     _whiskertoolbox_ensure_test_pch_host()
+    _whiskertoolbox_ensure_shared_pch_pic(${target})
     target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_test_pch_host)
+endfunction()
+
+#[[
+enable_whiskertoolbox_shared_qt_test_pch(<target>)
+
+Shared Qt test PCH (includes STL + Qt6 Core/Gui/Widgets + Catch2 headers).
+Falls back to per-target Qt test PCH if DISABLE_SHARED_PCH is ON.
+
+Do NOT use on test targets whose translation units include LibTorch/ATen or
+pybind11/Python.h headers before Qt (use enable_whiskertoolbox_shared_test_pch
+instead to avoid Qt's `slots` macro conflict).
+]]
+function(enable_whiskertoolbox_shared_qt_test_pch target)
+    _whiskertoolbox_pch_guard(${target} _skip)
+    if(_skip)
+        return()
+    endif()
+
+    if(DISABLE_SHARED_PCH)
+        target_precompile_headers(${target}
+            PRIVATE
+                ${CMAKE_SOURCE_DIR}/tests/whiskertoolbox_qt_test_pch.hpp
+        )
+        return()
+    endif()
+
+    _whiskertoolbox_ensure_qt_test_pch_host()
+    _whiskertoolbox_ensure_shared_pch_pic(${target})
+    target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_qt_test_pch_host)
 endfunction()

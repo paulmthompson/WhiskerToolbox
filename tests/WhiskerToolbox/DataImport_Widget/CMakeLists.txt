@@ -41,7 +41,7 @@ endif()
 
 set_target_compiler_warnings(DataImportWidgetState_test)
 
-enable_whiskertoolbox_shared_test_pch(DataImportWidgetState_test)
+enable_whiskertoolbox_shared_qt_test_pch(DataImportWidgetState_test)
 
 # === DataImportTypeRegistry Unit Tests ===
 # These tests need the full registry with registered widget types
@@ -71,7 +71,7 @@ endif()
 
 set_target_compiler_warnings(DataImportTypeRegistry_test)
 
-enable_whiskertoolbox_shared_test_pch(DataImportTypeRegistry_test)
+enable_whiskertoolbox_shared_qt_test_pch(DataImportTypeRegistry_test)
 
 # === GenericDataImport_Widget Unit & Integration Tests ===
 add_executable(GenericDataImport_Widget_test
@@ -109,7 +109,7 @@ endif()
 
 set_target_compiler_warnings(GenericDataImport_Widget_test)
 
-enable_whiskertoolbox_shared_test_pch(GenericDataImport_Widget_test)
+enable_whiskertoolbox_shared_qt_test_pch(GenericDataImport_Widget_test)
 
 # === End-to-End IO Record, Portable JSON Export & Replay Integration Test ===
 add_executable(EndToEndIORecordReplay_test
@@ -147,7 +147,7 @@ endif()
 
 set_target_compiler_warnings(EndToEndIORecordReplay_test)
 
-enable_whiskertoolbox_shared_test_pch(EndToEndIORecordReplay_test)
+enable_whiskertoolbox_shared_qt_test_pch(EndToEndIORecordReplay_test)
 
 # === ExportLoadConfigDialog End-to-End & Layout Tests ===
 add_executable(ExportLoadConfigDialog_test
@@ -186,7 +186,7 @@ endif()
 
 set_target_compiler_warnings(ExportLoadConfigDialog_test)
 
-enable_whiskertoolbox_shared_test_pch(ExportLoadConfigDialog_test)
+enable_whiskertoolbox_shared_qt_test_pch(ExportLoadConfigDialog_test)
 
 # === Schema -> AutoParamWidget -> LoadData -> LoadConfigBuilder Contract Tests ===
 add_executable(SchemaLoadContract_test
@@ -250,4 +250,4 @@ endif()
 
 set_target_compiler_warnings(SchemaLoadContract_test)
 
-enable_whiskertoolbox_shared_test_pch(SchemaLoadContract_test)
+enable_whiskertoolbox_shared_qt_test_pch(SchemaLoadContract_test)

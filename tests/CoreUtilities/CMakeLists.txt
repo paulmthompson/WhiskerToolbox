@@ -24,3 +24,5 @@ target_include_directories(test_CoreUtilities PRIVATE
 set_target_compiler_warnings(test_CoreUtilities)
 
 catch_discover_tests(test_CoreUtilities)
+
+enable_whiskertoolbox_shared_test_pch(test_CoreUtilities)
