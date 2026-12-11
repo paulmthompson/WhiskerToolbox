@@ -808,7 +808,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Precondition</strong>: <code>expected_type</code> must be the correct <a href="../../api_generated/Files/TensorStorageBase_8hpp.html#enum-tensorstoragetype">TensorStorageType</a> for T. Passing the wrong enum is undefined behavior.</p>
 <p>When <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> (a static library) is absorbed into DataManagerIO (a shared library with hidden visibility), <code>dynamic_cast</code> fails across library boundaries because each module gets its own typeinfo for <code>StorageModel&lt;T&gt;</code>. This method works around that by checking the <code>[TensorStorageType](/api_generated/Files/TensorStorageBase_8hpp.md#enum-tensorstoragetype)</code> enum (which is value-based and works correctly across boundaries), then using <code>static_cast</code>.</p>
 <hr>
-<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
+<p>Updated on 2026-12-11 at 04:13:53 +0000</p>
 
 
 </section>
