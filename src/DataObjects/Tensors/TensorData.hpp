@@ -26,8 +26,8 @@
  */
 
 #include "DimensionDescriptor.hpp"
-#include "RowDescriptor.hpp"
 #include "InvalidationWiringFn.hpp"
+#include "RowDescriptor.hpp"
 #include "storage/LazyColumnTensorStorage.hpp"
 #include "storage/TensorStorageWrapper.hpp"
 
@@ -36,8 +36,6 @@
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
-#include <armadillo>
-
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -45,6 +43,15 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace arma {
+template<typename eT>
+class Mat;
+template<typename eT>
+class Cube;
+using fmat = Mat<float>;
+using fcube = Cube<float>;
+}// namespace arma
 
 class TimeIndexStorage;
 class TimeFrame;
