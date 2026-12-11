@@ -421,7 +421,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="armadillotensorstorage" class="level1">
 <h1>ArmadilloTensorStorage</h1>
-<p>Tensor storage backend using Armadillo (arma::fvec, arma::fmat, arma::fcube). <a href="#detailed-description">More…</a></p>
+<p>Tensor storage backend using Armadillo (arma::fvec, <a href="">arma::fmat</a>, <a href="">arma::fcube</a>). <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;ArmadilloTensorStorage.hpp&gt;</code></p>
 <p>Inherits from <a href="../../api_generated/Classes/classTensorStorageBase.html">TensorStorageBase&lt; ArmadilloTensorStorage &gt;</a></p>
 <section id="public-functions" class="level2">
@@ -440,11 +440,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-armadillotensorstorage">ArmadilloTensorStorage</a></strong>(arma::fmat matrix)<br>Construct 2D storage from an Armadillo matrix.</td>
+<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-armadillotensorstorage">ArmadilloTensorStorage</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> matrix)<br>Construct 2D storage from an Armadillo matrix.</td>
 </tr>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-armadillotensorstorage">ArmadilloTensorStorage</a></strong>(arma::fcube cube)<br>Construct 3D storage from an Armadillo cube.</td>
+<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-armadillotensorstorage">ArmadilloTensorStorage</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> cube)<br>Construct 3D storage from an Armadillo cube.</td>
 </tr>
 <tr class="even">
 <td></td>
@@ -459,19 +459,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-mutablevector">mutableVector</a></strong>()<br>Get mutable reference to the underlying vector (1D only).</td>
 </tr>
 <tr class="odd">
-<td>arma::fmat const &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-matrix">matrix</a></strong>() const<br>Get const reference to the underlying matrix (2D only).</td>
 </tr>
 <tr class="even">
-<td>arma::fmat &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-mutablematrix">mutableMatrix</a></strong>()<br>Get mutable reference to the underlying matrix (2D only).</td>
 </tr>
 <tr class="odd">
-<td>arma::fcube const &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> const &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-cube">cube</a></strong>() const<br>Get const reference to the underlying cube (3D only).</td>
 </tr>
 <tr class="even">
-<td>arma::fcube &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-mutablecube">mutableCube</a></strong>()<br>Get mutable reference to the underlying cube (3D only).</td>
 </tr>
 <tr class="odd">
@@ -597,9 +597,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ArmadilloTensorStorage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Tensor storage backend using Armadillo (arma::fvec, arma::fmat, arma::fcube).</p>
+<p>Tensor storage backend using Armadillo (arma::fvec, <a href="">arma::fmat</a>, <a href="">arma::fcube</a>).</p>
 <p>This is the <strong>default storage backend</strong> for tensors with ≤3 dimensions. Armadillo is a required project dependency, so this backend is always available.</p>
-<p>Wraps <code>arma::fvec</code> (1D), <code>arma::fmat</code> (2D), or <code>arma::fcube</code> (3D) and provides:</p>
+<p>Wraps <code>arma::fvec</code> (1D), <code>[arma::fmat](/api_generated/Namespaces/namespacearma.md#using-fmat)</code> (2D), or <code>[arma::fcube](/api_generated/Namespaces/namespacearma.md#using-fcube)</code> (3D) and provides:</p>
 <ul>
 <li>Zero-copy access for mlpack interop via <a href="../../api_generated/Classes/classArmadilloTensorStorage.html#function-matrix">matrix()</a>/cube() getters</li>
 <li>Transparent column-major to row-major translation in the CRTP interface</li>
@@ -635,7 +635,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fmat matrix</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Construct 2D storage from an Armadillo matrix.</p>
-<p>Stored internally as arma::fmat. Shape will be [nrows, ncols].</p>
+<p>Stored internally as <a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a>. Shape will be [nrows, ncols].</p>
 </section>
 <section id="function-armadillotensorstorage-2" class="level3">
 <h3 class="anchored" data-anchor-id="function-armadillotensorstorage-2">function ArmadilloTensorStorage</h3>
@@ -643,7 +643,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fcube cube</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Construct 3D storage from an Armadillo cube.</p>
-<p>Stored internally as arma::fcube. Shape will be [nslices, nrows, ncols].</p>
+<p>Stored internally as <a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a>. Shape will be [nslices, nrows, ncols].</p>
 <p>Note on Armadillo cube layout: an fcube of size (n_rows, n_cols, n_slices) is treated here as a 3D tensor with shape [n_slices, n_rows, n_cols], where slices are the outermost dimension. This maps naturally to “time × height × width” or “batch × rows × cols” semantics.</p>
 </section>
 <section id="function-armadillotensorstorage-3" class="level3">
@@ -740,7 +740,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>std::logic_error</strong> if storage is not 2D</li>
 <li><strong>std::invalid_argument</strong> if row_data.size() != number of columns</li>
 </ul>
-<p>Only valid for 2D storage (arma::fmat).</p>
+<p>Only valid for 2D storage (<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a>).</p>
 </section>
 <section id="function-insertrow" class="level3">
 <h3 class="anchored" data-anchor-id="function-insertrow">function insertRow</h3>
@@ -760,7 +760,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>std::out_of_range</strong> if index &gt; number of rows</li>
 <li><strong>std::invalid_argument</strong> if row_data.size() != number of columns</li>
 </ul>
-<p>Only valid for 2D storage (arma::fmat). Existing rows at and after the insertion point are shifted down.</p>
+<p>Only valid for 2D storage (<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a>). Existing rows at and after the insertion point are shifted down.</p>
 </section>
 <section id="function-setrow" class="level3">
 <h3 class="anchored" data-anchor-id="function-setrow">function setRow</h3>
@@ -780,7 +780,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>std::out_of_range</strong> if index &gt;= number of rows</li>
 <li><strong>std::invalid_argument</strong> if row_data.size() != number of columns</li>
 </ul>
-<p>Only valid for 2D storage (arma::fmat).</p>
+<p>Only valid for 2D storage (<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a>).</p>
 </section>
 <section id="function-getvalueatimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getvalueatimpl">function getValueAtImpl</h3>
@@ -825,7 +825,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-trygetcacheimpl">function tryGetCacheImpl</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>TensorStorageCache tryGetCacheImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:03 +0000</p>
 
 
 </section>

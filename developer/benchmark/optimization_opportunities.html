@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>Neuralyzer::Transforms::V2 – Neuralyzer</title>
+<title>Benchmark-Identified Optimization Opportunities – Neuralyzer</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -25,6 +25,41 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -78,6 +113,35 @@ ul.task-list li input[type="checkbox"] {
   }
 }</script>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 <link rel="stylesheet" href="../../styles.css">
 </head>
@@ -322,7 +386,19 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#neuralyzertransformsv2" id="toc-neuralyzertransformsv2" class="nav-link active" data-scroll-target="#neuralyzertransformsv2">Neuralyzer::Transforms::V2</a></li>
+  <li><a href="#benchmarking-hygiene-rule-always-attach-entityregistry" id="toc-benchmarking-hygiene-rule-always-attach-entityregistry" class="nav-link active" data-scroll-target="#benchmarking-hygiene-rule-always-attach-entityregistry">Benchmarking Hygiene Rule: Always Attach <code>EntityRegistry</code></a></li>
+  <li><a href="#optimization-opportunities-backlog" id="toc-optimization-opportunities-backlog" class="nav-link" data-scroll-target="#optimization-opportunities-backlog">Optimization Opportunities Backlog</a>
+  <ul class="collapse">
+  <li><a href="#monotonic-append-fast-path-emplace_hint-in-ragged-storage-on-log-n-to-on" id="toc-monotonic-append-fast-path-emplace_hint-in-ragged-storage-on-log-n-to-on" class="nav-link" data-scroll-target="#monotonic-append-fast-path-emplace_hint-in-ragged-storage-on-log-n-to-on">1. Monotonic Append Fast Path (<code>emplace_hint</code>) in Ragged Storage (<span class="math inline">\(O(N \log N) \to O(N)\)</span>)</a></li>
+  <li><a href="#monotonic-tail-check-in-owningdigitaleventstorageaddevent" id="toc-monotonic-tail-check-in-owningdigitaleventstorageaddevent" class="nav-link" data-scroll-target="#monotonic-tail-check-in-owningdigitaleventstorageaddevent">2. Monotonic Tail Check in <code>OwningDigitalEventStorage::addEvent</code></a></li>
+  <li><a href="#entity_to_index-stdunordered_map-overhead-on-ragged-event-bulk-inserts" id="toc-entity_to_index-stdunordered_map-overhead-on-ragged-event-bulk-inserts" class="nav-link" data-scroll-target="#entity_to_index-stdunordered_map-overhead-on-ragged-event-bulk-inserts">3. <code>_entity_to_index</code> (<code>std::unordered_map</code>) Overhead on Ragged &amp; Event Bulk Inserts</a></li>
+  <li><a href="#observerdatanotifyobservers-map-copy-overhead" id="toc-observerdatanotifyobservers-map-copy-overhead" class="nav-link" data-scroll-target="#observerdatanotifyobservers-map-copy-overhead">4. <code>ObserverData::notifyObservers</code> Map Copy Overhead</a></li>
+  <li><a href="#quadtree-1d-degeneracy-at-max_depth-8-event-traces-dense-raster-rows" id="toc-quadtree-1d-degeneracy-at-max_depth-8-event-traces-dense-raster-rows" class="nav-link" data-scroll-target="#quadtree-1d-degeneracy-at-max_depth-8-event-traces-dense-raster-rows">5. <code>QuadTree</code> 1D Degeneracy at <code>MAX_DEPTH = 8</code> (Event Traces / Dense Raster Rows)</a></li>
+  <li><a href="#raggedtimeseriesr-deep-copies-instead-of-moving-from-rvalue-containers" id="toc-raggedtimeseriesr-deep-copies-instead-of-moving-from-rvalue-containers" class="nav-link" data-scroll-target="#raggedtimeseriesr-deep-copies-instead-of-moving-from-rvalue-containers">6. <code>RaggedTimeSeries(R &amp;&amp;)</code> Deep-Copies Instead of Moving From Rvalue Containers</a></li>
+  <li><a href="#analog_time_series_csvload-missing-stdmove-per-row-stdstringstream-allocations" id="toc-analog_time_series_csvload-missing-stdmove-per-row-stdstringstream-allocations" class="nav-link" data-scroll-target="#analog_time_series_csvload-missing-stdmove-per-row-stdstringstream-allocations">7. <code>Analog_Time_Series_CSV::load</code> Missing <code>std::move</code> &amp; Per-Row <code>std::stringstream</code> Allocations</a></li>
+  <li><a href="#triple-container-bounce-in-csvloader-dataobject-construction" id="toc-triple-container-bounce-in-csvloader-dataobject-construction" class="nav-link" data-scroll-target="#triple-container-bounce-in-csvloader-dataobject-construction">8. Triple-Container Bounce in <code>CSVLoader</code> → <code>DataObject</code> Construction</a></li>
+  <li><a href="#raggedtimeseriesmovebyentityids-deep-copies-payloads-twice" id="toc-raggedtimeseriesmovebyentityids-deep-copies-payloads-twice" class="nav-link" data-scroll-target="#raggedtimeseriesmovebyentityids-deep-copies-payloads-twice">9. <code>RaggedTimeSeries::moveByEntityIds</code> Deep-Copies Payloads Twice</a></li>
+  </ul></li>
   </ul>
 </nav>
     </div>
@@ -332,7 +408,7 @@ ul.task-list li input[type="checkbox"] {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Neuralyzer::Transforms::V2</h1>
+<h1 class="title">Benchmark-Identified Optimization Opportunities</h1>
 </div>
 
 
@@ -349,12 +425,138 @@ ul.task-list li input[type="checkbox"] {
 </header>
 
 
-<section id="neuralyzertransformsv2" class="level1">
-<h1>Neuralyzer::Transforms::V2</h1>
+<p>This document records concrete performance and asymptotic-complexity improvements surfaced by the <code>benchmark/</code> regression suite, along with measurement hygiene lessons learned while building it.</p>
+<section id="benchmarking-hygiene-rule-always-attach-entityregistry" class="level2">
+<h2 class="anchored" data-anchor-id="benchmarking-hygiene-rule-always-attach-entityregistry">Benchmarking Hygiene Rule: Always Attach <code>EntityRegistry</code></h2>
+<blockquote class="blockquote">
+<p>[!IMPORTANT] Any benchmark or complexity contract that constructs <code>RaggedTimeSeries</code> (<code>PointData</code>, <code>LineData</code>, <code>MaskData</code>) or <code>DigitalEventSeries</code> / <code>DigitalIntervalSeries</code> <strong>must attach an <code>EntityRegistry</code></strong> via <code>setIdentityContext("bench_key", &amp;registry)</code> (or create the object through <code>DataManager</code>).</p>
+</blockquote>
+<p><strong>Why:</strong> Without an attached <code>EntityRegistry</code>, <code>addAtTime()</code> / <code>addEvent()</code> assigns <code>EntityId(0)</code> to every single entry. That causes the internal <code>_entity_to_index</code> (<code>std::unordered_map&lt;EntityId, size_t&gt;</code>) to overwrite key <code>0</code> repeatedly and stay at size <code>1</code>, completely hiding map node allocations and rehashes.</p>
+<p>In our Phase 1 run (<code>N = 16,384</code> monotonic <code>Point2D&lt;float&gt;</code> appends): - <code>PointData::addAtTime</code> <strong>without</strong> <code>EntityRegistry</code>: <strong>3.94 ms</strong> (~241 ns/entry) - <code>OwningRaggedStorage::append</code> <strong>with</strong> unique <code>EntityId</code>s: <strong>17.04 ms</strong> (~1,040 ns/entry) — <strong>4.3× slower!</strong></p>
+<p>Always attach a real <code>EntityRegistry</code> so benchmarks reflect actual <code>DataManager</code> workload costs.</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+</section>
+<section id="optimization-opportunities-backlog" class="level2">
+<h2 class="anchored" data-anchor-id="optimization-opportunities-backlog">Optimization Opportunities Backlog</h2>
+<section id="monotonic-append-fast-path-emplace_hint-in-ragged-storage-on-log-n-to-on" class="level3">
+<h3 class="anchored" data-anchor-id="monotonic-append-fast-path-emplace_hint-in-ragged-storage-on-log-n-to-on">1. Monotonic Append Fast Path (<code>emplace_hint</code>) in Ragged Storage (<span class="math inline">\(O(N \log N) \to O(N)\)</span>)</h3>
+<ul>
+<li><strong>Locations:</strong>
+<ul>
+<li><code>src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedStorage.hpp</code> (<code>OwningRaggedStorage::_insertEntry</code>)</li>
+<li><code>src/DataObjects/AnalogTimeSeries/storage/RaggedAnalogStorage.hpp</code> (<code>OwningRaggedAnalogStorage::_insertValuesAtTime</code>)</li>
+</ul></li>
+<li><strong>Current behavior:</strong> Every monotonic <code>append()</code> performs <strong>three separate <span class="math inline">\(O(\log N)\)</span> tree lookups</strong> into <code>std::map&lt;TimeFrameIndex, std::pair&lt;size_t, size_t&gt;&gt; _time_ranges</code>:
+<ol type="1">
+<li><code>_resolveInsertIndex(time)</code> calls <code>_time_ranges.find(time)</code></li>
+<li><code>_time_ranges.find(time)</code> is called a second time after <code>push_back</code></li>
+<li><code>_time_ranges[time] = {insert_idx, insert_idx + count}</code> performs a third lookup + insertion</li>
+</ol></li>
+<li><strong>Proposed optimization:</strong>
+<ul>
+<li>Fast path for monotonic append: check <code>if (_time_ranges.empty() || time &gt; _time_ranges.rbegin()-&gt;first)</code> in <span class="math inline">\(O(1)\)</span> and insert with <code>_time_ranges.emplace_hint(_time_ranges.end(), time, ...)</code> — <strong>amortized <span class="math inline">\(O(1)\)</span> per insert</strong> (<span class="math inline">\(O(N)\)</span> total for monotonic loads!).</li>
+<li>Fast path for same-as-last time: <code>if (!_time_ranges.empty() &amp;&amp; time == _time_ranges.rbegin()-&gt;first)</code> extends <code>_time_ranges.rbegin()-&gt;second.second</code> in <span class="math inline">\(O(1)\)</span> with zero tree traversal.</li>
+<li>Non-monotonic path: keep a single <code>_time_ranges.find(time)</code> iterator instead of repeating lookups.</li>
+</ul></li>
+<li><strong>Expected impact:</strong> Drops <code>BM_RaggedAnalog_AppendMonotonic</code>, <code>BM_RaggedStorage_AppendMonotonic</code>, and <code>BM_PointData_AddMonotonic</code> from <code>NlgN</code> to <code>N</code> (and enables tightening their ceilings in <code>benchmark/check_complexity.py</code> to <code>"N"</code>).</li>
+</ul>
+</section>
+<section id="monotonic-tail-check-in-owningdigitaleventstorageaddevent" class="level3">
+<h3 class="anchored" data-anchor-id="monotonic-tail-check-in-owningdigitaleventstorageaddevent">2. Monotonic Tail Check in <code>OwningDigitalEventStorage::addEvent</code></h3>
+<ul>
+<li><strong>Location:</strong> <code>src/DataObjects/DigitalTimeSeries/storage/OwningDigitalEventStorage.cpp</code> (<code>addEvent</code>)</li>
+<li><strong>Current behavior:</strong> Calls <code>std::ranges::lower_bound(_events, time)</code> (<span class="math inline">\(O(\log N)\)</span>) on every single insert, even when loading events in strictly ascending timestamp order.</li>
+<li><strong>Proposed optimization:</strong> Check <code>if (_events.empty() || time &gt; _events.back())</code> first to append directly in <span class="math inline">\(O(1)\)</span> without binary search.</li>
+</ul>
+</section>
+<section id="entity_to_index-stdunordered_map-overhead-on-ragged-event-bulk-inserts" class="level3">
+<h3 class="anchored" data-anchor-id="entity_to_index-stdunordered_map-overhead-on-ragged-event-bulk-inserts">3. <code>_entity_to_index</code> (<code>std::unordered_map</code>) Overhead on Ragged &amp; Event Bulk Inserts</h3>
+<ul>
+<li><strong>Locations:</strong>
+<ul>
+<li><code>OwningRaggedStorage::_entity_to_index</code> (<code>std::unordered_map&lt;EntityId, size_t&gt;</code>)</li>
+<li><code>OwningDigitalEventStorage::_entity_id_to_index</code> (<code>std::unordered_map&lt;EntityId, size_t&gt;</code>)</li>
+<li><code>OwningDigitalIntervalStorage::_entity_id_to_index</code></li>
+</ul></li>
+<li><strong>Finding:</strong> Accounted for <strong>~77% of total insert time</strong> in <code>BM_RaggedStorage_AppendMonotonic</code> (~13.1 ms of 17.0 ms for 16,384 unique <code>EntityId</code>s) due to 1 heap node allocation per element + bucket rehashes.</li>
+<li><strong>Options to explore:</strong>
+<ol type="1">
+<li><strong>Lazy index construction:</strong> Build <code>_entity_to_index</code> on demand on the first <code>getByEntityId</code> / <code>removeByEntityId</code> lookup (most load/plot/transform workflows only iterate sequentially or query by time and never look up by <code>EntityId</code>).</li>
+<li><strong>Flat / open-addressed hash map</strong> (e.g.&nbsp;<code>absl::flat_hash_map</code> or <code>ankerl::unordered_dense::map</code>) to eliminate per-entry node allocations while keeping eager <span class="math inline">\(O(1)\)</span> lookups.</li>
+</ol></li>
+</ul>
+</section>
+<section id="observerdatanotifyobservers-map-copy-overhead" class="level3">
+<h3 class="anchored" data-anchor-id="observerdatanotifyobservers-map-copy-overhead">4. <code>ObserverData::notifyObservers</code> Map Copy Overhead</h3>
+<ul>
+<li><strong>Location:</strong> <code>src/Observer/Observer_Data.cpp</code> (<code>ObserverData::notifyObservers</code>)</li>
+<li><strong>Finding:</strong> <code>BM_ObserverData_NotifyFanOut</code> scales cleanly as <span class="math inline">\(O(N)\)</span> (<code>234.69 N</code>, 2.5% RMS), but the constant factor (~235 ns per empty callback) is dominated by copying the entire <code>std::map&lt;CallbackID, std::function&lt;void()&gt;&gt;</code> (allocating <span class="math inline">\(N\)</span> tree nodes on every notification for re-entrancy safety).</li>
+<li><strong>Proposed optimization:</strong> Store observers in a flat <code>std::vector&lt;std::pair&lt;CallbackID, std::function&lt;void()&gt;&gt;&gt;</code> — still <span class="math inline">\(O(N)\)</span>, still copy-safe for re-entrancy, with 1 contiguous snapshot allocation instead of <span class="math inline">\(N\)</span> tree-node allocations (~5–10× lower constant factor).</li>
+</ul>
+</section>
+<section id="quadtree-1d-degeneracy-at-max_depth-8-event-traces-dense-raster-rows" class="level3">
+<h3 class="anchored" data-anchor-id="quadtree-1d-degeneracy-at-max_depth-8-event-traces-dense-raster-rows">5. <code>QuadTree</code> 1D Degeneracy at <code>MAX_DEPTH = 8</code> (Event Traces / Dense Raster Rows)</h3>
+<ul>
+<li><strong>Location:</strong> <code>src/SpatialIndex/QuadTree.hpp</code> (<code>MAX_DEPTH = 8</code>, <code>MAX_POINTS_PER_NODE = 16</code>)</li>
+<li><strong>Finding:</strong> Accidentally discovered when a 1D-collinear point generator caused <code>BM_QuadTree_RangeQuery</code> to degrade from <span class="math inline">\(O(N \log N)\)</span> to <strong><span class="math inline">\(O(N^2)\)</span></strong> once <span class="math inline">\(N &gt; 4{,}096\)</span>.</li>
+<li><strong>Why it matters for real plots:</strong> In <code>SceneBuilder::addGlyphs()</code> for a single event trace (or dense raster row), all events lie on a 1D horizontal line (<span class="math inline">\(y = \text{const}\)</span>). At <code>MAX_DEPTH = 8</code>, a 1D line only intersects <span class="math inline">\(2^8 = 256\)</span> leaf cells, so any single trace with <span class="math inline">\(&gt; 256 \times 16 = 4{,}096\)</span> events overflows <code>MAX_DEPTH</code> and turns hit-test queries linear in the leaf bucket size (<span class="math inline">\(O(N / 256)\)</span> per query).</li>
+<li><strong>Options to explore:</strong>
+<ol type="1">
+<li>Increase <code>MAX_DEPTH</code> (e.g.&nbsp;<code>12</code>–<code>16</code>) or make it configurable per <code>QuadTree</code> instance.</li>
+<li>Use <code>KdTree</code> / <code>RTree</code> (median splits never degenerate on 1D lines) or sorted-X binary search for 1D time-series event tracks.</li>
+</ol></li>
+</ul>
+</section>
+<section id="raggedtimeseriesr-deep-copies-instead-of-moving-from-rvalue-containers" class="level3">
+<h3 class="anchored" data-anchor-id="raggedtimeseriesr-deep-copies-instead-of-moving-from-rvalue-containers">6. <code>RaggedTimeSeries(R &amp;&amp;)</code> Deep-Copies Instead of Moving From Rvalue Containers</h3>
+<ul>
+<li><p><strong>Location:</strong> <code>src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp</code> (lines 147–160, called e.g.&nbsp;by <code>CSVLoader::loadLineDataCSV</code>)</p></li>
+<li><p><strong>Current behavior:</strong></p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;&amp;</span> <span class="op">[</span>time<span class="op">,</span> data<span class="op">]:</span> time_data_pairs<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">constexpr</span> <span class="op">(</span><span class="bu">std::</span>is_rvalue_reference_v<span class="op">&lt;</span><span class="kw">decltype</span><span class="op">(</span>data<span class="op">)&gt;)</span> <span class="op">{</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>        addAtTime<span class="op">(</span>time<span class="op">,</span> <span class="bu">std::</span>forward<span class="op">&lt;</span><span class="kw">decltype</span><span class="op">(</span>data<span class="op">)&gt;(</span>data<span class="op">),</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        addAtTime<span class="op">(</span>time<span class="op">,</span> data<span class="op">,</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Even when <code>time_data_pairs</code> is an rvalue <code>std::vector&lt;std::pair&lt;TimeFrameIndex, Line2D&gt;&gt; &amp;&amp;</code>, <code>std::vector::begin()</code> yields an <strong>lvalue</strong> <code>pair &amp;</code>, so <code>std::is_rvalue_reference_v&lt;decltype(data)&gt;</code> is always <code>false</code>. Every <code>Line2D</code> / <code>Mask2D</code> inner vector is deep-copied instead of moved.</p></li>
+<li><p><strong>Proposed fix:</strong> Check <code>if constexpr (!std::is_lvalue_reference_v&lt;R&gt; &amp;&amp; !std::is_const_v&lt;std::remove_reference_t&lt;decltype(data)&gt;&gt;)</code> and pass <code>std::move(data)</code> (for owning rvalue containers), or accept <code>std::views::as_rvalue</code>.</p></li>
+</ul>
+</section>
+<section id="analog_time_series_csvload-missing-stdmove-per-row-stdstringstream-allocations" class="level3">
+<h3 class="anchored" data-anchor-id="analog_time_series_csvload-missing-stdmove-per-row-stdstringstream-allocations">7. <code>Analog_Time_Series_CSV::load</code> Missing <code>std::move</code> &amp; Per-Row <code>std::stringstream</code> Allocations</h3>
+<ul>
+<li><strong>Location:</strong> <code>src/IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp</code> (lines 63–100)</li>
+<li><strong>Current behavior:</strong>
+<ol type="1">
+<li>Allocates a fresh <code>std::stringstream ss(line)</code> and <code>std::vector&lt;std::string&gt; row</code> on <strong>every CSV row</strong> (~3+ heap allocations per row).</li>
+<li>Line 100 calls <code>std::make_shared&lt;AnalogTimeSeries&gt;(data_values, time_values)</code> <strong>without <code>std::move</code></strong>, deep-copying both vectors (12 B/sample wasted at the end of every CSV load).</li>
+</ol></li>
+<li><strong>Proposed fix:</strong> <code>std::move(data_values), std::move(time_values)</code> on line 100, and replace per-row <code>std::stringstream</code> + <code>std::vector&lt;std::string&gt;</code> with <code>std::string_view</code> splitting + <code>std::from_chars</code> (0 heap allocations per row). Same <code>std::stringstream</code> pattern appears across <code>Point_Data_CSV.cpp</code>, <code>Digital_Event_Series_CSV.cpp</code>, <code>Digital_Interval_Series_CSV.cpp</code>, and <code>Tensor_Data_CSV.cpp</code>.</li>
+</ul>
+</section>
+<section id="triple-container-bounce-in-csvloader-dataobject-construction" class="level3">
+<h3 class="anchored" data-anchor-id="triple-container-bounce-in-csvloader-dataobject-construction">8. Triple-Container Bounce in <code>CSVLoader</code> → <code>DataObject</code> Construction</h3>
+<ul>
+<li><strong>Locations:</strong>
+<ul>
+<li><code>src/IO/formats/CSV/points/Point_Data_CSV.cpp</code> + <code>src/IO/formats/CSV/CSVLoader.cpp</code> (<code>loadPointDataCSV</code>)</li>
+<li><code>src/IO/formats/CSV/mask/Mask_Data_CSV.cpp</code> + <code>src/IO/formats/CSV/CSVLoader.cpp</code> (<code>loadMaskDataCSV</code>)</li>
+</ul></li>
+<li><strong>Current behavior:</strong> <code>Point_Data_CSV::load</code> reads into a <code>std::vector</code>, copies every point into a <code>std::map&lt;TimeFrameIndex, Point2D&lt;float&gt;&gt;</code> (1 heap tree node per point), passes that <code>std::map</code> into <code>PointData(point_map)</code> (building a second <code>_time_ranges</code> map + flat vectors), and then <code>DataManager::setData</code> runs <code>rebuildAllEntityIds()</code>. <code>Mask_Data_CSV::load</code> similarly returns <code>std::map&lt;TimeFrameIndex, std::vector&lt;Mask2D&gt;&gt;</code>, allocating a map node + inner vector per frame before <code>MaskData</code> copies every <code>Mask2D</code>.</li>
+<li><strong>Proposed fix:</strong> Return flat <code>std::vector&lt;std::pair&lt;TimeFrameIndex, T&gt;&gt;</code> directly from CSV loaders and move-construct <code>PointData</code> / <code>MaskData</code> from it (once #6 is fixed).</li>
+</ul>
+</section>
+<section id="raggedtimeseriesmovebyentityids-deep-copies-payloads-twice" class="level3">
+<h3 class="anchored" data-anchor-id="raggedtimeseriesmovebyentityids-deep-copies-payloads-twice">9. <code>RaggedTimeSeries::moveByEntityIds</code> Deep-Copies Payloads Twice</h3>
+<ul>
+<li><strong>Location:</strong> <code>src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp</code> (lines 523–548)</li>
+<li><strong>Current behavior:</strong> Copies every matching <code>TData</code> (<code>Line2D</code> / <code>Mask2D</code>) out of <code>_storage.getData(i)</code> into an unreserved temporary <code>to_move</code> vector, then passes <code>to_move</code> by lvalue reference to <code>target._appendPreservedEntries(to_move, ...)</code> which copies every <code>TData</code> a <strong>second</strong> time before erasing from source.</li>
+<li><strong>Proposed fix:</strong> Pre-reserve <code>to_move</code>, move <code>TData</code> out of owning storage (since those indices are immediately erased via <code>removeByEntityIds</code>), and accept <code>to_move</code> by rvalue / move elements inside <code>_appendPreservedEntries</code>.</li>
+</ul>
 
 
+</section>
 </section>
 
 </main> <!-- /main -->

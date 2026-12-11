@@ -447,11 +447,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1V2PipelineResult.html">V2PipelineResult</a></td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1DataManagerPipelineExecutor.html#function-execute">execute</a></strong>(const <a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.html#using-v2pipelineprogresscallback">V2PipelineProgressCallback</a> &amp; progress_callback =[nullptr])<br>Execute the loaded pipeline.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1DataManagerPipelineExecutor.html#function-execute">execute</a></strong>(<a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.html#using-v2pipelineprogresscallback">V2PipelineProgressCallback</a> const &amp; progress_callback =[nullptr])<br>Execute the loaded pipeline.</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1V2StepResult.html">V2StepResult</a></td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1DataManagerPipelineExecutor.html#function-executestep">executeStep</a></strong>(size_t step_index, const std::function&lt; void(int)&gt; &amp; progress_callback =[nullptr])<br>Execute a single step by index.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1DataManagerPipelineExecutor.html#function-executestep">executeStep</a></strong>(size_t step_index, std::function&lt; void(int)&gt; const &amp; progress_callback =[nullptr])<br>Execute a single step by index.</td>
 </tr>
 <tr class="even">
 <td>std::vector&lt; std::string &gt;</td>
@@ -559,7 +559,7 @@ explicit DataManagerPipelineExecutor(
 <section id="function-execute" class="level3">
 <h3 class="anchored" data-anchor-id="function-execute">function execute</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>V2PipelineResult execute<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> V2PipelineProgressCallback <span class="op">&amp;</span> progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    V2PipelineProgressCallback <span class="at">const</span> <span class="op">&amp;</span> progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute the loaded pipeline.</p>
 <p><strong>Parameters</strong>:</p>
@@ -583,7 +583,7 @@ explicit DataManagerPipelineExecutor(
 <h3 class="anchored" data-anchor-id="function-executestep">function executeStep</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>V2StepResult executeStep<span class="op">(</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> step_index<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="dt">void</span><span class="op">(</span><span class="dt">int</span><span class="op">)&gt;</span> <span class="op">&amp;</span> progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="dt">void</span><span class="op">(</span><span class="dt">int</span><span class="op">)&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute a single step by index.</p>
 <p><strong>Parameters</strong>:</p>
@@ -700,7 +700,7 @@ explicit DataManagerPipelineExecutor(
 <li>steps_[prev_step].step_id (temporary storage key convention).</li>
 </ul>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:03 +0000</p>
 
 
 </section>

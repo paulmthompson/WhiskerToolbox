@@ -1179,7 +1179,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>template &lt;typename Params &gt; <br>Params</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.html#function-applybindings">applyBindings</a></strong>(Params const &amp; base_params, std::map&lt; std::string, std::string &gt; const &amp; bindings, <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1PipelineValueStore.html">PipelineValueStore</a> const &amp; store)</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.html#function-applybindings">applyBindings</a></strong>(Params const &amp; base_params, std::map&lt; std::string, std::string &gt; const &amp; bindings, <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1PipelineValueStore.html">PipelineValueStore</a> const &amp; store)<br>Apply value store bindings to parameters using reflect-cpp.</td>
 </tr>
 <tr class="even">
 <td>template &lt;typename Params &gt; <br>std::optional&lt; Params &gt;</td>
@@ -1543,9 +1543,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="using-bindingapplicatorfn" class="level3">
 <h3 class="anchored" data-anchor-id="using-bindingapplicatorfn">using BindingApplicatorFn</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Neuralyzer<span class="op">::</span>Transforms<span class="op">::</span>V2<span class="op">::</span>BindingApplicatorFn <span class="op">=</span>  <span class="bu">std::</span>function<span class="op">&lt;</span><span class="bu">std::</span>any<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span><span class="op">&amp;</span> base_params<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>string<span class="op">&gt;</span> <span class="at">const</span><span class="op">&amp;</span> bindings<span class="op">,</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    PipelineValueStore <span class="at">const</span><span class="op">&amp;</span> store<span class="op">)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> base_params<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>map<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>string<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> bindings<span class="op">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>        PipelineValueStore <span class="at">const</span> <span class="op">&amp;</span> store<span class="op">)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Type-erased binding applicator function signature.</p>
 <p>Takes type-erased parameters (std::any), applies bindings, returns modified params.</p>
 </section>
@@ -2416,6 +2416,7 @@ std::vector&lt; DataInfo &gt; load_data_from_json_config_v2(
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb58"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb58-1"><a href="#cb58-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>type_index<span class="op">,</span> BindingApplicatorFn <span class="op">&gt;</span> <span class="op">&amp;</span> getBindingApplicatorRegistry<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Registry for binding applicators by parameter type.</p>
 <p>Each parameter type registers an applicator function during transform registration. This enables type-erased binding application in pipeline runtime.</p>
+<p>For typed <code>[applyBindings](/api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.md#function-applybindings)&lt;Params&gt;</code>, <code>[tryApplyBindings](/api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2.md#function-tryapplybindings)&lt;Params&gt;</code>, and <code>[RegisterBindingApplicator](/api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1RegisterBindingApplicator.md)&lt;Params&gt;</code>, include <a href="../../api_generated/Files/ParameterBindingRegistration_8hpp.html#file-parameterbindingregistration.hpp">ParameterBindingRegistration.hpp</a>.</p>
 </section>
 <section id="function-applybindingserased" class="level3">
 <h3 class="anchored" data-anchor-id="function-applybindingserased">function applyBindingsErased</h3>
@@ -2479,6 +2480,23 @@ std::vector&lt; DataInfo &gt; load_data_from_json_config_v2(
 <span id="cb62-4"><a href="#cb62-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> bindings<span class="op">,</span></span>
 <span id="cb62-5"><a href="#cb62-5" aria-hidden="true" tabindex="-1"></a>    PipelineValueStore <span class="at">const</span> <span class="op">&amp;</span> store</span>
 <span id="cb62-6"><a href="#cb62-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Apply value store bindings to parameters using reflect-cpp.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>base_params</strong> The base parameters to modify</li>
+<li><strong>bindings</strong> Map from param field names to store keys</li>
+<li><strong>store</strong> The value store containing bound values</li>
+</ul>
+<p><strong>Exceptions</strong>:</p>
+<ul>
+<li><strong>std::runtime_error</strong> if a binding key is not found in store or JSON manipulation fails</li>
+</ul>
+<p><strong>Template Parameters</strong>:</p>
+<ul>
+<li><strong>Params</strong> Parameter type (must be reflect-cpp serializable)</li>
+</ul>
+<p><strong>Return</strong>: Parameters with bound values applied</p>
+<p>Bindings map parameter field names to value store keys. Uses JSON as the interchange format for type-safe conversion.</p>
 </section>
 <section id="function-tryapplybindings" class="level3">
 <h3 class="anchored" data-anchor-id="function-tryapplybindings">function tryApplyBindings</h3>
@@ -2788,7 +2806,7 @@ std::vector&lt; DataInfo &gt; load_data_from_json_config_v2(
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb85"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_element_type_v<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True when the container supports element-level transform pipelines (has elements()).</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:03 +0000</p>
 
 
 </section>

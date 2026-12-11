@@ -113,6 +113,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   }
 }</script>
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 <link rel="stylesheet" href="../../styles.css">
 </head>
@@ -1506,14 +1535,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#quick-start" id="toc-quick-start" class="nav-link active" data-scroll-target="#quick-start">Quick Start</a></li>
   <li><a href="#architecture" id="toc-architecture" class="nav-link" data-scroll-target="#architecture">Architecture</a>
   <ul class="collapse">
-  <li><a href="#cmake-infrastructure" id="toc-cmake-infrastructure" class="nav-link" data-scroll-target="#cmake-infrastructure">CMake Infrastructure</a></li>
-  <li><a href="#test-data-fixtures" id="toc-test-data-fixtures" class="nav-link" data-scroll-target="#test-data-fixtures">Test Data Fixtures</a></li>
+  <li><a href="#layer-1-deterministic-allocation-transfer-contracts-benchmarkcontracts" id="toc-layer-1-deterministic-allocation-transfer-contracts-benchmarkcontracts" class="nav-link" data-scroll-target="#layer-1-deterministic-allocation-transfer-contracts-benchmarkcontracts">Layer 1: Deterministic Allocation &amp; Transfer Contracts (<code>benchmark/contracts/</code>)</a></li>
+  <li><a href="#layer-2-fast-asymptotic-scaling-benchmarks-benchmarkscaling" id="toc-layer-2-fast-asymptotic-scaling-benchmarks-benchmarkscaling" class="nav-link" data-scroll-target="#layer-2-fast-asymptotic-scaling-benchmarks-benchmarkscaling">Layer 2: Fast Asymptotic Scaling Benchmarks (<code>benchmark/scaling/</code>)</a></li>
   </ul></li>
-  <li><a href="#creating-new-benchmarks" id="toc-creating-new-benchmarks" class="nav-link" data-scroll-target="#creating-new-benchmarks">Creating New Benchmarks</a>
+  <li><a href="#creating-new-contracts-scaling-benchmarks" id="toc-creating-new-contracts-scaling-benchmarks" class="nav-link" data-scroll-target="#creating-new-contracts-scaling-benchmarks">Creating New Contracts &amp; Scaling Benchmarks</a>
   <ul class="collapse">
-  <li><a href="#create-benchmark-source-file" id="toc-create-benchmark-source-file" class="nav-link" data-scroll-target="#create-benchmark-source-file">1. Create Benchmark Source File</a></li>
-  <li><a href="#register-in-cmake" id="toc-register-in-cmake" class="nav-link" data-scroll-target="#register-in-cmake">2. Register in CMake</a></li>
-  <li><a href="#build-and-run" id="toc-build-and-run" class="nav-link" data-scroll-target="#build-and-run">3. Build and Run</a></li>
+  <li><a href="#add-an-allocation-copy-contract-benchmarkcontracts" id="toc-add-an-allocation-copy-contract-benchmarkcontracts" class="nav-link" data-scroll-target="#add-an-allocation-copy-contract-benchmarkcontracts">1. Add an Allocation / Copy Contract (<code>benchmark/contracts/</code>)</a></li>
+  <li><a href="#add-a-google-benchmark-scaling-check-benchmarkscaling" id="toc-add-a-google-benchmark-scaling-check-benchmarkscaling" class="nav-link" data-scroll-target="#add-a-google-benchmark-scaling-check-benchmarkscaling">2. Add a Google Benchmark Scaling Check (<code>benchmark/scaling/</code>)</a></li>
   </ul></li>
   <li><a href="#google-benchmark-features" id="toc-google-benchmark-features" class="nav-link" data-scroll-target="#google-benchmark-features">Google Benchmark Features</a>
   <ul class="collapse">
@@ -1585,135 +1613,83 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>This document describes the local benchmarking infrastructure for Neuralyzer, including how to create benchmarks, run them outside the normal test suite, and analyze performance using profiling tools.</p>
+<p>This document describes the Performance &amp; Complexity Regression Suite (<code>ENABLE_BENCHMARK=ON</code>) for WhiskerToolbox, designed to catch accidental <span class="math inline">\(O(N) \to O(N^2)\)</span> memory, copy, and CPU regressions in under 10 seconds locally without fragile absolute wall-clock thresholds.</p>
 <section id="quick-start" class="level2">
 <h2 class="anchored" data-anchor-id="quick-start">Quick Start</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Configure and build the local benchmark preset</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Heaptrack regression guard (pass/fail, not CTest)</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> record_benchmark_baselines</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> check_benchmark_regressions</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Optional: Google Benchmark JSON (stress executables are excluded)</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_benchmarks</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Manual ScatterPlot stress run</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="ex">./out/build/Clang/Release/benchmark/benchmark_ScatterPlotView</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Manual DataViewer allocation probe (defaults: 1ch, scroll-by-1)</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="ex">./out/build/Clang/Release/benchmark/benchmark_DataViewerView</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Benchmarks are intentionally not registered as CTest tests. A normal command such as <code>ctest --preset my-clang-release</code> runs correctness tests only.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Configure with benchmarks enabled (already ON in my-clang-release)</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release <span class="at">-DENABLE_BENCHMARK</span><span class="op">=</span>ON</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Layer 1: Deterministic allocation &amp; copy contracts (Catch2 / CTest, &lt; 1s)</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> benchmark_contracts</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> my-clang-release <span class="at">-R</span> <span class="st">"benchmark_contracts"</span> <span class="at">--output-on-failure</span> <span class="at">-V</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Layer 2: Fast asymptotic scaling benchmarks + Big-O verification (&lt; 10s)</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_complexity_benchmarks</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Or run the Google Benchmark binary directly for console inspection</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./out/build/Clang/Release/benchmark/benchmark_scaling</span> <span class="at">--benchmark_min_time</span><span class="op">=</span>0.05s</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="architecture" class="level2">
 <h2 class="anchored" data-anchor-id="architecture">Architecture</h2>
-<section id="cmake-infrastructure" class="level3">
-<h3 class="anchored" data-anchor-id="cmake-infrastructure">CMake Infrastructure</h3>
-<p>The benchmarking system is built on <code>cmake/BenchmarkUtils.cmake</code>, which provides:</p>
+<p>The suite under <code>benchmark/</code> is split into two complementary layers:</p>
+<section id="layer-1-deterministic-allocation-transfer-contracts-benchmarkcontracts" class="level3">
+<h3 class="anchored" data-anchor-id="layer-1-deterministic-allocation-transfer-contracts-benchmarkcontracts">Layer 1: Deterministic Allocation &amp; Transfer Contracts (<code>benchmark/contracts/</code>)</h3>
 <ul>
-<li><code>add_selective_benchmark()</code> - Create individual benchmark executables and register them with the local benchmark runner</li>
-<li><code>configure_benchmark_for_profiling()</code> - Add profiling tool support</li>
-<li><code>add_benchmark_suite_target()</code> - Create the <code>run_benchmarks</code> target that runs enabled benchmarks and writes JSON results</li>
-<li><code>print_benchmark_summary()</code> - Display configuration summary</li>
+<li>Built into <code>benchmark_contracts</code> (Catch2, registered with CTest) linking <code>benchmark/common/AllocationHooks.cpp</code>.</li>
+<li>Uses <code>wt_benchmark::ScopedAllocationCounter</code> (thread-local <code>operator new</code> hook, automatically disabled under AddressSanitizer) and <code>wt_benchmark::CountedValue</code> (copy/move counter, works everywhere).</li>
+<li>Contains <strong>zero wall-clock assertions</strong>, so results are 100% deterministic across hardware and CI runners.</li>
+<li>Enforces three complementary kinds of deterministic contracts:
+<ol type="1">
+<li><strong>Asymptotic scaling ratios (<span class="math inline">\(N \to 10N\)</span>):</strong> Catches quadratic reallocation bugs (e.g.&nbsp;<code>vector::reserve(size() + count)</code>).</li>
+<li><strong>Zero-allocation steady-state contracts (<code>alloc_count == 0</code>):</strong> Locks down hot read/query/lazy-range paths (<code>AnalogTimeSeries::getAnalogTimeSeries</code>, <code>OwningRaggedStorage::getTimeRange</code>, <code>PointData::getAtTime</code>, <code>QuadTree::queryPointers</code>, <code>TimeSeriesMapper::mapEvents</code>) so they never accidentally introduce per-call heap allocations.</li>
+<li><strong>Per-element &amp; fixed-output byte ceilings:</strong> Catches constant-factor memory regressions (such as an accidental 2× full-buffer copy or <code>double</code> intermediate) that ratio-only checks miss — e.g.&nbsp;<code>BinaryAnalog::load</code> (<span class="math inline">\(\le 10\text{ B/sample}\)</span>), <code>AnalogTimeSeries</code> move-construction (<span class="math inline">\(&lt; 4\text{ KB}\)</span>), <code>GatherResult</code> views (<span class="math inline">\(&lt; 2\text{ KB/trial}\)</span>), and <code>decimatePolyLineBatchMinMax</code> (<span class="math inline">\(&lt; 32\text{ KB}\)</span> for 512 buckets).</li>
+</ol></li>
 </ul>
-<p>Each benchmark can be individually enabled/disabled via CMake options:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Disable a specific benchmark</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release <span class="at">-DBENCHMARK_SCATTERPLOTVIEW</span><span class="op">=</span>OFF</span>
+</section>
+<section id="layer-2-fast-asymptotic-scaling-benchmarks-benchmarkscaling" class="level3">
+<h3 class="anchored" data-anchor-id="layer-2-fast-asymptotic-scaling-benchmarks-benchmarkscaling">Layer 2: Fast Asymptotic Scaling Benchmarks (<code>benchmark/scaling/</code>)</h3>
+<ul>
+<li>Built into <code>benchmark_scaling</code> using Google Benchmark (<code>v1.9.4</code> via <code>FetchContent</code>).</li>
+<li>Every benchmark sweeps <code>RangeMultiplier(4)-&gt;Range(64, 16384)-&gt;Complexity()</code> and calls <code>state.SetComplexityN(n)</code>.</li>
+<li><code>benchmark/check_complexity.py</code> parses <code>--benchmark_out=scaling_results.json</code> and verifies each benchmark’s fitted Big-O class stays within its allowed ceiling (default <code>NlgN</code>), catching CPU-only <span class="math inline">\(O(N^2)\)</span> regressions such as expensive per-insert <code>assert()</code> scans.</li>
+</ul>
+</section>
+</section>
+<section id="creating-new-contracts-scaling-benchmarks" class="level2">
+<h2 class="anchored" data-anchor-id="creating-new-contracts-scaling-benchmarks">Creating New Contracts &amp; Scaling Benchmarks</h2>
+<section id="add-an-allocation-copy-contract-benchmarkcontracts" class="level3">
+<h3 class="anchored" data-anchor-id="add-an-allocation-copy-contract-benchmarkcontracts">1. Add an Allocation / Copy Contract (<code>benchmark/contracts/</code>)</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"common/AllocationCounter.hpp"</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_test_macros.hpp&gt;</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Only build specific benchmarks</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release <span class="at">-DBENCHMARK_SCATTERPLOT</span><span class="op">=</span>ON <span class="at">-DBENCHMARK_OTHER</span><span class="op">=</span>OFF</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"MyContainer::append scales O(N) in bytes"</span><span class="op">,</span> <span class="st">"[contracts][MyContainer]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">constexpr</span> <span class="op">(!</span>wt_benchmark<span class="op">::</span>kAllocationCountingSupported<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>        SKIP<span class="op">(</span><span class="st">"Allocation hooks disabled under AddressSanitizer"</span><span class="op">);</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> small <span class="op">=</span> wt_benchmark<span class="op">::</span>measureAllocations<span class="op">([&amp;]</span> <span class="op">{</span> <span class="cf">return</span> build<span class="op">(</span><span class="dv">500</span><span class="op">);</span> <span class="op">});</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> large <span class="op">=</span> wt_benchmark<span class="op">::</span>measureAllocations<span class="op">([&amp;]</span> <span class="op">{</span> <span class="cf">return</span> build<span class="op">(</span><span class="dv">5000</span><span class="op">);</span> <span class="op">});</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> <span class="at">const</span> ratio <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>large<span class="op">.</span>bytes_allocated<span class="op">)</span> <span class="op">/</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>                         <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>small<span class="op">.</span>bytes_allocated<span class="op">);</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    CHECK<span class="op">(</span>ratio <span class="op">&lt;=</span> <span class="fl">16.0</span><span class="op">);</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="test-data-fixtures" class="level3">
-<h3 class="anchored" data-anchor-id="test-data-fixtures">Test Data Fixtures</h3>
-<p><code>benchmark/fixtures/BenchmarkFixtures.hpp</code> provides fixtures for generating realistic test data:</p>
-<ul>
-<li><code>MaskDataFixture</code> - Generate MaskData with configurable properties</li>
-<li><code>LineDataFixture</code> - Generate LineData for curve/line benchmarks</li>
-<li><code>PointDataFixture</code> - Generate PointData for point-based benchmarks</li>
-</ul>
-<p>Presets are available for common scenarios: - <code>Presets::SmallMaskData()</code> - Quick iteration (10 frames) - <code>Presets::MediumMaskData()</code> - Realistic testing (100 frames) - <code>Presets::LargeMaskData()</code> - Stress testing (1000 frames) - <code>Presets::SparseMaskData()</code> - Few masks, large time gaps - <code>Presets::DenseMaskData()</code> - Many small masks per frame</p>
-<p>Example usage:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"fixtures/BenchmarkFixtures.hpp"</span></span>
+<section id="add-a-google-benchmark-scaling-check-benchmarkscaling" class="level3">
+<h3 class="anchored" data-anchor-id="add-a-google-benchmark-scaling-check-benchmarkscaling">2. Add a Google Benchmark Scaling Check (<code>benchmark/scaling/</code>)</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;benchmark/benchmark.h&gt;</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyBenchmark<span class="op">,</span> TestCase<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> fixture <span class="op">=</span> MaskDataFixture<span class="op">(</span>Presets<span class="op">::</span>MediumMaskData<span class="op">());</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> mask_data <span class="op">=</span> fixture<span class="op">.</span>generate<span class="op">();</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Benchmark code here</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-</section>
-<section id="creating-new-benchmarks" class="level2">
-<h2 class="anchored" data-anchor-id="creating-new-benchmarks">Creating New Benchmarks</h2>
-<section id="create-benchmark-source-file" class="level3">
-<h3 class="anchored" data-anchor-id="create-benchmark-source-file">1. Create Benchmark Source File</h3>
-<p>Create <code>benchmark/MyFeature.benchmark.cpp</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"fixtures/BenchmarkFixtures.hpp"</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;benchmark/benchmark.h&gt;</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Simple function benchmark</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">void</span> BM_MyFunction<span class="op">(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Setup</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> data <span class="op">=</span> setupTestData<span class="op">();</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> myFunction<span class="op">(</span>data<span class="op">);</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyFunction<span class="op">);</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="co">// Fixture-based benchmark</span></span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> MyFeatureBenchmark <span class="op">:</span> <span class="kw">public</span> benchmark<span class="op">::</span>Fixture <span class="op">{</span></span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> SetUp<span class="op">(</span>benchmark<span class="op">::</span>State <span class="at">const</span><span class="op">&amp;</span> state<span class="op">)</span> <span class="kw">override</span> <span class="op">{</span></span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Generate test data once</span></span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>        <span class="va">test_data_</span> <span class="op">=</span> generateData<span class="op">();</span></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="kw">protected</span><span class="op">:</span></span>
-<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>DataType<span class="op">&gt;</span> <span class="va">test_data_</span><span class="op">;</span></span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyFeatureBenchmark<span class="op">,</span> TestCase<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> process<span class="op">(</span><span class="va">test_data_</span><span class="op">);</span></span>
-<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
-<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a>BENCHMARK_MAIN<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="register-in-cmake" class="level3">
-<h3 class="anchored" data-anchor-id="register-in-cmake">2. Register in CMake</h3>
-<p>Add to <code>benchmark/CMakeLists.txt</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cmake code-with-copy"><code class="sourceCode cmake"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">add_selective_benchmark</span>(</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    NAME MyFeature</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    SOURCES </span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>        MyFeature.benchmark.cpp</span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="dv">LINK_LIBRARIES</span> </span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>        DataManager</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>        MyFeatureLib</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    DEFAULT <span class="ot">ON</span></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Optional: Enable profiling support</span></span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span>(<span class="ot">TARGET</span> <span class="bn">benchmark_MyFeature</span>)</span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="fu">configure_benchmark_for_profiling</span>(</span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>        TARGET benchmark_MyFeature</span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        ENABLE_PERF <span class="ot">ON</span></span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>        ENABLE_HEAPTRACK <span class="ot">ON</span></span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>        GENERATE_ASM <span class="ot">ON</span></span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    )</span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="cf">endif</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="build-and-run" class="level3">
-<h3 class="anchored" data-anchor-id="build-and-run">3. Build and Run</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> linux-clang-release</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./out/build/Clang/Release/benchmark/benchmark_MyFeature</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">void</span> BM_MyOperation<span class="op">(</span>benchmark<span class="op">::</span>State <span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> n <span class="op">=</span> state<span class="op">.</span>range<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> runOperation<span class="op">(</span>n<span class="op">);</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    state<span class="op">.</span>SetComplexityN<span class="op">(</span>n<span class="op">);</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyOperation<span class="op">)-&gt;</span>RangeMultiplier<span class="op">(</span><span class="dv">4</span><span class="op">)-&gt;</span>Range<span class="op">(</span><span class="dv">64</span><span class="op">,</span> <span class="dv">16384</span><span class="op">)-&gt;</span>Complexity<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Register the new <code>.cpp</code> in <code>benchmark/CMakeLists.txt</code> (and add an entry to <code>BENCHMARK_CEILINGS</code> in <code>benchmark/check_complexity.py</code> so every benchmark has an explicit contract).</p>
+<blockquote class="blockquote">
+<p>[!IMPORTANT] <strong>Always attach an <code>EntityRegistry</code></strong> when benchmarking <code>RaggedTimeSeries</code> (<code>PointData</code>, <code>LineData</code>, <code>MaskData</code>) or digital series via <code>setIdentityContext("bench_key", &amp;registry)</code>. Without it, all entries collide on <code>EntityId(0)</code> and hide <code>_entity_to_index</code> map growth (see <a href="../../developer/benchmark/optimization_opportunities.html">optimization_opportunities.qmd</a>).</p>
+</blockquote>
 </section>
 </section>
 <section id="google-benchmark-features" class="level2">
@@ -1721,38 +1697,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="parameterized-benchmarks" class="level3">
 <h3 class="anchored" data-anchor-id="parameterized-benchmarks">Parameterized Benchmarks</h3>
 <p>Test with different input sizes:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyFunction<span class="op">)</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">100</span><span class="op">)</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">1000</span><span class="op">)</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">10000</span><span class="op">)</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Unit<span class="op">(</span>benchmark<span class="op">::</span>kMillisecond<span class="op">);</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co">// Or use ranges</span></span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyFunction<span class="op">)</span></span>
-<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Range<span class="op">(</span><span class="dv">8</span><span class="op">,</span> <span class="dv">8</span><span class="op">&lt;&lt;</span><span class="dv">10</span><span class="op">)</span>  <span class="co">// 8 to 8192, powers of 2</span></span>
-<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>RangeMultiplier<span class="op">(</span><span class="dv">2</span><span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyFunction<span class="op">)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">100</span><span class="op">)</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">1000</span><span class="op">)</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Arg<span class="op">(</span><span class="dv">10000</span><span class="op">)</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Unit<span class="op">(</span>benchmark<span class="op">::</span>kMillisecond<span class="op">);</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co">// Or use ranges</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>BM_MyFunction<span class="op">)</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Range<span class="op">(</span><span class="dv">8</span><span class="op">,</span> <span class="dv">8</span><span class="op">&lt;&lt;</span><span class="dv">10</span><span class="op">)</span>  <span class="co">// 8 to 8192, powers of 2</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>RangeMultiplier<span class="op">(</span><span class="dv">2</span><span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="fixtures-with-parameters" class="level3">
 <h3 class="anchored" data-anchor-id="fixtures-with-parameters">Fixtures with Parameters</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyBenchmark<span class="op">,</span> TestCase<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> size <span class="op">=</span> state<span class="op">.</span>range<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Use size parameter</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>BENCHMARK_REGISTER_F<span class="op">(</span>MyBenchmark<span class="op">,</span> TestCase<span class="op">)</span></span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>DenseRange<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">4</span><span class="op">)</span>  <span class="co">// Parameters 0, 1, 2, 3, 4</span></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Unit<span class="op">(</span>benchmark<span class="op">::</span>kMicrosecond<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyBenchmark<span class="op">,</span> TestCase<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> size <span class="op">=</span> state<span class="op">.</span>range<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Use size parameter</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>BENCHMARK_REGISTER_F<span class="op">(</span>MyBenchmark<span class="op">,</span> TestCase<span class="op">)</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>DenseRange<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">4</span><span class="op">)</span>  <span class="co">// Parameters 0, 1, 2, 3, 4</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">-&gt;</span>Unit<span class="op">(</span>benchmark<span class="op">::</span>kMicrosecond<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="custom-counters" class="level3">
 <h3 class="anchored" data-anchor-id="custom-counters">Custom Counters</h3>
 <p>Track additional metrics:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> myFunction<span class="op">(</span>data<span class="op">);</span></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    state<span class="op">.</span>counters<span class="op">[</span><span class="st">"items_processed"</span><span class="op">]</span> <span class="op">=</span> data<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    state<span class="op">.</span>counters<span class="op">[</span><span class="st">"bytes_processed"</span><span class="op">]</span> <span class="op">=</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span>Item<span class="op">);</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetItemsProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> data<span class="op">.</span>size<span class="op">());</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetBytesProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span>Item<span class="op">));</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> result <span class="op">=</span> myFunction<span class="op">(</span>data<span class="op">);</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    state<span class="op">.</span>counters<span class="op">[</span><span class="st">"items_processed"</span><span class="op">]</span> <span class="op">=</span> data<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    state<span class="op">.</span>counters<span class="op">[</span><span class="st">"bytes_processed"</span><span class="op">]</span> <span class="op">=</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span>Item<span class="op">);</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetItemsProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> data<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetBytesProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> data<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> <span class="kw">sizeof</span><span class="op">(</span>Item<span class="op">));</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="performance-analysis-tools" class="level2">
@@ -1760,132 +1736,132 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="perf-cpu-profiling" class="level3">
 <h3 class="anchored" data-anchor-id="perf-cpu-profiling">1. Perf (CPU Profiling)</h3>
 <p>Profile CPU usage and generate call graphs:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Record profile data</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> record <span class="at">-g</span> ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>PanZoom</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="co"># View interactive report</span></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> report</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate flamegraph</span></span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> script <span class="kw">|</span> <span class="ex">stackcollapse-perf.pl</span> <span class="kw">|</span> <span class="ex">flamegraph.pl</span> <span class="op">&gt;</span> flame.svg</span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="co"># View specific functions</span></span>
-<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> annotate functionName</span>
-<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Show hot spots</span></span>
-<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> top</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Record profile data</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> record <span class="at">-g</span> ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>PanZoom</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># View interactive report</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> report</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate flamegraph</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> script <span class="kw">|</span> <span class="ex">stackcollapse-perf.pl</span> <span class="kw">|</span> <span class="ex">flamegraph.pl</span> <span class="op">&gt;</span> flame.svg</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="co"># View specific functions</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> annotate functionName</span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Show hot spots</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> top</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Key perf options: - <code>-g</code> - Enable call-graph (stack trace) recording - <code>-e cycles</code> - Profile CPU cycles - <code>-e cache-misses</code> - Profile cache misses - <code>--call-graph dwarf</code> - Use DWARF for more accurate call graphs</p>
 </section>
 <section id="heaptrack-memory-profiling" class="level3">
 <h3 class="anchored" data-anchor-id="heaptrack-memory-profiling">2. Heaptrack (Memory Profiling)</h3>
 <p>Analyze memory allocation patterns:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run with heaptrack</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co"># View results in GUI</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_gui</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="co"># View results in terminal</span></span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_print</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run with heaptrack</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="co"># View results in GUI</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_gui</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="co"># View results in terminal</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_print</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What heaptrack shows: - Total memory allocated - Peak memory usage - Number of allocations - Call stacks for allocations - Memory leaks - Temporary allocations</p>
 </section>
 <section id="valgrind-cachegrind-cache-analysis" class="level3">
 <h3 class="anchored" data-anchor-id="valgrind-cachegrind-cache-analysis">3. Valgrind Cachegrind (Cache Analysis)</h3>
 <p>Analyze cache behavior:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run cachegrind</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--tool</span><span class="op">=</span>cachegrind ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>PanZoom</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Visualize results</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="ex">cg_annotate</span> cachegrind.out.<span class="op">&lt;</span>pid<span class="op">&gt;</span></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Interactive visualization</span></span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="ex">kcachegrind</span> cachegrind.out.<span class="op">&lt;</span>pid<span class="op">&gt;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run cachegrind</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--tool</span><span class="op">=</span>cachegrind ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>PanZoom</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Visualize results</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="ex">cg_annotate</span> cachegrind.out.<span class="op">&lt;</span>pid<span class="op">&gt;</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Interactive visualization</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="ex">kcachegrind</span> cachegrind.out.<span class="op">&lt;</span>pid<span class="op">&gt;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Metrics provided: - L1/L2/L3 cache hits/misses - Instruction cache behavior - Data cache behavior - Branch prediction statistics</p>
 </section>
 <section id="assembly-inspection" class="level3">
 <h3 class="anchored" data-anchor-id="assembly-inspection">4. Assembly Inspection</h3>
 <p>View generated assembly for optimization:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Method 1: objdump</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">less</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Search for specific function</span></span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-A</span> 50 <span class="st">"updateProjectionOnly"</span></span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Method 2: During compilation (if GENERATE_ASM=ON)</span></span>
-<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Assembly files (.s) generated alongside object files</span></span>
-<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="fu">find</span> . <span class="at">-name</span> <span class="st">"*.s"</span> <span class="kw">|</span> <span class="fu">xargs</span> less</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Method 1: objdump</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">less</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Search for specific function</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-A</span> 50 <span class="st">"updateProjectionOnly"</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Method 2: During compilation (if GENERATE_ASM=ON)</span></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Assembly files (.s) generated alongside object files</span></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a><span class="fu">find</span> . <span class="at">-name</span> <span class="st">"*.s"</span> <span class="kw">|</span> <span class="fu">xargs</span> less</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What to look for: - Loop vectorization (SIMD instructions) - Unnecessary branches - Memory access patterns - Inlining decisions - Register usage</p>
 </section>
 <section id="time-command-quick-stats" class="level3">
 <h3 class="anchored" data-anchor-id="time-command-quick-stats">5. Time Command (Quick Stats)</h3>
 <p>Get quick overview of resource usage:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">/usr/bin/time</span> <span class="at">-v</span> ./benchmark_ScatterPlot</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Key metrics:</span></span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># - Maximum resident set size (peak memory)</span></span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="co"># - Page faults (major = disk I/O, minor = memory)</span></span>
-<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="co"># - Context switches</span></span>
-<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="co"># - CPU percentage</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">/usr/bin/time</span> <span class="at">-v</span> ./benchmark_ScatterPlot</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Key metrics:</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="co"># - Maximum resident set size (peak memory)</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="co"># - Page faults (major = disk I/O, minor = memory)</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="co"># - Context switches</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="co"># - CPU percentage</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="clang-build-time-analysis" class="level3">
 <h3 class="anchored" data-anchor-id="clang-build-time-analysis">6. Clang Build Time Analysis</h3>
 <p>If built with <code>-DENABLE_TIME_TRACE=ON</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># View compilation time breakdown</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="ex">ClangBuildAnalyzer</span> <span class="at">--all</span> build_trace build_results.bin</span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="ex">ClangBuildAnalyzer</span> <span class="at">--analyze</span> build_results.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># View compilation time breakdown</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="ex">ClangBuildAnalyzer</span> <span class="at">--all</span> build_trace build_results.bin</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">ClangBuildAnalyzer</span> <span class="at">--analyze</span> build_results.bin</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="example-workflows" class="level2">
 <h2 class="anchored" data-anchor-id="example-workflows">Example Workflows</h2>
 <section id="workflow-1-optimize-a-hot-function" class="level3">
 <h3 class="anchored" data-anchor-id="workflow-1-optimize-a-hot-function">Workflow 1: Optimize a Hot Function</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Identify hot spots</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> record <span class="at">-g</span> ./benchmark_ScatterPlot</span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> report  <span class="co"># Identify slowest function</span></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. View assembly</span></span>
-<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-A</span> 100 <span class="st">"mySlowFunction"</span></span>
-<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Check cache behavior</span></span>
-<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--tool</span><span class="op">=</span>cachegrind ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction</span>
-<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Make changes and compare</span></span>
-<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction <span class="op">&gt;</span> before.txt</span>
-<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ... make changes ...</span></span>
-<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction <span class="op">&gt;</span> after.txt</span>
-<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a><span class="ex">compare.py</span> compare before.txt after.txt  <span class="co"># From Google Benchmark tools</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Identify hot spots</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> record <span class="at">-g</span> ./benchmark_ScatterPlot</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="ex">perf</span> report  <span class="co"># Identify slowest function</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. View assembly</span></span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="ex">objdump</span> <span class="at">-d</span> <span class="at">-C</span> <span class="at">-S</span> ./benchmark_ScatterPlot <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-A</span> 100 <span class="st">"mySlowFunction"</span></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Check cache behavior</span></span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--tool</span><span class="op">=</span>cachegrind ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Make changes and compare</span></span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction <span class="op">&gt;</span> before.txt</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ... make changes ...</span></span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span>MyFunction <span class="op">&gt;</span> after.txt</span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a><span class="ex">compare.py</span> compare before.txt after.txt  <span class="co"># From Google Benchmark tools</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="workflow-2-fix-memory-issues" class="level3">
 <h3 class="anchored" data-anchor-id="workflow-2-fix-memory-issues">Workflow 2: Fix Memory Issues</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Identify allocation hot spots</span></span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. View in GUI</span></span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_gui</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Look for:</span></span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a><span class="co"># - Temporary allocations in loops</span></span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a><span class="co"># - Large peak allocations</span></span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="co"># - Memory leaks</span></span>
-<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Check for leaks with valgrind</span></span>
-<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--leak-check</span><span class="op">=</span>full ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>MyTest</span>
-<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Verify fix</span></span>
-<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
-<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare before/after total allocations and peak memory</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Identify allocation hot spots</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. View in GUI</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="ex">heaptrack_gui</span> heaptrack.benchmark_ScatterPlot.<span class="pp">*</span>.gz</span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Look for:</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="co"># - Temporary allocations in loops</span></span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a><span class="co"># - Large peak allocations</span></span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a><span class="co"># - Memory leaks</span></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Check for leaks with valgrind</span></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a><span class="fu">valgrind</span> <span class="at">--leak-check</span><span class="op">=</span>full ./benchmark_ScatterPlot <span class="at">--benchmark_filter</span><span class="op">=</span>MyTest</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Verify fix</span></span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_scatterplot_heaptrack</span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare before/after total allocations and peak memory</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="workflow-3-compare-algorithms" class="level3">
 <h3 class="anchored" data-anchor-id="workflow-3-compare-algorithms">Workflow 3: Compare Algorithms</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Benchmark different implementations</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span><span class="st">"Algorithm_v1|Algorithm_v2"</span> <span class="dt">\</span></span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">--benchmark_format</span><span class="op">=</span>json <span class="op">&gt;</span> comparison.json</span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Use benchmark tools to compare</span></span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a><span class="ex">tools/compare.py</span> benchmarks comparison.json baseline.json</span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Or export to CSV for plotting</span></span>
-<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_format</span><span class="op">=</span>csv <span class="op">&gt;</span> data.csv</span>
-<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Import into spreadsheet/plotting tool</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Benchmark different implementations</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_filter</span><span class="op">=</span><span class="st">"Algorithm_v1|Algorithm_v2"</span> <span class="dt">\</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">--benchmark_format</span><span class="op">=</span>json <span class="op">&gt;</span> comparison.json</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Use benchmark tools to compare</span></span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a><span class="ex">tools/compare.py</span> benchmarks comparison.json baseline.json</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Or export to CSV for plotting</span></span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a><span class="ex">./benchmark_ScatterPlot</span> <span class="at">--benchmark_format</span><span class="op">=</span>csv <span class="op">&gt;</span> data.csv</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Import into spreadsheet/plotting tool</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="best-practices" class="level2">
@@ -1914,33 +1890,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="code-patterns" class="level3">
 <h3 class="anchored" data-anchor-id="code-patterns">Code Patterns</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co">// ✅ Good: Setup outside loop</span></span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> SetUp<span class="op">(</span>benchmark<span class="op">::</span>State <span class="at">const</span><span class="op">&amp;</span> state<span class="op">)</span> <span class="kw">override</span> <span class="op">{</span></span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>    <span class="va">test_data_</span> <span class="op">=</span> generateExpensiveData<span class="op">();</span></span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyBench<span class="op">,</span> Test<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> process<span class="op">(</span><span class="va">test_data_</span><span class="op">);</span></span>
-<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
-<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a><span class="co">// ❌ Bad: Setup in loop</span></span>
-<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>MyBench<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb19-16"><a href="#cb19-16" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data <span class="op">=</span> generateExpensiveData<span class="op">();</span>  <span class="co">// Measured every time!</span></span>
-<span id="cb19-17"><a href="#cb19-17" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> process<span class="op">(</span>data<span class="op">);</span></span>
-<span id="cb19-18"><a href="#cb19-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb19-19"><a href="#cb19-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb19-20"><a href="#cb19-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-21"><a href="#cb19-21" aria-hidden="true" tabindex="-1"></a><span class="co">// ✅ Good: Prevent optimization</span></span>
-<span id="cb19-22"><a href="#cb19-22" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> expensiveComputation<span class="op">();</span></span>
-<span id="cb19-23"><a href="#cb19-23" aria-hidden="true" tabindex="-1"></a>benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
-<span id="cb19-24"><a href="#cb19-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-25"><a href="#cb19-25" aria-hidden="true" tabindex="-1"></a><span class="co">// ❌ Bad: Result might be optimized away</span></span>
-<span id="cb19-26"><a href="#cb19-26" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> expensiveComputation<span class="op">();</span></span>
-<span id="cb19-27"><a href="#cb19-27" aria-hidden="true" tabindex="-1"></a><span class="co">// Compiler might remove entire computation if result unused</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co">// ✅ Good: Setup outside loop</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> SetUp<span class="op">(</span>benchmark<span class="op">::</span>State <span class="at">const</span><span class="op">&amp;</span> state<span class="op">)</span> <span class="kw">override</span> <span class="op">{</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>    <span class="va">test_data_</span> <span class="op">=</span> generateExpensiveData<span class="op">();</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>BENCHMARK_F<span class="op">(</span>MyBench<span class="op">,</span> Test<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> process<span class="op">(</span><span class="va">test_data_</span><span class="op">);</span></span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a><span class="co">// ❌ Bad: Setup in loop</span></span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>BENCHMARK<span class="op">(</span>MyBench<span class="op">)(</span>benchmark<span class="op">::</span>State<span class="op">&amp;</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> data <span class="op">=</span> generateExpensiveData<span class="op">();</span>  <span class="co">// Measured every time!</span></span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> process<span class="op">(</span>data<span class="op">);</span></span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a><span class="co">// ✅ Good: Prevent optimization</span></span>
+<span id="cb16-22"><a href="#cb16-22" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> expensiveComputation<span class="op">();</span></span>
+<span id="cb16-23"><a href="#cb16-23" aria-hidden="true" tabindex="-1"></a>benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
+<span id="cb16-24"><a href="#cb16-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-25"><a href="#cb16-25" aria-hidden="true" tabindex="-1"></a><span class="co">// ❌ Bad: Result might be optimized away</span></span>
+<span id="cb16-26"><a href="#cb16-26" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> expensiveComputation<span class="op">();</span></span>
+<span id="cb16-27"><a href="#cb16-27" aria-hidden="true" tabindex="-1"></a><span class="co">// Compiler might remove entire computation if result unused</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="interpreting-results" class="level2">
@@ -1979,18 +1955,18 @@ BM_Pipeline/2                124.56 ms       124.12 ms            6</code></pre>
 <h2 class="anchored" data-anchor-id="local-performance-monitoring">Local Performance Monitoring</h2>
 <section id="save-baseline-results" class="level3">
 <h3 class="anchored" data-anchor-id="save-baseline-results">Save Baseline Results</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Save current performance as baseline</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_benchmarks</span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="at">-r</span> out/build/Clang/Release/benchmark-results benchmark-baseline-local</span>
-<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a><span class="co"># After changes, compare</span></span>
-<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_benchmarks</span>
-<span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb21-8"><a href="#cb21-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare results</span></span>
-<span id="cb21-9"><a href="#cb21-9" aria-hidden="true" tabindex="-1"></a><span class="ex">benchmark/tools/compare_benchmark_json.py</span> <span class="dt">\</span></span>
-<span id="cb21-10"><a href="#cb21-10" aria-hidden="true" tabindex="-1"></a>    benchmark-baseline-local <span class="dt">\</span></span>
-<span id="cb21-11"><a href="#cb21-11" aria-hidden="true" tabindex="-1"></a>    out/build/Clang/Release/benchmark-results <span class="dt">\</span></span>
-<span id="cb21-12"><a href="#cb21-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">--tolerance</span> 0.30</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Save current performance as baseline</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_benchmarks</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="at">-r</span> out/build/Clang/Release/benchmark-results benchmark-baseline-local</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="co"># After changes, compare</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--build</span> <span class="at">--preset</span> my-clang-release <span class="at">--target</span> run_benchmarks</span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare results</span></span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a><span class="ex">benchmark/tools/compare_benchmark_json.py</span> <span class="dt">\</span></span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>    benchmark-baseline-local <span class="dt">\</span></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a>    out/build/Clang/Release/benchmark-results <span class="dt">\</span></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">--tolerance</span> 0.30</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Keep these baselines local to the machine, compiler, and preset that produced them. Timing numbers are hardware dependent. For memory regressions in interaction paths, run the focused benchmark executable under heaptrack and compare allocation totals and call stacks locally.</p>
 </section>
 </section>
@@ -1999,14 +1975,14 @@ BM_Pipeline/2                124.56 ms       124.12 ms            6</code></pre>
 <section id="benchmarks-too-fast" class="level3">
 <h3 class="anchored" data-anchor-id="benchmarks-too-fast">Benchmarks Too Fast</h3>
 <p>If benchmarks complete in &lt; 1 microsecond:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Increase work per iteration</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> <span class="dv">100</span><span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span>  <span class="co">// Amortize overhead</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> fastFunction<span class="op">();</span></span>
-<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
-<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetItemsProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> <span class="dv">100</span><span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Increase work per iteration</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> _ <span class="op">:</span> state<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> <span class="dv">100</span><span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span>  <span class="co">// Amortize overhead</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> fastFunction<span class="op">();</span></span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>        benchmark<span class="op">::</span>DoNotOptimize<span class="op">(</span>result<span class="op">);</span></span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>state<span class="op">.</span>SetItemsProcessed<span class="op">(</span>state<span class="op">.</span>iterations<span class="op">()</span> <span class="op">*</span> <span class="dv">100</span><span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="high-variability" class="level3">
 <h3 class="anchored" data-anchor-id="high-variability">High Variability</h3>
@@ -2020,15 +1996,15 @@ BM_Pipeline/2                124.56 ms       124.12 ms            6</code></pre>
 </section>
 <section id="build-issues" class="level3">
 <h3 class="anchored" data-anchor-id="build-issues">Build Issues</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Benchmarks not building</span></span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">-DENABLE_BENCHMARK</span><span class="op">=</span>ON ..</span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Specific benchmark disabled</span></span>
-<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release <span class="at">-DBENCHMARK_SCATTERPLOT</span><span class="op">=</span>ON</span>
-<span id="cb23-6"><a href="#cb23-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-7"><a href="#cb23-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Google Benchmark not found</span></span>
-<span id="cb23-8"><a href="#cb23-8" aria-hidden="true" tabindex="-1"></a><span class="co"># (Should auto-fetch with FetchContent, but can install manually)</span></span>
-<span id="cb23-9"><a href="#cb23-9" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt install libbenchmark-dev  <span class="co"># Ubuntu/Debian</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Benchmarks not building</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">-DENABLE_BENCHMARK</span><span class="op">=</span>ON ..</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Specific benchmark disabled</span></span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="fu">cmake</span> <span class="at">--preset</span> my-clang-release <span class="at">-DBENCHMARK_SCATTERPLOT</span><span class="op">=</span>ON</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Google Benchmark not found</span></span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a><span class="co"># (Should auto-fetch with FetchContent, but can install manually)</span></span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt install libbenchmark-dev  <span class="co"># Ubuntu/Debian</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="additional-resources" class="level2">

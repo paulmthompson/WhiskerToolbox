@@ -427,7 +427,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a></td>
-<td><strong><a href="../../api_generated/Classes/classTimeFrame.html#function-getindexattime">getIndexAtTime</a></strong>(<a href="../../api_generated/Classes/classClockTicks.html">ClockTicks</a> time, bool preceding =true) const</td>
+<td><strong><a href="../../api_generated/Classes/classTimeFrame.html#function-getindexattime">getIndexAtTime</a></strong>(<a href="../../api_generated/Classes/classClockTicks.html">ClockTicks</a> time, bool preceding =true) const<br>Find the frame index corresponding to a clock tick via binary search.</td>
 </tr>
 <tr class="even">
 <td>int</td>
@@ -464,6 +464,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    ClockTicks time<span class="op">,</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> preceding <span class="op">=</span><span class="kw">true</span></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Find the frame index corresponding to a clock tick via binary search.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>TimeFrame::steady_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 </section>
 <section id="function-checkframeinbounds" class="level3">
 <h3 class="anchored" data-anchor-id="function-checkframeinbounds">function checkFrameInbounds</h3>
@@ -471,7 +479,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> frame_id</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:30 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
 
 
 </section>

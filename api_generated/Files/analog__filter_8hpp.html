@@ -683,7 +683,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"utils/filter/FilterFactory.hpp"</span></span>
 <span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"utils/filter/IFilter.hpp"</span></span>
 <span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;nlohmann/json.hpp&gt;</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;nlohmann/json_fwd.hpp&gt;</span></span>
 <span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;functional&gt;</span></span>
 <span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;memory&gt;</span></span>
@@ -712,61 +712,61 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>    FilterFamily family <span class="op">=</span> FilterFamily<span class="op">::</span>Butterworth<span class="op">;</span></span>
 <span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>    FilterResponse response <span class="op">=</span> FilterResponse<span class="op">::</span>Lowpass<span class="op">;</span></span>
 <span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> order <span class="op">=</span> <span class="dv">4</span><span class="op">;</span></span>
-<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_hz <span class="op">=</span> <span class="fl">10.0</span><span class="op">;</span>                    <span class="co">// For lowpass/highpass</span></span>
-<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_low_hz <span class="op">=</span> <span class="fl">5.0</span><span class="op">;</span>                 <span class="co">// For bandpass/bandstop</span></span>
-<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_high_hz <span class="op">=</span> <span class="fl">15.0</span><span class="op">;</span>               <span class="co">// For bandpass/bandstop</span></span>
+<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_hz <span class="op">=</span> <span class="fl">10.0</span><span class="op">;</span>     <span class="co">// For lowpass/highpass</span></span>
+<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_low_hz <span class="op">=</span> <span class="fl">5.0</span><span class="op">;</span>  <span class="co">// For bandpass/bandstop</span></span>
+<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cutoff_high_hz <span class="op">=</span> <span class="fl">15.0</span><span class="op">;</span><span class="co">// For bandpass/bandstop</span></span>
 <span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> sampling_rate_hz <span class="op">=</span> <span class="fl">1000.0</span><span class="op">;</span></span>
 <span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> zero_phase <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> ripple_db <span class="op">=</span> <span class="fl">0.5</span><span class="op">;</span>                     <span class="co">// For Chebyshev filters</span></span>
-<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> q_factor <span class="op">=</span> <span class="fl">10.0</span><span class="op">;</span>                     <span class="co">// For RBJ filters</span></span>
-<span id="cb9-44"><a href="#cb9-44" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> ripple_db <span class="op">=</span> <span class="fl">0.5</span><span class="op">;</span><span class="co">// For Chebyshev filters</span></span>
+<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> q_factor <span class="op">=</span> <span class="fl">10.0</span><span class="op">;</span><span class="co">// For RBJ filters</span></span>
+<span id="cb9-44"><a href="#cb9-44" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-45"><a href="#cb9-45" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> validate<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb9-46"><a href="#cb9-46" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-46"><a href="#cb9-46" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-47"><a href="#cb9-47" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> isValid<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb9-48"><a href="#cb9-48" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> validate<span class="op">().</span>empty<span class="op">();</span></span>
 <span id="cb9-49"><a href="#cb9-49" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-50"><a href="#cb9-50" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-50"><a href="#cb9-50" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-51"><a href="#cb9-51" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>IFilter<span class="op">&gt;</span> createFilter<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb9-52"><a href="#cb9-52" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-52"><a href="#cb9-52" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-53"><a href="#cb9-53" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> nlohmann<span class="op">::</span>json toJson<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb9-54"><a href="#cb9-54" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb9-55"><a href="#cb9-55" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> FilterSpecification fromJson<span class="op">(</span>nlohmann<span class="op">::</span>json <span class="at">const</span><span class="op">&amp;</span> json<span class="op">);</span></span>
-<span id="cb9-56"><a href="#cb9-56" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-54"><a href="#cb9-54" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-55"><a href="#cb9-55" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> FilterSpecification fromJson<span class="op">(</span>nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> json<span class="op">);</span></span>
+<span id="cb9-56"><a href="#cb9-56" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-57"><a href="#cb9-57" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>string getName<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
 <span id="cb9-58"><a href="#cb9-58" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
 <span id="cb9-59"><a href="#cb9-59" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-60"><a href="#cb9-60" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> AnalogFilterParams <span class="op">:</span> <span class="kw">public</span> TransformParametersBase <span class="op">{</span></span>
 <span id="cb9-61"><a href="#cb9-61" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Primary approach: Use a pre-created filter instance</span></span>
 <span id="cb9-62"><a href="#cb9-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>IFilter<span class="op">&gt;</span> filter_instance<span class="op">;</span></span>
-<span id="cb9-63"><a href="#cb9-63" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-63"><a href="#cb9-63" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-64"><a href="#cb9-64" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Alternative: Use a factory function to create the filter when needed</span></span>
 <span id="cb9-65"><a href="#cb9-65" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>IFilter<span class="op">&gt;()&gt;</span> filter_factory<span class="op">;</span></span>
-<span id="cb9-66"><a href="#cb9-66" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-66"><a href="#cb9-66" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-67"><a href="#cb9-67" aria-hidden="true" tabindex="-1"></a>    <span class="co">// JSON-compatible approach: Use a filter specification</span></span>
 <span id="cb9-68"><a href="#cb9-68" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>optional<span class="op">&lt;</span>FilterSpecification<span class="op">&gt;</span> filter_specification<span class="op">;</span></span>
-<span id="cb9-69"><a href="#cb9-69" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-69"><a href="#cb9-69" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-70"><a href="#cb9-70" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> AnalogFilterParams withFilter<span class="op">(</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>IFilter<span class="op">&gt;</span> filter<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb9-71"><a href="#cb9-71" aria-hidden="true" tabindex="-1"></a>        AnalogFilterParams params<span class="op">;</span></span>
 <span id="cb9-72"><a href="#cb9-72" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>filter_instance <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>filter<span class="op">);</span></span>
 <span id="cb9-73"><a href="#cb9-73" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> params<span class="op">;</span></span>
 <span id="cb9-74"><a href="#cb9-74" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-75"><a href="#cb9-75" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-75"><a href="#cb9-75" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-76"><a href="#cb9-76" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> AnalogFilterParams withFactory<span class="op">(</span><span class="bu">std::</span>function<span class="op">&lt;</span><span class="bu">std::</span>unique_ptr<span class="op">&lt;</span>IFilter<span class="op">&gt;()&gt;</span> factory<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb9-77"><a href="#cb9-77" aria-hidden="true" tabindex="-1"></a>        AnalogFilterParams params<span class="op">;</span></span>
 <span id="cb9-78"><a href="#cb9-78" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>filter_factory <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>factory<span class="op">);</span></span>
 <span id="cb9-79"><a href="#cb9-79" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> params<span class="op">;</span></span>
 <span id="cb9-80"><a href="#cb9-80" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-81"><a href="#cb9-81" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-81"><a href="#cb9-81" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-82"><a href="#cb9-82" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> AnalogFilterParams withSpecification<span class="op">(</span>FilterSpecification spec<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb9-83"><a href="#cb9-83" aria-hidden="true" tabindex="-1"></a>        AnalogFilterParams params<span class="op">;</span></span>
 <span id="cb9-84"><a href="#cb9-84" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>filter_specification <span class="op">=</span> spec<span class="op">;</span></span>
 <span id="cb9-85"><a href="#cb9-85" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> params<span class="op">;</span></span>
 <span id="cb9-86"><a href="#cb9-86" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-87"><a href="#cb9-87" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-87"><a href="#cb9-87" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-88"><a href="#cb9-88" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> AnalogFilterParams createDefault<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb9-89"><a href="#cb9-89" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> AnalogFilterParams<span class="op">();</span> <span class="co">// Uses the default constructor</span></span>
+<span id="cb9-89"><a href="#cb9-89" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> AnalogFilterParams<span class="op">();</span><span class="co">// Uses the default constructor</span></span>
 <span id="cb9-90"><a href="#cb9-90" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-91"><a href="#cb9-91" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-91"><a href="#cb9-91" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-92"><a href="#cb9-92" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> AnalogFilterParams createDefault<span class="op">(</span><span class="dt">double</span> sampling_rate_hz<span class="op">,</span> <span class="dt">double</span> cutoff_hz <span class="op">=</span> <span class="fl">10.0</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb9-93"><a href="#cb9-93" aria-hidden="true" tabindex="-1"></a>        AnalogFilterParams params<span class="op">;</span></span>
 <span id="cb9-94"><a href="#cb9-94" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>filter_factory <span class="op">=</span> <span class="op">[=]()</span> <span class="op">{</span></span>
@@ -774,19 +774,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb9-96"><a href="#cb9-96" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
 <span id="cb9-97"><a href="#cb9-97" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> params<span class="op">;</span></span>
 <span id="cb9-98"><a href="#cb9-98" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-99"><a href="#cb9-99" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-99"><a href="#cb9-99" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-100"><a href="#cb9-100" aria-hidden="true" tabindex="-1"></a>    AnalogFilterParams<span class="op">()</span> <span class="op">{</span></span>
 <span id="cb9-101"><a href="#cb9-101" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create default filter: 4th order Butterworth lowpass at 10 Hz, 1000 Hz sampling rate</span></span>
 <span id="cb9-102"><a href="#cb9-102" aria-hidden="true" tabindex="-1"></a>        filter_factory <span class="op">=</span> <span class="op">[]()</span> <span class="op">{</span></span>
 <span id="cb9-103"><a href="#cb9-103" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> FilterFactory<span class="op">::</span>createButterworthLowpass<span class="op">&lt;</span><span class="dv">4</span><span class="op">&gt;(</span><span class="fl">10.0</span><span class="op">,</span> <span class="fl">1000.0</span><span class="op">,</span> <span class="kw">false</span><span class="op">);</span></span>
 <span id="cb9-104"><a href="#cb9-104" aria-hidden="true" tabindex="-1"></a>        <span class="op">};</span></span>
 <span id="cb9-105"><a href="#cb9-105" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-106"><a href="#cb9-106" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-106"><a href="#cb9-106" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-107"><a href="#cb9-107" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> isValid<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
-<span id="cb9-108"><a href="#cb9-108" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> filter_instance <span class="op">!=</span> <span class="kw">nullptr</span> <span class="op">||</span> filter_factory <span class="op">!=</span> <span class="kw">nullptr</span> <span class="op">||</span> </span>
+<span id="cb9-108"><a href="#cb9-108" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> filter_instance <span class="op">!=</span> <span class="kw">nullptr</span> <span class="op">||</span> filter_factory <span class="op">!=</span> <span class="kw">nullptr</span> <span class="op">||</span></span>
 <span id="cb9-109"><a href="#cb9-109" aria-hidden="true" tabindex="-1"></a>               <span class="op">(</span>filter_specification<span class="op">.</span>has_value<span class="op">()</span> <span class="op">&amp;&amp;</span> filter_specification<span class="op">-&gt;</span>isValid<span class="op">());</span></span>
 <span id="cb9-110"><a href="#cb9-110" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb9-111"><a href="#cb9-111" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb9-111"><a href="#cb9-111" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-112"><a href="#cb9-112" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>string getFilterName<span class="op">()</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb9-113"><a href="#cb9-113" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>filter_instance<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb9-114"><a href="#cb9-114" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> filter_instance<span class="op">-&gt;</span>getName<span class="op">();</span></span>
@@ -862,16 +862,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb9-184"><a href="#cb9-184" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> canApply<span class="op">(</span>DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> dataVariant<span class="op">)</span> <span class="at">const</span> <span class="kw">override</span><span class="op">;</span></span>
 <span id="cb9-185"><a href="#cb9-185" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-186"><a href="#cb9-186" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant execute<span class="op">(</span>DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> dataVariant<span class="op">,</span></span>
-<span id="cb9-187"><a href="#cb9-187" aria-hidden="true" tabindex="-1"></a>                           TransformParametersBase <span class="at">const</span> <span class="op">*</span> params<span class="op">)</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb9-187"><a href="#cb9-187" aria-hidden="true" tabindex="-1"></a>                            TransformParametersBase <span class="at">const</span> <span class="op">*</span> params<span class="op">)</span> <span class="kw">override</span><span class="op">;</span></span>
 <span id="cb9-188"><a href="#cb9-188" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-189"><a href="#cb9-189" aria-hidden="true" tabindex="-1"></a>    DataTypeVariant execute<span class="op">(</span>DataTypeVariant <span class="at">const</span> <span class="op">&amp;</span> dataVariant<span class="op">,</span></span>
-<span id="cb9-190"><a href="#cb9-190" aria-hidden="true" tabindex="-1"></a>                           TransformParametersBase <span class="at">const</span> <span class="op">*</span> params<span class="op">,</span></span>
-<span id="cb9-191"><a href="#cb9-191" aria-hidden="true" tabindex="-1"></a>                           ProgressCallback progressCallback<span class="op">)</span> <span class="kw">override</span><span class="op">;</span></span>
+<span id="cb9-190"><a href="#cb9-190" aria-hidden="true" tabindex="-1"></a>                            TransformParametersBase <span class="at">const</span> <span class="op">*</span> params<span class="op">,</span></span>
+<span id="cb9-191"><a href="#cb9-191" aria-hidden="true" tabindex="-1"></a>                            ProgressCallback progressCallback<span class="op">)</span> <span class="kw">override</span><span class="op">;</span></span>
 <span id="cb9-192"><a href="#cb9-192" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
 <span id="cb9-193"><a href="#cb9-193" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb9-194"><a href="#cb9-194" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ANALOG_FILTER_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:34 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:05 +0000</p>
 
 
 </section>

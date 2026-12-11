@@ -713,7 +713,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> In <span class="op">,</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Out <span class="op">,</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerTransform<span class="op">(</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerTransform<span class="op">(</span></span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> Out<span class="op">(</span>In <span class="at">const</span> <span class="op">&amp;,</span> Params <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    TransformMetadata metadata <span class="op">={}</span></span>
@@ -736,19 +736,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-registertransform-1">function registerTransform</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> In <span class="op">,</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Out <span class="op">&gt;</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerTransform<span class="op">(</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerTransform<span class="op">(</span></span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> Out<span class="op">(</span>In <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    TransformMetadata metadata <span class="op">={}</span></span>
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register stateless transform (no parameters).</p>
+<p>Defined in <a href="../../api_generated/Files/ElementRegistryRegistration_8hpp.html#file-elementregistryregistration.hpp">ElementRegistryRegistration.hpp</a>.</p>
 </section>
 <section id="function-registertimegroupedtransform" class="level3">
 <h3 class="anchored" data-anchor-id="function-registertimegroupedtransform">function registerTimeGroupedTransform</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> In <span class="op">,</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Out <span class="op">,</span></span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerTimeGroupedTransform<span class="op">(</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerTimeGroupedTransform<span class="op">(</span></span>
 <span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> Out <span class="op">&gt;(</span><span class="bu">std::</span>span<span class="op">&lt;</span> In <span class="at">const</span> <span class="op">&gt;,</span> Params <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>    TransformMetadata metadata <span class="op">={}</span></span>
@@ -761,18 +762,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>Params</strong> Parameter type</li>
 </ul>
 <p>For transforms that operate on all elements at a single time point. Signature: (span<in>, Params) → vector<out></out></in></p>
-<p>Example: Sum reduction (span<float> → vector<float> with one element)</float></float></p>
+<p>Defined in <a href="../../api_generated/Files/ElementRegistryRegistration_8hpp.html#file-elementregistryregistration.hpp">ElementRegistryRegistration.hpp</a>.</p>
 </section>
 <section id="function-registertimegroupedtransform-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-registertimegroupedtransform-1">function registerTimeGroupedTransform</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> In <span class="op">,</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Out <span class="op">&gt;</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerTimeGroupedTransform<span class="op">(</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerTimeGroupedTransform<span class="op">(</span></span>
 <span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> Out <span class="op">&gt;(</span><span class="bu">std::</span>span<span class="op">&lt;</span> In <span class="at">const</span> <span class="op">&gt;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    TransformMetadata metadata <span class="op">={}</span></span>
 <span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register stateless time-grouped transform (no parameters).</p>
+<p>Defined in <a href="../../api_generated/Files/ElementRegistryRegistration_8hpp.html#file-elementregistryregistration.hpp">ElementRegistryRegistration.hpp</a>.</p>
 </section>
 <section id="function-registerbinarytransform" class="level3">
 <h3 class="anchored" data-anchor-id="function-registerbinarytransform">function registerBinaryTransform</h3>
@@ -780,13 +782,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> In2 <span class="op">,</span></span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Out <span class="op">,</span></span>
 <span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerBinaryTransform<span class="op">(</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerBinaryTransform<span class="op">(</span></span>
 <span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> Out<span class="op">(</span>In1 <span class="at">const</span> <span class="op">&amp;,</span> In2 <span class="at">const</span> <span class="op">&amp;,</span> Params <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>    TransformMetadata metadata <span class="op">={}</span></span>
 <span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register binary element transform.</p>
-<p>Wraps binary function as tuple-input function for consistency.</p>
+<p>Wraps binary function as tuple-input function for consistency. Defined in <a href="../../api_generated/Files/ElementRegistryRegistration_8hpp.html#file-elementregistryregistration.hpp">ElementRegistryRegistration.hpp</a>.</p>
 </section>
 <section id="function-execute" class="level3">
 <h3 class="anchored" data-anchor-id="function-execute">function execute</h3>
@@ -841,7 +843,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> InContainer <span class="op">,</span></span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> OutContainer <span class="op">,</span></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerContainerTransform<span class="op">(</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerContainerTransform<span class="op">(</span></span>
 <span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OutContainer <span class="op">&gt;(</span>InContainer <span class="at">const</span> <span class="op">&amp;,</span> Params <span class="at">const</span> <span class="op">&amp;,</span> ComputeContext <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>    ContainerTransformMetadata metadata <span class="op">={}</span></span>
@@ -957,7 +959,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> InContainer2 <span class="op">,</span></span>
 <span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> OutContainer <span class="op">,</span></span>
 <span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerBinaryContainerTransform<span class="op">(</span></span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerBinaryContainerTransform<span class="op">(</span></span>
 <span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
 <span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>function<span class="op">&lt;</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OutContainer <span class="op">&gt;(</span>InContainer1 <span class="at">const</span> <span class="op">&amp;,</span> InContainer2 <span class="at">const</span> <span class="op">&amp;,</span> Params <span class="at">const</span> <span class="op">&amp;,</span> ComputeContext <span class="at">const</span> <span class="op">&amp;)&gt;</span> func<span class="op">,</span></span>
 <span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>    ContainerTransformMetadata metadata <span class="op">={}</span></span>
@@ -1275,7 +1277,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Get global singleton instance.</p>
 <p><strong>Return</strong>: Reference to the global registry</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:03 +0000</p>
 
 
 </section>

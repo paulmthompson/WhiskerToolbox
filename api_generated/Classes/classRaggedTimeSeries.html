@@ -676,7 +676,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>auto</td>
-<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function-getattime">getAtTime</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const</td>
+<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function-getattime">getAtTime</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const<br>Return a lazy view of data entries at a specific time index.</td>
 </tr>
 <tr class="even">
 <td>auto</td>
@@ -1108,6 +1108,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>DerivedTarget</strong> The derived class type (<a href="../../api_generated/Classes/classLineData.html">LineData</a>, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a>, or <a href="../../api_generated/Classes/classPointData.html">PointData</a>)</li>
 </ul>
 <p><strong>Return</strong>: The number of entries actually moved</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedTimeSeries::bulk_transfer * Time Complexity Contract</p>
+<p>N * Allocation Contract</p>
+<p>max_bytes_per_elem=400</p>
 <p>Moves all entries that match the given EntityIds to the target. The moved entries will keep the same EntityIds in the target and be removed from source. Uses the move_by_entity_ids helper function.</p>
 </section>
 <section id="function-mergeoverwriteto" class="level3">
@@ -1355,6 +1362,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>data_to_add</strong> Vector of data to add (will be copied)</li>
 <li><strong>notify</strong> Whether to notify observers after the operation</li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedTimeSeries::monotonic_append * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes linear_transfers</p>
 <p>Appends the data entries to any already existing at that time.</p>
 </section>
 <section id="function-addattime-5" class="level3">
@@ -1405,6 +1419,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> getAtTime<span class="op">(</span></span>
 <span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
 <span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return a lazy view of data entries at a specific time index.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedTimeSeries::steady_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 </section>
 <section id="function-getattime-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-getattime-1">function getAtTime</h3>
@@ -1718,7 +1740,7 @@ inline auto flattened_data() const</code></pre>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a>EntityRegistry <span class="op">*</span> _identity_registry <span class="op">{</span><span class="kw">nullptr</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Pointer to <a href="">EntityRegistry</a> for automatic <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> management.</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:31 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
 
 
 </section>

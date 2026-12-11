@@ -412,7 +412,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Files/Digital__Event__Series__Binary_8cpp.html#function-loadintodigitaleventseries">loadIntoDigitalEventSeries</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structBinaryDigitalLoadFormat.html">BinaryDigitalLoadFormat</a> const &amp; format)<br>Load digital event series data into a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> object using path-free format options.</td>
+<td><strong><a href="../../api_generated/Files/Digital__Event__Series__Binary_8cpp.html#function-loadintodigitaleventseries">loadIntoDigitalEventSeries</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structBinaryDigitalLoadFormat.html">BinaryDigitalLoadFormat</a> const &amp; format ={})<br>Load digital event series data into a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> object using path-free format options.</td>
 </tr>
 </tbody>
 </table>
@@ -431,9 +431,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-loadintodigitaleventseries">function loadIntoDigitalEventSeries</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> loadIntoDigitalEventSeries<span class="op">(</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    BinaryDigitalLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    BinaryDigitalLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load digital event series data into a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> object using path-free format options.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::Binary::DigitalEventSeries::load * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 </section>
 <section id="source-code" class="level2">
@@ -513,7 +520,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-73"><a href="#cb3-73" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>events<span class="op">));</span></span>
 <span id="cb3-74"><a href="#cb3-74" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:35 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

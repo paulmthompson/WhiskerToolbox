@@ -412,27 +412,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a></td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computetemplate">computeTemplate</a></strong>(arma::fmat const &amp; voltage_matrix, std::span&lt; int64_t const &gt; event_sample_indices, std::span&lt; int const &gt; selected_channels, int w_pre, int w_post)<br>Compute multichannel cluster template by averaging aligned waveforms.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computetemplate">computeTemplate</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, std::span&lt; int64_t const &gt; event_sample_indices, std::span&lt; int const &gt; selected_channels, int w_pre, int w_post)<br>Compute multichannel cluster template by averaging aligned waveforms.</td>
 </tr>
 <tr class="even">
 <td>float</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computecrosscorrelation">computeCrossCorrelation</a></strong>(arma::fmat const &amp; voltage_matrix, int64_t event_sample_index, int shift_offset, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl)<br>Compute multichannel template cross-correlation / goodness-of-fit.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computecrosscorrelation">computeCrossCorrelation</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, int64_t event_sample_index, int shift_offset, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl)<br>Compute multichannel template cross-correlation / goodness-of-fit.</td>
 </tr>
 <tr class="odd">
 <td>int</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-findoptimaldiscreteshift">findOptimalDiscreteShift</a></strong>(arma::fmat const &amp; voltage_matrix, int64_t event_sample_index, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl, int search_window)<br>Find optimal integer shift that maximizes multichannel goodness-of-fit against template.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-findoptimaldiscreteshift">findOptimalDiscreteShift</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, int64_t event_sample_index, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl, int search_window)<br>Find optimal integer shift that maximizes multichannel goodness-of-fit against template.</td>
 </tr>
 <tr class="even">
 <td>double</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-findoptimalsubsampleshift">findOptimalSubSampleShift</a></strong>(arma::fmat const &amp; voltage_matrix, int64_t event_sample_index, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl, int search_window, int sub_divisions =8, int kernel_half_width =8)<br>Find optimal continuous sub-sample shift using sinc interpolation.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-findoptimalsubsampleshift">findOptimalSubSampleShift</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, int64_t event_sample_index, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplate.html">MultichannelTemplate</a> const &amp; tmpl, int search_window, int sub_divisions =8, int kernel_half_width =8)<br>Find optimal continuous sub-sample shift using sinc interpolation.</td>
 </tr>
 <tr class="odd">
 <td>std::vector&lt; int64_t &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-realigneventsdiscrete">realignEventsDiscrete</a></strong>(arma::fmat const &amp; voltage_matrix, std::span&lt; int64_t const &gt; initial_event_sample_indices, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1TemplateRealignerParams.html">TemplateRealignerParams</a> const &amp; params)<br>Iteratively realign event timestamps to convergence using discrete shifts.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-realigneventsdiscrete">realignEventsDiscrete</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, std::span&lt; int64_t const &gt; initial_event_sample_indices, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1TemplateRealignerParams.html">TemplateRealignerParams</a> const &amp; params)<br>Iteratively realign event timestamps to convergence using discrete shifts.</td>
 </tr>
 <tr class="even">
 <td>std::vector&lt; double &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computesubsampleshifts">computeSubSampleShifts</a></strong>(arma::fmat const &amp; voltage_matrix, std::span&lt; int64_t const &gt; event_sample_indices, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1TemplateRealignerParams.html">TemplateRealignerParams</a> const &amp; params)<br>Compute continuous sub-sample alignment offsets for a set of events against their template.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1MultichannelTemplateRealigner.html#function-computesubsampleshifts">computeSubSampleShifts</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp; voltage_matrix, std::span&lt; int64_t const &gt; event_sample_indices, std::span&lt; int const &gt; selected_channels, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1TemplateRealignerParams.html">TemplateRealignerParams</a> const &amp; params)<br>Compute continuous sub-sample alignment offsets for a set of events against their template.</td>
 </tr>
 </tbody>
 </table>
@@ -566,7 +566,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Vector of continuous sub-sample shifts (one per event)</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:04 +0000</p>
 
 
 </section>

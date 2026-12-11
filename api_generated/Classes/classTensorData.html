@@ -575,11 +575,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classTensorData.html#function-toarmadillo">toArmadillo</a></strong>() const<br>Convert to Armadillo-backed tensor (must be ≤3D).</td>
 </tr>
 <tr class="even">
-<td>arma::fmat const &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> const &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classTensorData.html#function-asarmadillomatrix">asArmadilloMatrix</a></strong>() const<br>Direct access to the underlying Armadillo matrix (2D only).</td>
 </tr>
 <tr class="odd">
-<td>arma::fcube const &amp;</td>
+<td><a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> const &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classTensorData.html#function-asarmadillocube">asArmadilloCube</a></strong>() const<br>Direct access to the underlying Armadillo cube (3D only).</td>
 </tr>
 <tr class="even">
@@ -652,7 +652,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
-<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createtimeseries2d">createTimeSeries2D</a></strong>(arma::fmat matrix, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeIndexStorage.html">TimeIndexStorage</a> &gt; time_storage, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> &gt; time_frame, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D time-series tensor from a pre-built Armadillo matrix.</td>
+<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createtimeseries2d">createTimeSeries2D</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> matrix, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeIndexStorage.html">TimeIndexStorage</a> &gt; time_storage, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> &gt; time_frame, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D time-series tensor from a pre-built Armadillo matrix.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
@@ -664,7 +664,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
-<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromintervals">createFromIntervals</a></strong>(arma::fmat matrix, std::vector&lt; <a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a> &gt; intervals, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> &gt; time_frame, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D tensor with interval-based rows from an Armadillo matrix.</td>
+<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromintervals">createFromIntervals</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> matrix, std::vector&lt; <a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a> &gt; intervals, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> &gt; time_frame, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D tensor with interval-based rows from an Armadillo matrix.</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
@@ -676,11 +676,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
-<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromarmadillo">createFromArmadillo</a></strong>(arma::fmat matrix, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D tensor from an Armadillo matrix (zero-copy).</td>
+<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromarmadillo">createFromArmadillo</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> matrix, std::vector&lt; std::string &gt; column_names ={})<br>Create a 2D tensor from an Armadillo matrix (zero-copy).</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
-<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromarmadillo">createFromArmadillo</a></strong>(arma::fcube cube, std::vector&lt; <a href="../../api_generated/Classes/structAxisDescriptor.html">AxisDescriptor</a> &gt; axes ={})<br>Create a 3D tensor from an Armadillo cube (zero-copy).</td>
+<td><strong><a href="../../api_generated/Classes/classTensorData.html#function-createfromarmadillo">createFromArmadillo</a></strong>(<a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> cube, std::vector&lt; <a href="../../api_generated/Classes/structAxisDescriptor.html">AxisDescriptor</a> &gt; axes ={})<br>Create a 3D tensor from an Armadillo cube (zero-copy).</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/classTensorData.html">TensorData</a></td>
@@ -880,6 +880,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ul>
 <li><strong>std::out_of_range</strong> if index &gt;= <a href="../../api_generated/Classes/classTensorData.html#function-numcolumns">numColumns()</a></li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>TensorData::steady_query * Time Complexity Contract</p>
+<p>N * Allocation Contract</p>
+<p>linear_bytes</p>
 <p>Returns a vector of float values for all rows at the given column.</p>
 </section>
 <section id="function-getcolumn-1" class="level3">
@@ -1161,6 +1168,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>std::logic_error</strong> if the tensor is non-empty and not 2D, or has unsupported storage</li>
 </ul>
 <p><strong>Precondition</strong>: All row_data vectors must have the same size</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>TensorData::monotonic_append * Time Complexity Contract</p>
+<p>N * Allocation Contract</p>
+<p>linear_bytes</p>
 <p>Merges the given frame→row-data pairs into this tensor. For each pair:</p>
 <ul>
 <li>If a row for that frame already exists, its data is overwritten.</li>
@@ -1499,7 +1513,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Each column is backed by a type-erased provider function that computes the column data on demand. Results are cached per-column and can be invalidated to trigger recomputation.</p>
 <p><a href="../../api_generated/Classes/classColumn.html">Column</a> names are taken from the <a href="../../api_generated/Classes/structColumnSource.html#variable-name">ColumnSource::name</a> fields. Row semantics are specified by the <a href="../../api_generated/Classes/classRowDescriptor.html">RowDescriptor</a>.</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:30 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
 
 
 </section>

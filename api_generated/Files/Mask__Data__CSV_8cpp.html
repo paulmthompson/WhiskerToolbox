@@ -418,7 +418,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>std::map&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, std::vector&lt; <a href="../../api_generated/Classes/classMask2D.html">Mask2D</a> &gt; &gt;</td>
-<td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8cpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structCSVMaskRLELoadFormat.html">CSVMaskRLELoadFormat</a> const &amp; format)<br>Load <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> from a CSV file with RLE encoding using path-free format options.</td>
+<td><strong><a href="../../api_generated/Files/Mask__Data__CSV_8cpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structCSVMaskRLELoadFormat.html">CSVMaskRLELoadFormat</a> const &amp; format ={})<br>Load <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> from a CSV file with RLE encoding using path-free format options.</td>
 </tr>
 <tr class="even">
 <td>bool</td>
@@ -463,9 +463,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-load">function load</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> Mask2D <span class="op">&gt;</span> <span class="op">&gt;</span> load<span class="op">(</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    CSVMaskRLELoadFormat <span class="at">const</span> <span class="op">&amp;</span> format</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    CSVMaskRLELoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> from a CSV file with RLE encoding using path-free format options.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::MaskData::load * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
@@ -476,6 +483,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> to a CSV file with RLE encoding using path-free format options.</p>
 <p><strong>Precondition</strong>: mask_data must not be null.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::MaskData::save * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 </section>
 <section id="source-code" class="level2">
@@ -666,7 +680,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-184"><a href="#cb5-184" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> ok<span class="op">;</span></span>
 <span id="cb5-185"><a href="#cb5-185" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:35 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

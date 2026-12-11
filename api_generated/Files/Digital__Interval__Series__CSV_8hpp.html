@@ -465,6 +465,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>format</strong> Format options (delimiter, header, start/end columns)</li>
 </ul>
 <p><strong>Return</strong>: Vector of <a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a> objects loaded from the CSV file</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::DigitalIntervalSeries::load * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
@@ -482,6 +489,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: true on success, false on I/O error.</p>
 <p><strong>Precondition</strong>: interval_data must not be null.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::DigitalIntervalSeries::save * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 <p>Uses atomic writes: data is written to a temporary file and then renamed over the target to prevent corruption on crash.</p>
 </section>
 </section>
@@ -524,7 +538,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// DIGITAL_INTERVAL_SERIES_CSV_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:35 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

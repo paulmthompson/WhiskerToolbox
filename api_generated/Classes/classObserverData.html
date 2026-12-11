@@ -540,6 +540,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> notifyObservers<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Notify all registered observers.</p>
 <p><strong>Note</strong>: If any callback throws an exception, remaining callbacks will NOT be notified and the exception will propagate to the caller.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>ObserverData::notify_fanout * Time Complexity Contract</p>
+<p>N</p>
 <p>Invokes all registered observer callbacks. The order in which observers are called is unspecified (depends on unordered_map iteration order).</p>
 </section>
 <section id="function-removeobserver" class="level3">
@@ -554,7 +560,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Removes the observer associated with the given ID. After removal, the callback will no longer be invoked during <a href="../../api_generated/Classes/classObserverData.html#function-notifyobservers">notifyObservers()</a>.</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:31 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
 
 
 </section>

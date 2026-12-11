@@ -486,7 +486,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>std::span&lt; float const &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classOwningRaggedAnalogStorage.html#function-getvaluesattimeimpl">getValuesAtTimeImpl</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedAnalogStorage.html#function-getvaluesattimeimpl">getValuesAtTimeImpl</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const<br>Get a contiguous span of values at a specific time index.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/structRaggedAnalogStorageCache.html">RaggedAnalogStorageCache</a></td>
@@ -625,6 +625,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>time</strong> The <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> for this entry</li>
 <li><strong>value</strong> The float value to store</li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedAnalogStorage::monotonic_append * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes linear_allocs max_same_time_allocs=100</p>
 <p>Tail append at a new time is O(1). Revisiting an existing time inserts at the end of that time’s contiguous block (O(n) shift when interleaved).</p>
 </section>
 <section id="function-appendbatch" class="level3">
@@ -722,6 +729,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getValuesAtTimeImpl<span class="op">(</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get a contiguous span of values at a specific time index.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedAnalogStorage::steady_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 </section>
 <section id="function-trygetcacheimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetcacheimpl">function tryGetCacheImpl</h3>
@@ -750,7 +765,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the time ranges map for iteration.</p>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:31 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:02 +0000</p>
 
 
 </section>

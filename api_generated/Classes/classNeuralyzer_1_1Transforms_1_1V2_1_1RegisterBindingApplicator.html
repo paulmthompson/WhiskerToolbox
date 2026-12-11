@@ -391,7 +391,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="neuralyzertransformsv2registerbindingapplicator" class="level1">
 <h1>Neuralyzer::Transforms::V2::RegisterBindingApplicator</h1>
 <p>RAII helper for registering binding applicators at static initialization. <a href="#detailed-description">More…</a></p>
-<p><code>#include &lt;ParameterBinding.hpp&gt;</code></p>
+<p><code>#include &lt;ParameterBindingRegistration.hpp&gt;</code></p>
 <section id="public-functions" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
 <table class="caption-top table">
@@ -414,7 +414,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Neuralyzer<span class="op">::</span>Transforms<span class="op">::</span>V2<span class="op">::</span>RegisterBindingApplicator<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>RAII helper for registering binding applicators at static initialization.</p>
-<p>Usage in parameter header or transform registration: ```cpp</p>
+<p>Usage in transform registration: ```cpp</p>
 <p>namespace { inline auto const reg_binding = RegisterBindingApplicator<myparams>(); }</myparams></p>
 <pre><code>
 ## Public Functions Documentation
@@ -424,7 +424,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 ```cpp
 inline RegisterBindingApplicator()</code></pre>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:04 +0000</p>
 
 
 </section>

@@ -413,7 +413,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <p>Fallback N-dimensional tensor storage using a flat std::vector<float>.</float></p>
 <p><strong>See</strong>: tensor_data_refactor_proposal.md §6.3 for design rationale.</p>
-<p>Stores tensor data in row-major (C-contiguous) order with precomputed strides. Used for tensors with &gt;3 dimensions where Armadillo’s arma::fcube limit does not suffice (e.g., 4D model I/O: batch × channel × height × width). Has no external dependencies beyond the standard library.</p>
+<p>Stores tensor data in row-major (C-contiguous) order with precomputed strides. Used for tensors with &gt;3 dimensions where Armadillo’s <a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> limit does not suffice (e.g., 4D model I/O: batch × channel × height × width). Has no external dependencies beyond the standard library.</p>
 <p>Part of the <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> refactor (step 3).</p>
 </section>
 <section id="source-code" class="level2">
@@ -485,7 +485,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// DENSE_TENSOR_STORAGE_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:34 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

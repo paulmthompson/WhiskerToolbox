@@ -404,7 +404,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>class</td>
-<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html">ArmadilloTensorStorage</a></strong> <br>Tensor storage backend using Armadillo (arma::fvec, arma::fmat, arma::fcube).</td>
+<td><strong><a href="../../api_generated/Classes/classArmadilloTensorStorage.html">ArmadilloTensorStorage</a></strong> <br>Tensor storage backend using Armadillo (arma::fvec, <a href="">arma::fmat</a>, <a href="">arma::fcube</a>).</td>
 </tr>
 </tbody>
 </table>
@@ -413,7 +413,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <p>Default tensor storage backend using Armadillo (≤3D).</p>
 <p><strong>See</strong>: tensor_data_refactor_proposal.md §6.2 for design rationale.</p>
-<p>Wraps arma::fvec (1D), arma::fmat (2D), or arma::fcube (3D) with the <a href="../../api_generated/Classes/classTensorStorageBase.html">TensorStorageBase</a> CRTP interface. This is the default backend for tensors with ≤3 dimensions since Armadillo is a required project dependency and provides zero-copy interop with mlpack. Handles column-major to row-major translation transparently.</p>
+<p>Wraps arma::fvec (1D), <a href="../../api_generated/Namespaces/namespacearma.html#using-fmat">arma::fmat</a> (2D), or <a href="../../api_generated/Namespaces/namespacearma.html#using-fcube">arma::fcube</a> (3D) with the <a href="../../api_generated/Classes/classTensorStorageBase.html">TensorStorageBase</a> CRTP interface. This is the default backend for tensors with ≤3 dimensions since Armadillo is a required project dependency and provides zero-copy interop with mlpack. Handles column-major to row-major translation transparently.</p>
 <p>Part of the <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> refactor (step 2).</p>
 </section>
 <section id="source-code" class="level2">
@@ -493,7 +493,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ARMADILLO_TENSOR_STORAGE_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:34 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

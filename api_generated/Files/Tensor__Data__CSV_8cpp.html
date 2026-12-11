@@ -436,6 +436,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>std::runtime_error</strong> on file or parse errors</li>
 </ul>
 <p><strong>Return</strong>: Shared pointer to the loaded <a href="../../api_generated/Classes/classTensorData.html">TensorData</a></p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::TensorData::load * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 <section id="function-save" class="level3">
 <h3 class="anchored" data-anchor-id="function-save">function save</h3>
@@ -457,6 +464,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>tensor must not be null</li>
 <li>tensor must be at least 2D</li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>IO::CSV::TensorData::save * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 </section>
 <section id="source-code" class="level2">
@@ -694,7 +708,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-231"><a href="#cb3-231" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> ok<span class="op">;</span></span>
 <span id="cb3-232"><a href="#cb3-232" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:35 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:06 +0000</p>
 
 
 </section>

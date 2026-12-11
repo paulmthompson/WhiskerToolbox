@@ -526,7 +526,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classDigitalIntervalSeries.html#function-addevent">addEvent</a></strong>(<a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a> new_interval)</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalIntervalSeries.html#function-addevent">addEvent</a></strong>(<a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a> new_interval)<br>Add a new interval to the series in sorted order.</td>
 </tr>
 <tr class="even">
 <td>void</td>
@@ -853,6 +853,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Lazy view of <a href="../../api_generated/Classes/structClockTicksIntervalWithId.html">ClockTicksIntervalWithId</a> objects overlapping the range</p>
 <p><strong>Precondition</strong>: series time frame must be set (<a href="../../api_generated/Classes/classDigitalIntervalSeries.html#function-gettimeframe">getTimeFrame()</a> non-null)</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>DigitalIntervalSeries::steady_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 <p>This is the primary range query interface. It requires a source <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> parameter to enable proper time conversion when the query time base differs from the series’ internal time base.</p>
 <p>Returns intervals that overlap with the given range [start_index, stop_index].</p>
 </section>
@@ -892,6 +899,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> addEvent<span class="op">(</span></span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameInterval new_interval</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Add a new interval to the series in sorted order.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>DigitalIntervalSeries::monotonic_append * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 </section>
 <section id="function-addevent-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-addevent-1">function addEvent</h3>
@@ -1108,6 +1123,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>end</strong> End time (inclusive)</li>
 </ul>
 <p><strong>Return</strong>: Shared pointer to new view-based series</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>DigitalIntervalSeries::zero_copy_view * Time Complexity Contract</p>
+<ol type="1">
+<li></li>
+</ol>
+<ul>
+<li>Allocation Contract</li>
+</ul>
+<p>max_bytes=4096</p>
 <p>Returns a new <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> that references this series’ data without copying. The view includes intervals overlapping with [start, end].</p>
 </section>
 <section id="function-createview-1" class="level3">
@@ -1134,7 +1161,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb35-6"><a href="#cb35-6" aria-hidden="true" tabindex="-1"></a>    IntervalLayout layout <span class="op">=</span>IntervalLayout<span class="op">::</span>Overlapping</span>
 <span id="cb35-7"><a href="#cb35-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:32 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:03 +0000</p>
 
 
 </section>

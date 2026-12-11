@@ -771,7 +771,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-377"><a href="#cb1-377" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-378"><a href="#cb1-378" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_state<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-379"><a href="#cb1-379" aria-hidden="true" tabindex="-1"></a>        _syncing_from_editor <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
-<span id="cb1-380"><a href="#cb1-380" aria-hidden="true" tabindex="-1"></a>        _state<span class="op">-&gt;</span>setSequenceSlotJson<span class="op">(</span>_selected_slot_index<span class="op">,</span> json_str<span class="op">);</span></span>
+<span id="cb1-380"><a href="#cb1-380" aria-hidden="true" tabindex="-1"></a>        _state<span class="op">-&gt;</span>setSequenceSlotJson<span class="op">(</span>_selected_slot_index<span class="op">,</span> <span class="bu">std::</span>move<span class="op">(</span>json_str<span class="op">));</span></span>
 <span id="cb1-381"><a href="#cb1-381" aria-hidden="true" tabindex="-1"></a>        _syncing_from_editor <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
 <span id="cb1-382"><a href="#cb1-382" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-383"><a href="#cb1-383" aria-hidden="true" tabindex="-1"></a></span>
@@ -1242,7 +1242,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-848"><a href="#cb1-848" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb1-849"><a href="#cb1-849" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:37 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:09 +0000</p>
 
 
 </section>

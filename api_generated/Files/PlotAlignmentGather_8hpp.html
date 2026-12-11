@@ -486,7 +486,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> GatherResult<span class="op">&lt;</span>T<span class="op">&gt;{};</span></span>
 <span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span>source<span class="op">,</span> prepared<span class="op">.</span>windows<span class="op">,</span> prepared<span class="op">.</span>alignment_points<span class="op">);</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>source<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>windows<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>alignment_points<span class="op">));</span></span>
 <span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
@@ -505,7 +505,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> GatherResult<span class="op">&lt;</span>T<span class="op">&gt;{};</span></span>
 <span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span>source<span class="op">,</span> prepared<span class="op">.</span>windows<span class="op">,</span> prepared<span class="op">.</span>alignment_points<span class="op">);</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>source<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>windows<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>alignment_points<span class="op">));</span></span>
 <span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> T<span class="op">&gt;</span></span>
@@ -531,7 +531,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> GatherResult<span class="op">&lt;</span>T<span class="op">&gt;{};</span></span>
 <span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span>source<span class="op">,</span> prepared<span class="op">.</span>windows<span class="op">,</span> prepared<span class="op">.</span>alignment_points<span class="op">);</span></span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>source<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>windows<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>alignment_points<span class="op">));</span></span>
 <span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
@@ -562,7 +562,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> GatherResult<span class="op">&lt;</span>T<span class="op">&gt;{};</span></span>
 <span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span>source<span class="op">,</span> prepared<span class="op">.</span>windows<span class="op">,</span> prepared<span class="op">.</span>alignment_points<span class="op">);</span></span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> gather<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>source<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>windows<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>prepared<span class="op">.</span>alignment_points<span class="op">));</span></span>
 <span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">typename</span> T<span class="op">&gt;</span></span>
@@ -582,7 +582,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// PLOT_ALIGNMENT_GATHER_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-10 at 20:52:37 +0000</p>
+<p>Updated on 2026-12-11 at 04:00:08 +0000</p>
 
 
 </section>
