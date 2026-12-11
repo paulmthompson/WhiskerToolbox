@@ -28,4 +28,4 @@ set_target_properties(MediaExport PROPERTIES
 
 set_target_compiler_warnings(MediaExport)
 
-enable_whiskertoolbox_shared_pch(MediaExport)
+enable_whiskertoolbox_shared_qt_pch(MediaExport)

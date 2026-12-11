@@ -39,4 +39,4 @@ set_target_properties(GlyphStyleWidget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(GlyphStyleWidget)
+enable_whiskertoolbox_shared_qt_pch(GlyphStyleWidget)

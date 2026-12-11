@@ -66,4 +66,4 @@ set_target_properties(TimeScrollBar PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 ) 
-enable_whiskertoolbox_shared_pch(TimeScrollBar)
+enable_whiskertoolbox_shared_qt_pch(TimeScrollBar)

@@ -65,4 +65,4 @@ set_target_properties(TemporalProjectionViewWidget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(TemporalProjectionViewWidget)
+enable_whiskertoolbox_shared_qt_pch(TemporalProjectionViewWidget)

@@ -34,4 +34,4 @@ set_target_properties(Scaling_Widget PROPERTIES
 set_target_compiler_warnings(Scaling_Widget)
 
 add_library(WhiskerToolbox::Scaling_Widget ALIAS Scaling_Widget)
-enable_whiskertoolbox_shared_pch(Scaling_Widget)
+enable_whiskertoolbox_shared_qt_pch(Scaling_Widget)

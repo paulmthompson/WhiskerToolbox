@@ -53,4 +53,4 @@ target_link_libraries(TransformsV2_Widget PRIVATE spdlog::spdlog_header_only)
 
 set_target_compiler_warnings(TransformsV2_Widget)
 
-enable_whiskertoolbox_shared_pch(TransformsV2_Widget)
+enable_whiskertoolbox_shared_qt_pch(TransformsV2_Widget)

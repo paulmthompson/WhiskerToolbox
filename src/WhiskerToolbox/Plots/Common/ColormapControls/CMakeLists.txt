@@ -34,4 +34,4 @@ set_target_compiler_warnings(ColormapControls)
 set_target_properties(ColormapControls PROPERTIES
     AUTOMOC ON
 )
-enable_whiskertoolbox_shared_pch(ColormapControls)
+enable_whiskertoolbox_shared_qt_pch(ColormapControls)

@@ -37,4 +37,4 @@ set_target_properties(CommandLog_Widget PROPERTIES
     AUTOMOC ON
 )
 
-enable_whiskertoolbox_shared_pch(CommandLog_Widget)
+enable_whiskertoolbox_shared_qt_pch(CommandLog_Widget)

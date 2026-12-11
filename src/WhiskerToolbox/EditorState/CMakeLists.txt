@@ -47,4 +47,4 @@ add_library(WhiskerToolbox::EditorState ALIAS EditorState)
 
 set_target_compiler_warnings(EditorState)
 
-enable_whiskertoolbox_shared_pch(EditorState)
+enable_whiskertoolbox_shared_qt_pch(EditorState)

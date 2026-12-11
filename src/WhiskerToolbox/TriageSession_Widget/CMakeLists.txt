@@ -46,4 +46,4 @@ target_link_libraries(TriageSession_Widget PRIVATE AutoParamWidget)
 
 set_target_compiler_warnings(TriageSession_Widget)
 
-enable_whiskertoolbox_shared_pch(TriageSession_Widget)
+enable_whiskertoolbox_shared_qt_pch(TriageSession_Widget)

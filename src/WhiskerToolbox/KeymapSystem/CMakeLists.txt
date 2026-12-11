@@ -31,4 +31,4 @@ target_include_directories(KeymapSystem
 
 add_library(WhiskerToolbox::KeymapSystem ALIAS KeymapSystem)
 set_target_compiler_warnings(KeymapSystem)
-enable_whiskertoolbox_shared_pch(KeymapSystem)
+enable_whiskertoolbox_shared_qt_pch(KeymapSystem)

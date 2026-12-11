@@ -182,4 +182,4 @@ target_include_directories(Media_Widget PUBLIC
 
 set_target_compiler_warnings(Media_Widget)
 
-enable_whiskertoolbox_shared_pch(Media_Widget)
+enable_whiskertoolbox_shared_qt_pch(Media_Widget)

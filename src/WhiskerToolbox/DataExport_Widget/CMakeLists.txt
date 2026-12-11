@@ -42,4 +42,4 @@ set_target_properties(DataExport_Widget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 ) 
-enable_whiskertoolbox_shared_pch(DataExport_Widget)
+enable_whiskertoolbox_shared_qt_pch(DataExport_Widget)

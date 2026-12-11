@@ -57,4 +57,4 @@ add_library(WhiskerToolbox::StateManagement ALIAS StateManagement)
 
 set_target_compiler_warnings(StateManagement)
 
-enable_whiskertoolbox_shared_pch(StateManagement)
+enable_whiskertoolbox_shared_qt_pch(StateManagement)

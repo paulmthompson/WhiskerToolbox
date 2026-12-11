@@ -63,4 +63,4 @@ set_target_properties(TableDesignerWidget PROPERTIES
 
 set_target_compiler_warnings(TableDesignerWidget)
 
-enable_whiskertoolbox_shared_pch(TableDesignerWidget)
+enable_whiskertoolbox_shared_qt_pch(TableDesignerWidget)

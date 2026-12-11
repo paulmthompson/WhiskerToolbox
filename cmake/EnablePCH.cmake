@@ -1,14 +1,16 @@
 #[[
 EnablePCH.cmake — Precompiled header support for WhiskerToolbox
 
-Provides four functions:
+Provides six functions:
 
   Per-target PCH (default — each target compiles its own PCH):
     enable_whiskertoolbox_pch(<target>)
+    enable_whiskertoolbox_qt_pch(<target>)
     enable_whiskertoolbox_test_pch(<target>)
 
   Shared PCH (opt-in — many targets reuse a single compiled PCH):
     enable_whiskertoolbox_shared_pch(<target>)
+    enable_whiskertoolbox_shared_qt_pch(<target>)
     enable_whiskertoolbox_shared_test_pch(<target>)
 
 The shared variants use CMake's REUSE_FROM mechanism: the PCH is compiled
@@ -70,6 +72,40 @@ macro(_whiskertoolbox_ensure_pch_host)
     endif()
 endmacro()
 
+# ── Internal: create the Qt PCH host (called once, lazily) ───────────
+#  Deferred because find_package(Qt6 ...) runs in src/WhiskerToolbox/CMakeLists.txt,
+#  after this file is include()'d from the root.
+macro(_whiskertoolbox_ensure_qt_pch_host)
+    if(NOT TARGET _whiskertoolbox_qt_pch_host)
+        set(_qt_pch_host_src "${CMAKE_BINARY_DIR}/_pch_qt_host.cpp")
+        file(WRITE "${_qt_pch_host_src}" "// Qt PCH host translation unit — do not edit\n")
+
+        add_library(_whiskertoolbox_qt_pch_host STATIC "${_qt_pch_host_src}")
+
+        set_target_properties(_whiskertoolbox_qt_pch_host PROPERTIES
+            AUTOMOC OFF
+            AUTOUIC OFF
+            AUTORCC OFF
+        )
+
+        # Qt6::Widgets transitively provides Qt6::Core and Qt6::Gui include paths
+        # and matching QT_CORE_LIB / QT_GUI_LIB / QT_WIDGETS_LIB / QT_NO_DEBUG defs.
+        target_link_libraries(_whiskertoolbox_qt_pch_host PRIVATE Qt6::Widgets)
+
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${CLANG_OPTIONS})
+        elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${GCC_WARNINGS})
+        elseif(MSVC)
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${MSVC_WARNINGS})
+        endif()
+
+        target_precompile_headers(_whiskertoolbox_qt_pch_host PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/whiskertoolbox_qt_pch.hpp
+        )
+    endif()
+endmacro()
+
 # ── Internal: create the test PCH host (called once, lazily) ─────────
 #  Deferred because Catch2 is fetched in tests/CMakeLists.txt, which runs
 #  after this file is include()'d from the root.
@@ -120,6 +156,24 @@ function(enable_whiskertoolbox_pch target)
 endfunction()
 
 #[[
+enable_whiskertoolbox_qt_pch(<target>)
+
+Per-target Qt PCH (includes STL + Qt6 Core/Gui/Widgets headers).
+Use this for Qt targets with non-standard compile options.
+]]
+function(enable_whiskertoolbox_qt_pch target)
+    _whiskertoolbox_pch_guard(${target} _skip)
+    if(_skip)
+        return()
+    endif()
+
+    target_precompile_headers(${target}
+        PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/whiskertoolbox_qt_pch.hpp
+    )
+endfunction()
+
+#[[
 enable_whiskertoolbox_test_pch(<target>)
 
 Per-target test PCH (includes Catch2 headers).
@@ -165,6 +219,34 @@ function(enable_whiskertoolbox_shared_pch target)
 
     _whiskertoolbox_ensure_pch_host()
     target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_pch_host)
+endfunction()
+
+#[[
+enable_whiskertoolbox_shared_qt_pch(<target>)
+
+Shared Qt PCH (includes STL + Qt6 Core/Gui/Widgets headers).  Falls back to
+per-target Qt PCH if DISABLE_SHARED_PCH is ON.
+
+Requires that Qt6::Widgets has been found and that the target links Qt6::Widgets
+(directly or transitively) without incompatible compile options or pre-Qt
+Python.h/LibTorch includes that conflict with Qt's `slots` macro.
+]]
+function(enable_whiskertoolbox_shared_qt_pch target)
+    _whiskertoolbox_pch_guard(${target} _skip)
+    if(_skip)
+        return()
+    endif()
+
+    if(DISABLE_SHARED_PCH)
+        target_precompile_headers(${target}
+            PRIVATE
+                ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/whiskertoolbox_qt_pch.hpp
+        )
+        return()
+    endif()
+
+    _whiskertoolbox_ensure_qt_pch_host()
+    target_precompile_headers(${target} REUSE_FROM _whiskertoolbox_qt_pch_host)
 endfunction()
 
 #[[

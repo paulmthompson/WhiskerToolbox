@@ -82,4 +82,4 @@ set_target_properties(MLCore_Widget PROPERTIES
 set_target_compiler_warnings(MLCore_Widget)
 
 add_library(WhiskerToolbox::MLCore_Widget ALIAS MLCore_Widget)
-enable_whiskertoolbox_shared_pch(MLCore_Widget)
+enable_whiskertoolbox_shared_qt_pch(MLCore_Widget)

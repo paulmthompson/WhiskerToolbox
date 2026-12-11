@@ -43,4 +43,4 @@ set_target_properties(HorizontalAxisWidget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(HorizontalAxisWidget)
+enable_whiskertoolbox_shared_qt_pch(HorizontalAxisWidget)

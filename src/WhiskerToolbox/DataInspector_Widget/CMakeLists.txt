@@ -98,7 +98,7 @@ target_include_directories(DataViews PUBLIC
 )
 
 set_target_compiler_warnings(DataViews)
-enable_whiskertoolbox_shared_pch(DataViews)
+enable_whiskertoolbox_shared_qt_pch(DataViews)
 
 # =============================================================================
 # DataInspector_Widget — Properties inspectors, state, and registration
@@ -215,4 +215,4 @@ set_target_properties(DataInspector_Widget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 ) 
-enable_whiskertoolbox_shared_pch(DataInspector_Widget)
+enable_whiskertoolbox_shared_qt_pch(DataInspector_Widget)

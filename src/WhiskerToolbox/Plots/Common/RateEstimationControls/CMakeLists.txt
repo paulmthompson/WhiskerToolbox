@@ -37,4 +37,4 @@ target_include_directories(RateEstimationControls PUBLIC
 
 set_target_compiler_warnings(RateEstimationControls)
 
-enable_whiskertoolbox_shared_pch(RateEstimationControls)
+enable_whiskertoolbox_shared_qt_pch(RateEstimationControls)
