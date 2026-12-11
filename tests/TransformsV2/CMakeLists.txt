@@ -80,6 +80,7 @@ add_executable(test_TransformsV2
     ${CMAKE_SOURCE_DIR}/tests/TransformsV2/MultichannelTemplateRealigner.test.cpp
 
     ${CMAKE_SOURCE_DIR}/tests/shared/RegisterCommandsListener.cpp
+    ${CMAKE_SOURCE_DIR}/tests/DataManager/fixtures/pipeline/pipeline_json_test_helpers.cpp
 
     test_tensor_column_views.test.cpp
     PointCoordinateReduction.test.cpp

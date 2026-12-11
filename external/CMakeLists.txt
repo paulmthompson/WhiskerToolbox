@@ -229,6 +229,12 @@ if(FETCHCONTENT_TARGETS)
     set(SPDLOG_FMT_EXTERNAL OFF CACHE BOOL "Use external compiled fmt for spdlog" FORCE)
     set(SPDLOG_FMT_EXTERNAL_HO OFF CACHE BOOL "Use external header-only fmt for spdlog" FORCE)
     set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "Use C++20 std::format for spdlog" FORCE)
+    if(LINUX)
+        # Build spdlog as a shared library on Linux so shared Whisker-Analysis
+        # and downstream executables share a single spdlog instance (prevents
+        # AddressSanitizer ODR violations on spdlog::spdlog_ex globals).
+        set(SPDLOG_BUILD_SHARED ON CACHE BOOL "Build spdlog as a shared library" FORCE)
+    endif()
     FetchContent_MakeAvailable(${FETCHCONTENT_TARGETS})
 endif()
 
@@ -280,6 +286,12 @@ set_target_properties(Whisker-Analysis PROPERTIES EXCLUDE_FROM_ALL TRUE)
 # curvature.cpp.obj emits only external references (not exported in
 # Whisker-Analysis.lib) and links spdlog.lib privately.
 target_link_libraries(Whisker-Analysis PRIVATE spdlog::spdlog)
+if(LINUX AND TARGET spdlog)
+    set_target_properties(spdlog PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    )
+endif()
 # Workaround: Whisker-Analysis's curvature.cpp uses std::pow without #include <cmath>
 # (previously pulled in transitively by spdlog's bundled fmt).
 target_compile_options(Whisker-Analysis PRIVATE

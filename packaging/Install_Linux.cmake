@@ -9,6 +9,7 @@ set(LINUX_SHARED_TARGETS
         Whisker-Analysis
         janelia
         qt6advanceddocking
+        spdlog
 )
 
 if(ENABLE_FFMPEG)
@@ -59,6 +60,7 @@ install(RUNTIME_DEPENDENCY_SET appDeps
 # ---------------------------------------------------------------------------
 set(_wt_exe "$<TARGET_FILE:WhiskerToolbox>")
 set(_search_dirs
+        "${CMAKE_BINARY_DIR}"
         "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/lib"
         "${Qt6_DIR}/../.."
         "${CMAKE_BINARY_DIR}/_deps/torch-src/lib"

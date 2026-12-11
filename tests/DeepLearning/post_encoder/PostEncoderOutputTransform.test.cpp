@@ -9,7 +9,8 @@
 
 #include "models_v2/TensorSlotDescriptor.hpp"
 
-#include <torch/torch.h>
+#include <ATen/Functions.h>
+#include <ATen/core/Tensor.h>
 
 TEST_CASE("applyPostEncoderToFirstOutputSlot - pass-through when module is null",
           "[post_encoder][PostEncoderOutputTransform]") {
