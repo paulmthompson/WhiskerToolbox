@@ -149,3 +149,6 @@ set_target_properties(MLCore PROPERTIES
 )
 
 enable_whiskertoolbox_pch(MLCore)
+if(NOT DISABLE_PCH)
+    target_precompile_headers(MLCore PRIVATE <armadillo>)
+endif()
