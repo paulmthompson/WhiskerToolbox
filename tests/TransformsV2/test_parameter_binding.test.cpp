@@ -10,7 +10,7 @@
  */
 
 #include "TransformsV2/PipelineValueStore/PipelineValueStore.hpp"
-#include "TransformsV2/extension/ParameterBinding.hpp"
+#include "TransformsV2/extension/ParameterBindingRegistration.hpp"
 
 #include "TimeFrame/ClockTicks.hpp"
 #include "TimeFrame/ClockTicksReflector.hpp"

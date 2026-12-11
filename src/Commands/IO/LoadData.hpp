@@ -14,8 +14,7 @@
 #include <string>
 #include <vector>
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Generic.hpp>
 
 class TimeFrame;
 

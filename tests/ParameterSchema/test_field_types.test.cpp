@@ -14,6 +14,8 @@
 #include <optional>
 #include <string>
 
+#include <rfl/json.hpp>
+
 namespace test_field_types {
 
 struct AllFieldTypesParams {

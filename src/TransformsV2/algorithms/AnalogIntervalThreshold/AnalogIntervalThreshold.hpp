@@ -1,8 +1,8 @@
 #ifndef NEURALYZER_V2_ANALOG_INTERVAL_THRESHOLD_HPP
 #define NEURALYZER_V2_ANALOG_INTERVAL_THRESHOLD_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Validator.hpp>
+#include <rfl/comparisons.hpp>
 
 #include <memory>
 

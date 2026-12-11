@@ -11,8 +11,6 @@
 
 #include <cstdint>
 
-#include <rfl/json.hpp>
-
 namespace commands {
 
 struct AdvanceFrameParams {

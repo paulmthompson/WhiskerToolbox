@@ -12,6 +12,8 @@
 
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 SetEventAtTime::SetEventAtTime(SetEventAtTimeParams p)

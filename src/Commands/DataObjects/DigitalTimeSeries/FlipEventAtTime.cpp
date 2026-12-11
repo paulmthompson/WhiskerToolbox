@@ -13,6 +13,8 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 FlipEventAtTime::FlipEventAtTime(FlipEventAtTimeParams p)

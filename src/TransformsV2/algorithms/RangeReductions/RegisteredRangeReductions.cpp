@@ -3,7 +3,7 @@
 #include "algorithms/RangeReductions/EventRangeReductions.hpp"
 #include "algorithms/RangeReductions/IntervalRangeReductions.hpp"
 #include "algorithms/RangeReductions/ValueRangeReductions.hpp"
-#include "core/RangeReductionRegistry.hpp"
+#include "core/RangeReductionRegistryRegistration.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/EventWithId.hpp"

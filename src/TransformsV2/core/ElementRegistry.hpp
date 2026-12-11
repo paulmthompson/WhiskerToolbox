@@ -3,23 +3,17 @@
 
 #include "ComputeContext.hpp"
 #include "DataManager/utils/ContainerElementMapping.hpp"
-#include "ParameterSchema/ExtractParameterSchema.hpp"// extractParameterSchema
-#include "ParameterSchema/ParameterSchema.hpp"       // ParameterSchema
-#include "TransformTypes/TransformTypes.hpp"         // ElementVariant, TransformLineageType, BatchVariant
-#include "detail/ContainerExecutor.hpp"              // for IContainerExecutor
-#include "detail/ParamExecutor.hpp"                  // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
-#include "extension/ContainerRegistry.hpp"           // ContainerTransformMetadata
-#include "extension/ElementTransform.hpp"            // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
+#include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
+#include "TransformTypes/TransformTypes.hpp"  // ElementVariant, TransformLineageType, BatchVariant
+#include "detail/ContainerExecutor.hpp"       // for IContainerExecutor
+#include "detail/ParamExecutor.hpp"           // IParamExecutor, TypedParamExecutor, ITimeGroupedParamExecutor, TypedTimeGroupedParamExecutor
+#include "extension/ContainerRegistry.hpp"    // ContainerTransformMetadata
+#include "extension/ElementTransform.hpp"     // TypedTimeGroupedTransform, TypedTransform, is_tuple_v
 
 #include "DataManagerTypes.hpp"
 
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
-
-
-#include <rfl.hpp>
-#include <rfl/DefaultIfMissing.hpp>
-#include <rfl/json.hpp>
 
 #include <any>
 #include <functional>
@@ -143,52 +137,18 @@ public:
     void registerTransform(
             std::string const & name,
             std::function<Out(In const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
-
-        // Create typed transform
-        auto transform = std::make_shared<TypedTransform<In, Out, Params>>(std::move(func));
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_type = std::type_index(typeid(In));
-        metadata.output_type = std::type_index(typeid(Out));
-        metadata.params_type = std::type_index(typeid(Params));
-        metadata.is_multi_input = false;
-        metadata.input_arity = 1;
-
-        // Store transform (type-erased)
-        auto key = std::make_pair(std::type_index(typeid(In)), name);
-        transforms_[key] = transform;
-
-        // Store metadata
-        metadata_[name] = metadata;
-
-        // Update type index maps
-        input_type_to_names_[std::type_index(typeid(In))].push_back(name);
-        output_type_to_names_[std::type_index(typeid(Out))].push_back(name);
-
-        // Auto-register all parameter-related factories (JSON, validator, executor, PipelineStep)
-        registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
-
-        // Register container operations for input and output types
-        registerContainerOps<In>();
-        registerContainerOps<Out>();
-    }
+            TransformMetadata metadata = {});
 
     /**
      * @brief Register stateless transform (no parameters)
+     *
+     * Defined in ElementRegistryRegistration.hpp.
      */
     template<typename In, typename Out>
     void registerTransform(
             std::string const & name,
             std::function<Out(In const &)> func,
-            TransformMetadata metadata = {}) {
-
-        registerTransform<In, Out, NoParams>(
-                name,
-                [f = std::move(func)](In const & in, NoParams const &) { return f(in); },
-                metadata);
-    }
+            TransformMetadata metadata = {});
 
     // ========================================================================
     // Time-Grouped Transform Registration (M→N per time)
@@ -204,59 +164,24 @@ public:
      * @tparam Out Output element type (e.g., float)
      * @tparam Params Parameter type
      * 
-     * Example: Sum reduction (span<float> → vector<float> with one element)
+     * Defined in ElementRegistryRegistration.hpp.
      */
     template<typename In, typename Out, typename Params>
     void registerTimeGroupedTransform(
             std::string const & name,
             std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
-            TransformMetadata metadata = {}) {
-
-        // Create typed transform
-        auto transform = std::make_shared<TypedTimeGroupedTransform<In, Out, Params>>(std::move(func));
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_type = std::type_index(typeid(In));
-        metadata.output_type = std::type_index(typeid(Out));
-        metadata.params_type = std::type_index(typeid(Params));
-        metadata.is_multi_input = false;
-        metadata.input_arity = 1;
-        metadata.is_time_grouped = true;
-
-        // Store transform (type-erased)
-        auto key = std::make_pair(std::type_index(typeid(In)), name);
-        time_grouped_transforms_[key] = transform;
-
-        // Store metadata
-        metadata_[name] = metadata;
-
-        // Update type index maps
-        input_type_to_names_[std::type_index(typeid(In))].push_back(name);
-        output_type_to_names_[std::type_index(typeid(Out))].push_back(name);
-
-        // Auto-register all parameter-related factories
-        registerParamDeserializerIfNeeded<In, Out, Params>(metadata.annotate_schema);
-
-        // Register container operations for input and output types
-        registerContainerOps<In>();
-        registerContainerOps<Out>();
-    }
+            TransformMetadata metadata = {});
 
     /**
      * @brief Register stateless time-grouped transform (no parameters)
+     *
+     * Defined in ElementRegistryRegistration.hpp.
      */
     template<typename In, typename Out>
     void registerTimeGroupedTransform(
             std::string const & name,
             std::function<std::vector<Out>(std::span<In const>)> func,
-            TransformMetadata metadata = {}) {
-
-        registerTimeGroupedTransform<In, Out, NoParams>(
-                name,
-                [f = std::move(func)](std::span<In const> in, NoParams const &) { return f(in); },
-                metadata);
-    }
+            TransformMetadata metadata = {});
 
     // ========================================================================
     // Multi-Input Transform Registration
@@ -266,48 +191,13 @@ public:
      * @brief Register binary element transform
      * 
      * Wraps binary function as tuple-input function for consistency.
+     * Defined in ElementRegistryRegistration.hpp.
      */
     template<typename In1, typename In2, typename Out, typename Params>
     void registerBinaryTransform(
             std::string const & name,
             std::function<Out(In1 const &, In2 const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
-
-        // Wrap as tuple-input function
-        auto wrapped = [f = std::move(func)](
-                               std::tuple<In1, In2> const & inputs,
-                               Params const & params) -> Out {
-            return f(std::get<0>(inputs), std::get<1>(inputs), params);
-        };
-
-        using TupleIn = std::tuple<In1, In2>;
-        auto transform = std::make_shared<TypedTransform<TupleIn, Out, Params>>(wrapped);
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_type = std::type_index(typeid(TupleIn));
-        metadata.output_type = std::type_index(typeid(Out));
-        metadata.params_type = std::type_index(typeid(Params));
-        metadata.is_multi_input = true;
-        metadata.input_arity = 2;
-        metadata.individual_input_types = {
-                std::type_index(typeid(In1)),
-                std::type_index(typeid(In2))};
-
-        // Store
-        auto key = std::make_pair(std::type_index(typeid(TupleIn)), name);
-        transforms_[key] = transform;
-        metadata_[name] = metadata;
-
-        // Update maps (both individual types point to this transform)
-        input_type_to_names_[std::type_index(typeid(In1))].push_back(name);
-        input_type_to_names_[std::type_index(typeid(In2))].push_back(name);
-        output_type_to_names_[std::type_index(typeid(Out))].push_back(name);
-
-        // Auto-register all parameter-related factories
-        // For binary transforms, use the tuple input type
-        registerParamDeserializerIfNeeded<TupleIn, Out, Params>(metadata.annotate_schema);
-    }
+            TransformMetadata metadata = {});
 
     // ========================================================================
     // Transform Execution
@@ -397,33 +287,7 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {}) {
-
-        // Create typed transform wrapper
-        auto transform = std::make_shared<TypedContainerTransform<InContainer, OutContainer, Params>>(
-                std::move(func));
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_container_type = typeid(InContainer);
-        metadata.output_container_type = typeid(OutContainer);
-        metadata.params_type = typeid(Params);
-        metadata.input_type_name = typeid(InContainer).name();
-        metadata.output_type_name = typeid(OutContainer).name();
-        metadata.params_type_name = typeid(Params).name();
-
-        // Store (separate from element transforms)
-        auto key = std::make_pair(std::type_index(typeid(InContainer)), name);
-        container_transforms_[key] = transform;
-        container_metadata_[name] = metadata;
-
-        // Update lookup maps
-        container_input_to_names_[typeid(InContainer)].push_back(name);
-        container_output_to_names_[typeid(OutContainer)].push_back(name);
-
-        // Register parameter deserializer and executor factory
-        registerContainerParamHandling<InContainer, OutContainer, Params>(metadata.annotate_schema);
-    }
+            ContainerTransformMetadata metadata = {});
 
     /**
      * @brief Execute a container transform
@@ -533,50 +397,7 @@ public:
                     Params const &,
                     ComputeContext const &)>
                     func,
-            ContainerTransformMetadata metadata = {}) {
-
-        // Wrap as tuple-input function (consistent with element-level)
-        // Use tuple of references to avoid copying large containers
-        auto wrapped = [f = std::move(func)](
-                               std::tuple<InContainer1 &, InContainer2 &> const & inputs,
-                               Params const & params,
-                               ComputeContext const & ctx) -> std::shared_ptr<OutContainer> {
-            return f(std::get<0>(inputs), std::get<1>(inputs), params, ctx);
-        };
-
-        using TupleIn = std::tuple<InContainer1 &, InContainer2 &>;
-        auto transform = std::make_shared<TypedContainerTransform<TupleIn, OutContainer, Params>>(
-                wrapped);
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_container_type = typeid(TupleIn);
-        metadata.output_container_type = typeid(OutContainer);
-        metadata.params_type = typeid(Params);
-        metadata.is_multi_input = true;
-        metadata.input_arity = 2;
-        metadata.individual_input_types = {
-                std::type_index(typeid(InContainer1)),
-                std::type_index(typeid(InContainer2))};
-        metadata.input_type_name = std::string("std::tuple<") +
-                                   typeid(InContainer1).name() + ", " +
-                                   typeid(InContainer2).name() + ">";
-        metadata.output_type_name = typeid(OutContainer).name();
-        metadata.params_type_name = typeid(Params).name();
-
-        // Store
-        auto key = std::make_pair(std::type_index(typeid(TupleIn)), name);
-        container_transforms_[key] = transform;
-        container_metadata_[name] = metadata;
-
-        // Update maps (both individual types point to this transform)
-        container_input_to_names_[typeid(InContainer1)].push_back(name);
-        container_input_to_names_[typeid(InContainer2)].push_back(name);
-        container_output_to_names_[typeid(OutContainer)].push_back(name);
-
-        // Register parameter handling
-        registerContainerParamHandling<TupleIn, OutContainer, Params>(metadata.annotate_schema);
-    }
+            ContainerTransformMetadata metadata = {});
 
     /**
      * @brief Execute binary container transform
@@ -928,63 +749,7 @@ private:
      */
     template<typename In, typename Out, typename Params>
     void registerParamDeserializerIfNeeded(
-            std::function<void(ParameterSchema &)> annotate_schema = {}) {
-        auto type_idx = std::type_index(typeid(Params));
-
-        // Only register deserializer/validator if not already present (per Params type)
-        if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
-            // 1. Register JSON deserializer using reflect-cpp
-            param_deserializers_[type_idx] = [](std::string const & json_str) -> std::any {
-                auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json_str);
-                if (result) {
-                    return std::any{result.value()};
-                }
-                return std::any{};// Failed deserialization
-            };
-
-            // 2. Register validator to check std::any contains correct type
-            param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-                try {
-                    std::any_cast<Params const &>(params_any);
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            };
-        }
-
-        // 3. Register parameter schema factory for auto-generated UI
-        if (annotate_schema) {
-            schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
-                return parameter_schema::detail::extractParameterSchema<Params>(annotator);
-            };
-            schema_cache_.erase(type_idx);
-        } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
-            schema_factories_[type_idx] = []() -> ParameterSchema {
-                return parameter_schema::detail::extractParameterSchema<Params>(
-                        parameter_schema::detail::NoUIHints);
-            };
-        }
-
-        // ALWAYS register executor factories for this specific (In, Out, Params) combination
-        // These are keyed by the triple, so we need to register them even if Params is already known
-
-        // 3. Register typed executor factory (for zero-dispatch pipeline execution)
-        registerTypedExecutorFactory<In, Out, Params>(
-                [](std::any const & params_any) -> std::unique_ptr<IParamExecutor> {
-                    auto params = std::any_cast<Params>(params_any);
-                    return std::make_unique<TypedParamExecutor<In, Out, Params>>(
-                            std::move(params));
-                });
-
-        // 4. Register typed time-grouped executor factory
-        registerTimeGroupedExecutorFactory<In, Out, Params>(
-                [](std::any const & params_any) -> std::unique_ptr<ITimeGroupedParamExecutor> {
-                    auto params = std::any_cast<Params>(params_any);
-                    return std::make_unique<TypedTimeGroupedParamExecutor<In, Out, Params>>(
-                            std::move(params));
-                });
-    }
+            std::function<void(ParameterSchema &)> annotate_schema = {});
 
     /**
      * @brief Get typed transform
@@ -1038,53 +803,7 @@ private:
      */
     template<typename InContainer, typename OutContainer, typename Params>
     void registerContainerParamHandling(
-            std::function<void(ParameterSchema &)> annotate_schema = {}) {
-        // Register JSON deserializer (reuse element system if not exists)
-        auto type_idx = std::type_index(typeid(Params));
-        if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
-            param_deserializers_[type_idx] = [](std::string const & json_str) -> std::any {
-                auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json_str);
-                return result ? std::any{result.value()} : std::any{};
-            };
-
-            param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-                try {
-                    std::any_cast<Params const &>(params_any);
-                    return true;
-                } catch (...) {
-                    return false;
-                }
-            };
-        }
-
-        // Register parameter schema factory for auto-generated UI
-        if (annotate_schema) {
-            schema_factories_[type_idx] = [annotator = std::move(annotate_schema)]() -> ParameterSchema {
-                return parameter_schema::detail::extractParameterSchema<Params>(annotator);
-            };
-            schema_cache_.erase(type_idx);
-        } else if (schema_factories_.find(type_idx) == schema_factories_.end()) {
-            schema_factories_[type_idx] = []() -> ParameterSchema {
-                return parameter_schema::detail::extractParameterSchema<Params>(
-                        parameter_schema::detail::NoUIHints);
-            };
-        }
-
-        // Only register IContainerExecutor factory for single-input transforms
-        // Binary transforms (tuple inputs) require specialized execution paths
-        // because DataTypeVariant doesn't contain tuple types
-        if constexpr (!is_tuple_v<InContainer>) {
-            TypeTriple key{typeid(InContainer), typeid(OutContainer), typeid(Params)};
-
-            // Store factory that creates type-erased IContainerExecutor
-            // This is used for dynamic dispatch in DataManagerPipelineExecutor
-            container_executor_factories_[key] = [](std::any const & params_any) -> std::shared_ptr<IContainerExecutor> {
-                auto params = std::any_cast<Params>(params_any);
-                return std::make_shared<TypedContainerExecutor<InContainer, OutContainer, Params>>(
-                        std::move(params));
-            };
-        }
-    }
+            std::function<void(ParameterSchema &)> annotate_schema = {});
 
     // Hash function for pair<type_index, string>
     struct PairHash {
@@ -1471,207 +1190,6 @@ struct AutoRegisterTypedExecutor {
     static AutoRegisterTypedExecutor<In, Out, Params>             \
             auto_register_typed_executor_##In##_##Out##_##Params; \
     }
-
-// ============================================================================
-// Compile-Time Registration Helper
-// ============================================================================
-
-/**
- * @brief RAII helper for compile-time transform registration
- * 
- * This class is designed to be instantiated as a static variable,
- * triggering registration during static initialization.
- * 
- * Example usage:
- * ```cpp
- * namespace {
- *     auto const register_mask_area = RegisterTransform<Mask2D, float, MaskAreaParams>(
- *         "CalculateMaskArea",
- *         calculateMaskArea,
- *         TransformMetadata{
- *             .description = "Calculate mask area",
- *             .category = "Image Processing"
- *         }
- *     );
- * }
- * ```
- */
-template<typename In, typename Out, typename Params>
-class RegisterTransform {
-public:
-    RegisterTransform(
-            std::string const & name,
-            std::function<Out(In const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerTransform<In, Out, Params>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time stateless transform registration
- */
-template<typename In, typename Out>
-class RegisterStatelessTransform {
-public:
-    RegisterStatelessTransform(
-            std::string const & name,
-            std::function<Out(In const &)> func,
-            TransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerTransform<In, Out>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time context-aware transform registration
- */
-template<typename In, typename Out, typename Params>
-class RegisterContextTransform {
-public:
-    RegisterContextTransform(
-            std::string const & name,
-            std::function<Out(In const &, Params const &, ComputeContext const &)> func,
-            TransformMetadata metadata = {}) {
-        // Wrap the context-aware function to match the expected signature
-        auto wrapped = [func](In const & in, Params const & p) -> Out {
-            ComputeContext ctx;// Default context
-            return func(in, p, ctx);
-        };
-        ElementRegistry::instance().registerTransform<In, Out, Params>(
-                name, wrapped, std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time time-grouped transform registration
- */
-template<typename In, typename Out, typename Params>
-class RegisterTimeGroupedTransform {
-public:
-    RegisterTimeGroupedTransform(
-            std::string const & name,
-            std::function<std::vector<Out>(std::span<In const>, Params const &)> func,
-            TransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerTimeGroupedTransform<In, Out, Params>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time stateless time-grouped transform registration
- */
-template<typename In, typename Out>
-class RegisterStatelessTimeGroupedTransform {
-public:
-    RegisterStatelessTimeGroupedTransform(
-            std::string const & name,
-            std::function<std::vector<Out>(std::span<In const>)> func,
-            TransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerTimeGroupedTransform<In, Out>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time context-aware time-grouped transform registration
- */
-template<typename In, typename Out, typename Params>
-class RegisterContextTimeGroupedTransform {
-public:
-    RegisterContextTimeGroupedTransform(
-            std::string const & name,
-            std::function<std::vector<Out>(std::span<In const>, Params const &, ComputeContext const &)> func,
-            TransformMetadata metadata = {}) {
-        // Wrap the context-aware function to match the expected signature
-        auto wrapped = [func](std::span<In const> inputs, Params const & p) -> std::vector<Out> {
-            ComputeContext ctx;// Default context
-            return func(inputs, p, ctx);
-        };
-        ElementRegistry::instance().registerTimeGroupedTransform<In, Out, Params>(
-                name, wrapped, std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time binary transform registration
- * 
- * Registers a transform that takes two separate inputs.
- */
-template<typename In1, typename In2, typename Out, typename Params>
-class RegisterBinaryTransform {
-public:
-    RegisterBinaryTransform(
-            std::string const & name,
-            std::function<Out(In1 const &, In2 const &, Params const &)> func,
-            TransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerBinaryTransform<In1, In2, Out, Params>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time container transform registration
- * 
- * Registers a container-level transform that operates on entire containers.
- */
-template<typename InContainer, typename OutContainer, typename Params>
-class RegisterContainerTransform {
-public:
-    RegisterContainerTransform(
-            std::string const & name,
-            std::function<std::shared_ptr<OutContainer>(
-                    InContainer const &,
-                    Params const &,
-                    ComputeContext const &)>
-                    func,
-            ContainerTransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerContainerTransform<InContainer, OutContainer, Params>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
-/**
- * @brief RAII helper for compile-time binary container transform registration
- * 
- * Registers a container-level transform that takes two containers as input.
- * 
- * Example usage:
- * ```cpp
- * namespace {
- *     auto const register_digital_interval_boolean = 
- *         RegisterBinaryContainerTransform<
- *             DigitalIntervalSeries,
- *             DigitalIntervalSeries,
- *             DigitalIntervalSeries,
- *             DigitalIntervalBooleanParams>(
- *         "DigitalIntervalBoolean",
- *         digitalIntervalBoolean,
- *         ContainerTransformMetadata{
- *             .description = "Apply boolean logic between two interval series",
- *             .category = "Signal Processing / Logic"
- *         }
- *     );
- * }
- * ```
- */
-template<typename InContainer1, typename InContainer2, typename OutContainer, typename Params>
-class RegisterBinaryContainerTransform {
-public:
-    RegisterBinaryContainerTransform(
-            std::string const & name,
-            std::function<std::shared_ptr<OutContainer>(
-                    InContainer1 const &,
-                    InContainer2 const &,
-                    Params const &,
-                    ComputeContext const &)>
-                    func,
-            ContainerTransformMetadata metadata = {}) {
-        ElementRegistry::instance().registerBinaryContainerTransform<InContainer1, InContainer2, OutContainer, Params>(
-                name, std::move(func), std::move(metadata));
-    }
-};
-
 
 }// namespace Neuralyzer::Transforms::V2
 

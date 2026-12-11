@@ -8,8 +8,7 @@
 
 #include "models_v2/TensorSlotDescriptor.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Result.hpp>
 
 #include <cstdint>
 #include <filesystem>

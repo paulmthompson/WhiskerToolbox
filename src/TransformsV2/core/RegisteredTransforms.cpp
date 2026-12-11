@@ -43,7 +43,8 @@
 #include "algorithms/TensorToAnalog/TensorToAnalog.hpp"
 #include "algorithms/TensorWhitening/TensorWhitening.hpp"
 #include "algorithms/ZScoreNormalization/ZScoreNormalizationV2.hpp"
-#include "core/ElementRegistry.hpp"
+#include "core/ElementRegistryRegistration.hpp"
+#include "extension/ParameterBindingRegistration.hpp"
 #include "io/PipelineLoader.hpp"// registerPipelineStepFactoryFor
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -742,6 +743,9 @@ auto const register_line_point_extraction_ctx = RegisterContextTransform<Line2D,
 
 // Register ZScoreNormalizationV2 (Value Store Binding Transform)
 // Uses pre_reductions to compute mean/std instead of preprocessing
+auto const register_zscore_v2_binding_applicator =
+        RegisterBindingApplicator<ZScoreNormalizationParamsV2>();
+
 auto const register_zscore_normalization_v2 = RegisterTransform<float, float, ZScoreNormalizationParamsV2>(
         "ZScoreNormalizeV2",
         zScoreNormalizationV2,

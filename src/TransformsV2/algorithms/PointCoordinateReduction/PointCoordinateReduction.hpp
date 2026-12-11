@@ -6,9 +6,6 @@
 #ifndef NEURALYZER_V2_POINT_COORDINATE_REDUCTION_HPP
 #define NEURALYZER_V2_POINT_COORDINATE_REDUCTION_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <memory>
 
 class PointData;

@@ -15,8 +15,6 @@
 #include <string>
 #include <unordered_set>
 
-#include <rfl/json.hpp>
-
 namespace commands {
 
 struct CopyByTimeRangeParams {

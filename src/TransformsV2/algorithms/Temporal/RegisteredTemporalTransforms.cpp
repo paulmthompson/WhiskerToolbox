@@ -5,8 +5,8 @@
 #include "DigitalTimeSeries/EventWithId.hpp"
 #include "TimeFrame/ClockTicks.hpp"
 #include "algorithms/Temporal/NormalizeTime.hpp"
-#include "core/ElementRegistry.hpp"
-#include "extension/ParameterBinding.hpp"
+#include "core/ElementRegistryRegistration.hpp"
+#include "extension/ParameterBindingRegistration.hpp"
 #include "io/PipelineLoader.hpp"
 
 namespace Neuralyzer::Transforms::V2::Temporal {

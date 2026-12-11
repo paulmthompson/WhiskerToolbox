@@ -1,6 +1,6 @@
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
-#include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/detail/ContainerTransform.hpp"
 

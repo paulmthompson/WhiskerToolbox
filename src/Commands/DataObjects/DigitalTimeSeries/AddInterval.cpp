@@ -13,6 +13,8 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 AddInterval::AddInterval(AddIntervalParams p)

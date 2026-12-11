@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include <rfl/json.hpp>
+
 using namespace Neuralyzer::Reflection;
 using Catch::Matchers::ContainsSubstring;
 

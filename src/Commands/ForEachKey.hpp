@@ -14,8 +14,6 @@
 #include <string>
 #include <vector>
 
-#include <rfl/json.hpp>
-
 namespace commands {
 
 struct ForEachKeyParams {

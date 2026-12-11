@@ -11,7 +11,7 @@
  * @see docs/developer/DeepLearning/vocabulary.qmd for terminology (slot vs Qt slot).
  */
 
-#include <rfl.hpp>
+#include <rfl/TaggedUnion.hpp>
 
 #include <algorithm>
 #include <optional>
@@ -316,7 +316,7 @@ struct MemoryFrameBinding {
     return nullptr;
 }
 
-} // namespace dl
+}// namespace dl
 
 // ════════════════════════════════════════════════════════════════════════════
 // Recurrent (Feedback) Inputs
@@ -412,7 +412,7 @@ namespace dl {
     return -1;
 }
 
-} // namespace dl
+}// namespace dl
 
 /**
  * @brief Build a cache key for a recurrent binding's carried tensor.

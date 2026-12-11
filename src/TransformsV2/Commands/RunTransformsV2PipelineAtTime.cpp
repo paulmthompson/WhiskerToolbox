@@ -18,6 +18,8 @@
 #include <exception>
 #include <string>
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 namespace {

@@ -4,8 +4,7 @@
 #include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
 
 #include <nlohmann/json.hpp>
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Generic.hpp>
 
 #include <fstream>
 #include <functional>
@@ -285,7 +284,7 @@ public:
      *       invoked with step_index=-1 (completion sentinel). Callbacks should
      *       handle negative step_index values (enforcement: none) [LOW]
      */
-    V2PipelineResult execute(const V2PipelineProgressCallback& progress_callback = nullptr);
+    V2PipelineResult execute(V2PipelineProgressCallback const & progress_callback = nullptr);
 
     /**
      * @brief Execute a single step by index
@@ -318,7 +317,7 @@ public:
      *      present in DataManager or temporary_data_ (enforcement: runtime_check —
      *      propagated through executeMultiInputStep())
      */
-    V2StepResult executeStep(size_t step_index, const std::function<void(int)>& progress_callback = nullptr);
+    V2StepResult executeStep(size_t step_index, std::function<void(int)> const & progress_callback = nullptr);
 
     /**
      * @brief Validate the loaded pipeline configuration

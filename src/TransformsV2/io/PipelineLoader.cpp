@@ -2,7 +2,9 @@
 #include "PipelineLoader.hpp"
 
 #include "core/ElementRegistry.hpp"// elmentRegistry
-#include "io/ParameterIO.hpp"    // loadParametersForTransform
+#include "io/ParameterIO.hpp"      // loadParametersForTransform
+
+#include <rfl/json.hpp>
 
 namespace Neuralyzer::Transforms::V2::Examples {
 

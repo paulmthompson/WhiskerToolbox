@@ -16,8 +16,10 @@ set(TRANSFORM_V2_SOURCES
         core/DataManagerIntegration.hpp
         core/DataManagerIntegration.cpp
         core/ElementRegistry.cpp
-        core/ElementRegistry.hpp 
+        core/ElementRegistry.hpp
+        core/ElementRegistryRegistration.hpp
         core/RangeReductionRegistry.hpp
+        core/RangeReductionRegistryRegistration.hpp
         core/RegisteredTransforms.cpp
         core/TensorColumnBuilders.hpp
         core/TensorColumnBuilders.cpp
@@ -34,6 +36,7 @@ set(TRANSFORM_V2_SOURCES
         extension/gatherResult/GatherResultRowContext.hpp
         extension/ElementTransform.hpp
         extension/ParameterBinding.hpp
+        extension/ParameterBindingRegistration.hpp
         extension/ParameterBinding.cpp
         extension/RangeReductionTypes.hpp
 

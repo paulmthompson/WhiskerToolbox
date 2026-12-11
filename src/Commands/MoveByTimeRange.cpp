@@ -17,6 +17,8 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 MoveByTimeRange::MoveByTimeRange(MoveByTimeRangeParams p)

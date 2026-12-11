@@ -13,6 +13,8 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 namespace {

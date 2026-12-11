@@ -2,7 +2,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "TransformsV2/core/DataManagerIntegration.hpp"
-#include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
 #include "TransformsV2/detail/FlatZipView.hpp"
 

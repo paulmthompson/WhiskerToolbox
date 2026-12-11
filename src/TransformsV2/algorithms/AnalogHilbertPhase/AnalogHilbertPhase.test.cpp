@@ -5,7 +5,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/DataManagerIntegration.hpp"
-#include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
 
 #include <catch2/catch_approx.hpp>

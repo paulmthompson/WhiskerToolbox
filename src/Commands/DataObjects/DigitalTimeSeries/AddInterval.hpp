@@ -12,8 +12,6 @@
 #include <cstdint>
 #include <string>
 
-#include <rfl/json.hpp>
-
 namespace commands {
 
 struct AddIntervalParams {

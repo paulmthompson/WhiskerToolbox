@@ -1,8 +1,8 @@
 #ifndef NEURALYZER_V2_ANALOG_HILBERT_PHASE_HPP
 #define NEURALYZER_V2_ANALOG_HILBERT_PHASE_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Validator.hpp>
+#include <rfl/comparisons.hpp>
 
 #include <cstddef>
 #include <memory>

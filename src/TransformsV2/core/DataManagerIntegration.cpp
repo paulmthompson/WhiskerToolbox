@@ -33,6 +33,8 @@
 #include <ranges>
 #include <type_traits>
 
+#include <rfl/json.hpp>
+
 namespace Neuralyzer::Transforms::V2 {
 
 using Neuralyzer::TypeTraits::ElementForSafe_t;
