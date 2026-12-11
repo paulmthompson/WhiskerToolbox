@@ -272,6 +272,12 @@ if(ENABLE_FFMPEG)
     set_target_properties(ffmpeg_wrapper PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 set_target_properties(Whisker-Analysis PROPERTIES EXCLUDE_FROM_ALL TRUE)
+# Workaround: Whisker-Analysis's curvature.cpp uses std::pow without #include <cmath>
+# (previously pulled in transitively by spdlog's bundled fmt).
+target_compile_options(Whisker-Analysis PRIVATE
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/FIcmath>
+    "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:SHELL:-include cmath>"
+)
 
 if (ENABLE_UI)
     set_target_properties(qt6advanceddocking PROPERTIES
