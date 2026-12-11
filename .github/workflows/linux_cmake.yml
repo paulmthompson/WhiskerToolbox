@@ -24,7 +24,7 @@ jobs:
           compiler: clang
 
       - name: Configure CMake without coverage
-        run: cmake --preset linux-clang-release
+        run: cmake --preset linux-clang-release -DBUILD_TESTING=OFF -DENABLE_FUZZ_TESTING=OFF
 
       - name: Clean vcpkg build files
         run: |

@@ -135,6 +135,16 @@ target_include_directories(DeepLearning PUBLIC
 )
 
 target_link_libraries(DeepLearning PRIVATE "${TORCH_LIBRARIES}")
+if(ENABLE_NEURALYZER_CUDA)
+    if(TARGET CUDA::cupti)
+        target_link_libraries(DeepLearning PRIVATE CUDA::cupti)
+    elseif(LINUX AND DEFINED TORCH_INSTALL_PREFIX)
+        file(GLOB _torch_cupti_libs "${TORCH_INSTALL_PREFIX}/lib/libcupti*.so*")
+        if(_torch_cupti_libs)
+            target_link_libraries(DeepLearning PRIVATE ${_torch_cupti_libs})
+        endif()
+    endif()
+endif()
 target_link_libraries(DeepLearning PUBLIC NEURALYZER_GEOMETRY)
 target_link_libraries(DeepLearning PUBLIC WhiskerToolbox::ParameterSchema)
 
@@ -164,3 +174,8 @@ set_target_properties(DeepLearning PROPERTIES
 )
 
 add_library(WhiskerToolbox::DeepLearning ALIAS DeepLearning)
+
+enable_whiskertoolbox_pch(DeepLearning)
+if(NOT DISABLE_PCH)
+    target_precompile_headers(DeepLearning PRIVATE <ATen/core/Tensor.h> <ATen/Functions.h>)
+endif()

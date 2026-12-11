@@ -16,7 +16,7 @@
 
 #include "LARSProjectionOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/lars.hpp"
 
 #include <spdlog/spdlog.h>
 

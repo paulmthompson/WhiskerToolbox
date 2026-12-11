@@ -5,7 +5,7 @@
 
 #include "KMeansOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/kmeans.hpp"
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>

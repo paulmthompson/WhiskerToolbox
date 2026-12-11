@@ -104,13 +104,18 @@ target_include_directories(MLCore PUBLIC
 
 target_link_libraries(MLCore PRIVATE
    # nlohmann_json::nlohmann_json
+    # Link tapkee (vcpkg fmt::fmt) BEFORE DataManager/TensorData (which pull in
+    # LibTorch's static libkineto.a). libkineto.a embeds weak fmt::v11 symbols,
+    # so listing it first causes GNU ld to satisfy tapkee's fmt::v11 references
+    # from libkineto.a (dragging in CUPTI objects on CUDA builds and risking
+    # fmt ABI mismatches) instead of vcpkg's libfmt.so.
+    tapkee::tapkee
     WhiskerToolbox::CoreMath
     armadillo
     LAPACK::LAPACK
     OpenBLAS::OpenBLAS
     DataManager
     TensorData
-    tapkee::tapkee
     spdlog::spdlog
     #Feature_Table_Widget
 )

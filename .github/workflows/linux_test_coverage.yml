@@ -51,18 +51,21 @@ jobs:
         run: cmake --build --preset linux-gcc-debug
 
       - name: Test
-        run: ctest --verbose --preset linux-gcc-debug -C linux-gcc-debug
+        run: ctest --output-on-failure --parallel $(nproc) --preset linux-gcc-debug -C linux-gcc-debug
         working-directory: ${{ github.workspace }}
 
       - name: Capture coverage info
         run: |
           lcov --directory /home/runner/work/WhiskerToolbox/WhiskerToolbox/out/build/GCC/Debug \
           --capture \
-          --ignore-errors empty --ignore-errors mismatch \
+          --parallel $(nproc) \
+          --rc geninfo_unexecuted_blocks=1 \
+          --ignore-errors empty,mismatch,inconsistent \
+          --exclude '/usr/*' \
           --exclude '*/tests/*' \
           --exclude '*/catch2/*' \
           --output-file coverage.info
-          lcov --ignore-errors unused \
+          lcov --ignore-errors unused,inconsistent \
           --remove coverage.info '/usr/*' '*/tests/*' '*/out/*' '*/opt/*' --output-file coverage.info
           lcov --list coverage.info
 

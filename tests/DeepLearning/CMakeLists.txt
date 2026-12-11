@@ -64,6 +64,13 @@ target_link_libraries(test_DeepLearning PRIVATE
     reflectcpp::reflectcpp
 )
 
+if(ENABLE_NEURALYZER_CUDA)
+    find_package(CUDAToolkit QUIET)
+    if(TARGET CUDA::cupti)
+        target_link_libraries(test_DeepLearning PRIVATE CUDA::cupti)
+    endif()
+endif()
+
 if (UNIX AND NOT APPLE)
     target_link_libraries(test_DeepLearning PRIVATE
         -Wl,--whole-archive DeepLearning -Wl,--no-whole-archive)
@@ -99,7 +106,11 @@ else()
     )
 endif()
 
-enable_whiskertoolbox_shared_test_pch(test_DeepLearning)
+if(NOT DISABLE_PCH)
+    target_precompile_headers(test_DeepLearning PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/deeplearning_test_pch.hpp"
+    )
+endif()
 
 # ────────────────────────────────────────────────────────────────────────────
 # Standalone test driver for NeuroSAM debugging
@@ -114,6 +125,10 @@ target_link_libraries(neurosam_test_driver PRIVATE
     NEURALYZER_GEOMETRY
     "${TORCH_LIBRARIES}"
 )
+
+if(ENABLE_NEURALYZER_CUDA AND TARGET CUDA::cupti)
+    target_link_libraries(neurosam_test_driver PRIVATE CUDA::cupti)
+endif()
 
 target_include_directories(neurosam_test_driver PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DeepLearning>"

@@ -94,7 +94,7 @@ jobs:
         run: cmake --build --preset ${{matrix.short}}-${{matrix.compiler}}-release
 
       - name: Test
-        run: ctest --verbose --preset ${{matrix.short}}-${{matrix.compiler}}-release -C ${{matrix.short}}-${{matrix.compiler}}-release
+        run: ctest --output-on-failure --parallel $env:NUMBER_OF_PROCESSORS --preset ${{matrix.short}}-${{matrix.compiler}}-release -C ${{matrix.short}}-${{matrix.compiler}}-release
         working-directory: ${{ github.workspace }}
 
       - name: Install

@@ -5,7 +5,7 @@
 
 #include "ICAOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/radical.hpp"
 
 #include <cassert>
 #include <cereal/archives/binary.hpp>

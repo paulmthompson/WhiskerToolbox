@@ -87,6 +87,17 @@ target_link_libraries(test_slot_assembler PRIVATE
     nlohmann_json::nlohmann_json
 )
 
+if(ENABLE_NEURALYZER_CUDA)
+    if(TARGET CUDA::cupti)
+        target_link_libraries(test_slot_assembler PRIVATE CUDA::cupti)
+    elseif(LINUX AND DEFINED TORCH_INSTALL_PREFIX)
+        file(GLOB _torch_cupti_libs "${TORCH_INSTALL_PREFIX}/lib/libcupti*.so*")
+        if(_torch_cupti_libs)
+            target_link_libraries(test_slot_assembler PRIVATE ${_torch_cupti_libs})
+        endif()
+    endif()
+endif()
+
 if (UNIX AND NOT APPLE)
     target_link_libraries(test_slot_assembler PRIVATE
         -Wl,--whole-archive DeepLearning -Wl,--no-whole-archive)

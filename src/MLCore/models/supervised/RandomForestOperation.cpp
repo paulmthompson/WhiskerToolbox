@@ -5,7 +5,7 @@
 
 #include "RandomForestOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/random_forest.hpp"
 
 #include <algorithm>
 #include <cereal/archives/binary.hpp>
@@ -21,8 +21,8 @@ namespace MLCore {
 // ============================================================================
 
 using RFModel = mlpack::RandomForest<
-    mlpack::GiniGain,
-    mlpack::MultipleRandomDimensionSelect>;
+        mlpack::GiniGain,
+        mlpack::MultipleRandomDimensionSelect>;
 
 struct RandomForestOperation::Impl {
     std::unique_ptr<RFModel> model;
@@ -36,8 +36,7 @@ struct RandomForestOperation::Impl {
 // ============================================================================
 
 RandomForestOperation::RandomForestOperation()
-    : _impl(std::make_unique<Impl>())
-{
+    : _impl(std::make_unique<Impl>()) {
 }
 
 RandomForestOperation::~RandomForestOperation() = default;
@@ -49,18 +48,15 @@ RandomForestOperation & RandomForestOperation::operator=(RandomForestOperation &
 // Identity & metadata
 // ============================================================================
 
-std::string RandomForestOperation::getName() const
-{
+std::string RandomForestOperation::getName() const {
     return "Random Forest";
 }
 
-MLTaskType RandomForestOperation::getTaskType() const
-{
+MLTaskType RandomForestOperation::getTaskType() const {
     return MLTaskType::MultiClassClassification;
 }
 
-std::unique_ptr<MLModelParametersBase> RandomForestOperation::getDefaultParameters() const
-{
+std::unique_ptr<MLModelParametersBase> RandomForestOperation::getDefaultParameters() const {
     return std::make_unique<RandomForestParameters>();
 }
 
@@ -69,10 +65,9 @@ std::unique_ptr<MLModelParametersBase> RandomForestOperation::getDefaultParamete
 // ============================================================================
 
 bool RandomForestOperation::train(
-    arma::mat const & features,
-    arma::Row<std::size_t> const & labels,
-    MLModelParametersBase const * params)
-{
+        arma::mat const & features,
+        arma::Row<std::size_t> const & labels,
+        MLModelParametersBase const * params) {
     // Validate inputs
     if (features.empty()) {
         std::cerr << "RandomForestOperation::train: Feature matrix is empty.\n";
@@ -108,13 +103,13 @@ bool RandomForestOperation::train(
     try {
         // mlpack::RandomForest trains on construction
         _impl->model = std::make_unique<RFModel>(
-            features,
-            labels,
-            num_classes,
-            num_trees,
-            min_leaf,
-            /* minimumGainSplit = */ rf_params->minimum_gain_split,
-            max_depth);
+                features,
+                labels,
+                num_classes,
+                num_trees,
+                min_leaf,
+                /* minimumGainSplit = */ rf_params->minimum_gain_split,
+                max_depth);
 
         _impl->num_classes = num_classes;
         _impl->num_features = features.n_rows;
@@ -133,9 +128,8 @@ bool RandomForestOperation::train(
 // ============================================================================
 
 bool RandomForestOperation::predict(
-    arma::mat const & features,
-    arma::Row<std::size_t> & predictions)
-{
+        arma::mat const & features,
+        arma::Row<std::size_t> & predictions) {
     if (!_impl->trained || !_impl->model) {
         std::cerr << "RandomForestOperation::predict: Model not trained.\n";
         return false;
@@ -161,9 +155,8 @@ bool RandomForestOperation::predict(
 }
 
 bool RandomForestOperation::predictProbabilities(
-    arma::mat const & features,
-    arma::mat & probabilities)
-{
+        arma::mat const & features,
+        arma::mat & probabilities) {
     if (!_impl->trained || !_impl->model) {
         std::cerr << "RandomForestOperation::predictProbabilities: Model not trained.\n";
         return false;
@@ -193,8 +186,7 @@ bool RandomForestOperation::predictProbabilities(
 // Serialization
 // ============================================================================
 
-bool RandomForestOperation::save(std::ostream & out) const
-{
+bool RandomForestOperation::save(std::ostream & out) const {
     if (!_impl->trained || !_impl->model) {
         return false;
     }
@@ -213,8 +205,7 @@ bool RandomForestOperation::save(std::ostream & out) const
     }
 }
 
-bool RandomForestOperation::load(std::istream & in)
-{
+bool RandomForestOperation::load(std::istream & in) {
     try {
         cereal::BinaryInputArchive ar(in);
 
@@ -242,19 +233,16 @@ bool RandomForestOperation::load(std::istream & in)
 // Query / introspection
 // ============================================================================
 
-bool RandomForestOperation::isTrained() const
-{
+bool RandomForestOperation::isTrained() const {
     return _impl->trained;
 }
 
-std::size_t RandomForestOperation::numClasses() const
-{
+std::size_t RandomForestOperation::numClasses() const {
     return _impl->trained ? _impl->num_classes : 0;
 }
 
-std::size_t RandomForestOperation::numFeatures() const
-{
+std::size_t RandomForestOperation::numFeatures() const {
     return _impl->trained ? _impl->num_features : 0;
 }
 
-} // namespace MLCore
+}// namespace MLCore
