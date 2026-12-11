@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <glm/gtc/matrix_transform.hpp>
 #include <limits>
 #include <numeric>
