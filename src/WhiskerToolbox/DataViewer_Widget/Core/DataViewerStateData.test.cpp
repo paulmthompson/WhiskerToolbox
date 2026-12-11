@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include <rfl/json.hpp>
+
 using Catch::Approx;
 
 // ==================== SeriesStyleData Tests ====================

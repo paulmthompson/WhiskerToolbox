@@ -24,9 +24,6 @@
 #include "DataTransform_Widget/DataTransformWidgetStateData.hpp"
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**
@@ -193,4 +190,4 @@ private:
     DataTransformWidgetStateData _data;
 };
 
-#endif // DATA_TRANSFORM_WIDGET_STATE_HPP
+#endif// DATA_TRANSFORM_WIDGET_STATE_HPP

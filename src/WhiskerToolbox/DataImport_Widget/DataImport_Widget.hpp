@@ -35,7 +35,6 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "EditorState/DataFocusAware.hpp"
 #include "IO/core/IFormatLoader.hpp"
-#include "ImportPreviewContext.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -46,6 +45,7 @@
 
 class DataManager;
 class GenericDataImport_Widget;
+struct ImportPreviewContext;
 class SelectionContext;
 class QStackedWidget;
 class QComboBox;

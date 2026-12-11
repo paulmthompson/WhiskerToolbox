@@ -26,8 +26,8 @@
  */
 
 #include "DimensionDescriptor.hpp"
-#include "RowDescriptor.hpp"
 #include "InvalidationWiringFn.hpp"
+#include "RowDescriptor.hpp"
 #include "storage/LazyColumnTensorStorage.hpp"
 #include "storage/TensorStorageWrapper.hpp"
 
@@ -36,8 +36,6 @@
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 
-#include <armadillo>
-
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -45,6 +43,15 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace arma {
+template<typename eT>
+class Mat;
+template<typename eT>
+class Cube;
+using fmat = Mat<float>;
+using fcube = Cube<float>;
+}// namespace arma
 
 class TimeIndexStorage;
 class TimeFrame;
@@ -421,6 +428,9 @@ public:
      *
      * @param index Column index (0-based)
      * @throws std::out_of_range if index >= numColumns()
+     * @perf_role TensorData::steady_query
+     * @perf_time N
+     * @perf_alloc linear_bytes
      */
     [[nodiscard]] std::vector<float> getColumn(std::size_t index) const;
 
@@ -686,6 +696,9 @@ public:
      *         inconsistent, or time_frame is null
      * @throws std::logic_error if the tensor is non-empty and not 2D, or has
      *         unsupported storage
+     * @perf_role TensorData::monotonic_append
+     * @perf_time N
+     * @perf_alloc linear_bytes
      */
     void upsertRows(std::vector<std::pair<int, std::vector<float>>> const & frame_rows,
                     std::shared_ptr<TimeFrame> time_frame);

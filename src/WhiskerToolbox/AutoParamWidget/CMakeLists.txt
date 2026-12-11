@@ -24,4 +24,4 @@ target_link_libraries(AutoParamWidget PUBLIC
 
 set_target_compiler_warnings(AutoParamWidget)
 
-enable_whiskertoolbox_shared_pch(AutoParamWidget)
+enable_whiskertoolbox_shared_qt_pch(AutoParamWidget)

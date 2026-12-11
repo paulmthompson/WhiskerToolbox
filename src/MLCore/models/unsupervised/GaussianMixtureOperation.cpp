@@ -5,7 +5,7 @@
 
 #include "GaussianMixtureOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/gmm.hpp"
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>

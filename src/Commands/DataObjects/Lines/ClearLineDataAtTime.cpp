@@ -16,6 +16,8 @@
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 namespace {

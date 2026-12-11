@@ -8,6 +8,7 @@
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/core/SaverInfo.hpp"
 
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 

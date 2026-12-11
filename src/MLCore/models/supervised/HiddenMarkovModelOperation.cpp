@@ -5,7 +5,8 @@
 
 #include "HiddenMarkovModelOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/gmm.hpp"
+#include "mlpack/methods/hmm.hpp"
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>

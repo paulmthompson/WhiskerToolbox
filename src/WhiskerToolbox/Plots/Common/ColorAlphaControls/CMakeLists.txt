@@ -32,4 +32,4 @@ set_target_properties(ColorAlphaControls PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(ColorAlphaControls)
+enable_whiskertoolbox_shared_qt_pch(ColorAlphaControls)

@@ -67,6 +67,9 @@ struct DLCPointLoadFormat {
 
 /**
  * @brief Load PointData from a CSV file using path-free format options.
+ * @perf_role IO::CSV::PointData::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes max_allocs_per_elem=4.5
  */
 std::map<TimeFrameIndex, Point2D<float>> load(
         std::string const & filepath,
@@ -75,6 +78,9 @@ std::map<TimeFrameIndex, Point2D<float>> load(
 /**
  * @brief Save PointData to a CSV file using path-free format options.
  * @pre point_data must not be null.
+ * @perf_role IO::CSV::PointData::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 bool save(std::string const & filepath,
           PointData const * point_data,

@@ -7,7 +7,7 @@
 #include "channel_decoding/ChannelDecoder.hpp"
 #include "channel_encoding/ChannelEncoder.hpp"
 
-#include <rfl.hpp>
+#include <rfl/TaggedUnion.hpp>
 
 namespace dl {
 

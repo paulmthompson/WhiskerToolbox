@@ -50,4 +50,4 @@ set_target_properties(DataSynthesizer_Widget PROPERTIES
 
 set_target_compiler_warnings(DataSynthesizer_Widget)
 
-enable_whiskertoolbox_shared_pch(DataSynthesizer_Widget)
+enable_whiskertoolbox_shared_qt_pch(DataSynthesizer_Widget)

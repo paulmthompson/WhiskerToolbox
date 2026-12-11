@@ -2,6 +2,9 @@
 
 #include <algorithm>
 
+#include <nlohmann/json.hpp>
+#include <rfl/json.hpp>
+
 DataInspectorState::DataInspectorState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class
@@ -30,7 +33,7 @@ std::string DataInspectorState::toJson() const {
 bool DataInspectorState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataInspectorStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {
@@ -100,12 +103,12 @@ bool DataInspectorState::isPinned() const {
 
 void DataInspectorState::setSectionCollapsed(QString const & section_id, bool collapsed) {
     std::string const section_std = section_id.toStdString();
-    
-    auto it = std::find(_data.collapsed_sections.begin(), 
-                        _data.collapsed_sections.end(), 
+
+    auto it = std::find(_data.collapsed_sections.begin(),
+                        _data.collapsed_sections.end(),
                         section_std);
     bool const currently_collapsed = (it != _data.collapsed_sections.end());
-    
+
     if (collapsed && !currently_collapsed) {
         _data.collapsed_sections.push_back(section_std);
         markDirty();

@@ -5,7 +5,7 @@
 
 #include "NaiveBayesOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/naive_bayes.hpp"
 
 #include <algorithm>
 #include <cereal/archives/binary.hpp>

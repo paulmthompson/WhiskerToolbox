@@ -37,13 +37,10 @@
 
 #include "DataInspector_Widget/DataInspectorStateData.hpp"
 #include "EditorState/EditorState.hpp"
-#include "EditorState/StrongTypes.hpp"  // Must be before any TimePosition usage in signals
+#include "EditorState/StrongTypes.hpp"// Must be before any TimePosition usage in signals
 #include "TimeFrame/TimeFrame.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <string>
 #include <vector>
@@ -221,4 +218,4 @@ private:
     DataInspectorStateData _data;
 };
 
-#endif // DATA_INSPECTOR_STATE_HPP
+#endif// DATA_INSPECTOR_STATE_HPP

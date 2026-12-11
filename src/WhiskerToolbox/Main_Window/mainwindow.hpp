@@ -25,7 +25,7 @@ class KeymapManager;
 
 namespace StateManagement {
 class StateManager;
-class WorkspaceData;
+struct WorkspaceData;
 }// namespace StateManagement
 class EditorCreationController;
 class EditorRegistry;

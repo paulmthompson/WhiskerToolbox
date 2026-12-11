@@ -71,6 +71,9 @@ struct CSVEventSaveFormat {
  * @param filepath Path to the CSV file
  * @param format   Format options (delimiter, header, columns, scaling)
  * @return Vector of shared pointers to DigitalEventSeries objects (one per unique identifier, or one total)
+ * @perf_role IO::CSV::DigitalEventSeries::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 std::vector<std::shared_ptr<DigitalEventSeries>> load(
         std::string const & filepath,
@@ -99,6 +102,9 @@ std::vector<CSVEventMultiFileLoadEntry> load(
  * @return true on success, false on I/O error.
  *
  * @pre event_data must not be null.
+ * @perf_role IO::CSV::DigitalEventSeries::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 bool save(std::string const & filepath,
           DigitalEventSeries const * event_data,

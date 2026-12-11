@@ -21,7 +21,7 @@ OutputDirectoryWidget::~OutputDirectoryWidget() {
     delete ui;
 }
 
-void OutputDirectoryWidget::setDirLabel(QString const label) {
+void OutputDirectoryWidget::setDirLabel(QString const & label) {
     ui->output_dir_label->setText(label);
 }
 

@@ -21,7 +21,7 @@ target_link_libraries(KeymapSystem
     PUBLIC Commands
     PUBLIC EditorState
     PRIVATE DataManager
-    PRIVATE spdlog::spdlog_header_only
+    PRIVATE spdlog::spdlog
 )
 
 target_include_directories(KeymapSystem
@@ -31,4 +31,4 @@ target_include_directories(KeymapSystem
 
 add_library(WhiskerToolbox::KeymapSystem ALIAS KeymapSystem)
 set_target_compiler_warnings(KeymapSystem)
-enable_whiskertoolbox_shared_pch(KeymapSystem)
+enable_whiskertoolbox_shared_qt_pch(KeymapSystem)

@@ -1,4 +1,22 @@
 option(enableAddressSanitizer "Enable AddressSanitizer instrumentation" OFF)
+option(ENABLE_FUZZ_COVERAGE "Instrument src/ libraries with SanitizerCoverage for deep --fuzz continuous fuzzing (Clang + ASan only)" OFF)
+
+if (ENABLE_FUZZ_COVERAGE)
+    if (UNIX AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        if (NOT enableAddressSanitizer)
+            message(WARNING "ENABLE_FUZZ_COVERAGE=ON requires enableAddressSanitizer=ON so non-fuzz binaries resolve __sanitizer_cov_* stubs; ignoring ENABLE_FUZZ_COVERAGE.")
+        else()
+            message(STATUS "Enabling SanitizerCoverage (inline-8bit-counters, trace-cmp) across libraries for deep FuzzTest coverage")
+            set(FUZZ_COV_FLAGS "-fsanitize-coverage=inline-8bit-counters -fsanitize-coverage=trace-cmp")
+            foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
+                set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${FUZZ_COV_FLAGS}")
+                set(CMAKE_C_FLAGS_${_cfg} "${CMAKE_C_FLAGS_${_cfg}} ${FUZZ_COV_FLAGS}")
+            endforeach()
+        endif()
+    else()
+        message(WARNING "ENABLE_FUZZ_COVERAGE is only supported with Clang on Unix; ignoring.")
+    endif()
+endif()
 
 if (enableAddressSanitizer)
     if (WIN32 AND MSVC)
@@ -24,6 +42,12 @@ if (enableAddressSanitizer)
             message(STATUS "Enabling AddressSanitizer for Clang (Debug, Release, RelWithDebInfo)")
             set(SANITIZER_FLAGS_ASAN "-fsanitize=address -fno-omit-frame-pointer")
             set(SANITIZER_LINK_FLAGS_ASAN "-fsanitize=address")
+
+            if (NOT APPLE)
+                # Enable libstdc++ bounds/precondition assertions even in optimized (-O2)
+                # sanitizer builds where __OPTIMIZE__ suppresses default STL assertions.
+                add_compile_definitions(_GLIBCXX_ASSERTIONS)
+            endif()
 
             foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
                 set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${SANITIZER_FLAGS_ASAN}")
@@ -51,6 +75,10 @@ if (enableAddressSanitizer)
             # -fstack-protector redundant.
             set(SANITIZER_FLAGS_ASAN "-fsanitize=address -fno-omit-frame-pointer -fPIC -fno-stack-protector")
             set(SANITIZER_LINK_FLAGS_ASAN "-fsanitize=address")
+
+            # Enable libstdc++ bounds/precondition assertions across all sanitizer build types
+            # (libstdc++ only enables them by default when __OPTIMIZE__ is not defined).
+            add_compile_definitions(_GLIBCXX_ASSERTIONS)
 
             foreach(_cfg DEBUG RELEASE RELWITHDEBINFO)
                 set(CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}} ${SANITIZER_FLAGS_ASAN}")

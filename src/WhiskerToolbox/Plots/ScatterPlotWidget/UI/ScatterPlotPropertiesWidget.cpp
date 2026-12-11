@@ -527,7 +527,7 @@ void ScatterPlotPropertiesWidget::_applyXSourceToState() {
         }
     }
 
-    _state->setXSource(source);
+    _state->setXSource(std::move(source));
 }
 
 void ScatterPlotPropertiesWidget::_applyYSourceToState() {
@@ -561,7 +561,7 @@ void ScatterPlotPropertiesWidget::_applyYSourceToState() {
         }
     }
 
-    _state->setYSource(source);
+    _state->setYSource(std::move(source));
 }
 
 void ScatterPlotPropertiesWidget::_updateCompatibilityLabel() {

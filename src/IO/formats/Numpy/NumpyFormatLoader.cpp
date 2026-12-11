@@ -6,6 +6,7 @@
 #include "tensordata/Tensor_Data_numpy_Schema.hpp"
 
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 LoadResult NumpyFormatLoader::load(std::string const & filepath,
                                    DM_DataType dataType,

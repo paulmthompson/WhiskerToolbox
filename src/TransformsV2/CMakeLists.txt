@@ -16,8 +16,10 @@ set(TRANSFORM_V2_SOURCES
         core/DataManagerIntegration.hpp
         core/DataManagerIntegration.cpp
         core/ElementRegistry.cpp
-        core/ElementRegistry.hpp 
+        core/ElementRegistry.hpp
+        core/ElementRegistryRegistration.hpp
         core/RangeReductionRegistry.hpp
+        core/RangeReductionRegistryRegistration.hpp
         core/RegisteredTransforms.cpp
         core/TensorColumnBuilders.hpp
         core/TensorColumnBuilders.cpp
@@ -34,6 +36,7 @@ set(TRANSFORM_V2_SOURCES
         extension/gatherResult/GatherResultRowContext.hpp
         extension/ElementTransform.hpp
         extension/ParameterBinding.hpp
+        extension/ParameterBindingRegistration.hpp
         extension/ParameterBinding.cpp
         extension/RangeReductionTypes.hpp
 
@@ -199,6 +202,16 @@ target_link_libraries(TransformsV2 PRIVATE MLCore) # TensorPCA → PCAOperation
 if(TENSOR_BACKEND_LIBTORCH)
     find_package(Torch REQUIRED)
     target_link_libraries(TransformsV2 PRIVATE ${TORCH_LIBRARIES})
+    if(ENABLE_NEURALYZER_CUDA)
+        if(TARGET CUDA::cupti)
+            target_link_libraries(TransformsV2 PRIVATE CUDA::cupti)
+        elseif(LINUX AND DEFINED TORCH_INSTALL_PREFIX)
+            file(GLOB _torch_cupti_libs "${TORCH_INSTALL_PREFIX}/lib/libcupti*.so*")
+            if(_torch_cupti_libs)
+                target_link_libraries(TransformsV2 PRIVATE ${_torch_cupti_libs})
+            endif()
+        endif()
+    endif()
     target_include_directories(TransformsV2 PRIVATE ${TORCH_INCLUDE_DIRS})
     target_compile_definitions(TransformsV2 PRIVATE TENSOR_BACKEND_LIBTORCH)
 endif()

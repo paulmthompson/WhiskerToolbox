@@ -1,0 +1,117 @@
+/**
+ * @file RangeReductionRegistryRegistration.hpp
+ * @brief Out-of-line registration templates for RangeReductionRegistry
+ *
+ * Include this header only in translation units that register range reductions
+ * with RangeReductionRegistry. Callers that only query or execute reductions
+ * should include RangeReductionRegistry.hpp instead to avoid pulling in
+ * reflect-cpp JSON templates.
+ */
+#ifndef NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP
+#define NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP
+
+#include "RangeReductionRegistry.hpp"
+
+#include <rfl/DefaultIfMissing.hpp>
+#include <rfl/json.hpp>
+
+#include <any>
+#include <functional>
+#include <memory>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <typeindex>
+#include <utility>
+
+namespace Neuralyzer::Transforms::V2 {
+
+template<typename Element, typename Scalar, typename Params>
+void RangeReductionRegistry::registerReduction(
+        std::string const & name,
+        std::function<Scalar(std::span<Element const>, Params const &)> func,
+        RangeReductionMetadata metadata) {
+
+    // Create typed reduction
+    auto reduction = std::make_shared<TypedRangeReduction<Element, Scalar, Params>>(std::move(func));
+
+    // Complete metadata
+    metadata.name = name;
+    metadata.input_type = std::type_index(typeid(Element));
+    metadata.output_type = std::type_index(typeid(Scalar));
+    metadata.params_type = std::type_index(typeid(Params));
+    metadata.input_type_name = typeid(Element).name();
+    metadata.output_type_name = typeid(Scalar).name();
+    metadata.params_type_name = typeid(Params).name();
+
+    // Store reduction
+    ReductionKey key{std::type_index(typeid(Element)), name};
+    reductions_[key] = reduction;
+    metadata_[name] = metadata;
+
+    // Update lookup maps
+    input_type_to_names_[std::type_index(typeid(Element))].push_back(name);
+    output_type_to_names_[std::type_index(typeid(Scalar))].push_back(name);
+
+    // Register parameter handling
+    registerParamHandling<Element, Scalar, Params>(name);
+}
+
+template<typename Element, typename Scalar>
+void RangeReductionRegistry::registerStatelessReduction(
+        std::string const & name,
+        std::function<Scalar(std::span<Element const>)> func,
+        RangeReductionMetadata metadata) {
+
+    // Wrap as parameterized with NoReductionParams
+    auto wrapped = [f = std::move(func)](std::span<Element const> input,
+                                         NoReductionParams const &) -> Scalar {
+        return f(input);
+    };
+
+    registerReduction<Element, Scalar, NoReductionParams>(name, std::move(wrapped), metadata);
+}
+
+template<typename Element, typename Scalar, typename Params>
+void RangeReductionRegistry::registerParamHandling(std::string const & name) {
+    // Capture the reduction pointer for the factory
+    ReductionKey key{std::type_index(typeid(Element)), name};
+    auto reduction = std::dynamic_pointer_cast<TypedRangeReduction<Element, Scalar, Params>>(
+            reductions_[key]);
+
+    // Register factory that creates executor from JSON
+    // Capture the reduction by value (shared_ptr copy)
+    param_executor_factories_[name] = [reduction](std::string const & json) {
+        auto params = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
+        if (!params) {
+            throw std::runtime_error("Failed to parse reduction parameters: " +
+                                     std::string(params.error().what()));
+        }
+        return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
+                reduction, std::move(*params));
+    };
+
+    // Register parameter deserializer (by params_type for lookup via metadata)
+    auto params_type_index = std::type_index(typeid(Params));
+    if (param_deserializers_.find(params_type_index) == param_deserializers_.end()) {
+        param_deserializers_[params_type_index] = [](std::string const & json) -> std::any {
+            auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
+            if (!result) {
+                throw std::runtime_error("Failed to parse parameters: " +
+                                         std::string(result.error().what()));
+            }
+            return std::any{std::move(*result)};
+        };
+    }
+
+    // Store type triple for discovery
+    ReductionTypeTriple triple{
+            std::type_index(typeid(Element)),
+            std::type_index(typeid(Scalar)),
+            std::type_index(typeid(Params))};
+    type_to_name_[triple] = name;
+}
+
+}// namespace Neuralyzer::Transforms::V2
+
+#endif// NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP

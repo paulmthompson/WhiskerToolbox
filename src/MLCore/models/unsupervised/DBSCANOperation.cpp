@@ -5,7 +5,7 @@
 
 #include "DBSCANOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/dbscan.hpp"
 
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>
@@ -34,8 +34,7 @@ struct DBSCANOperation::Impl {
 // ============================================================================
 
 DBSCANOperation::DBSCANOperation()
-    : _impl(std::make_unique<Impl>())
-{
+    : _impl(std::make_unique<Impl>()) {
 }
 
 DBSCANOperation::~DBSCANOperation() = default;
@@ -47,18 +46,15 @@ DBSCANOperation & DBSCANOperation::operator=(DBSCANOperation &&) noexcept = defa
 // Identity & metadata
 // ============================================================================
 
-std::string DBSCANOperation::getName() const
-{
+std::string DBSCANOperation::getName() const {
     return "DBSCAN";
 }
 
-MLTaskType DBSCANOperation::getTaskType() const
-{
+MLTaskType DBSCANOperation::getTaskType() const {
     return MLTaskType::Clustering;
 }
 
-std::unique_ptr<MLModelParametersBase> DBSCANOperation::getDefaultParameters() const
-{
+std::unique_ptr<MLModelParametersBase> DBSCANOperation::getDefaultParameters() const {
     return std::make_unique<DBSCANParameters>();
 }
 
@@ -67,9 +63,8 @@ std::unique_ptr<MLModelParametersBase> DBSCANOperation::getDefaultParameters() c
 // ============================================================================
 
 bool DBSCANOperation::fit(
-    arma::mat const & features,
-    MLModelParametersBase const * params)
-{
+        arma::mat const & features,
+        MLModelParametersBase const * params) {
     // Validate inputs
     if (features.empty()) {
         std::cerr << "DBSCANOperation::fit: Feature matrix is empty.\n";
@@ -136,9 +131,8 @@ bool DBSCANOperation::fit(
 // ============================================================================
 
 bool DBSCANOperation::assignClusters(
-    arma::mat const & features,
-    arma::Row<std::size_t> & assignments)
-{
+        arma::mat const & features,
+        arma::Row<std::size_t> & assignments) {
     if (!_impl->trained) {
         std::cerr << "DBSCANOperation::assignClusters: Model not fitted.\n";
         return false;
@@ -198,8 +192,7 @@ bool DBSCANOperation::assignClusters(
 // Serialization
 // ============================================================================
 
-bool DBSCANOperation::save(std::ostream & out) const
-{
+bool DBSCANOperation::save(std::ostream & out) const {
     if (!_impl->trained) {
         return false;
     }
@@ -229,8 +222,7 @@ bool DBSCANOperation::save(std::ostream & out) const
     }
 }
 
-bool DBSCANOperation::load(std::istream & in)
-{
+bool DBSCANOperation::load(std::istream & in) {
     try {
         cereal::BinaryInputArchive ar(in);
 
@@ -280,18 +272,15 @@ bool DBSCANOperation::load(std::istream & in)
 // Query / introspection
 // ============================================================================
 
-bool DBSCANOperation::isTrained() const
-{
+bool DBSCANOperation::isTrained() const {
     return _impl->trained;
 }
 
-std::size_t DBSCANOperation::numClasses() const
-{
+std::size_t DBSCANOperation::numClasses() const {
     return _impl->trained ? _impl->num_clusters : 0;
 }
 
-std::size_t DBSCANOperation::numFeatures() const
-{
+std::size_t DBSCANOperation::numFeatures() const {
     return _impl->trained ? _impl->num_features : 0;
 }
 
@@ -299,20 +288,17 @@ std::size_t DBSCANOperation::numFeatures() const
 // DBSCAN-specific accessors
 // ============================================================================
 
-arma::mat const & DBSCANOperation::centroids() const
-{
+arma::mat const & DBSCANOperation::centroids() const {
     static arma::mat const empty;
     return _impl->trained ? _impl->centroids : empty;
 }
 
-std::size_t DBSCANOperation::numNoisePoints() const
-{
+std::size_t DBSCANOperation::numNoisePoints() const {
     return _impl->trained ? _impl->noise_count : 0;
 }
 
-double DBSCANOperation::fittedEpsilon() const
-{
+double DBSCANOperation::fittedEpsilon() const {
     return _impl->trained ? _impl->epsilon : 0.0;
 }
 
-} // namespace MLCore
+}// namespace MLCore

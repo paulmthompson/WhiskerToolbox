@@ -46,7 +46,7 @@ target_link_libraries(DataManagerIO_CapnProto PRIVATE
     NEURALYZER_GEOMETRY
     ParameterSchema
     DataTypeEnum
-    spdlog::spdlog_header_only
+    spdlog::spdlog
     CapnProto::capnp
 )
 

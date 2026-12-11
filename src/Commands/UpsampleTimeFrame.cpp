@@ -12,6 +12,8 @@
 
 #include "TimeFrame/StrongTimeTypes.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 UpsampleTimeFrame::UpsampleTimeFrame(UpsampleTimeFrameParams p)

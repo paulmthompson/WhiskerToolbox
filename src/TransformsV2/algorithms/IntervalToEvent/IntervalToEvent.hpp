@@ -1,8 +1,6 @@
 #ifndef NEURALYZER_V2_INTERVAL_TO_EVENT_HPP
 #define NEURALYZER_V2_INTERVAL_TO_EVENT_HPP
 
-#include <rfl.hpp>
-
 #include <memory>
 
 class DigitalEventSeries;

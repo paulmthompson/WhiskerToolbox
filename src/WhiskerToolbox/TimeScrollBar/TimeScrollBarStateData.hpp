@@ -11,8 +11,6 @@
  * @see TimeScrollBarState for the Qt wrapper class
  */
 
-#include <rfl.hpp>
-
 #include <string>
 
 /**

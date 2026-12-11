@@ -3,19 +3,16 @@
 #include <rfl/json.hpp>
 
 ThreeDPlotState::ThreeDPlotState(QObject * parent)
-    : EditorState(parent)
-{
+    : EditorState(parent) {
     // Initialize the instance_id in data from the base class
     _data.instance_id = getInstanceId().toStdString();
 }
 
-QString ThreeDPlotState::getDisplayName() const
-{
+QString ThreeDPlotState::getDisplayName() const {
     return QString::fromStdString(_data.display_name);
 }
 
-void ThreeDPlotState::setDisplayName(QString const & name)
-{
+void ThreeDPlotState::setDisplayName(QString const & name) {
     if (_data.display_name != name.toStdString()) {
         _data.display_name = name.toStdString();
         markDirty();
@@ -23,19 +20,17 @@ void ThreeDPlotState::setDisplayName(QString const & name)
     }
 }
 
-std::string ThreeDPlotState::toJson() const
-{
+std::string ThreeDPlotState::toJson() const {
     // Include instance_id in serialization for restoration
     ThreeDPlotStateData data_to_serialize = _data;
     data_to_serialize.instance_id = getInstanceId().toStdString();
     return rfl::json::write(data_to_serialize);
 }
 
-bool ThreeDPlotState::fromJson(std::string const & json)
-{
+bool ThreeDPlotState::fromJson(std::string const & json) {
     auto result = rfl::json::read<ThreeDPlotStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {
@@ -49,13 +44,11 @@ bool ThreeDPlotState::fromJson(std::string const & json)
     return false;
 }
 
-QString ThreeDPlotState::getActivePointDataKey() const
-{
+QString ThreeDPlotState::getActivePointDataKey() const {
     return QString::fromStdString(_data.active_point_data_key);
 }
 
-void ThreeDPlotState::setActivePointDataKey(QString const & key)
-{
+void ThreeDPlotState::setActivePointDataKey(QString const & key) {
     std::string key_str = key.toStdString();
     if (_data.active_point_data_key != key_str) {
         _data.active_point_data_key = key_str;
@@ -65,11 +58,10 @@ void ThreeDPlotState::setActivePointDataKey(QString const & key)
     }
 }
 
-void ThreeDPlotState::addPlotDataKey(QString const & data_key)
-{
+void ThreeDPlotState::addPlotDataKey(QString const & data_key) {
     std::string key_str = data_key.toStdString();
     if (_data.plot_data_keys.find(key_str) != _data.plot_data_keys.end()) {
-        return;  // Already exists
+        return;// Already exists
     }
 
     ThreeDPlotDataOptions options;
@@ -80,8 +72,7 @@ void ThreeDPlotState::addPlotDataKey(QString const & data_key)
     emit stateChanged();
 }
 
-void ThreeDPlotState::removePlotDataKey(QString const & data_key)
-{
+void ThreeDPlotState::removePlotDataKey(QString const & data_key) {
     std::string key_str = data_key.toStdString();
     auto it = _data.plot_data_keys.find(key_str);
     if (it != _data.plot_data_keys.end()) {
@@ -92,18 +83,16 @@ void ThreeDPlotState::removePlotDataKey(QString const & data_key)
     }
 }
 
-std::vector<QString> ThreeDPlotState::getPlotDataKeys() const
-{
+std::vector<QString> ThreeDPlotState::getPlotDataKeys() const {
     std::vector<QString> keys;
     keys.reserve(_data.plot_data_keys.size());
-    for (auto const & [key, _] : _data.plot_data_keys) {
+    for (auto const & [key, _]: _data.plot_data_keys) {
         keys.push_back(QString::fromStdString(key));
     }
     return keys;
 }
 
-std::optional<ThreeDPlotDataOptions> ThreeDPlotState::getPlotDataKeyOptions(QString const & data_key) const
-{
+std::optional<ThreeDPlotDataOptions> ThreeDPlotState::getPlotDataKeyOptions(QString const & data_key) const {
     std::string key_str = data_key.toStdString();
     auto it = _data.plot_data_keys.find(key_str);
     if (it != _data.plot_data_keys.end()) {

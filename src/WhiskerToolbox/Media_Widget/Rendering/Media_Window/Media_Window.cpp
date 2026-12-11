@@ -2153,6 +2153,9 @@ std::vector<uint8_t> Media_Window::getDrawingMask() {
 
     // Scale the QImage to the size of the media
     auto media = _data_manager->getData<MediaData>("media");
+    if (!media) {
+        return {};
+    }
     int const mediaWidth = media->getWidth();
     int const mediaHeight = media->getHeight();
     QImage scaledMaskImage = maskImage.scaled(mediaWidth, mediaHeight);

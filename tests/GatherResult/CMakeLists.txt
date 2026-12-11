@@ -41,3 +41,5 @@ else()
         )
 endif()
 
+enable_whiskertoolbox_shared_test_pch(test_gather_result)
+

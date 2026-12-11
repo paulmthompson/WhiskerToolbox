@@ -50,6 +50,9 @@ struct CSVMaskRLESaveFormat {
 
 /**
  * @brief Load MaskData from a CSV file with RLE encoding using path-free format options.
+ * @perf_role IO::CSV::MaskData::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 std::map<TimeFrameIndex, std::vector<Mask2D>> load(
         std::string const & filepath,
@@ -58,6 +61,9 @@ std::map<TimeFrameIndex, std::vector<Mask2D>> load(
 /**
  * @brief Save MaskData to a CSV file with RLE encoding using path-free format options.
  * @pre mask_data must not be null.
+ * @perf_role IO::CSV::MaskData::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 bool save(std::string const & filepath,
           MaskData const * mask_data,

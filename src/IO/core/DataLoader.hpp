@@ -3,7 +3,7 @@
 
 #include "DataTypeEnum/DM_DataType.hpp"
 
-#include "nlohmann/json.hpp"
+#include <nlohmann/json_fwd.hpp>
 
 #include <memory>
 #include <string>

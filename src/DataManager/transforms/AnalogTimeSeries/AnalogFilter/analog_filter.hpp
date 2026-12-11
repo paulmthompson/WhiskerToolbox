@@ -5,7 +5,7 @@
 #include "utils/filter/FilterFactory.hpp"
 #include "utils/filter/IFilter.hpp"
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <functional>
 #include <memory>
@@ -46,21 +46,21 @@ struct FilterSpecification {
     FilterFamily family = FilterFamily::Butterworth;
     FilterResponse response = FilterResponse::Lowpass;
     int order = 4;
-    double cutoff_hz = 10.0;                    // For lowpass/highpass
-    double cutoff_low_hz = 5.0;                 // For bandpass/bandstop
-    double cutoff_high_hz = 15.0;               // For bandpass/bandstop
+    double cutoff_hz = 10.0;     // For lowpass/highpass
+    double cutoff_low_hz = 5.0;  // For bandpass/bandstop
+    double cutoff_high_hz = 15.0;// For bandpass/bandstop
     double sampling_rate_hz = 1000.0;
     bool zero_phase = false;
-    double ripple_db = 0.5;                     // For Chebyshev filters
-    double q_factor = 10.0;                     // For RBJ filters
-    
+    double ripple_db = 0.5;// For Chebyshev filters
+    double q_factor = 10.0;// For RBJ filters
+
     /**
      * @brief Validate the filter specification
      * 
      * @return std::vector<std::string> List of validation errors (empty if valid)
      */
     [[nodiscard]] std::vector<std::string> validate() const;
-    
+
     /**
      * @brief Check if the specification is valid
      * 
@@ -69,7 +69,7 @@ struct FilterSpecification {
     [[nodiscard]] bool isValid() const {
         return validate().empty();
     }
-    
+
     /**
      * @brief Create a filter from this specification
      * 
@@ -77,14 +77,14 @@ struct FilterSpecification {
      * @throws std::invalid_argument if specification is invalid
      */
     [[nodiscard]] std::unique_ptr<IFilter> createFilter() const;
-    
+
     /**
      * @brief Convert specification to JSON
      * 
      * @return nlohmann::json JSON representation
      */
     [[nodiscard]] nlohmann::json toJson() const;
-    
+
     /**
      * @brief Create specification from JSON
      * 
@@ -92,8 +92,8 @@ struct FilterSpecification {
      * @return FilterSpecification Created specification
      * @throws std::invalid_argument if JSON is malformed
      */
-    static FilterSpecification fromJson(nlohmann::json const& json);
-    
+    static FilterSpecification fromJson(nlohmann::json const & json);
+
     /**
      * @brief Get a descriptive name for this filter configuration
      * 
@@ -114,13 +114,13 @@ struct FilterSpecification {
 struct AnalogFilterParams : public TransformParametersBase {
     // Primary approach: Use a pre-created filter instance
     std::shared_ptr<IFilter> filter_instance;
-    
+
     // Alternative: Use a factory function to create the filter when needed
     std::function<std::unique_ptr<IFilter>()> filter_factory;
-    
+
     // JSON-compatible approach: Use a filter specification
     std::optional<FilterSpecification> filter_specification;
-    
+
     /**
      * @brief Create parameters with a pre-created filter instance
      */
@@ -129,7 +129,7 @@ struct AnalogFilterParams : public TransformParametersBase {
         params.filter_instance = std::move(filter);
         return params;
     }
-    
+
     /**
      * @brief Create parameters with a filter factory function
      */
@@ -138,7 +138,7 @@ struct AnalogFilterParams : public TransformParametersBase {
         params.filter_factory = std::move(factory);
         return params;
     }
-    
+
     /**
      * @brief Create parameters with a filter specification (for JSON pipelines)
      */
@@ -147,14 +147,14 @@ struct AnalogFilterParams : public TransformParametersBase {
         params.filter_specification = spec;
         return params;
     }
-    
+
     /**
      * @brief Create default filter parameters (4th order Butterworth lowpass, 10 Hz, 1000 Hz sampling)
      */
     static AnalogFilterParams createDefault() {
-        return AnalogFilterParams(); // Uses the default constructor
+        return AnalogFilterParams();// Uses the default constructor
     }
-    
+
     /**
      * @brief Create default filter parameters with custom sampling rate
      */
@@ -165,7 +165,7 @@ struct AnalogFilterParams : public TransformParametersBase {
         };
         return params;
     }
-    
+
     /**
      * @brief Default constructor - creates a default 4th order Butterworth lowpass filter
      */
@@ -175,15 +175,15 @@ struct AnalogFilterParams : public TransformParametersBase {
             return FilterFactory::createButterworthLowpass<4>(10.0, 1000.0, false);
         };
     }
-    
+
     /**
      * @brief Check if parameters are valid
      */
     [[nodiscard]] bool isValid() const {
-        return filter_instance != nullptr || filter_factory != nullptr || 
+        return filter_instance != nullptr || filter_factory != nullptr ||
                (filter_specification.has_value() && filter_specification->isValid());
     }
-    
+
     /**
      * @brief Get a descriptive name for the configured filter
      */
@@ -306,11 +306,11 @@ public:
     [[nodiscard]] bool canApply(DataTypeVariant const & dataVariant) const override;
 
     DataTypeVariant execute(DataTypeVariant const & dataVariant,
-                           TransformParametersBase const * params) override;
+                            TransformParametersBase const * params) override;
 
     DataTypeVariant execute(DataTypeVariant const & dataVariant,
-                           TransformParametersBase const * params,
-                           ProgressCallback progressCallback) override;
+                            TransformParametersBase const * params,
+                            ProgressCallback progressCallback) override;
 };
 
 #endif// ANALOG_FILTER_HPP

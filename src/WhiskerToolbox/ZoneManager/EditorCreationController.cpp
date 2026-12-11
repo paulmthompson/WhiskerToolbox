@@ -10,6 +10,9 @@
 
 #include <QPointer>
 
+#include <nlohmann/json.hpp>
+
+#include <cassert>
 #include <iostream>
 
 namespace {
@@ -74,10 +77,23 @@ EditorCreationController::createAndPlaceWithTitle(EditorLib::EditorTypeId const 
 
     // Restore cached state from previous close, if available.
     // This lets reopened editors start with the last-used settings
-    // rather than defaults.  The view/properties widgets should
+    // rather than defaults. The view/properties widgets should
     // react to the stateChanged() signal emitted by fromJson().
+    // Rewrite "instance_id" in the cached JSON to this newly registered
+    // state's ID so fromJson() never clobbers the identity stored in
+    // EditorRegistry::_states (which would break unregisterState and cause
+    // instance_id collisions across reopened / multi-instance editors).
     if (auto cached = _registry->getCachedState(type_id)) {
-        editor_instance.state->fromJson(*cached);
+        auto const original_id = editor_instance.state->getInstanceId();
+        auto parsed = nlohmann::json::parse(*cached, nullptr, /*allow_exceptions=*/false);
+        if (!parsed.is_discarded() && parsed.is_object()) {
+            if (parsed.contains("instance_id")) {
+                parsed["instance_id"] = original_id.toStdString();
+            }
+            editor_instance.state->fromJson(parsed.dump());
+            assert(editor_instance.state->getInstanceId() == original_id &&
+                   "Cached state restore must preserve the newly registered instance_id");
+        }
     }
 
     result.state = editor_instance.state;

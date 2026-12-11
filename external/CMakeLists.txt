@@ -222,6 +222,13 @@ if(ENABLE_ORTOOLS)
 endif()
 
 if(FETCHCONTENT_TARGETS)
+    # Build FetchContent'd spdlog (pulled in by Whisker-Analysis) against C++20/23
+    # std::format (already precompiled in whiskertoolbox_pch.hpp). This avoids both
+    # vcpkg fmt 11.0.2's Clang 21 consteval bug and fmt::v11 version collisions
+    # between spdlog's bundled fmt (11.1.3) and tapkee's vcpkg fmt (11.0.2).
+    set(SPDLOG_FMT_EXTERNAL OFF CACHE BOOL "Use external compiled fmt for spdlog" FORCE)
+    set(SPDLOG_FMT_EXTERNAL_HO OFF CACHE BOOL "Use external header-only fmt for spdlog" FORCE)
+    set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "Use C++20 std::format for spdlog" FORCE)
     FetchContent_MakeAvailable(${FETCHCONTENT_TARGETS})
 endif()
 
@@ -265,6 +272,20 @@ if(ENABLE_FFMPEG)
     set_target_properties(ffmpeg_wrapper PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 set_target_properties(Whisker-Analysis PROPERTIES EXCLUDE_FROM_ALL TRUE)
+# Whisker-Analysis links spdlog::spdlog_header_only privately and sets
+# CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON on its SHARED DLL, causing MSVC to
+# compile and export inline spdlog definitions from curvature.cpp.obj that
+# collide (LNK2005) with static spdlog.lib in downstream executables.
+# Linking spdlog::spdlog privately defines SPDLOG_COMPILED_LIB so
+# curvature.cpp.obj emits only external references (not exported in
+# Whisker-Analysis.lib) and links spdlog.lib privately.
+target_link_libraries(Whisker-Analysis PRIVATE spdlog::spdlog)
+# Workaround: Whisker-Analysis's curvature.cpp uses std::pow without #include <cmath>
+# (previously pulled in transitively by spdlog's bundled fmt).
+target_compile_options(Whisker-Analysis PRIVATE
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/FIcmath>
+    "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:SHELL:-include cmath>"
+)
 
 if (ENABLE_UI)
     set_target_properties(qt6advanceddocking PROPERTIES

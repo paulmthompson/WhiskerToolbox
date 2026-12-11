@@ -3,6 +3,7 @@
 #include "linedata/Line_Data_Binary.hpp"
 
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 CapnProtoLoader::CapnProtoLoader() {
     // Register supported data types

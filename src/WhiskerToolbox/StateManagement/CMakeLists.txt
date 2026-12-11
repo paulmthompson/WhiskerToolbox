@@ -41,7 +41,7 @@ target_link_libraries(StateManagement
         reflectcpp::reflectcpp
     PRIVATE
         nlohmann_json::nlohmann_json
-        spdlog::spdlog_header_only
+        spdlog::spdlog
         EditorState
         KeymapSystem
         ZoneManager
@@ -57,4 +57,4 @@ add_library(WhiskerToolbox::StateManagement ALIAS StateManagement)
 
 set_target_compiler_warnings(StateManagement)
 
-enable_whiskertoolbox_shared_pch(StateManagement)
+enable_whiskertoolbox_shared_qt_pch(StateManagement)

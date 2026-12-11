@@ -29,6 +29,7 @@ target_link_libraries(ZoneManager
 )
 
 target_link_libraries(ZoneManager PRIVATE reflectcpp::reflectcpp)
+target_link_libraries(ZoneManager PRIVATE nlohmann_json::nlohmann_json)
 target_link_libraries(ZoneManager PRIVATE qt6advanceddocking)
 target_link_libraries(ZoneManager PRIVATE WhiskerToolbox::StateManagement)
 
@@ -45,4 +46,4 @@ set_target_properties(ZoneManager PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(ZoneManager)
+enable_whiskertoolbox_shared_qt_pch(ZoneManager)

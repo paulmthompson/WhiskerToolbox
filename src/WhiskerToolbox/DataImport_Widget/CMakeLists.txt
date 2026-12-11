@@ -75,4 +75,4 @@ set_target_properties(DataImport_Widget PROPERTIES
 set_target_compiler_warnings(DataImport_Widget)
 
 add_library(WhiskerToolbox::DataImport_Widget ALIAS DataImport_Widget)
-enable_whiskertoolbox_shared_pch(DataImport_Widget)
+enable_whiskertoolbox_shared_qt_pch(DataImport_Widget)

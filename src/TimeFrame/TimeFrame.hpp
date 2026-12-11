@@ -17,6 +17,13 @@ public:
 
     [[nodiscard]] ClockTicks getTimeAtIndex(TimeFrameIndex index) const;
 
+    /**
+     * @brief Find the frame index corresponding to a clock tick via binary search.
+     *
+     * @perf_role TimeFrame::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
+     */
     [[nodiscard]] TimeFrameIndex getIndexAtTime(ClockTicks time, bool preceding = true) const;
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;

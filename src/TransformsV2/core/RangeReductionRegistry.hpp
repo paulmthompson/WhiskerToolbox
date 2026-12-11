@@ -45,10 +45,6 @@
 
 #include "extension/RangeReductionTypes.hpp"
 
-#include <rfl.hpp>
-#include <rfl/DefaultIfMissing.hpp>
-#include <rfl/json.hpp>
-
 #include <any>
 #include <functional>
 #include <memory>
@@ -213,7 +209,8 @@ public:
     using ReductionPtr = std::shared_ptr<TypedRangeReduction<Element, Scalar, Params>>;
 
     TypedRangeReductionParamExecutor(ReductionPtr reduction, Params params)
-        : reduction_(std::move(reduction)), params_(std::move(params)) {}
+        : reduction_(std::move(reduction)),
+          params_(std::move(params)) {}
 
     std::any execute(std::any const & input_any) const override {
         auto const & input = std::any_cast<std::span<Element const>>(input_any);
@@ -276,50 +273,18 @@ public:
     void registerReduction(
             std::string const & name,
             std::function<Scalar(std::span<Element const>, Params const &)> func,
-            RangeReductionMetadata metadata = {}) {
-
-        // Create typed reduction
-        auto reduction = std::make_shared<TypedRangeReduction<Element, Scalar, Params>>(std::move(func));
-
-        // Complete metadata
-        metadata.name = name;
-        metadata.input_type = std::type_index(typeid(Element));
-        metadata.output_type = std::type_index(typeid(Scalar));
-        metadata.params_type = std::type_index(typeid(Params));
-        metadata.input_type_name = typeid(Element).name();
-        metadata.output_type_name = typeid(Scalar).name();
-        metadata.params_type_name = typeid(Params).name();
-
-        // Store reduction
-        ReductionKey key{std::type_index(typeid(Element)), name};
-        reductions_[key] = reduction;
-        metadata_[name] = metadata;
-
-        // Update lookup maps
-        input_type_to_names_[std::type_index(typeid(Element))].push_back(name);
-        output_type_to_names_[std::type_index(typeid(Scalar))].push_back(name);
-
-        // Register parameter handling
-        registerParamHandling<Element, Scalar, Params>(name);
-    }
+            RangeReductionMetadata metadata = {});
 
     /**
      * @brief Register a stateless reduction (no parameters)
+     *
+     * Defined in RangeReductionRegistryRegistration.hpp.
      */
     template<typename Element, typename Scalar>
     void registerStatelessReduction(
             std::string const & name,
             std::function<Scalar(std::span<Element const>)> func,
-            RangeReductionMetadata metadata = {}) {
-
-        // Wrap as parameterized with NoReductionParams
-        auto wrapped = [f = std::move(func)](std::span<Element const> input,
-                                              NoReductionParams const &) -> Scalar {
-            return f(input);
-        };
-
-        registerReduction<Element, Scalar, NoReductionParams>(name, std::move(wrapped), metadata);
-    }
+            RangeReductionMetadata metadata = {});
 
     // ========================================================================
     // Typed Lookup
@@ -372,7 +337,7 @@ public:
     std::vector<std::string> getReductionNames() const {
         std::vector<std::string> names;
         names.reserve(metadata_.size());
-        for (auto const & [name, _] : metadata_) {
+        for (auto const & [name, _]: metadata_) {
             names.push_back(name);
         }
         return names;
@@ -507,20 +472,20 @@ public:
         // Get metadata to find parameter type
         auto const * meta = getMetadata(reduction_name);
         if (!meta) {
-            return std::any{};  // Reduction not found
+            return std::any{};// Reduction not found
         }
 
         // Look up deserializer for this parameter type
         auto it = param_deserializers_.find(meta->params_type);
         if (it == param_deserializers_.end()) {
-            return std::any{};  // No deserializer registered
+            return std::any{};// No deserializer registered
         }
 
         // Deserialize
         try {
             return it->second(json_str);
         } catch (...) {
-            return std::any{};  // Deserialization failed
+            return std::any{};// Deserialization failed
         }
     }
 
@@ -557,46 +522,11 @@ private:
 
     /**
      * @brief Register parameter deserializer and executor factory
+     *
+     * Defined in RangeReductionRegistryRegistration.hpp.
      */
     template<typename Element, typename Scalar, typename Params>
-    void registerParamHandling(std::string const & name) {
-        // Capture the reduction pointer for the factory
-        ReductionKey key{std::type_index(typeid(Element)), name};
-        auto reduction = std::dynamic_pointer_cast<TypedRangeReduction<Element, Scalar, Params>>(
-                reductions_[key]);
-
-        // Register factory that creates executor from JSON
-        // Capture the reduction by value (shared_ptr copy)
-        param_executor_factories_[name] = [reduction](std::string const & json) {
-            auto params = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
-            if (!params) {
-                throw std::runtime_error("Failed to parse reduction parameters: " +
-                                         std::string(params.error().what()));
-            }
-            return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
-                    reduction, std::move(*params));
-        };
-
-        // Register parameter deserializer (by params_type for lookup via metadata)
-        auto params_type_index = std::type_index(typeid(Params));
-        if (param_deserializers_.find(params_type_index) == param_deserializers_.end()) {
-            param_deserializers_[params_type_index] = [](std::string const & json) -> std::any {
-                auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
-                if (!result) {
-                    throw std::runtime_error("Failed to parse parameters: " +
-                                             std::string(result.error().what()));
-                }
-                return std::any{std::move(*result)};
-            };
-        }
-
-        // Store type triple for discovery
-        ReductionTypeTriple triple{
-                std::type_index(typeid(Element)),
-                std::type_index(typeid(Scalar)),
-                std::type_index(typeid(Params))};
-        type_to_name_[triple] = name;
-    }
+    void registerParamHandling(std::string const & name);
 
     // Storage
     std::unordered_map<ReductionKey, std::shared_ptr<IRangeReduction>, ReductionKeyHash> reductions_;

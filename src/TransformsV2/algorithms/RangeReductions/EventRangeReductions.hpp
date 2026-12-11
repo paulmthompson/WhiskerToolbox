@@ -33,9 +33,6 @@
  * @see RangeReductionRegistry.hpp for registration
  */
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <cmath>
 #include <limits>
 #include <span>
@@ -99,7 +96,7 @@ template<typename Element>
  */
 template<typename Element>
 [[nodiscard]] inline float firstPositiveLatency(std::span<Element const> events) {
-    for (auto const & e : events) {
+    for (auto const & e: events) {
         // Convert to float for comparison - handles TimeFrameIndex and float
         float time_val = static_cast<float>(e.time().getValue());
         if (time_val > 0.0f) {
@@ -125,7 +122,7 @@ template<typename Element>
 template<typename Element>
 [[nodiscard]] inline float lastNegativeLatency(std::span<Element const> events) {
     float last_negative = std::numeric_limits<float>::quiet_NaN();
-    for (auto const & e : events) {
+    for (auto const & e: events) {
         float time_val = static_cast<float>(e.time().getValue());
         if (time_val < 0.0f) {
             last_negative = time_val;
@@ -160,7 +157,7 @@ template<typename Element>
         std::span<Element const> events,
         TimeWindowParams const & params) {
     int count = 0;
-    for (auto const & e : events) {
+    for (auto const & e: events) {
         float time_val = static_cast<float>(e.time().getValue());
         if (time_val >= params.window_start && time_val < params.window_end) {
             ++count;

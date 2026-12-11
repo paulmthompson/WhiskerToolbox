@@ -5,8 +5,7 @@
 
 #include "PCAOperation.hpp"
 
-#include "mlpack.hpp"
-
+#include <armadillo>
 #include <cassert>
 #include <cereal/archives/binary.hpp>
 #include <cereal/types/vector.hpp>

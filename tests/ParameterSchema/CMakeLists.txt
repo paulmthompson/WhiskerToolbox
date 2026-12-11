@@ -33,3 +33,5 @@ else()
     )
     set_property(TEST test_parameter_schema_core_all PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
+
+enable_whiskertoolbox_shared_test_pch(test_parameter_schema_core)

@@ -23,4 +23,4 @@ target_include_directories(GroupContextMenu
 
 set_target_compiler_warnings(GroupContextMenu)
 
-enable_whiskertoolbox_shared_pch(GroupContextMenu)
+enable_whiskertoolbox_shared_qt_pch(GroupContextMenu)

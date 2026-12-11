@@ -35,3 +35,5 @@ else()
         COMMAND test_frame_filter
     )
 endif()
+
+enable_whiskertoolbox_shared_test_pch(test_frame_filter)

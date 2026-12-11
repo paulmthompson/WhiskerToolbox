@@ -28,6 +28,7 @@
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
 
+#include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
 #include <vector>

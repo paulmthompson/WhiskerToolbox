@@ -45,6 +45,8 @@
 #include <chrono>
 #include <filesystem>
 
+#include <rfl/json.hpp>
+
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
 using namespace Neuralyzer::TypeTraits;

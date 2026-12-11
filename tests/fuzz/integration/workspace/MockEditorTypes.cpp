@@ -13,6 +13,8 @@
 
 #include <algorithm>
 
+#include <rfl/json.hpp>
+
 // ============================================================================
 // MockEditorStateA
 // ============================================================================
@@ -194,12 +196,12 @@ void registerMockTypes(EditorRegistry * registry, int count, bool with_widget_fa
 
     if (count >= 1) {
         EditorRegistry::EditorTypeInfo info{
-            .type_id = "MockTypeA",
-            .display_name = "Mock Widget A",
-            .preferred_zone = Zone::Left,
-            .properties_zone = Zone::Right,
-            .allow_multiple = false,
-            .create_state = [] { return std::make_shared<MockEditorStateA>(); },
+                .type_id = "MockTypeA",
+                .display_name = "Mock Widget A",
+                .preferred_zone = Zone::Left,
+                .properties_zone = Zone::Right,
+                .allow_multiple = false,
+                .create_state = [] { return std::make_shared<MockEditorStateA>(); },
         };
         if (with_widget_factories) {
             info.create_view = make_view;
@@ -210,12 +212,12 @@ void registerMockTypes(EditorRegistry * registry, int count, bool with_widget_fa
 
     if (count >= 2) {
         EditorRegistry::EditorTypeInfo info{
-            .type_id = "MockTypeB",
-            .display_name = "Mock Widget B",
-            .preferred_zone = Zone::Center,
-            .properties_zone = Zone::Right,
-            .allow_multiple = true,
-            .create_state = [] { return std::make_shared<MockEditorStateB>(); },
+                .type_id = "MockTypeB",
+                .display_name = "Mock Widget B",
+                .preferred_zone = Zone::Center,
+                .properties_zone = Zone::Right,
+                .allow_multiple = true,
+                .create_state = [] { return std::make_shared<MockEditorStateB>(); },
         };
         if (with_widget_factories) {
             info.create_view = make_view;
@@ -226,12 +228,12 @@ void registerMockTypes(EditorRegistry * registry, int count, bool with_widget_fa
 
     if (count >= 3) {
         EditorRegistry::EditorTypeInfo info{
-            .type_id = "MockTypeC",
-            .display_name = "Mock Widget C",
-            .preferred_zone = Zone::Center,
-            .properties_zone = Zone::Right,
-            .allow_multiple = false,
-            .create_state = [] { return std::make_shared<MockEditorStateC>(); },
+                .type_id = "MockTypeC",
+                .display_name = "Mock Widget C",
+                .preferred_zone = Zone::Center,
+                .properties_zone = Zone::Right,
+                .allow_multiple = false,
+                .create_state = [] { return std::make_shared<MockEditorStateC>(); },
         };
         if (with_widget_factories) {
             info.create_view = make_view;

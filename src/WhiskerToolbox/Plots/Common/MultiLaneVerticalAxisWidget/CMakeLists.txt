@@ -38,4 +38,4 @@ set_target_properties(MultiLaneVerticalAxisWidget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(MultiLaneVerticalAxisWidget)
+enable_whiskertoolbox_shared_qt_pch(MultiLaneVerticalAxisWidget)

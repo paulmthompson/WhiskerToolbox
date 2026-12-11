@@ -55,10 +55,6 @@
  * @see RangeReductionRegistry.hpp for available reductions
  */
 
-#include "extension/ParameterBinding.hpp"
-
-#include <rfl.hpp>
-
 #include <algorithm>
 #include <cmath>
 
@@ -134,23 +130,6 @@ struct ZScoreNormalizationParamsV2 {
 
     return z_score;
 }
-
-// ============================================================================
-// Binding Applicator Registration
-// ============================================================================
-
-namespace {
-
-/**
- * @brief Register binding applicator for ZScoreNormalizationParamsV2
- *
- * This enables the pipeline to inject values from PipelineValueStore
- * into the params struct at runtime.
- */
-inline auto const register_zscore_v2_binding_applicator =
-        RegisterBindingApplicator<ZScoreNormalizationParamsV2>();
-
-}// namespace
 
 }// namespace Neuralyzer::Transforms::V2
 

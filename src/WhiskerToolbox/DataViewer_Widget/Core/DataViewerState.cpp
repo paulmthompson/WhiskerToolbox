@@ -9,6 +9,8 @@
 #include <tuple>
 #include <unordered_map>
 
+#include <rfl/json.hpp>
+
 namespace {
 
 [[nodiscard]] bool isNearlyEqual(float a, float b, float epsilon = 1e-6F) {
@@ -247,7 +249,7 @@ std::string DataViewerState::toJson() const {
 bool DataViewerState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataViewerStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
         normalizeAllLaneOverrides(_data);
 
         // Restore instance ID from serialized data

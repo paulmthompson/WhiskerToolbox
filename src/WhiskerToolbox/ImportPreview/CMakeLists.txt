@@ -45,7 +45,7 @@ set_target_properties(ImportPreview_Core PROPERTIES
 
 set_target_compiler_warnings(ImportPreview_Core)
 add_library(WhiskerToolbox::ImportPreview_Core ALIAS ImportPreview_Core)
-enable_whiskertoolbox_shared_pch(ImportPreview_Core)
+enable_whiskertoolbox_shared_qt_pch(ImportPreview_Core)
 
 # ── Container Discovery Plugins ─────────────────────────────────────────────
 if (ENABLE_HDF5)
@@ -88,4 +88,4 @@ set_target_properties(ImportPreview_Registration PROPERTIES
 
 set_target_compiler_warnings(ImportPreview_Registration)
 add_library(WhiskerToolbox::ImportPreview_Registration ALIAS ImportPreview_Registration)
-enable_whiskertoolbox_shared_pch(ImportPreview_Registration)
+enable_whiskertoolbox_shared_qt_pch(ImportPreview_Registration)

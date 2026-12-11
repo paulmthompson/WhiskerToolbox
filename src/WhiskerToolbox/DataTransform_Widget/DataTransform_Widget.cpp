@@ -65,6 +65,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <iostream>
+
 
 DataTransform_Widget::DataTransform_Widget(
         std::shared_ptr<DataManager> data_manager,

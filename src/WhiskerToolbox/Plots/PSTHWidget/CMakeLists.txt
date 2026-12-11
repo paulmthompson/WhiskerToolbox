@@ -69,4 +69,4 @@ set_target_properties(PSTHWidget PROPERTIES
     AUTOUIC ON
     AUTORCC ON
 )
-enable_whiskertoolbox_shared_pch(PSTHWidget)
+enable_whiskertoolbox_shared_qt_pch(PSTHWidget)

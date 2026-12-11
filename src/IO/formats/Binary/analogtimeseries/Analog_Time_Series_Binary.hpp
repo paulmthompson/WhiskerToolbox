@@ -56,6 +56,9 @@ struct BinaryAnalogLoadResult {
 
 /**
  * @brief Load AnalogTimeSeries channels from a binary file using path-free format options.
+ * @perf_role IO::Binary::AnalogTimeSeries::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes max_bytes_per_elem=10
  */
 std::vector<std::shared_ptr<AnalogTimeSeries>> load(
         std::string const & filepath,

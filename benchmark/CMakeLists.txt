@@ -1,7 +1,8 @@
 include(FetchContent)
 
-# Disable Google Benchmark's own tests
+# Disable Google Benchmark's own test suite
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "Disable benchmark tests" FORCE)
+set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "Disable benchmark gtest tests" FORCE)
 
 FetchContent_Declare(
     benchmark
@@ -11,111 +12,130 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(benchmark)
 
-# Include our benchmark utilities
-include(BenchmarkUtils)
+find_package(Python3 COMPONENTS Interpreter)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGL OpenGLWidgets)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/benchmark)
 
 # ============================================================================
-# Benchmark Targets
+# Layer 1: Deterministic Allocation & Transfer Contracts (Catch2 / CTest)
 # ============================================================================
 
-# ScatterPlot view interaction stress (heaptrack regression guard)
-add_selective_benchmark(
-    NAME ScatterPlotView
-    STRESS_ONLY
-    SOURCES
-        ScatterPlotViewInteraction.benchmark.cpp
-    LINK_LIBRARIES
-        ScatterPlotWidget
-        DataManager
-        AnalogTimeSeries
-        TensorData
-        TimeFrame
-        Qt6::Core
-        Qt6::Gui
-        Qt6::Widgets
-        Qt6::OpenGL
-        Qt6::OpenGLWidgets
-    INCLUDE_DIRS
-        "${CMAKE_SOURCE_DIR}/src"
-        "${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/Plots/ScatterPlotWidget"
-        "${CMAKE_SOURCE_DIR}/benchmark"
-    DEFAULT ON
-)
+if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
+    set(PERF_CONTRACTS_GENERATED_DIR "${CMAKE_BINARY_DIR}/benchmark/generated")
+    set(PERF_CONTRACTS_HEADER "${PERF_CONTRACTS_GENERATED_DIR}/PerfContracts.gen.hpp")
 
-if(TARGET benchmark_ScatterPlotView)
-    configure_benchmark_for_profiling(
-        TARGET benchmark_ScatterPlotView
-        ENABLE_HEAPTRACK ON
+    if(Python3_Interpreter_FOUND)
+        add_custom_target(generate_perf_contracts
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/perf_contracts.py
+                --generate-header ${PERF_CONTRACTS_HEADER}
+            BYPRODUCTS ${PERF_CONTRACTS_HEADER}
+            COMMENT "Syncing PerfContracts.gen.hpp from Doxygen @perf_alloc tags..."
+        )
+    endif()
+
+    add_executable(benchmark_contracts
+        common/AllocationHooks.cpp
+        contracts/DataObjectsContracts.test.cpp
+        contracts/IOContracts.test.cpp
+        contracts/PlottingContracts.test.cpp
     )
+
+    if(TARGET generate_perf_contracts)
+        add_dependencies(benchmark_contracts generate_perf_contracts)
+    endif()
+
+    target_link_libraries(benchmark_contracts PRIVATE
+        Catch2::Catch2WithMain
+        AnalogTimeSeries
+        DigitalTimeSeries
+        PointData
+        LineData
+        MaskData
+        RaggedTimeSeries
+        ObserverData
+        TimeFrame
+        Entity
+        NEURALYZER_GEOMETRY
+        DataManager
+        DataManagerIO
+        GatherResult
+        CorePlotting
+        SpatialIndex
+    )
+
+    target_include_directories(benchmark_contracts PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${PERF_CONTRACTS_GENERATED_DIR}"
+    )
+
+    if(ENABLE_DETAILED_TEST_DISCOVERY)
+        catch_discover_tests(benchmark_contracts)
+    else()
+        add_test(NAME benchmark_contracts_all
+            COMMAND benchmark_contracts
+        )
+    endif()
 endif()
 
-# DataViewer allocation probes (heaptrack regression guard; one executable, named probe runs)
-add_selective_benchmark(
-    NAME DataViewerView
-    STRESS_ONLY
-    SKIP_HEAPTRACK_REGRESSION
-    SOURCES
-        DataViewerViewInteraction.benchmark.cpp
-        ${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/whiskertoolbox.qrc
-    LINK_LIBRARIES
-        DataViewer_Widget
-        DataViewer
-        DataManager
-        AnalogTimeSeries
-        TensorData
-        TimeFrame
-        PlottingOpenGL
-        Qt6::Core
-        Qt6::Gui
-        Qt6::Widgets
-        Qt6::OpenGL
-        Qt6::OpenGLWidgets
-    INCLUDE_DIRS
-        "${CMAKE_SOURCE_DIR}/src"
-        "${CMAKE_SOURCE_DIR}/src/WhiskerToolbox/DataViewer_Widget"
-        "${CMAKE_SOURCE_DIR}/benchmark"
-        "${CMAKE_SOURCE_DIR}/benchmark/adhoc/rendering"
-    DEFAULT ON
+# ============================================================================
+# Layer 2: Fast Asymptotic Scaling Benchmarks (Google Benchmark ->Complexity())
+# ============================================================================
+
+add_executable(benchmark_scaling
+    scaling/DataObjectsScaling.benchmark.cpp
+    scaling/IOScaling.benchmark.cpp
+    scaling/PlottingScaling.benchmark.cpp
 )
 
-if(TARGET benchmark_DataViewerView)
-    set_target_properties(benchmark_DataViewerView PROPERTIES
-        AUTOMOC ON
-        AUTORCC ON
-    )
-    configure_benchmark_for_profiling(
-        TARGET benchmark_DataViewerView
-        ENABLE_HEAPTRACK ON
+target_link_libraries(benchmark_scaling PRIVATE
+    benchmark::benchmark_main
+    AnalogTimeSeries
+    DigitalTimeSeries
+    PointData
+    LineData
+    MaskData
+    RaggedTimeSeries
+    ObserverData
+    TimeFrame
+    Entity
+    NEURALYZER_GEOMETRY
+    DataManagerIO
+    GatherResult
+    CorePlotting
+    SpatialIndex
+)
+
+target_include_directories(benchmark_scaling PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+if(Python3_Interpreter_FOUND)
+    add_custom_target(run_complexity_benchmarks
+        COMMAND $<TARGET_FILE:benchmark_scaling>
+            --benchmark_min_time=0.05s
+            --benchmark_out=${CMAKE_BINARY_DIR}/benchmark/scaling_results.json
+            --benchmark_out_format=json
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_complexity.py
+            ${CMAKE_BINARY_DIR}/benchmark/scaling_results.json
+        DEPENDS benchmark_scaling
+        COMMENT "Running asymptotic complexity benchmarks and verifying Big-O contracts..."
+        USES_TERMINAL
     )
 
-    register_benchmark_heaptrack_probe(
-        NAME benchmark_DataViewerView_1ch_init
-        EXECUTABLE benchmark_DataViewerView
-        ARGS 1 10000 1000 0 1
-    )
-    register_benchmark_heaptrack_probe(
-        NAME benchmark_DataViewerView_1ch_scroll1
-        EXECUTABLE benchmark_DataViewerView
-        ARGS 1 10000 1000 1 1
-    )
-    register_benchmark_heaptrack_probe(
-        NAME benchmark_DataViewerView_2ch_scroll1
-        EXECUTABLE benchmark_DataViewerView
-        ARGS 2 10000 1000 1 1
-    )
+    if(TARGET benchmark_contracts)
+        add_custom_target(benchmark_report
+            COMMAND $<TARGET_FILE:benchmark_contracts>
+                --reporter xml::out=${CMAKE_BINARY_DIR}/benchmark/contracts_results.xml
+                || true
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/audit_coverage.py
+                --contracts-xml ${CMAKE_BINARY_DIR}/benchmark/contracts_results.xml
+                --scaling-json ${CMAKE_BINARY_DIR}/benchmark/scaling_results.json
+            DEPENDS benchmark_contracts
+            COMMENT "Generating live DataObjects & IO performance contract scorecard..."
+            USES_TERMINAL
+        )
+    endif()
 endif()
-
-# Optional Google Benchmark JSON runner (stress executables are excluded).
-add_benchmark_suite_target()
-
-# Local heaptrack baseline record / regression check (not CTest).
-add_benchmark_regression_targets()
-
-# Print summary of configured benchmarks
-print_benchmark_summary()
-
-# Ad-hoc debug/diagnostic executables (not benchmarks)
-add_subdirectory(adhoc)

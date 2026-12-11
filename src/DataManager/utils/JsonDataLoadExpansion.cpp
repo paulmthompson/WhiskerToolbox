@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <ranges>
 #include <string>
 #include <vector>

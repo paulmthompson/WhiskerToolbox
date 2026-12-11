@@ -13,7 +13,7 @@
 #include "LoaderInfo.hpp"
 #include "SaverInfo.hpp"
 
-#include "nlohmann/json.hpp"
+#include <nlohmann/json_fwd.hpp>
 
 #include <memory>
 #include <string>

@@ -45,3 +45,5 @@ else()
         COMMAND test_PlottingSVG
     )
 endif()
+
+enable_whiskertoolbox_shared_test_pch(test_PlottingSVG)

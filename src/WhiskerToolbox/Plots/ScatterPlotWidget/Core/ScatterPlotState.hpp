@@ -20,11 +20,12 @@
 
 #include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
-#include "ScatterAxisSource.hpp" 
+#include "ScatterAxisSource.hpp"
 #include "ScatterColorConfig.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/default.hpp>
+
+#include <rfl/Skip.hpp>// requires <rfl/default.hpp> first (reflect-cpp header omission)
 
 #include <cstddef>
 #include <memory>

@@ -19,8 +19,8 @@
 
 #include "CoreUtilities/ProbeGeometry/ChannelPosition.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Validator.hpp>
+#include <rfl/comparisons.hpp>
 
 #include <memory>
 #include <string>

@@ -42,7 +42,7 @@ else()
 endif()
 
 set_target_compiler_warnings(ImportPreviewRegistry_test)
-enable_whiskertoolbox_shared_test_pch(ImportPreviewRegistry_test)
+enable_whiskertoolbox_shared_qt_test_pch(ImportPreviewRegistry_test)
 
 if (ENABLE_HDF5)
     find_package(HDF5 COMPONENTS CXX REQUIRED)
@@ -79,5 +79,5 @@ if (ENABLE_HDF5)
     endif()
 
     set_target_compiler_warnings(HDF5ImportPreview_test)
-    enable_whiskertoolbox_shared_test_pch(HDF5ImportPreview_test)
+    enable_whiskertoolbox_shared_qt_test_pch(HDF5ImportPreview_test)
 endif()

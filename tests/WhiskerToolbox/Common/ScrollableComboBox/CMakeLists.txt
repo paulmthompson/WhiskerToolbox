@@ -48,4 +48,4 @@ endif()
 
 set_target_compiler_warnings(test_scrollable_combo_box)
 
-enable_whiskertoolbox_shared_test_pch(test_scrollable_combo_box)
+enable_whiskertoolbox_shared_qt_test_pch(test_scrollable_combo_box)

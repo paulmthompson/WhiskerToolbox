@@ -61,6 +61,5 @@ endif()
 
 set_target_compiler_warnings(test_StateEstimation)
 
-#enable_whiskertoolbox_shared_test_pch(test_StateEstimation)
-# I get this in clang CI (but not local)
-# error: signed integer overflow handling differs in PCH file vs. current file
+# Per-target test PCH (not shared): StateEstimation/OR-Tools can alter overflow flags (-fwrapv) in CI.
+enable_whiskertoolbox_test_pch(test_StateEstimation)

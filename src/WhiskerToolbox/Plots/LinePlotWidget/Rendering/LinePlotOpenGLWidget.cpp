@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <glm/gtc/matrix_transform.hpp>
 #include <unordered_set>
 #include <utility>

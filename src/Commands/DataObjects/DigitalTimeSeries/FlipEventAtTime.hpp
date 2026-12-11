@@ -12,8 +12,6 @@
 #include <cstdint>
 #include <string>
 
-#include <rfl/json.hpp>
-
 namespace commands {
 
 /// @brief Parameters for `FlipEventAtTime` (JSON field `data_key`, `time`).

@@ -10,9 +10,6 @@
  * for serialization.
  */
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**

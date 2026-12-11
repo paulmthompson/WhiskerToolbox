@@ -47,7 +47,9 @@ struct AnalogData {
 AnalogData getAnalogData(AnalogTimeSeries const & ats) {
     AnalogData result;
     result.time_storage = ats.getTimeStorage();
-    result.time_indices = result.time_storage->getAllTimeIndices();
+    if (result.time_storage) {
+        result.time_indices = result.time_storage->getAllTimeIndices();
+    }
     result.values = ats.getAnalogTimeSeries();
     return result;
 }

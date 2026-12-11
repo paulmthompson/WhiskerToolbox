@@ -17,7 +17,7 @@
 #include "Trajectory.hpp"
 
 #include <cstdint>
-#include <rfl.hpp>
+#include <rfl/TaggedUnion.hpp>
 #include <string>
 
 namespace Neuralyzer::DataSynthesizer {

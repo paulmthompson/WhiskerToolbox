@@ -52,114 +52,18 @@
  * @see PipelineStep.hpp for integration with pipeline execution
  */
 
-#include "PipelineValueStore/PipelineValueStore.hpp" // For PipelineValueStore
+#include "PipelineValueStore/PipelineValueStore.hpp"// For PipelineValueStore
 
-#include <rfl.hpp>
-#include <rfl/DefaultIfMissing.hpp>
-#include <rfl/json.hpp>
-#include <nlohmann/json.hpp>
-
-#include <any>              // std::any
-#include <functional>       // std::function
-#include <map>              // std::map
-#include <optional>         // std::optional
-#include <stdexcept>        // std::runtime_error
-#include <string>           // std::string
-#include <typeindex>        // std::type_index
-#include <unordered_map>    // std::unordered_map   
+#include <any>          // std::any
+#include <functional>   // std::function
+#include <map>          // std::map
+#include <optional>     // std::optional
+#include <stdexcept>    // std::runtime_error
+#include <string>       // std::string
+#include <typeindex>    // std::type_index
+#include <unordered_map>// std::unordered_map
 
 namespace Neuralyzer::Transforms::V2 {
-
-// ============================================================================
-// Binding Application (Templated - for compile-time known types)
-// ============================================================================
-
-/**
- * @brief Apply value store bindings to parameters using reflect-cpp
- *
- * Bindings map parameter field names to value store keys.
- * Uses JSON as the interchange format for type-safe conversion.
- *
- * @tparam Params Parameter type (must be reflect-cpp serializable)
- * @param base_params The base parameters to modify
- * @param bindings Map from param field names to store keys
- * @param store The value store containing bound values
- * @return Parameters with bound values applied
- * @throws std::runtime_error if a binding key is not found in store or JSON manipulation fails
- *
- * @example
- * ```cpp
- * NormalizeTimeParams params{};
- * std::map<std::string, std::string> bindings = {{"alignment_time", "trial_start"}};
- * auto bound = applyBindings(params, bindings, store);
- * ```
- */
-template<typename Params>
-Params applyBindings(
-    Params const& base_params,
-    std::map<std::string, std::string> const& bindings,
-    PipelineValueStore const& store)
-{
-    if (bindings.empty()) {
-        return base_params;
-    }
-
-    // Serialize to JSON
-    std::string json_str = rfl::json::write(base_params);
-    nlohmann::json json_obj = nlohmann::json::parse(json_str);
-
-    // Apply bindings
-    for (auto const& [field_name, store_key] : bindings) {
-        auto value_json = store.getJson(store_key);
-        if (!value_json) {
-            throw std::runtime_error(
-                "Binding failed: store key '" + store_key +
-                "' not found for field '" + field_name + "'");
-        }
-
-        // Parse the value JSON and insert into the object
-        // This handles type conversion automatically
-        nlohmann::json value = nlohmann::json::parse(*value_json);
-        json_obj[field_name] = value;
-    }
-
-    // Deserialize back to Params
-    std::string modified_json = json_obj.dump();
-    auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(modified_json);
-
-    if (!result) {
-        throw std::runtime_error(
-            "Failed to deserialize parameters after binding: " +
-            std::string(result.error().what()));
-    }
-
-    return result.value();
-}
-
-/**
- * @brief Try to apply bindings, returning nullopt on failure
- *
- * Non-throwing version of applyBindings for cases where binding failure
- * should be handled gracefully.
- *
- * @tparam Params Parameter type
- * @param base_params The base parameters to modify
- * @param bindings Map from param field names to store keys
- * @param store The value store containing bound values
- * @return Parameters with bound values applied, or nullopt on failure
- */
-template<typename Params>
-std::optional<Params> tryApplyBindings(
-    Params const& base_params,
-    std::map<std::string, std::string> const& bindings,
-    PipelineValueStore const& store) noexcept
-{
-    try {
-        return applyBindings(base_params, bindings, store);
-    } catch (...) {
-        return std::nullopt;
-    }
-}
 
 // ============================================================================
 // Binding Applicator Registry (for type-erased runtime binding)
@@ -171,60 +75,20 @@ std::optional<Params> tryApplyBindings(
  * Takes type-erased parameters (std::any), applies bindings, returns modified params.
  */
 using BindingApplicatorFn = std::function<std::any(
-    std::any const& base_params,
-    std::map<std::string, std::string> const& bindings,
-    PipelineValueStore const& store)>;
+        std::any const & base_params,
+        std::map<std::string, std::string> const & bindings,
+        PipelineValueStore const & store)>;
 
 /**
  * @brief Registry for binding applicators by parameter type
  *
  * Each parameter type registers an applicator function during transform registration.
  * This enables type-erased binding application in pipeline runtime.
+ *
+ * For typed `applyBindings<Params>`, `tryApplyBindings<Params>`, and
+ * `RegisterBindingApplicator<Params>`, include ParameterBindingRegistration.hpp.
  */
 std::unordered_map<std::type_index, BindingApplicatorFn> & getBindingApplicatorRegistry();
-
-/**
- * @brief Register a binding applicator for a parameter type
- *
- * This is called automatically during transform registration via
- * RegisterBindingApplicator helper class.
- *
- * @tparam Params Parameter type to register
- */
-template<typename Params>
-void registerBindingApplicatorFor() {
-    auto& registry = getBindingApplicatorRegistry();
-    auto type_idx = std::type_index(typeid(Params));
-
-    if (registry.find(type_idx) == registry.end()) {
-        registry[type_idx] = [](
-            std::any const& base_params,
-            std::map<std::string, std::string> const& bindings,
-            PipelineValueStore const& store) -> std::any
-        {
-            auto const& typed_params = std::any_cast<Params const&>(base_params);
-            return std::any{applyBindings(typed_params, bindings, store)};
-        };
-    }
-}
-
-/**
- * @brief RAII helper for registering binding applicators at static initialization
- *
- * Usage in parameter header or transform registration:
- * ```cpp
- * namespace {
- *     inline auto const reg_binding = RegisterBindingApplicator<MyParams>();
- * }
- * ```
- */
-template<typename Params>
-class RegisterBindingApplicator {
-public:
-    RegisterBindingApplicator() {
-        registerBindingApplicatorFor<Params>();
-    }
-};
 
 // ============================================================================
 // Type-Erased Binding Application
@@ -244,10 +108,10 @@ public:
  * @throws std::runtime_error if no applicator is registered for the type
  */
 std::any applyBindingsErased(
-    std::type_index params_type,
-    std::any const& base_params,
-    std::map<std::string, std::string> const& bindings,
-    PipelineValueStore const& store);
+        std::type_index params_type,
+        std::any const & base_params,
+        std::map<std::string, std::string> const & bindings,
+        PipelineValueStore const & store);
 
 /**
  * @brief Try to apply bindings to type-erased parameters
@@ -261,10 +125,10 @@ std::any applyBindingsErased(
  * @return Parameters with bound values applied, or original params on failure
  */
 std::any tryApplyBindingsErased(
-    std::type_index params_type,
-    std::any const& base_params,
-    std::map<std::string, std::string> const& bindings,
-    PipelineValueStore const& store) noexcept;
+        std::type_index params_type,
+        std::any const & base_params,
+        std::map<std::string, std::string> const & bindings,
+        PipelineValueStore const & store) noexcept;
 
 /**
  * @brief Check if a binding applicator is registered for a parameter type
@@ -274,6 +138,6 @@ std::any tryApplyBindingsErased(
  */
 bool hasBindingApplicator(std::type_index params_type);
 
-}  // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
-#endif  // NEURALYZER_V2_PARAMETER_BINDING_HPP
+#endif// NEURALYZER_V2_PARAMETER_BINDING_HPP

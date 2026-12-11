@@ -1,5 +1,7 @@
 #include "TerminalWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 TerminalWidgetState::TerminalWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class
@@ -28,7 +30,7 @@ std::string TerminalWidgetState::toJson() const {
 bool TerminalWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<TerminalWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {
@@ -47,7 +49,7 @@ bool TerminalWidgetState::fromJson(std::string const & json) {
         emit textColorChanged(QString::fromStdString(_data.text_color));
         emit errorColorChanged(QString::fromStdString(_data.error_color));
         emit systemColorChanged(QString::fromStdString(_data.system_color));
-        
+
         return true;
     }
     return false;

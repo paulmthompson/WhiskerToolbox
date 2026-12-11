@@ -35,4 +35,4 @@ endif()
 
 set_target_compiler_warnings(TriageSessionState_test)
 
-enable_whiskertoolbox_shared_test_pch(TriageSessionState_test)
+enable_whiskertoolbox_shared_qt_test_pch(TriageSessionState_test)

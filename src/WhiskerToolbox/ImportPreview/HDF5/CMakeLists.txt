@@ -42,4 +42,4 @@ set_target_properties(ImportPreview_HDF5 PROPERTIES
 
 set_target_compiler_warnings(ImportPreview_HDF5)
 add_library(WhiskerToolbox::ImportPreview_HDF5 ALIAS ImportPreview_HDF5)
-enable_whiskertoolbox_shared_pch(ImportPreview_HDF5)
+enable_whiskertoolbox_shared_qt_pch(ImportPreview_HDF5)

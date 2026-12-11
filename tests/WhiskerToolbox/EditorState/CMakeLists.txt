@@ -48,7 +48,7 @@ endif()
 
 set_target_compiler_warnings(test_editor_state)
 
-enable_whiskertoolbox_shared_test_pch(test_editor_state)
+enable_whiskertoolbox_shared_qt_test_pch(test_editor_state)
 
 # EditorState integration tests - tests cross-widget communication patterns
 # These depend on concrete widget state implementations (MediaWidgetState, DataManagerWidgetState, DataTransformWidgetState)
@@ -93,4 +93,4 @@ endif()
 
 set_target_compiler_warnings(test_editor_state_integration)
 
-enable_whiskertoolbox_shared_test_pch(test_editor_state_integration)
+enable_whiskertoolbox_shared_qt_test_pch(test_editor_state_integration)

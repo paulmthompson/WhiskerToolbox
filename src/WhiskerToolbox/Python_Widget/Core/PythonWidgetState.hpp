@@ -15,9 +15,6 @@
 #include "EditorState/EditorState.hpp"
 #include "PythonWidgetStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 #include <vector>
 
@@ -102,4 +99,4 @@ private:
     PythonWidgetStateData _data;
 };
 
-#endif // PYTHON_WIDGET_STATE_HPP
+#endif// PYTHON_WIDGET_STATE_HPP

@@ -70,4 +70,8 @@ endif()
 
 set_target_compiler_warnings(test_MLCore)
 
-enable_whiskertoolbox_shared_test_pch(test_MLCore)
+# Per-target test PCH with <armadillo>: 26 of 28 test TUs in test_MLCore use Armadillo directly.
+enable_whiskertoolbox_test_pch(test_MLCore)
+if(NOT DISABLE_PCH)
+    target_precompile_headers(test_MLCore PRIVATE <armadillo>)
+endif()

@@ -1,9 +1,6 @@
 #ifndef NEURALYZER_V2_SUM_REDUCTION_TRANSFORM_HPP
 #define NEURALYZER_V2_SUM_REDUCTION_TRANSFORM_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <optional>
 #include <span>
 #include <vector>

@@ -44,4 +44,5 @@ target_compile_definitions(Python_Widget PRIVATE _ALLOW_COMPILER_AND_STL_VERSION
 set_target_compiler_warnings(Python_Widget)
 
 set_target_properties(Python_Widget PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
+# Keep non-Qt PCH: translation units include pybind11/Python.h before Qt to avoid the `slots` macro conflict.
 enable_whiskertoolbox_shared_pch(Python_Widget)

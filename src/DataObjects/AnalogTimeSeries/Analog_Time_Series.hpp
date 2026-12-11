@@ -87,6 +87,9 @@ public:
      * @param num_samples Number of samples
      * @see AnalogTimeSeries(std::vector<float> analog_vector, std::vector<TimeFrameIndex> time_vector) 
      * for constructors that support irregular sampling
+     * @perf_role AnalogTimeSeries::bulk_move_construct
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
      */
     explicit AnalogTimeSeries(std::vector<float> analog_vector, size_t num_samples);
 
@@ -275,6 +278,9 @@ public:
      *     plotToBuffer(view->getSpan());
      * }
      * @endcode
+     * @perf_role AnalogTimeSeries::zero_copy_view
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
      */
     [[nodiscard]] static std::shared_ptr<AnalogTimeSeries> createView(
             std::shared_ptr<AnalogTimeSeries const> const & source,
@@ -317,6 +323,9 @@ public:
      * 
      * @see getTimeSeries() for accessing the corresponding time indices
      * @see getAllSamples() for time-value pair iteration that works with any storage
+     * @perf_role AnalogTimeSeries::steady_query
+     * @perf_time N
+     * @perf_alloc zero
      */
     [[nodiscard]] std::span<float const> getAnalogTimeSeries() const { return _data_storage.getSpan(); };
 

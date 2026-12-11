@@ -19,9 +19,6 @@
 
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**
@@ -31,15 +28,15 @@
  * All members should be default-constructible and serializable.
  */
 struct ExportVideoWidgetStateData {
-    std::string selected_media_widget_id;  ///< ID of the selected media widget for export
-    std::string output_filename;           ///< Output filename
-    int start_frame = 0;                   ///< Start frame for export
-    int end_frame = 0;                     ///< End frame for export
-    int frame_rate = 30;                   ///< Output frame rate
-    int output_width = 640;                ///< Output video width
-    int output_height = 480;               ///< Output video height
-    std::string instance_id;               ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Video Export";  ///< User-visible name
+    std::string selected_media_widget_id;     ///< ID of the selected media widget for export
+    std::string output_filename;              ///< Output filename
+    int start_frame = 0;                      ///< Start frame for export
+    int end_frame = 0;                        ///< End frame for export
+    int frame_rate = 30;                      ///< Output frame rate
+    int output_width = 640;                   ///< Output video width
+    int output_height = 480;                  ///< Output video height
+    std::string instance_id;                  ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Video Export";///< User-visible name
 };
 
 /**
@@ -234,4 +231,4 @@ private:
     ExportVideoWidgetStateData _data;
 };
 
-#endif // EXPORT_VIDEO_WIDGET_STATE_HPP
+#endif// EXPORT_VIDEO_WIDGET_STATE_HPP

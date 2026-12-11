@@ -1,10 +1,12 @@
 // Unit tests for V2 Pipeline Loader
 // Tests JSON loading, validation, and error handling
 
-#include "TransformsV2/io/PipelineLoader.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/io/PipelineLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <rfl/json.hpp>
 
 using namespace Neuralyzer::Transforms::V2;
 using namespace Neuralyzer::Transforms::V2::Examples;
@@ -16,17 +18,14 @@ using namespace Neuralyzer::Transforms::V2::Examples;
 TEST_CASE("PipelineDescriptor can be serialized to JSON", "[pipeline][json]") {
     PipelineDescriptor descriptor;
     descriptor.metadata = PipelineMetadata{
-        .name = "Test Pipeline",
-        .version = "1.0"
-    };
-    
+            .name = "Test Pipeline",
+            .version = "1.0"};
+
     descriptor.steps = {
-        PipelineStepDescriptor{
-            .step_id = "step1",
-            .transform_name = "CalculateMaskArea"
-        }
-    };
-    
+            PipelineStepDescriptor{
+                    .step_id = "step1",
+                    .transform_name = "CalculateMaskArea"}};
+
     auto json = savePipelineToJson(descriptor);
     REQUIRE(!json.empty());
     REQUIRE(json.find("Test Pipeline") != std::string::npos);
@@ -46,10 +45,10 @@ TEST_CASE("PipelineDescriptor can be deserialized from JSON", "[pipeline][json]"
             }
         ]
     })";
-    
+
     auto result = rfl::json::read<PipelineDescriptor>(json);
     REQUIRE(result);
-    
+
     auto desc = result.value();
     REQUIRE(desc.metadata.has_value());
     REQUIRE(desc.metadata->name == "Test Pipeline");
@@ -64,13 +63,12 @@ TEST_CASE("PipelineDescriptor can be deserialized from JSON", "[pipeline][json]"
 
 TEST_CASE("loadStepFromDescriptor loads valid step with no parameters", "[pipeline][step]") {
     PipelineStepDescriptor descriptor{
-        .step_id = "test_step",
-        .transform_name = "CalculateMaskArea"
-    };
-    
+            .step_id = "test_step",
+            .transform_name = "CalculateMaskArea"};
+
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(result);
-    
+
     auto step = result.value();
     REQUIRE(step.transform_name == "CalculateMaskArea");
 }
@@ -79,31 +77,29 @@ TEST_CASE("loadStepFromDescriptor loads valid step with parameters", "[pipeline]
     // Create parameters as rfl::Generic (simulating JSON parse)
     std::string param_json = R"({"scale_factor": 2.5, "min_area": 10.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
-    
+
     PipelineStepDescriptor descriptor{
-        .step_id = "test_step",
-        .transform_name = "CalculateMaskArea",
-        .parameters = param_generic
-    };
-    
+            .step_id = "test_step",
+            .transform_name = "CalculateMaskArea",
+            .parameters = param_generic};
+
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(result);
-    
+
     auto step = result.value();
     REQUIRE(step.transform_name == "CalculateMaskArea");
-    
+
     // Verify parameters were loaded correctly
-    auto const& params = std::any_cast<MaskAreaParams const&>(step.params);
+    auto const & params = std::any_cast<MaskAreaParams const &>(step.params);
     REQUIRE(params.scale_factor.value() == 2.5f);
     REQUIRE(params.min_area.value() == 10.0f);
 }
 
 TEST_CASE("loadStepFromDescriptor rejects unknown transform", "[pipeline][step][error]") {
     PipelineStepDescriptor descriptor{
-        .step_id = "test_step",
-        .transform_name = "NonExistentTransform"
-    };
-    
+            .step_id = "test_step",
+            .transform_name = "NonExistentTransform"};
+
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(!result);
     REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
@@ -113,24 +109,22 @@ TEST_CASE("loadStepFromDescriptor rejects invalid parameters", "[pipeline][step]
     // Negative scale_factor should fail validation
     std::string param_json = R"({"scale_factor": -1.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
-    
+
     PipelineStepDescriptor descriptor{
-        .step_id = "test_step",
-        .transform_name = "CalculateMaskArea",
-        .parameters = param_generic
-    };
-    
+            .step_id = "test_step",
+            .transform_name = "CalculateMaskArea",
+            .parameters = param_generic};
+
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(!result);
 }
 
 TEST_CASE("loadStepFromDescriptor skips disabled steps", "[pipeline][step]") {
     PipelineStepDescriptor descriptor{
-        .step_id = "test_step",
-        .transform_name = "CalculateMaskArea",
-        .enabled = false
-    };
-    
+            .step_id = "test_step",
+            .transform_name = "CalculateMaskArea",
+            .enabled = false};
+
     auto result = loadStepFromDescriptor(descriptor);
     REQUIRE(!result);
     REQUIRE(std::string(result.error().what()).find("disabled") != std::string::npos);
@@ -149,7 +143,7 @@ TEST_CASE("loadPipelineFromJson loads minimal valid pipeline", "[pipeline][json]
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(result);
 }
@@ -169,7 +163,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with metadata", "[pipeline][json]
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(result);
 }
@@ -188,7 +182,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with parameters", "[pipeline][jso
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(result);
 }
@@ -212,7 +206,7 @@ TEST_CASE("loadPipelineFromJson loads multi-step pipeline", "[pipeline][json]") 
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(result);
 }
@@ -221,7 +215,7 @@ TEST_CASE("loadPipelineFromJson rejects empty pipeline", "[pipeline][json][error
     std::string json = R"({
         "steps": []
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
     REQUIRE(std::string(result.error().what()).find("at least one step") != std::string::npos);
@@ -236,7 +230,7 @@ TEST_CASE("loadPipelineFromJson rejects malformed JSON", "[pipeline][json][error
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
 }
@@ -250,7 +244,7 @@ TEST_CASE("loadPipelineFromJson rejects pipeline with invalid step", "[pipeline]
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
     REQUIRE(std::string(result.error().what()).find("not found") != std::string::npos);
@@ -268,7 +262,7 @@ TEST_CASE("loadPipelineFromJson rejects pipeline with invalid parameters", "[pip
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(!result);
 }
@@ -285,7 +279,7 @@ TEST_CASE("loadPipelineFromJson handles optional fields", "[pipeline][json]") {
             }
         ]
     })";
-    
+
     auto result = loadPipelineFromJson(json);
     REQUIRE(result);
 }
@@ -307,28 +301,25 @@ TEST_CASE("loadPipelineFromFile handles missing file", "[pipeline][file][error]"
 TEST_CASE("Pipeline descriptor round-trips through JSON", "[pipeline][json][roundtrip]") {
     PipelineDescriptor original;
     original.metadata = PipelineMetadata{
-        .name = "Test Pipeline",
-        .version = "1.0"
-    };
-    
+            .name = "Test Pipeline",
+            .version = "1.0"};
+
     std::string param_json = R"({"scale_factor": 2.5})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
-    
+
     original.steps = {
-        PipelineStepDescriptor{
-            .step_id = "step1",
-            .transform_name = "CalculateMaskArea",
-            .parameters = param_generic
-        }
-    };
-    
+            PipelineStepDescriptor{
+                    .step_id = "step1",
+                    .transform_name = "CalculateMaskArea",
+                    .parameters = param_generic}};
+
     // Serialize
     auto json = savePipelineToJson(original);
-    
+
     // Deserialize
     auto result = rfl::json::read<PipelineDescriptor>(json);
     REQUIRE(result);
-    
+
     auto recovered = result.value();
     REQUIRE(recovered.metadata.has_value());
     REQUIRE(recovered.metadata->name == "Test Pipeline");
@@ -361,7 +352,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with range reduction", "[pipeline
     auto pipeline = result.value();
     REQUIRE(pipeline.hasRangeReduction());
 
-    auto const& reduction = pipeline.getRangeReduction();
+    auto const & reduction = pipeline.getRangeReduction();
     REQUIRE(reduction.has_value());
     REQUIRE(reduction->reduction_name == "EventCount");
 }
@@ -389,7 +380,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with parameterized range reductio
     auto pipeline = result.value();
     REQUIRE(pipeline.hasRangeReduction());
 
-    auto const& reduction = pipeline.getRangeReduction();
+    auto const & reduction = pipeline.getRangeReduction();
     REQUIRE(reduction.has_value());
     REQUIRE(reduction->reduction_name == "EventCountInWindow");
     REQUIRE(reduction->params.has_value());
@@ -432,13 +423,12 @@ TEST_CASE("loadPipelineFromJson rejects unknown range reduction", "[pipeline][js
 
 TEST_CASE("loadRangeReductionFromDescriptor loads stateless reduction", "[pipeline][range_reduction]") {
     RangeReductionStepDescriptor descriptor{
-        .reduction_name = "EventCount"
-    };
+            .reduction_name = "EventCount"};
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
     REQUIRE(result);
 
-    auto const& [name, params] = result.value();
+    auto const & [name, params] = result.value();
     REQUIRE(name == "EventCount");
     REQUIRE(params.has_value());
 }
@@ -448,22 +438,20 @@ TEST_CASE("loadRangeReductionFromDescriptor loads parameterized reduction", "[pi
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
     RangeReductionStepDescriptor descriptor{
-        .reduction_name = "EventCountInWindow",
-        .parameters = param_generic
-    };
+            .reduction_name = "EventCountInWindow",
+            .parameters = param_generic};
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
     REQUIRE(result);
 
-    auto const& [name, params] = result.value();
+    auto const & [name, params] = result.value();
     REQUIRE(name == "EventCountInWindow");
     REQUIRE(params.has_value());
 }
 
 TEST_CASE("loadRangeReductionFromDescriptor rejects unknown reduction", "[pipeline][range_reduction][error]") {
     RangeReductionStepDescriptor descriptor{
-        .reduction_name = "UnknownReduction"
-    };
+            .reduction_name = "UnknownReduction"};
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
     REQUIRE_FALSE(result);
@@ -473,21 +461,17 @@ TEST_CASE("loadRangeReductionFromDescriptor rejects unknown reduction", "[pipeli
 TEST_CASE("RangeReductionStepDescriptor can be serialized to JSON", "[pipeline][json][range_reduction]") {
     PipelineDescriptor descriptor;
     descriptor.metadata = PipelineMetadata{
-        .name = "Reduction Pipeline",
-        .version = "1.0"
-    };
+            .name = "Reduction Pipeline",
+            .version = "1.0"};
 
     descriptor.steps = {
-        PipelineStepDescriptor{
-            .step_id = "step1",
-            .transform_name = "CalculateMaskArea"
-        }
-    };
+            PipelineStepDescriptor{
+                    .step_id = "step1",
+                    .transform_name = "CalculateMaskArea"}};
 
     descriptor.range_reduction = RangeReductionStepDescriptor{
-        .reduction_name = "FirstPositiveLatency",
-        .description = "First spike latency"
-    };
+            .reduction_name = "FirstPositiveLatency",
+            .description = "First spike latency"};
 
     auto json = savePipelineToJson(descriptor);
     REQUIRE(!json.empty());
@@ -498,25 +482,21 @@ TEST_CASE("RangeReductionStepDescriptor can be serialized to JSON", "[pipeline][
 TEST_CASE("Pipeline descriptor with range reduction round-trips through JSON", "[pipeline][json][range_reduction][roundtrip]") {
     PipelineDescriptor original;
     original.metadata = PipelineMetadata{
-        .name = "Reduction Pipeline",
-        .version = "1.0"
-    };
+            .name = "Reduction Pipeline",
+            .version = "1.0"};
 
     original.steps = {
-        PipelineStepDescriptor{
-            .step_id = "step1",
-            .transform_name = "CalculateMaskArea"
-        }
-    };
+            PipelineStepDescriptor{
+                    .step_id = "step1",
+                    .transform_name = "CalculateMaskArea"}};
 
     std::string param_json = R"({"window_start": -1.0, "window_end": 1.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
     original.range_reduction = RangeReductionStepDescriptor{
-        .reduction_name = "EventCountInWindow",
-        .parameters = param_generic,
-        .description = "Count events in window"
-    };
+            .reduction_name = "EventCountInWindow",
+            .parameters = param_generic,
+            .description = "Count events in window"};
 
     // Serialize
     auto json = savePipelineToJson(original);

@@ -1,6 +1,6 @@
 #include "ZoneManagerWidgetRegistration.hpp"
-#include "ZoneManagerWidget.hpp"
 #include "ZoneManager.hpp"
+#include "ZoneManagerWidget.hpp"
 
 #include "EditorState/EditorRegistry.hpp"
 #include "EditorState/EditorState.hpp"
@@ -30,8 +30,8 @@ class ZoneManagerWidgetState : public EditorState {
 public:
     ZoneManagerWidgetState() = default;
 
-    [[nodiscard]] QString getTypeName() const override { 
-        return QStringLiteral("ZoneManagerWidget"); 
+    [[nodiscard]] QString getTypeName() const override {
+        return QStringLiteral("ZoneManagerWidget");
     }
 
     [[nodiscard]] std::string toJson() const override {
@@ -44,7 +44,7 @@ public:
     bool fromJson(std::string const & json) override {
         auto result = rfl::json::read<ZoneManagerWidgetStateData>(json);
         if (result) {
-            _data = *result;
+            _data = std::move(*result);
             // Restore instance ID
             if (!_data.instance_id.empty()) {
                 setInstanceId(QString::fromStdString(_data.instance_id));
@@ -86,7 +86,7 @@ private:
     ZoneManagerWidgetStateData _data;
 };
 
-}  // anonymous namespace
+}// anonymous namespace
 
 #include "ZoneManagerWidgetRegistration.moc"
 
@@ -103,7 +103,7 @@ void registerType(EditorRegistry * registry, ZoneManager * zone_manager) {
     info.menu_path = QStringLiteral("View/Layout");
     info.preferred_zone = Zone::Right;
     info.properties_zone = Zone::Right;
-    info.allow_multiple = false;  // Single instance only
+    info.allow_multiple = false;// Single instance only
 
     // State factory
     info.create_state = []() -> std::shared_ptr<EditorState> {
@@ -113,7 +113,7 @@ void registerType(EditorRegistry * registry, ZoneManager * zone_manager) {
     // View factory - captures zone_manager
     info.create_view = [zone_manager](std::shared_ptr<EditorState> state) -> QWidget * {
         auto * widget = new ZoneManagerWidget(zone_manager);
-        
+
         // Connect state persistence
         if (auto * zm_state = dynamic_cast<ZoneManagerWidgetState *>(state.get())) {
             QObject::connect(widget, &ZoneManagerWidget::configurationLoaded,
@@ -125,7 +125,7 @@ void registerType(EditorRegistry * registry, ZoneManager * zone_manager) {
                                  zm_state->setLastConfigPath(path);
                              });
         }
-        
+
         return widget;
     };
 
@@ -135,4 +135,4 @@ void registerType(EditorRegistry * registry, ZoneManager * zone_manager) {
     registry->registerType(std::move(info));
 }
 
-}  // namespace ZoneManagerWidgetRegistration
+}// namespace ZoneManagerWidgetRegistration

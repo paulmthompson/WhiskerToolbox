@@ -11,8 +11,6 @@
 #ifndef DATA_SYNTHESIZER_STATE_DATA_HPP
 #define DATA_SYNTHESIZER_STATE_DATA_HPP
 
-#include <rfl.hpp>
-
 #include <string>
 
 /**

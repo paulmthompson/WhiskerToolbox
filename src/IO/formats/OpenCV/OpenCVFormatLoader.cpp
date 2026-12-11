@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 LoadResult OpenCVFormatLoader::load(std::string const & filepath,
                                     DM_DataType dataType,

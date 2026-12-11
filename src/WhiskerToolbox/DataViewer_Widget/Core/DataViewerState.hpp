@@ -65,9 +65,6 @@
 
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <QStringList>
 
 #include <cstdint>

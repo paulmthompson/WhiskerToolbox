@@ -41,9 +41,6 @@
 #include "EditorState/EditorState.hpp"
 #include "TerminalWidgetStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**
@@ -163,4 +160,4 @@ private:
     TerminalWidgetStateData _data;
 };
 
-#endif // TERMINAL_WIDGET_STATE_HPP
+#endif// TERMINAL_WIDGET_STATE_HPP

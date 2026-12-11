@@ -5,6 +5,8 @@
 
 #include "DataSynthesizerState.hpp"
 
+#include <rfl/json.hpp>
+
 DataSynthesizerState::DataSynthesizerState(QObject * parent)
     : EditorState(parent) {
     _data.instance_id = getInstanceId().toStdString();
@@ -31,7 +33,7 @@ std::string DataSynthesizerState::toJson() const {
 bool DataSynthesizerState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataSynthesizerStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         if (!_data.instance_id.empty()) {
             setInstanceId(QString::fromStdString(_data.instance_id));

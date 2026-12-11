@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include <rfl/json.hpp>
+
 TongueWidgetState::TongueWidgetState(QObject * parent)
     : EditorState(parent) {
     // Store instance ID in data for serialization
@@ -36,7 +38,7 @@ bool TongueWidgetState::fromJson(std::string const & json) {
     try {
         auto result = rfl::json::read<TongueWidgetStateData>(json);
         if (result) {
-            _data = result.value();
+            _data = std::move(result.value());
             // Restore instance ID from serialized data
             if (!_data.instance_id.empty()) {
                 setInstanceId(QString::fromStdString(_data.instance_id));

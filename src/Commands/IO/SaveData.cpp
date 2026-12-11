@@ -15,6 +15,8 @@
 #include <filesystem>
 #include <nlohmann/json.hpp>
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 namespace {

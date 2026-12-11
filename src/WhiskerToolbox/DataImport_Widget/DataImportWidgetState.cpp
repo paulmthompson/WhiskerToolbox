@@ -1,5 +1,7 @@
 #include "DataImportWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 DataImportWidgetState::DataImportWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class
@@ -28,7 +30,7 @@ std::string DataImportWidgetState::toJson() const {
 bool DataImportWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataImportWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {
@@ -40,9 +42,9 @@ bool DataImportWidgetState::fromJson(std::string const & json) {
         emit lastUsedDirectoryChanged(QString::fromStdString(_data.last_used_directory));
 
         // Emit format preference changes
-        for (auto const & [data_type, format] : _data.format_preferences) {
+        for (auto const & [data_type, format]: _data.format_preferences) {
             emit formatPreferenceChanged(QString::fromStdString(data_type),
-                                          QString::fromStdString(format));
+                                         QString::fromStdString(format));
         }
         return true;
     }

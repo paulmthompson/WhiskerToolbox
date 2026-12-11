@@ -18,7 +18,6 @@
 
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "IO/core/IFormatLoader.hpp"
-#include "ImportPreviewContext.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -30,6 +29,7 @@
 #include <string>
 
 class BaseDataView;
+struct ImportPreviewContext;
 class QComboBox;
 class QLabel;
 class QStackedWidget;

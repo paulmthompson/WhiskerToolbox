@@ -90,8 +90,8 @@ void registerContextActions(EditorRegistry * registry,
         y_source.data_key = key;
         y_source.tensor_column_index = 1;
 
-        scatter_state->setXSource(x_source);
-        scatter_state->setYSource(y_source);
+        scatter_state->setXSource(std::move(x_source));
+        scatter_state->setYSource(std::move(y_source));
     };
 
     selection_ctx->registerAction(std::move(visualize_action));

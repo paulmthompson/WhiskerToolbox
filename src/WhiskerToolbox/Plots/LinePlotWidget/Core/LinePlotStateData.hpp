@@ -17,8 +17,6 @@
 #include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
 
-#include <rfl.hpp>
-
 #include <map>
 #include <string>
 
@@ -29,8 +27,8 @@
  * which enables use of LineStyleControls in the properties panel.
  */
 struct LinePlotOptions {
-    std::string series_key;                              ///< Key of the AnalogTimeSeries to plot
-    CorePlotting::LineStyleData line_style;              ///< Style (color, thickness, alpha)
+    std::string series_key;                ///< Key of the AnalogTimeSeries to plot
+    CorePlotting::LineStyleData line_style;///< Style (color, thickness, alpha)
 };
 
 /**
@@ -39,12 +37,12 @@ struct LinePlotOptions {
 struct LinePlotStateData {
     std::string instance_id;
     std::string display_name = "Line Plot";
-    PlotAlignmentData alignment;                                                      ///< Alignment settings (event key, interval type, offset, window size)
-    std::map<std::string, LinePlotOptions> plot_series;                               ///< Map of series names to their plot options
-    CorePlotting::ViewStateData view_state;                                            ///< Zoom, pan, data bounds
-    RelativeTimeAxisStateData time_axis;                                              ///< Time axis settings (min_range, max_range)
-    VerticalAxisStateData vertical_axis;                                              ///< Vertical axis settings (y_min, y_max)
-    bool color_by_group = true;                                                       ///< Color lines by their group assignment
+    PlotAlignmentData alignment;                       ///< Alignment settings (event key, interval type, offset, window size)
+    std::map<std::string, LinePlotOptions> plot_series;///< Map of series names to their plot options
+    CorePlotting::ViewStateData view_state;            ///< Zoom, pan, data bounds
+    RelativeTimeAxisStateData time_axis;               ///< Time axis settings (min_range, max_range)
+    VerticalAxisStateData vertical_axis;               ///< Vertical axis settings (y_min, y_max)
+    bool color_by_group = true;                        ///< Color lines by their group assignment
 };
 
-#endif // LINE_PLOT_STATE_DATA_HPP
+#endif// LINE_PLOT_STATE_DATA_HPP

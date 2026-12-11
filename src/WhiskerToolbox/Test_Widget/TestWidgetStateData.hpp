@@ -28,8 +28,6 @@
  * @see TestWidgetProperties for the controls component
  */
 
-#include <rfl.hpp>
-
 #include <string>
 
 /**
@@ -40,23 +38,23 @@
  */
 struct TestWidgetStateData {
     // === Metadata ===
-    std::string instance_id;                      ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Test Widget";     ///< User-visible name
-    
+    std::string instance_id;                 ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Test Widget";///< User-visible name
+
     // === Feature Toggles ===
-    bool show_grid = true;           ///< Show grid overlay in the view
-    bool show_crosshair = false;     ///< Show crosshair at center
-    bool enable_animation = false;   ///< Enable animated element
-    
+    bool show_grid = true;        ///< Show grid overlay in the view
+    bool show_crosshair = false;  ///< Show crosshair at center
+    bool enable_animation = false;///< Enable animated element
+
     // === Color ===
-    std::string highlight_color = "#FF5500";  ///< Highlight/accent color (hex format)
-    
+    std::string highlight_color = "#FF5500";///< Highlight/accent color (hex format)
+
     // === Numeric Values ===
-    double zoom_level = 1.0;   ///< Zoom level (range: 0.1 to 5.0)
-    int grid_spacing = 50;     ///< Grid spacing in pixels (range: 10 to 200)
-    
+    double zoom_level = 1.0;///< Zoom level (range: 0.1 to 5.0)
+    int grid_spacing = 50;  ///< Grid spacing in pixels (range: 10 to 200)
+
     // === Text ===
-    std::string label_text = "Test Label";  ///< Label text displayed in view
+    std::string label_text = "Test Label";///< Label text displayed in view
 };
 
-#endif // TEST_WIDGET_STATE_DATA_HPP
+#endif// TEST_WIDGET_STATE_DATA_HPP

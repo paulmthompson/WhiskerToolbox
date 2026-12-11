@@ -4,7 +4,7 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Media/Media_Data.hpp"
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <functional>
 #include <map>

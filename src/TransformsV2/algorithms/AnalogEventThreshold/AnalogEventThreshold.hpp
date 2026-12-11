@@ -1,8 +1,8 @@
 #ifndef NEURALYZER_V2_ANALOG_EVENT_THRESHOLD_HPP
 #define NEURALYZER_V2_ANALOG_EVENT_THRESHOLD_HPP
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Validator.hpp>
+#include <rfl/comparisons.hpp>
 
 #include <memory>
 #include <vector>
@@ -30,7 +30,9 @@ namespace Neuralyzer::Transforms::V2::Examples {
  * ```
  */
 struct AnalogEventThresholdParams {
-    enum class Direction { positive, negative, absolute };
+    enum class Direction { positive,
+                           negative,
+                           absolute };
 
     // Threshold value for event detection
     float threshold_value = 1.0f;

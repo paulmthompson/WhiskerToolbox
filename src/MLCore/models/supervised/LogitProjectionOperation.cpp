@@ -5,7 +5,7 @@
 
 #include "LogitProjectionOperation.hpp"
 
-#include "mlpack.hpp"
+#include "mlpack/methods/softmax_regression.hpp"
 
 #include <algorithm>
 #include <cereal/archives/binary.hpp>

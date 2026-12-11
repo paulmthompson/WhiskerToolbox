@@ -42,7 +42,7 @@ template<typename T>
 inline QMenu * create_move_submenu(QMenu * parent_menu,
                                    DataManager * data_manager,
                                    std::string const & active_key,
-                                   std::function<void(std::string const &)> move_callback) {
+                                   std::function<void(std::string const &)> const & move_callback) {
     if (!data_manager || !parent_menu) return nullptr;
 
     std::vector<std::string> keys = data_manager->getKeys<T>();
@@ -88,7 +88,7 @@ template<typename T>
 inline QMenu * create_copy_submenu(QMenu * parent_menu,
                                    DataManager * data_manager,
                                    std::string const & active_key,
-                                   std::function<void(std::string const &)> copy_callback) {
+                                   std::function<void(std::string const &)> const & copy_callback) {
     if (!data_manager || !parent_menu) return nullptr;
 
     std::vector<std::string> keys = data_manager->getKeys<T>();
@@ -136,8 +136,8 @@ template<typename T>
 inline std::pair<QMenu *, QMenu *> add_move_copy_submenus(QMenu * context_menu,
                                                           DataManager * data_manager,
                                                           std::string const & active_key,
-                                                          std::function<void(std::string const &)> move_callback,
-                                                          std::function<void(std::string const &)> copy_callback) {
+                                                          std::function<void(std::string const &)> const & move_callback,
+                                                          std::function<void(std::string const &)> const & copy_callback) {
     QMenu * move_submenu = create_move_submenu<T>(context_menu, data_manager, active_key, move_callback);
     QMenu * copy_submenu = create_copy_submenu<T>(context_menu, data_manager, active_key, copy_callback);
 

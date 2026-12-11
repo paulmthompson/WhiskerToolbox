@@ -45,7 +45,7 @@
  * @see TransformPipeline for integration with pipeline execution
  */
 
-#include <rfl.hpp>
+#include <rfl/Generic.hpp>
 
 #include <any>
 #include <map>
@@ -70,13 +70,13 @@ namespace Neuralyzer::Transforms::V2 {
 struct ReductionStep {
     /// Name of the registered range reduction (e.g., "Mean", "StdDev")
     std::string reduction_name;
-    
+
     /// Key under which to store the result in PipelineValueStore
     std::string output_key;
-    
+
     /// Type-erased reduction parameters (optional)
     std::any params;
-    
+
     /// Bindings for the reduction's own parameters (optional)
     /// Key: param field name, Value: store key
     std::map<std::string, std::string> param_bindings;
@@ -84,13 +84,13 @@ struct ReductionStep {
     // ========================================================================
     // Type information (populated during registration/loading)
     // ========================================================================
-    
+
     /// Input element type for the reduction (e.g., typeid(float))
     std::type_index input_type = typeid(void);
-    
+
     /// Output scalar type (e.g., typeid(float))
     std::type_index output_type = typeid(void);
-    
+
     /// Parameter type (e.g., typeid(NoReductionParams))
     std::type_index params_type = typeid(void);
 
@@ -109,9 +109,8 @@ struct ReductionStep {
      * @param key Store key for the result
      */
     ReductionStep(std::string name, std::string key)
-        : reduction_name(std::move(name))
-        , output_key(std::move(key))
-    {}
+        : reduction_name(std::move(name)),
+          output_key(std::move(key)) {}
 
     /**
      * @brief Construct a reduction step with parameters
@@ -121,11 +120,10 @@ struct ReductionStep {
      */
     template<typename Params>
     ReductionStep(std::string name, std::string key, Params p)
-        : reduction_name(std::move(name))
-        , output_key(std::move(key))
-        , params(std::move(p))
-        , params_type(typeid(Params))
-    {}
+        : reduction_name(std::move(name)),
+          output_key(std::move(key)),
+          params(std::move(p)),
+          params_type(typeid(Params)) {}
 
     // ========================================================================
     // Query Methods
@@ -162,20 +160,20 @@ struct ReductionStep {
 struct ReductionStepDescriptor {
     /// Name of the reduction (must exist in RangeReductionRegistry)
     std::string reduction_name;
-    
+
     /// Store key for the result
     std::string output_key;
-    
+
     /// Raw JSON parameters (optional)
     std::optional<rfl::Generic> parameters;
-    
+
     /// Bindings from store keys to param fields (optional)
     std::optional<std::map<std::string, std::string>> bindings;
-    
+
     /// Optional description for documentation
     std::optional<std::string> description;
 };
 
-}  // namespace Neuralyzer::Transforms::V2
+}// namespace Neuralyzer::Transforms::V2
 
-#endif  // NEURALYZER_V2_REDUCTION_STEP_HPP
+#endif// NEURALYZER_V2_REDUCTION_STEP_HPP

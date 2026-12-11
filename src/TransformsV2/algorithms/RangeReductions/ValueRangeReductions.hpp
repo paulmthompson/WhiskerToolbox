@@ -30,9 +30,6 @@
  * @see AnalogTimeSeries::TimeValuePoint for the primary value element type
  */
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <cmath>
 #include <limits>
 #include <span>
@@ -82,7 +79,7 @@ template<typename Element>
     }
 
     float max_val = -std::numeric_limits<float>::infinity();
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         float val = static_cast<float>(p.value());
         if (val > max_val) {
             max_val = val;
@@ -105,7 +102,7 @@ template<typename Element>
     }
 
     float min_val = std::numeric_limits<float>::infinity();
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         float val = static_cast<float>(p.value());
         if (val < min_val) {
             min_val = val;
@@ -128,7 +125,7 @@ template<typename Element>
     }
 
     double sum = 0.0;
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         sum += static_cast<double>(p.value());
     }
     return static_cast<float>(sum / static_cast<double>(points.size()));
@@ -157,7 +154,7 @@ template<typename Element>
     double M2 = 0.0;
     size_t n = 0;
 
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         ++n;
         double val = static_cast<double>(p.value());
         double delta = val - mean;
@@ -185,7 +182,7 @@ template<typename Element>
     float max_val = -std::numeric_limits<float>::infinity();
     float max_time = std::numeric_limits<float>::quiet_NaN();
 
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         float val = static_cast<float>(p.value());
         if (val > max_val) {
             max_val = val;
@@ -211,7 +208,7 @@ template<typename Element>
     float min_val = std::numeric_limits<float>::infinity();
     float min_time = std::numeric_limits<float>::quiet_NaN();
 
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         float val = static_cast<float>(p.value());
         if (val < min_val) {
             min_val = val;
@@ -271,7 +268,7 @@ template<typename Element>
 template<typename Element>
 [[nodiscard]] inline float sumValue(std::span<Element const> points) {
     double sum = 0.0;
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         sum += static_cast<double>(p.value());
     }
     return static_cast<float>(sum);
@@ -293,7 +290,7 @@ template<typename Element>
     float min_val = std::numeric_limits<float>::infinity();
     float max_val = -std::numeric_limits<float>::infinity();
 
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         float val = static_cast<float>(p.value());
         if (val < min_val) min_val = val;
         if (val > max_val) max_val = val;
@@ -345,7 +342,7 @@ template<typename Element>
         std::span<Element const> points,
         ThresholdCrossParams const & params) {
     int count = 0;
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         if (static_cast<float>(p.value()) > params.threshold) {
             ++count;
         }
@@ -392,7 +389,7 @@ template<typename Element>
     }
 
     double sum = 0.0;
-    for (float v : values) {
+    for (float v: values) {
         sum += static_cast<double>(v);
     }
     return static_cast<float>(sum / static_cast<double>(values.size()));
@@ -419,7 +416,7 @@ template<typename Element>
     double M2 = 0.0;
     size_t n = 0;
 
-    for (float v : values) {
+    for (float v: values) {
         ++n;
         double val = static_cast<double>(v);
         double delta = val - mean;
@@ -443,7 +440,7 @@ template<typename Element>
     }
 
     float max_val = -std::numeric_limits<float>::infinity();
-    for (float v : values) {
+    for (float v: values) {
         if (v > max_val) {
             max_val = v;
         }
@@ -463,7 +460,7 @@ template<typename Element>
     }
 
     float min_val = std::numeric_limits<float>::infinity();
-    for (float v : values) {
+    for (float v: values) {
         if (v < min_val) {
             min_val = v;
         }

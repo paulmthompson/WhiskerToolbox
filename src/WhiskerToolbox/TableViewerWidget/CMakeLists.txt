@@ -36,4 +36,4 @@ set_target_properties(TableViewerWidget PROPERTIES
 
 set_target_compiler_warnings(TableViewerWidget)
 
-enable_whiskertoolbox_shared_pch(TableViewerWidget)
+enable_whiskertoolbox_shared_qt_pch(TableViewerWidget)

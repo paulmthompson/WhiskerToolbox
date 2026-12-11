@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 using namespace Neuralyzer::Transforms::V2;

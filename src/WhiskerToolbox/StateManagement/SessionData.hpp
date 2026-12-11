@@ -13,8 +13,6 @@
  * @see STATE_MANAGEMENT_ROADMAP.md Phase 1 for design rationale
  */
 
-#include <rfl.hpp>
-
 #include <map>
 #include <string>
 #include <vector>

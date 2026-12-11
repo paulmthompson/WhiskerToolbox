@@ -1,5 +1,7 @@
 #include "DataManagerWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 DataManagerWidgetState::DataManagerWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class
@@ -28,7 +30,7 @@ std::string DataManagerWidgetState::toJson() const {
 bool DataManagerWidgetState::fromJson(std::string const & json) {
     auto result = rfl::json::read<DataManagerWidgetStateData>(json);
     if (result) {
-        _data = *result;
+        _data = std::move(*result);
 
         // Restore instance ID from serialized data
         if (!_data.instance_id.empty()) {

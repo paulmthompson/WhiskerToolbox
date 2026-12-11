@@ -12,8 +12,7 @@
 #include <optional>
 #include <string>
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Generic.hpp>
 
 namespace commands {
 

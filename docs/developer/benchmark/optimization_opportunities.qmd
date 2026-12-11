@@ -1,0 +1,108 @@
+---
+title: "Benchmark-Identified Optimization Opportunities"
+format: html
+---
+
+This document records concrete performance and asymptotic-complexity improvements surfaced by the `benchmark/` regression suite, along with measurement hygiene lessons learned while building it.
+
+## Benchmarking Hygiene Rule: Always Attach `EntityRegistry`
+
+> [!IMPORTANT]
+> Any benchmark or complexity contract that constructs `RaggedTimeSeries` (`PointData`, `LineData`, `MaskData`) or `DigitalEventSeries` / `DigitalIntervalSeries` **must attach an `EntityRegistry`** via `setIdentityContext("bench_key", &registry)` (or create the object through `DataManager`).
+
+**Why:** Without an attached `EntityRegistry`, `addAtTime()` / `addEvent()` assigns `EntityId(0)` to every single entry. That causes the internal `_entity_to_index` (`std::unordered_map<EntityId, size_t>`) to overwrite key `0` repeatedly and stay at size `1`, completely hiding map node allocations and rehashes.
+
+In our Phase 1 run (`N = 16,384` monotonic `Point2D<float>` appends):
+- `PointData::addAtTime` **without** `EntityRegistry`: **3.94 ms** (~241 ns/entry)
+- `OwningRaggedStorage::append` **with** unique `EntityId`s: **17.04 ms** (~1,040 ns/entry) — **4.3× slower!**
+
+Always attach a real `EntityRegistry` so benchmarks reflect actual `DataManager` workload costs.
+
+---
+
+## Optimization Opportunities Backlog
+
+### 1. Monotonic Append Fast Path (`emplace_hint`) in Ragged Storage ($O(N \log N) \to O(N)$)
+
+- **Locations:**
+  - `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedStorage.hpp` (`OwningRaggedStorage::_insertEntry`)
+  - `src/DataObjects/AnalogTimeSeries/storage/RaggedAnalogStorage.hpp` (`OwningRaggedAnalogStorage::_insertValuesAtTime`)
+- **Current behavior:** Every monotonic `append()` performs **three separate $O(\log N)$ tree lookups** into `std::map<TimeFrameIndex, std::pair<size_t, size_t>> _time_ranges`:
+  1. `_resolveInsertIndex(time)` calls `_time_ranges.find(time)`
+  2. `_time_ranges.find(time)` is called a second time after `push_back`
+  3. `_time_ranges[time] = {insert_idx, insert_idx + count}` performs a third lookup + insertion
+- **Proposed optimization:**
+  - Fast path for monotonic append: check `if (_time_ranges.empty() || time > _time_ranges.rbegin()->first)` in $O(1)$ and insert with `_time_ranges.emplace_hint(_time_ranges.end(), time, ...)` — **amortized $O(1)$ per insert** ($O(N)$ total for monotonic loads!).
+  - Fast path for same-as-last time: `if (!_time_ranges.empty() && time == _time_ranges.rbegin()->first)` extends `_time_ranges.rbegin()->second.second` in $O(1)$ with zero tree traversal.
+  - Non-monotonic path: keep a single `_time_ranges.find(time)` iterator instead of repeating lookups.
+- **Expected impact:** Drops `BM_RaggedAnalog_AppendMonotonic`, `BM_RaggedStorage_AppendMonotonic`, and `BM_PointData_AddMonotonic` from `NlgN` to `N` (and enables tightening their ceilings in `benchmark/check_complexity.py` to `"N"`).
+
+### 2. Monotonic Tail Check in `OwningDigitalEventStorage::addEvent`
+
+- **Location:** `src/DataObjects/DigitalTimeSeries/storage/OwningDigitalEventStorage.cpp` (`addEvent`)
+- **Current behavior:** Calls `std::ranges::lower_bound(_events, time)` ($O(\log N)$) on every single insert, even when loading events in strictly ascending timestamp order.
+- **Proposed optimization:** Check `if (_events.empty() || time > _events.back())` first to append directly in $O(1)$ without binary search.
+
+### 3. `_entity_to_index` (`std::unordered_map`) Overhead on Ragged & Event Bulk Inserts
+
+- **Locations:**
+  - `OwningRaggedStorage::_entity_to_index` (`std::unordered_map<EntityId, size_t>`)
+  - `OwningDigitalEventStorage::_entity_id_to_index` (`std::unordered_map<EntityId, size_t>`)
+  - `OwningDigitalIntervalStorage::_entity_id_to_index`
+- **Finding:** Accounted for **~77% of total insert time** in `BM_RaggedStorage_AppendMonotonic` (~13.1 ms of 17.0 ms for 16,384 unique `EntityId`s) due to 1 heap node allocation per element + bucket rehashes.
+- **Options to explore:**
+  1. **Lazy index construction:** Build `_entity_to_index` on demand on the first `getByEntityId` / `removeByEntityId` lookup (most load/plot/transform workflows only iterate sequentially or query by time and never look up by `EntityId`).
+  2. **Flat / open-addressed hash map** (e.g. `absl::flat_hash_map` or `ankerl::unordered_dense::map`) to eliminate per-entry node allocations while keeping eager $O(1)$ lookups.
+
+### 4. `ObserverData::notifyObservers` Map Copy Overhead
+
+- **Location:** `src/Observer/Observer_Data.cpp` (`ObserverData::notifyObservers`)
+- **Finding:** `BM_ObserverData_NotifyFanOut` scales cleanly as $O(N)$ (`234.69 N`, 2.5% RMS), but the constant factor (~235 ns per empty callback) is dominated by copying the entire `std::map<CallbackID, std::function<void()>>` (allocating $N$ tree nodes on every notification for re-entrancy safety).
+- **Proposed optimization:** Store observers in a flat `std::vector<std::pair<CallbackID, std::function<void()>>>` — still $O(N)$, still copy-safe for re-entrancy, with 1 contiguous snapshot allocation instead of $N$ tree-node allocations (~5–10× lower constant factor).
+
+### 5. `QuadTree` 1D Degeneracy at `MAX_DEPTH = 8` (Event Traces / Dense Raster Rows)
+
+- **Location:** `src/SpatialIndex/QuadTree.hpp` (`MAX_DEPTH = 8`, `MAX_POINTS_PER_NODE = 16`)
+- **Finding:** Accidentally discovered when a 1D-collinear point generator caused `BM_QuadTree_RangeQuery` to degrade from $O(N \log N)$ to **$O(N^2)$** once $N > 4{,}096$.
+- **Why it matters for real plots:** In `SceneBuilder::addGlyphs()` for a single event trace (or dense raster row), all events lie on a 1D horizontal line ($y = \text{const}$). At `MAX_DEPTH = 8`, a 1D line only intersects $2^8 = 256$ leaf cells, so any single trace with $> 256 \times 16 = 4{,}096$ events overflows `MAX_DEPTH` and turns hit-test queries linear in the leaf bucket size ($O(N / 256)$ per query).
+- **Options to explore:**
+  1. Increase `MAX_DEPTH` (e.g. `12`–`16`) or make it configurable per `QuadTree` instance.
+  2. Use `KdTree` / `RTree` (median splits never degenerate on 1D lines) or sorted-X binary search for 1D time-series event tracks.
+
+### 6. `RaggedTimeSeries(R &&)` Deep-Copies Instead of Moving From Rvalue Containers
+
+- **Location:** `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp` (lines 147–160, called e.g. by `CSVLoader::loadLineDataCSV`)
+- **Current behavior:**
+  ```cpp
+  for (auto && [time, data]: time_data_pairs) {
+      if constexpr (std::is_rvalue_reference_v<decltype(data)>) {
+          addAtTime(time, std::forward<decltype(data)>(data), NotifyObservers::No);
+      } else {
+          addAtTime(time, data, NotifyObservers::No);
+      }
+  }
+  ```
+  Even when `time_data_pairs` is an rvalue `std::vector<std::pair<TimeFrameIndex, Line2D>> &&`, `std::vector::begin()` yields an **lvalue** `pair &`, so `std::is_rvalue_reference_v<decltype(data)>` is always `false`. Every `Line2D` / `Mask2D` inner vector is deep-copied instead of moved.
+- **Proposed fix:** Check `if constexpr (!std::is_lvalue_reference_v<R> && !std::is_const_v<std::remove_reference_t<decltype(data)>>)` and pass `std::move(data)` (for owning rvalue containers), or accept `std::views::as_rvalue`.
+
+### 7. `Analog_Time_Series_CSV::load` Missing `std::move` & Per-Row `std::stringstream` Allocations
+
+- **Location:** `src/IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.cpp` (lines 63–100)
+- **Current behavior:**
+  1. Allocates a fresh `std::stringstream ss(line)` and `std::vector<std::string> row` on **every CSV row** (~3+ heap allocations per row).
+  2. Line 100 calls `std::make_shared<AnalogTimeSeries>(data_values, time_values)` **without `std::move`**, deep-copying both vectors (12 B/sample wasted at the end of every CSV load).
+- **Proposed fix:** `std::move(data_values), std::move(time_values)` on line 100, and replace per-row `std::stringstream` + `std::vector<std::string>` with `std::string_view` splitting + `std::from_chars` (0 heap allocations per row). Same `std::stringstream` pattern appears across `Point_Data_CSV.cpp`, `Digital_Event_Series_CSV.cpp`, `Digital_Interval_Series_CSV.cpp`, and `Tensor_Data_CSV.cpp`.
+
+### 8. Triple-Container Bounce in `CSVLoader` → `DataObject` Construction
+
+- **Locations:**
+  - `src/IO/formats/CSV/points/Point_Data_CSV.cpp` + `src/IO/formats/CSV/CSVLoader.cpp` (`loadPointDataCSV`)
+  - `src/IO/formats/CSV/mask/Mask_Data_CSV.cpp` + `src/IO/formats/CSV/CSVLoader.cpp` (`loadMaskDataCSV`)
+- **Current behavior:** `Point_Data_CSV::load` reads into a `std::vector`, copies every point into a `std::map<TimeFrameIndex, Point2D<float>>` (1 heap tree node per point), passes that `std::map` into `PointData(point_map)` (building a second `_time_ranges` map + flat vectors), and then `DataManager::setData` runs `rebuildAllEntityIds()`. `Mask_Data_CSV::load` similarly returns `std::map<TimeFrameIndex, std::vector<Mask2D>>`, allocating a map node + inner vector per frame before `MaskData` copies every `Mask2D`.
+- **Proposed fix:** Return flat `std::vector<std::pair<TimeFrameIndex, T>>` directly from CSV loaders and move-construct `PointData` / `MaskData` from it (once #6 is fixed).
+
+### 9. `RaggedTimeSeries::moveByEntityIds` Deep-Copies Payloads Twice
+
+- **Location:** `src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries/RaggedTimeSeries.hpp` (lines 523–548)
+- **Current behavior:** Copies every matching `TData` (`Line2D` / `Mask2D`) out of `_storage.getData(i)` into an unreserved temporary `to_move` vector, then passes `to_move` by lvalue reference to `target._appendPreservedEntries(to_move, ...)` which copies every `TData` a **second** time before erasing from source.
+- **Proposed fix:** Pre-reserve `to_move`, move `TData` out of owning storage (since those indices are immediately erased via `removeByEntityIds`), and accept `to_move` by rvalue / move elements inside `_appendPreservedEntries`.

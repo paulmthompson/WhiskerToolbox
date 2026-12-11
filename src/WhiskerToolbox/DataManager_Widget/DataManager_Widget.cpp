@@ -36,6 +36,8 @@
 #include <QTableWidgetItem>
 #include <QTimer>
 
+#include <iostream>
+
 DataManager_Widget::DataManager_Widget(
         std::shared_ptr<DataManager> data_manager,
         EditorRegistry * editor_registry,
@@ -265,7 +267,6 @@ void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
             break;
         }
         case DM_DataType::Analog: {
-            int const stacked_widget_index = 5;
             break;
         }
         case DM_DataType::DigitalInterval: {
@@ -276,7 +277,6 @@ void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
             break;
         }
         case DM_DataType::Tensor: {
-            int const stacked_widget_index = 8;
             break;
         }
         case DM_DataType::Unknown: {
@@ -312,22 +312,31 @@ void DataManager_Widget::_createNewData(std::string const & key, std::string con
 
         _data_manager->setData<PointData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<PointData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<PointData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Mask") {
 
         _data_manager->setData<MaskData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<MaskData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<MaskData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Line") {
 
         _data_manager->setData<LineData>(key, time_key);
 
-        auto const image_size = _data_manager->getData<MediaData>("media")->getImageSize();
-        _data_manager->getData<LineData>(key)->setImageSize(image_size);
+        if (auto media = _data_manager->getData<MediaData>("media")) {
+            if (auto created = _data_manager->getData<LineData>(key)) {
+                created->setImageSize(media->getImageSize());
+            }
+        }
 
     } else if (type == "Analog Time Series") {
         _data_manager->setData<AnalogTimeSeries>(key, time_key);

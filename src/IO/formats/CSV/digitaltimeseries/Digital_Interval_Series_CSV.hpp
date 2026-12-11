@@ -39,6 +39,9 @@ struct CSVIntervalSaveFormat {
  * @param filepath Path to the CSV file
  * @param format   Format options (delimiter, header, start/end columns)
  * @return Vector of TimeFrameInterval objects loaded from the CSV file
+ * @perf_role IO::CSV::DigitalIntervalSeries::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 std::vector<TimeFrameInterval> load(
         std::string const & filepath,
@@ -56,6 +59,9 @@ std::vector<TimeFrameInterval> load(
  * @return true on success, false on I/O error.
  *
  * @pre interval_data must not be null.
+ * @perf_role IO::CSV::DigitalIntervalSeries::save
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 bool save(std::string const & filepath,
           DigitalIntervalSeries const * interval_data,

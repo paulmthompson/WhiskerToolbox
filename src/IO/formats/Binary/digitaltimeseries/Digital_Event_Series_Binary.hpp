@@ -24,6 +24,9 @@ std::vector<TimeFrameIndex> loadBinaryEvents(
 
 /**
  * @brief Load digital event series data into a DigitalEventSeries object using path-free format options.
+ * @perf_role IO::Binary::DigitalEventSeries::load
+ * @perf_time NlgN
+ * @perf_alloc linear_bytes
  */
 std::shared_ptr<DigitalEventSeries> loadIntoDigitalEventSeries(
         std::string const & filepath,

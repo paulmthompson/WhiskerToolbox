@@ -6,6 +6,7 @@
 #include "CoreUtilities/loading_utils.hpp"
 
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 std::shared_ptr<ImageData> load_into_ImageData(std::string const & file_path, nlohmann::basic_json<> const & item) {
 

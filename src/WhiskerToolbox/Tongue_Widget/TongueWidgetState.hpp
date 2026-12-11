@@ -16,11 +16,8 @@
  */
 
 #include "EditorState/EditorState.hpp"
-#include "EditorState/StrongTypes.hpp"  // Must be before any TimePosition usage in signals
+#include "EditorState/StrongTypes.hpp"// Must be before any TimePosition usage in signals
 #include "TimeFrame/TimeFrame.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
 
 #include <string>
 #include <vector>
@@ -32,9 +29,9 @@
  * All members should be default-constructible and serializable.
  */
 struct TongueWidgetStateData {
-    std::vector<int> processed_frames;     ///< Frames that have been processed with GrabCut
-    std::string instance_id;               ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Tongue Tracking";  ///< User-visible name
+    std::vector<int> processed_frames;           ///< Frames that have been processed with GrabCut
+    std::string instance_id;                     ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Tongue Tracking";///< User-visible name
 };
 
 /**
@@ -140,4 +137,4 @@ private:
     TongueWidgetStateData _data;
 };
 
-#endif // TONGUE_WIDGET_STATE_HPP
+#endif// TONGUE_WIDGET_STATE_HPP

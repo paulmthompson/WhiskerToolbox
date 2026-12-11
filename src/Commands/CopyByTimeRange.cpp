@@ -18,6 +18,8 @@
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <rfl/json.hpp>
+
 namespace commands {
 
 CopyByTimeRange::CopyByTimeRange(CopyByTimeRangeParams p)

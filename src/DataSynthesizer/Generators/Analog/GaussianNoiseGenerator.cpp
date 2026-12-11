@@ -38,10 +38,14 @@ DataTypeVariant generateGaussianNoise(GaussianNoiseParams const & params) {
     }
 
     float const mu = params.mean.value_or(0.0f);
+    auto const n = static_cast<size_t>(params.num_samples);
+    if (params.stddev == 0.0f) {
+        return std::make_shared<AnalogTimeSeries>(std::vector<float>(n, mu), n);
+    }
+
     std::mt19937_64 rng(params.seed.value_or(42ULL));
     std::normal_distribution<float> dist(mu, params.stddev);
 
-    auto const n = static_cast<size_t>(params.num_samples);
     std::vector<float> data(n);
     for (size_t i = 0; i < n; ++i) {
         data[i] = dist(rng);

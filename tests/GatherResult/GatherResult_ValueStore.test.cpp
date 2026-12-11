@@ -19,9 +19,9 @@
 #include "TransformsV2/algorithms/EventToInterval/EventToInterval.hpp"
 #include "TransformsV2/algorithms/Temporal/NormalizeTime.hpp"
 #include "TransformsV2/algorithms/Temporal/RegisteredTemporalTransforms.hpp"
-#include "TransformsV2/core/ElementRegistry.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/TransformPipeline.hpp"
-#include "TransformsV2/extension/ParameterBinding.hpp"
+#include "TransformsV2/extension/ParameterBindingRegistration.hpp"
 #include "TransformsV2/extension/ValueProjectionTypes.hpp"
 #include "TransformsV2/extension/gatherResult/GatherResultRowContext.hpp"
 

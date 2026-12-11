@@ -5,6 +5,7 @@
 #include "linedata/Line_Data_Binary_Schema.hpp"
 
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 LoadResult CapnProtoFormatLoader::load(std::string const & filepath,
                                        DM_DataType dataType,

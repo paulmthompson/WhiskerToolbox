@@ -16,6 +16,7 @@
 
 #ifdef ENABLE_SPIKE2_SONPY
 #include "IO/formats/Spike2/Spike2PythonFormatLoader.hpp"
+#include <nlohmann/json.hpp>
 #endif
 
 void registerSpike2PythonLoaderIfAvailable() {

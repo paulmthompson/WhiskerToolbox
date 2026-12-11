@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <format>
 
+#include <rfl/json.hpp>
+
 using namespace Neuralyzer::Transforms::V2;
 
 // ============================================================================

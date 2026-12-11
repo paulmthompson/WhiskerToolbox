@@ -11,7 +11,7 @@
  * 6. Parameter executor factory
  */
 
-#include "TransformsV2/core/RangeReductionRegistry.hpp"
+#include "TransformsV2/core/RangeReductionRegistryRegistration.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -106,7 +106,7 @@ inline float sumValues(std::span<TestValuePoint const> points) {
  */
 inline float firstPositiveLatency(std::span<TestEvent const> events,
                                   LatencyParams const & params) {
-    for (auto const & e : events) {
+    for (auto const & e: events) {
         if (e.time() > params.zero_time) {
             return e.time() - params.zero_time;
         }
@@ -120,7 +120,7 @@ inline float firstPositiveLatency(std::span<TestEvent const> events,
 inline int countAboveThreshold(std::span<TestValuePoint const> points,
                                ThresholdParams const & params) {
     int count = 0;
-    for (auto const & p : points) {
+    for (auto const & p: points) {
         if (p.value() > params.threshold) {
             ++count;
         }
