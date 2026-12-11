@@ -49,7 +49,7 @@ target_link_libraries(TransformsV2_Widget PRIVATE AutoParamWidget)
 target_link_libraries(TransformsV2_Widget PRIVATE Collapsible_Widget)
 target_link_libraries(TransformsV2_Widget PRIVATE DataManager)
 target_link_libraries(TransformsV2_Widget PRIVATE StateManagement)
-target_link_libraries(TransformsV2_Widget PRIVATE spdlog::spdlog_header_only)
+target_link_libraries(TransformsV2_Widget PRIVATE spdlog::spdlog)
 
 set_target_compiler_warnings(TransformsV2_Widget)
 

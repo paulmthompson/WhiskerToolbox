@@ -11,7 +11,7 @@ target_include_directories(ObserverData PUBLIC
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 
-target_link_libraries(ObserverData PUBLIC spdlog::spdlog_header_only)
+target_link_libraries(ObserverData PUBLIC spdlog::spdlog)
 
 set_target_compiler_warnings(ObserverData)
 

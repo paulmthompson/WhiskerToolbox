@@ -21,7 +21,7 @@ target_link_libraries(KeymapSystem
     PUBLIC Commands
     PUBLIC EditorState
     PRIVATE DataManager
-    PRIVATE spdlog::spdlog_header_only
+    PRIVATE spdlog::spdlog
 )
 
 target_include_directories(KeymapSystem

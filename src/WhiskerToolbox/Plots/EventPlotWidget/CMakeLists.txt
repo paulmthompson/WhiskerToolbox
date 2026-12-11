@@ -55,7 +55,7 @@ target_link_libraries(EventPlotWidget PRIVATE GatherResult)
 target_link_libraries(EventPlotWidget PRIVATE PlotDataExport)
 target_link_libraries(EventPlotWidget PRIVATE CoreUtilities)
 target_link_libraries(EventPlotWidget PRIVATE WhiskerToolbox::StateManagement)
-target_link_libraries(EventPlotWidget PRIVATE spdlog::spdlog_header_only)
+target_link_libraries(EventPlotWidget PRIVATE spdlog::spdlog)
 target_link_libraries(EventPlotWidget PRIVATE TransformsV2)
 
 target_include_directories(EventPlotWidget PUBLIC

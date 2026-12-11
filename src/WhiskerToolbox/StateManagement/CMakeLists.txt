@@ -41,7 +41,7 @@ target_link_libraries(StateManagement
         reflectcpp::reflectcpp
     PRIVATE
         nlohmann_json::nlohmann_json
-        spdlog::spdlog_header_only
+        spdlog::spdlog
         EditorState
         KeymapSystem
         ZoneManager

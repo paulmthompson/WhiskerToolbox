@@ -38,7 +38,7 @@ target_link_libraries(TensorDesign PRIVATE PointData)
 target_link_libraries(TensorDesign PUBLIC TransformsV2)
 target_link_libraries(TensorDesign PUBLIC WhiskerToolbox::TensorData)
 target_link_libraries(TensorDesign PUBLIC nlohmann_json::nlohmann_json)
-target_link_libraries(TensorDesign PRIVATE spdlog::spdlog_header_only)
+target_link_libraries(TensorDesign PRIVATE spdlog::spdlog)
 
 set_target_compiler_warnings(TensorDesign)
 

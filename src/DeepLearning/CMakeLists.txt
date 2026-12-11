@@ -150,7 +150,7 @@ if(ENABLE_EXECUTORCH)
 endif()
 
 target_link_libraries(DeepLearning PUBLIC reflectcpp::reflectcpp)
-target_link_libraries(DeepLearning PUBLIC spdlog::spdlog_header_only)
+target_link_libraries(DeepLearning PUBLIC spdlog::spdlog)
 target_link_libraries(DeepLearning PRIVATE DataManager)
 target_link_libraries(DeepLearning PRIVATE Commands)
 

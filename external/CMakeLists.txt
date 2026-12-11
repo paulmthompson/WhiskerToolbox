@@ -222,6 +222,13 @@ if(ENABLE_ORTOOLS)
 endif()
 
 if(FETCHCONTENT_TARGETS)
+    # Build FetchContent'd spdlog (pulled in by Whisker-Analysis) against C++20/23
+    # std::format (already precompiled in whiskertoolbox_pch.hpp). This avoids both
+    # vcpkg fmt 11.0.2's Clang 21 consteval bug and fmt::v11 version collisions
+    # between spdlog's bundled fmt (11.1.3) and tapkee's vcpkg fmt (11.0.2).
+    set(SPDLOG_FMT_EXTERNAL OFF CACHE BOOL "Use external compiled fmt for spdlog" FORCE)
+    set(SPDLOG_FMT_EXTERNAL_HO OFF CACHE BOOL "Use external header-only fmt for spdlog" FORCE)
+    set(SPDLOG_USE_STD_FORMAT ON CACHE BOOL "Use C++20 std::format for spdlog" FORCE)
     FetchContent_MakeAvailable(${FETCHCONTENT_TARGETS})
 endif()
 

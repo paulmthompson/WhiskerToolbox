@@ -37,7 +37,7 @@ target_link_libraries(DataManagerOpenCV PRIVATE
     DataTypeEnum
     WhiskerToolbox::MaskData
     opencv_core opencv_imgproc opencv_imgcodecs  # OpenCV components
-    spdlog::spdlog_header_only
+    spdlog::spdlog
 )
 
 target_link_libraries(DataManagerOpenCV PRIVATE CoreUtilities)

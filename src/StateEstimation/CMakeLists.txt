@@ -76,7 +76,7 @@ target_link_libraries(StateEstimation PRIVATE Eigen3::Eigen)
 if(ENABLE_ORTOOLS)
     target_link_libraries(StateEstimation PRIVATE ortools::ortools)
 endif()
-target_link_libraries(StateEstimation PUBLIC spdlog::spdlog_header_only)
+target_link_libraries(StateEstimation PUBLIC spdlog::spdlog)
 
 if(ENABLE_ORTOOLS)
     target_compile_definitions(StateEstimation PUBLIC ENABLE_ORTOOLS)

@@ -225,7 +225,7 @@ target_link_libraries(DataManager PUBLIC TransformTypes)
 target_link_libraries(DataManager PRIVATE StateEstimation)
 
 target_link_libraries(DataManager PUBLIC nlohmann_json::nlohmann_json)
-target_link_libraries(DataManager PRIVATE spdlog::spdlog_header_only)
+target_link_libraries(DataManager PRIVATE spdlog::spdlog)
 target_link_libraries(DataManager PUBLIC reflectcpp::reflectcpp)
 target_link_libraries(DataManager PUBLIC WhiskerToolbox::ParameterSchema)
 

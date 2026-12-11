@@ -111,7 +111,7 @@ target_link_libraries(MLCore PRIVATE
     DataManager
     TensorData
     tapkee::tapkee
-    spdlog::spdlog_header_only
+    spdlog::spdlog
     #Feature_Table_Widget
 )
 
