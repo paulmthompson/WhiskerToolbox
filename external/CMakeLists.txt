@@ -272,6 +272,14 @@ if(ENABLE_FFMPEG)
     set_target_properties(ffmpeg_wrapper PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 set_target_properties(Whisker-Analysis PROPERTIES EXCLUDE_FROM_ALL TRUE)
+# Whisker-Analysis links spdlog::spdlog_header_only privately and sets
+# CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=ON on its SHARED DLL, causing MSVC to
+# compile and export inline spdlog definitions from curvature.cpp.obj that
+# collide (LNK2005) with static spdlog.lib in downstream executables.
+# Linking spdlog::spdlog privately defines SPDLOG_COMPILED_LIB so
+# curvature.cpp.obj emits only external references (not exported in
+# Whisker-Analysis.lib) and links spdlog.lib privately.
+target_link_libraries(Whisker-Analysis PRIVATE spdlog::spdlog)
 # Workaround: Whisker-Analysis's curvature.cpp uses std::pow without #include <cmath>
 # (previously pulled in transitively by spdlog's bundled fmt).
 target_compile_options(Whisker-Analysis PRIVATE
