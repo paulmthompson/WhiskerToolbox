@@ -22,15 +22,11 @@
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisState.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
-
 
 /**
  * @brief Enumeration for PSTH plot style
@@ -54,15 +50,15 @@ struct PSTHEventOptions {
 struct PSTHStateData {
     std::string instance_id;
     std::string display_name = "PSTH Plot";
-    std::string background_color = "#1A1A1A";                                                 ///< Background color as hex string (matches default OpenGL clear)
-    PlotAlignmentData alignment;                                                              ///< Alignment settings (event key, interval type, offset, window size)
-    std::map<std::string, PSTHEventOptions> plot_events;                                      ///< Map of event names to their plot options
-    PSTHStyle style = PSTHStyle::Bar;                                                         ///< Plot style (bar or line)
-    Neuralyzer::Plots::EstimationParams estimation_params;                                ///< Rate estimation parameters (default: BinningParams{})
+    std::string background_color = "#1A1A1A";                                         ///< Background color as hex string (matches default OpenGL clear)
+    PlotAlignmentData alignment;                                                      ///< Alignment settings (event key, interval type, offset, window size)
+    std::map<std::string, PSTHEventOptions> plot_events;                              ///< Map of event names to their plot options
+    PSTHStyle style = PSTHStyle::Bar;                                                 ///< Plot style (bar or line)
+    Neuralyzer::Plots::EstimationParams estimation_params;                            ///< Rate estimation parameters (default: BinningParams{})
     Neuralyzer::Plots::ScalingMode scaling = Neuralyzer::Plots::ScalingMode::RawCount;///< Normalization mode
-    CorePlotting::ViewStateData view_state;                                                   ///< Zoom, pan, data bounds
-    RelativeTimeAxisStateData time_axis;                                                      ///< Time axis settings (min_range, max_range)
-    VerticalAxisStateData vertical_axis;                                                      ///< Vertical axis settings (y_min, y_max)
+    CorePlotting::ViewStateData view_state;                                           ///< Zoom, pan, data bounds
+    RelativeTimeAxisStateData time_axis;                                              ///< Time axis settings (min_range, max_range)
+    VerticalAxisStateData vertical_axis;                                              ///< Vertical axis settings (y_min, y_max)
 };
 
 /**

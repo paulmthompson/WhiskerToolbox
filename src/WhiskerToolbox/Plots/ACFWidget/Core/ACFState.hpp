@@ -15,13 +15,10 @@
 
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
 #include "EditorState/EditorState.hpp"
-#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
 #include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisState.hpp"
-#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
+#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
 
 #include <memory>
 #include <optional>
@@ -33,7 +30,7 @@
 struct ACFStateData {
     std::string instance_id;
     std::string display_name = "Autocorrelation Function";
-    std::string event_key;  ///< Key of the DigitalEventSeries to compute ACF for
+    std::string event_key;///< Key of the DigitalEventSeries to compute ACF for
     CorePlotting::ViewStateData view_state;
     HorizontalAxisStateData horizontal_axis;
     VerticalAxisStateData vertical_axis;

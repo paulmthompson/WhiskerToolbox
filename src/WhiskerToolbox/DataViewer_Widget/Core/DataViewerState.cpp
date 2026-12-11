@@ -9,6 +9,8 @@
 #include <tuple>
 #include <unordered_map>
 
+#include <rfl/json.hpp>
+
 namespace {
 
 [[nodiscard]] bool isNearlyEqual(float a, float b, float epsilon = 1e-6F) {

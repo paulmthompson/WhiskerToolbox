@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <rfl/json.hpp>
+
 TestWidgetState::TestWidgetState(std::shared_ptr<DataManager> data_manager,
                                  QObject * parent)
     : EditorState(parent),

@@ -11,17 +11,14 @@
  * @see EditorState for base class documentation
  */
 
-#include "Plots/EventPlotWidget/Core/EventPlotStateData.hpp"
-#include "EditorState/EditorState.hpp"
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
+#include "EditorState/EditorState.hpp"
 #include "Plots/Common/GlyphStyleWidget/Core/GlyphStyleState.hpp"
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentData.hpp"
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentState.hpp"
-#include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
 #include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
+#include "Plots/EventPlotWidget/Core/EventPlotStateData.hpp"
 
 #include <map>
 #include <memory>
@@ -146,8 +143,7 @@ public:
      * @brief Get the view state (zoom, pan, bounds)
      * @return Const reference to the view state
      */
-    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const
-    {
+    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const {
         return _data.view_state;
     }
 

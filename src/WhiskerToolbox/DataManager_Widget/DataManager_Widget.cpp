@@ -36,6 +36,8 @@
 #include <QTableWidgetItem>
 #include <QTimer>
 
+#include <iostream>
+
 DataManager_Widget::DataManager_Widget(
         std::shared_ptr<DataManager> data_manager,
         EditorRegistry * editor_registry,

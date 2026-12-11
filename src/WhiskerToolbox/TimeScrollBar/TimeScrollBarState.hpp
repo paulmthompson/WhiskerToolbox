@@ -23,9 +23,6 @@
 #include "EditorState/EditorState.hpp"
 #include "TimeScrollBar/TimeScrollBarStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**

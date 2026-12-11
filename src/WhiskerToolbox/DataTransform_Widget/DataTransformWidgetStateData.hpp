@@ -11,8 +11,6 @@
  * @see DataTransformWidgetState for the Qt wrapper class
  */
 
-#include <rfl.hpp>
-
 #include <string>
 
 /**
@@ -22,11 +20,11 @@
  * All members should be default-constructible and serializable.
  */
 struct DataTransformWidgetStateData {
-    std::string selected_input_data_key;  ///< Input data key for transform (from SelectionContext)
-    std::string selected_operation;        ///< Currently selected transform operation name
-    std::string last_output_name;          ///< Last used output name (for convenience)
-    std::string instance_id;               ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Data Transform";  ///< User-visible name
+    std::string selected_input_data_key;        ///< Input data key for transform (from SelectionContext)
+    std::string selected_operation;             ///< Currently selected transform operation name
+    std::string last_output_name;               ///< Last used output name (for convenience)
+    std::string instance_id;                    ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Data Transform";///< User-visible name
 };
 
-#endif // DATA_TRANSFORM_WIDGET_STATE_DATA_HPP
+#endif// DATA_TRANSFORM_WIDGET_STATE_DATA_HPP

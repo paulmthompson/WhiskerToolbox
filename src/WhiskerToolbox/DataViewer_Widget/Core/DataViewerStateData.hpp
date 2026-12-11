@@ -54,8 +54,7 @@
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
 #include "CorePlotting/DataTypes/SeriesStyle.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Flatten.hpp>
 
 #include <cstdint>
 #include <map>

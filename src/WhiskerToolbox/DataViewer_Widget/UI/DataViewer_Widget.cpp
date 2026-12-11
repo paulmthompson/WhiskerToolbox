@@ -58,6 +58,8 @@
 #include <unordered_map>
 #include <utility>
 
+#include <rfl/json.hpp>
+
 namespace {
 
 /**

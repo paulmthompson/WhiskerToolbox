@@ -13,9 +13,6 @@
 
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,24 +22,24 @@
  */
 struct SpectrogramViewState {
     // === Data Bounds (changing these triggers scene rebuild) ===
-    
+
     /// Time before alignment in ms (typically negative). Defines data window start.
     double x_min = -500.0;
-    
+
     /// Time after alignment in ms (typically positive). Defines data window end.
     double x_max = 500.0;
-    
+
     // === View Transform (changing these only updates projection matrix) ===
-    
+
     /// X-axis (time) zoom factor. 1.0 = full window, 2.0 = show half the window.
     double x_zoom = 1.0;
-    
+
     /// Y-axis (frequency) zoom factor. 1.0 = all frequencies fit, 2.0 = half the frequencies fit.
     double y_zoom = 1.0;
-    
+
     /// X-axis pan offset in world units (ms). Positive = view shifts right.
     double x_pan = 0.0;
-    
+
     /// Y-axis pan offset in normalized units. Positive = view shifts up.
     double y_pan = 0.0;
 };
@@ -51,11 +48,11 @@ struct SpectrogramViewState {
  * @brief Axis labeling and grid options
  */
 struct SpectrogramAxisOptions {
-    std::string x_label = "Time (ms)";  ///< X-axis label
-    std::string y_label = "Frequency (Hz)";  ///< Y-axis label
-    bool show_x_axis = true;             ///< Whether to show X axis
-    bool show_y_axis = true;             ///< Whether to show Y axis
-    bool show_grid = false;              ///< Whether to show grid lines
+    std::string x_label = "Time (ms)";     ///< X-axis label
+    std::string y_label = "Frequency (Hz)";///< Y-axis label
+    bool show_x_axis = true;               ///< Whether to show X axis
+    bool show_y_axis = true;               ///< Whether to show Y axis
+    bool show_grid = false;                ///< Whether to show grid lines
 };
 
 /**
@@ -64,11 +61,11 @@ struct SpectrogramAxisOptions {
 struct SpectrogramStateData {
     std::string instance_id;
     std::string display_name = "Spectrogram";
-    SpectrogramViewState view_state;                               ///< View state (zoom, pan, bounds)
-    SpectrogramAxisOptions axis_options;                           ///< Axis labels and grid options
-    std::string background_color = "#FFFFFF";                     ///< Background color as hex string (default: white)
-    bool pinned = false;                                           ///< Whether to ignore SelectionContext changes
-    std::string analog_signal_key;                                ///< Key of the analog signal to display
+    SpectrogramViewState view_state;         ///< View state (zoom, pan, bounds)
+    SpectrogramAxisOptions axis_options;     ///< Axis labels and grid options
+    std::string background_color = "#FFFFFF";///< Background color as hex string (default: white)
+    bool pinned = false;                     ///< Whether to ignore SelectionContext changes
+    std::string analog_signal_key;           ///< Key of the analog signal to display
 };
 
 /**
@@ -116,7 +113,6 @@ public:
      * @return Window size in time units
      */
     [[nodiscard]] double getWindowSize() const;
-
 
     // === View State ===
 

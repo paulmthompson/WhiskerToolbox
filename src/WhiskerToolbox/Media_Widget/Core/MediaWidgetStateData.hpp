@@ -52,9 +52,6 @@
 
 #include "CorePlotting/Layout/CanvasCoordinateSystem.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <map>
 #include <string>
 #include <vector>

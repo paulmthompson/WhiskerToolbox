@@ -80,9 +80,6 @@
 #include "CorePlotting/Layout/CanvasCoordinateSystem.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <QImage>
 #include <QStringList>
 
@@ -719,14 +716,12 @@ private:
     // Helper to forward registry signals to state signals
     void _connectRegistrySignals();
 
-
     void removeMaskOptions(QString const & key);
     void removeLineOptions(QString const & key);
     void removePointOptions(QString const & key);
     void removeTensorOptions(QString const & key);
     void removeIntervalOptions(QString const & key);
     void removeMediaOptions(QString const & key);
-
 
     void setLineOptions(QString const & key, LineDisplayOptions const & options);
     void setMaskOptions(QString const & key, MaskDisplayOptions const & options);

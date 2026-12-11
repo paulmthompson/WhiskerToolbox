@@ -26,9 +26,6 @@
 #include "DataImport_Widget/DataImportWidgetStateData.hpp"
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <map>
 #include <string>
 
@@ -179,4 +176,4 @@ private:
     DataImportWidgetStateData _data;
 };
 
-#endif // DATA_IMPORT_WIDGET_STATE_HPP
+#endif// DATA_IMPORT_WIDGET_STATE_HPP

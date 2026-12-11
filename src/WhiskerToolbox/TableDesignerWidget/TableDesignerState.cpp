@@ -1,5 +1,7 @@
 #include "TableDesignerState.hpp"
 
+#include <rfl/json.hpp>
+
 TableDesignerState::TableDesignerState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

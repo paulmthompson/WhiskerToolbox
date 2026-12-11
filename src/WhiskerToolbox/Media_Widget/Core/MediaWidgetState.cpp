@@ -4,6 +4,8 @@
 #include <cmath>
 #include <type_traits>
 
+#include <rfl/json.hpp>
+
 MediaWidgetState::MediaWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

@@ -54,7 +54,7 @@ class KeymapManager;
 }// namespace KeymapSystem
 
 namespace CorePlotting {
-class RenderableScene;
+struct RenderableScene;
 class SceneHitTester;
 }// namespace CorePlotting
 

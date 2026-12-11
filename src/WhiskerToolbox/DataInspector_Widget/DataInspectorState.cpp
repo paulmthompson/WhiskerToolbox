@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <rfl/json.hpp>
+
 DataInspectorState::DataInspectorState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

@@ -1,5 +1,7 @@
 #include "GroupManagementWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 GroupManagementWidgetState::GroupManagementWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

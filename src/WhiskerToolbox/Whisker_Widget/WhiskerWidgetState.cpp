@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include <rfl/json.hpp>
+
 WhiskerWidgetState::WhiskerWidgetState(QObject * parent)
     : EditorState(parent) {
     // Store instance ID in data for serialization

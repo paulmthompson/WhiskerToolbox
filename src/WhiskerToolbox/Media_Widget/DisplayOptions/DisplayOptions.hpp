@@ -35,13 +35,12 @@
  * @see MediaWidgetStateData for full widget state serialization
  */
 
-#include "CorePlotting/Layout/CanvasCoordinateSystem.hpp"
 #include "CorePlotting/DataTypes/GlyphStyleData.hpp"
+#include "CorePlotting/Layout/CanvasCoordinateSystem.hpp"
 #include "CoreUtilities/color.hpp"
 #include "ImageProcessing/ProcessingOptions.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include <rfl/Flatten.hpp>
 
 #include <string>
 #include <vector>
@@ -189,16 +188,16 @@ struct PointDisplayOptions {
 struct LineDisplayOptions {
     rfl::Flatten<CommonDisplayFields> common;///< Flattened common fields
 
-    int line_thickness{DefaultDisplayValues::LINE_THICKNESS};///< Line width in pixels
-    bool show_points{DefaultDisplayValues::SHOW_POINTS};     ///< Show points as open circles along the line
-    bool edge_snapping{false};                               ///< Enable edge snapping for new points
+    int line_thickness{DefaultDisplayValues::LINE_THICKNESS};                      ///< Line width in pixels
+    bool show_points{DefaultDisplayValues::SHOW_POINTS};                           ///< Show points as open circles along the line
+    bool edge_snapping{false};                                                     ///< Enable edge snapping for new points
     CoordinateMappingMode coordinate_mapping{CoordinateMappingMode::ScaleToCanvas};///< How data coordinates map to canvas
-    bool show_position_marker{false};                        ///< Show position marker at percentage distance
-    int position_percentage{20};                             ///< Percentage distance along line (0-100%)
-    bool show_segment{false};                                ///< Show only a segment of the line
-    int segment_start_percentage{0};                         ///< Start percentage for line segment (0-100%)
-    int segment_end_percentage{100};                         ///< End percentage for line segment (0-100%)
-    int selected_line_index{-1};                             ///< Index of selected line (-1 = none selected)
+    bool show_position_marker{false};                                              ///< Show position marker at percentage distance
+    int position_percentage{20};                                                   ///< Percentage distance along line (0-100%)
+    bool show_segment{false};                                                      ///< Show only a segment of the line
+    int segment_start_percentage{0};                                               ///< Start percentage for line segment (0-100%)
+    int segment_end_percentage{100};                                               ///< End percentage for line segment (0-100%)
+    int selected_line_index{-1};                                                   ///< Index of selected line (-1 = none selected)
 
     // === Convenience accessors for common fields ===
     [[nodiscard]] std::string & hex_color() { return common.get().hex_color; }
@@ -215,9 +214,9 @@ struct LineDisplayOptions {
 struct MaskDisplayOptions {
     rfl::Flatten<CommonDisplayFields> common;///< Flattened common fields
 
-    bool show_bounding_box{false};  ///< Show bounding box around the mask
-    bool show_outline{false};       ///< Show outline of the mask as a thick line
-    bool use_as_transparency{false};///< Use mask as transparency layer (invert display)
+    bool show_bounding_box{false};                                                 ///< Show bounding box around the mask
+    bool show_outline{false};                                                      ///< Show outline of the mask as a thick line
+    bool use_as_transparency{false};                                               ///< Use mask as transparency layer (invert display)
     CoordinateMappingMode coordinate_mapping{CoordinateMappingMode::ScaleToCanvas};///< How data coordinates map to canvas
 
     // === Convenience accessors for common fields ===

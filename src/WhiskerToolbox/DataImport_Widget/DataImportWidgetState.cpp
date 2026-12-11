@@ -1,5 +1,7 @@
 #include "DataImportWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 DataImportWidgetState::DataImportWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

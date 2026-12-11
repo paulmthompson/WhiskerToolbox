@@ -8,8 +8,6 @@
  * Plain data struct for reflect-cpp serialization. No Qt types.
  */
 
-#include <rfl.hpp>
-
 #include <string>
 #include <vector>
 
@@ -54,4 +52,4 @@ struct PythonWidgetStateData {
     bool prelude_enabled = true;
 };
 
-#endif // PYTHON_WIDGET_STATE_DATA_HPP
+#endif// PYTHON_WIDGET_STATE_DATA_HPP

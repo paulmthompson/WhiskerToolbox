@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include <rfl/json.hpp>
+
 ExportVideoWidgetState::ExportVideoWidgetState(QObject * parent)
     : EditorState(parent) {
     // Store instance ID in data for serialization

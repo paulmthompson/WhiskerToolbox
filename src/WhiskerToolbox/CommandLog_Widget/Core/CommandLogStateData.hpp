@@ -6,8 +6,6 @@
 #ifndef COMMAND_LOG_STATE_DATA_HPP
 #define COMMAND_LOG_STATE_DATA_HPP
 
-#include <rfl.hpp>
-
 #include <string>
 
 /**

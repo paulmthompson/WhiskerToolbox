@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 
+#include <rfl/json.hpp>
+
 BatchProcessingState::BatchProcessingState(EditorRegistry * registry,
                                            std::shared_ptr<DataManager> data_manager,
                                            QObject * parent)

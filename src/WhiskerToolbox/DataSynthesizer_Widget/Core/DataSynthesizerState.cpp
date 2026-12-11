@@ -5,6 +5,8 @@
 
 #include "DataSynthesizerState.hpp"
 
+#include <rfl/json.hpp>
+
 DataSynthesizerState::DataSynthesizerState(QObject * parent)
     : EditorState(parent) {
     _data.instance_id = getInstanceId().toStdString();

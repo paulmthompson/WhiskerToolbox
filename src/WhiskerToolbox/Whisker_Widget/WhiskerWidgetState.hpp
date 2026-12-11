@@ -22,12 +22,9 @@
  */
 
 #include "EditorState/EditorState.hpp"
-#include "EditorState/StrongTypes.hpp"  // Must be before any TimePosition usage in signals
+#include "EditorState/StrongTypes.hpp"// Must be before any TimePosition usage in signals
 
 #include "TimeFrame/TimeFrame.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
 
 #include <string>
 
@@ -48,30 +45,30 @@ enum class FaceOrientation {
  * All members should be default-constructible and serializable.
  */
 struct WhiskerWidgetStateData {
-    std::string instance_id;                          ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Whisker Tracking";    ///< User-visible name
-    
+    std::string instance_id;                      ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Whisker Tracking";///< User-visible name
+
     // Tracking parameters
-    int face_orientation = 0;                         ///< Face orientation (0=Top, 1=Bottom, 2=Left, 3=Right)
-    int num_whiskers_to_track = 0;                    ///< Number of whiskers to track
-    double length_threshold = 30.0;                   ///< Minimum whisker length threshold
-    int clip_length = 0;                              ///< Clip length for whisker processing
-    float linking_tolerance = 20.0f;                  ///< Tolerance for linking whiskers across frames
-    
+    int face_orientation = 0;       ///< Face orientation (0=Top, 1=Bottom, 2=Left, 3=Right)
+    int num_whiskers_to_track = 0;  ///< Number of whiskers to track
+    double length_threshold = 30.0; ///< Minimum whisker length threshold
+    int clip_length = 0;            ///< Clip length for whisker processing
+    float linking_tolerance = 20.0f;///< Tolerance for linking whiskers across frames
+
     // Whisker pad settings
-    std::string whisker_pad_key;                      ///< Current selected PointData key for whisker pad
-    float whisker_pad_x = 0.0f;                       ///< Whisker pad X position
-    float whisker_pad_y = 0.0f;                       ///< Whisker pad Y position
-    
+    std::string whisker_pad_key;///< Current selected PointData key for whisker pad
+    float whisker_pad_x = 0.0f; ///< Whisker pad X position
+    float whisker_pad_y = 0.0f; ///< Whisker pad Y position
+
     // Mask mode settings
-    bool use_mask_mode = false;                       ///< Whether mask mode is enabled
-    std::string selected_mask_key;                    ///< Selected mask key for mask mode
-    
+    bool use_mask_mode = false;   ///< Whether mask mode is enabled
+    std::string selected_mask_key;///< Selected mask key for mask mode
+
     // Current whisker selection
-    int current_whisker = 0;                          ///< Currently selected whisker index
-    
+    int current_whisker = 0;///< Currently selected whisker index
+
     // Auto DL mode
-    bool auto_dl = false;                             ///< Whether auto deep learning mode is enabled
+    bool auto_dl = false;///< Whether auto deep learning mode is enabled
 };
 
 /**
@@ -235,4 +232,4 @@ private:
     WhiskerWidgetStateData _data;
 };
 
-#endif // WHISKER_WIDGET_STATE_HPP
+#endif// WHISKER_WIDGET_STATE_HPP

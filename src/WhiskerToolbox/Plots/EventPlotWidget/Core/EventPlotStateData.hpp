@@ -16,8 +16,6 @@
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentData.hpp"
 #include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
 
-#include <rfl.hpp>
-
 #include <map>
 #include <optional>
 #include <string>

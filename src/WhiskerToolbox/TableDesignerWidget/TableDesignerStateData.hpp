@@ -51,9 +51,6 @@
  * @see TableDesignerWidget for the widget implementation
  */
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <map>
 #include <string>
 #include <vector>
@@ -66,9 +63,9 @@
  * Serializes as "Beginning", "End", or "Itself" automatically.
  */
 enum class IntervalRowMode {
-    Beginning,  ///< Use beginning of interval with capture range
-    End,        ///< Use end of interval with capture range
-    Itself      ///< Use the interval as-is (no capture range)
+    Beginning,///< Use beginning of interval with capture range
+    End,      ///< Use end of interval with capture range
+    Itself    ///< Use the interval as-is (no capture range)
 };
 
 // ==================== Row Settings ====================
@@ -77,9 +74,9 @@ enum class IntervalRowMode {
  * @brief Settings for row source selection
  */
 struct RowSourceSettings {
-    std::string source_name;                         ///< Selected row source (e.g., "Intervals: trial_intervals")
-    int capture_range = 30000;                       ///< Capture range in samples (for interval mode)
-    IntervalRowMode interval_mode = IntervalRowMode::Beginning;  ///< How intervals are used
+    std::string source_name;                                   ///< Selected row source (e.g., "Intervals: trial_intervals")
+    int capture_range = 30000;                                 ///< Capture range in samples (for interval mode)
+    IntervalRowMode interval_mode = IntervalRowMode::Beginning;///< How intervals are used
 };
 
 // ==================== Group Mode Settings ====================
@@ -88,8 +85,8 @@ struct RowSourceSettings {
  * @brief Settings for group mode organization
  */
 struct GroupModeSettings {
-    bool enabled = true;                             ///< Whether group mode is active
-    std::string pattern = "(.+)_\\d+$";              ///< Regex pattern for grouping data sources
+    bool enabled = true;               ///< Whether group mode is active
+    std::string pattern = "(.+)_\\d+$";///< Regex pattern for grouping data sources
 };
 
 // ==================== Computer State ====================
@@ -98,8 +95,8 @@ struct GroupModeSettings {
  * @brief State for a single computer/column in the tree
  */
 struct ComputerStateEntry {
-    bool enabled = false;                            ///< Whether this computer is checked/enabled
-    std::string column_name;                         ///< Custom column name (empty = use default)
+    bool enabled = false;   ///< Whether this computer is checked/enabled
+    std::string column_name;///< Custom column name (empty = use default)
 };
 
 // ==================== Column Order ====================
@@ -108,8 +105,8 @@ struct ComputerStateEntry {
  * @brief Column order for preview per table
  */
 struct TableColumnOrder {
-    std::string table_id;                            ///< Table ID this order applies to
-    std::vector<std::string> column_names;           ///< Ordered list of column names
+    std::string table_id;                 ///< Table ID this order applies to
+    std::vector<std::string> column_names;///< Ordered list of column names
 };
 
 // ==================== Main State Structure ====================
@@ -155,26 +152,26 @@ struct TableColumnOrder {
  */
 struct TableDesignerStateData {
     // === Identity ===
-    std::string instance_id;                         ///< Unique instance ID (preserved across serialization)
-    std::string display_name = "Table Designer";     ///< User-visible name for this widget
-    
+    std::string instance_id;                    ///< Unique instance ID (preserved across serialization)
+    std::string display_name = "Table Designer";///< User-visible name for this widget
+
     // === Table Selection ===
-    std::string current_table_id;                    ///< Currently selected table ID (empty = none selected)
-    
+    std::string current_table_id;///< Currently selected table ID (empty = none selected)
+
     // === Row Source Settings ===
-    RowSourceSettings row_settings;                  ///< Row source and interval settings
-    
+    RowSourceSettings row_settings;///< Row source and interval settings
+
     // === Group Mode Settings ===
-    GroupModeSettings group_settings;                ///< Group mode configuration
-    
+    GroupModeSettings group_settings;///< Group mode configuration
+
     // === Computer States ===
     // Key format: "dataSource||computerName" (e.g., "analog:signal_1||Mean")
     // Value: enabled state and custom column name
     std::map<std::string, ComputerStateEntry> computer_states;
-    
+
     // === Column Order ===
     // Per-table column order for preview
     std::map<std::string, std::vector<std::string>> column_orders;
 };
 
-#endif // TABLE_DESIGNER_STATE_DATA_HPP
+#endif// TABLE_DESIGNER_STATE_DATA_HPP

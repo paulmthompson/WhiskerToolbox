@@ -8,6 +8,8 @@
 #include <cmath>
 #include <iostream>
 
+#include <rfl/json.hpp>
+
 TimeScrollBarState::TimeScrollBarState(QObject * parent)
     : EditorState(parent) {
     // Store instance ID in data for serialization

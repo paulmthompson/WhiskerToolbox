@@ -53,9 +53,6 @@
 #include "EditorState/EditorState.hpp"
 #include "TestWidgetStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <QColor>
 
 #include <memory>
@@ -187,4 +184,4 @@ private:
     TestWidgetStateData _data;
 };
 
-#endif // TEST_WIDGET_STATE_HPP
+#endif// TEST_WIDGET_STATE_HPP

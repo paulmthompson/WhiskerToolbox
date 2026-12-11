@@ -1,5 +1,7 @@
 #include "DataTransformWidgetState.hpp"
 
+#include <rfl/json.hpp>
+
 DataTransformWidgetState::DataTransformWidgetState(QObject * parent)
     : EditorState(parent) {
     // Initialize the instance_id in data from the base class

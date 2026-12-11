@@ -23,9 +23,6 @@
 #include "DataManager_Widget/DataManagerWidgetStateData.hpp"
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <string>
 
 /**
@@ -139,4 +136,4 @@ private:
     DataManagerWidgetStateData _data;
 };
 
-#endif // DATA_MANAGER_WIDGET_STATE_HPP
+#endif// DATA_MANAGER_WIDGET_STATE_HPP

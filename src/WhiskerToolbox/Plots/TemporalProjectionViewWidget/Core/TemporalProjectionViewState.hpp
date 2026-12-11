@@ -19,14 +19,11 @@
 #include "CorePlotting/DataTypes/LineStyleData.hpp"
 #include "EditorState/EditorState.hpp"
 #include "Plots/Common/GlyphStyleWidget/Core/GlyphStyleState.hpp"
-#include "Plots/Common/LineStyleControls/Core/LineStyleState.hpp"
-#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
 #include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisState.hpp"
-#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
+#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
+#include "Plots/Common/LineStyleControls/Core/LineStyleState.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
 
 #include <memory>
 #include <string>
@@ -49,11 +46,11 @@ struct TemporalProjectionViewStateData {
 
     // Rendering
     CorePlotting::GlyphStyleData point_glyph_style;
-    CorePlotting::LineStyleData line_style;  ///< Line color, thickness, alpha
-    bool color_by_group = true;  ///< Color points/lines by their group assignment
+    CorePlotting::LineStyleData line_style;///< Line color, thickness, alpha
+    bool color_by_group = true;            ///< Color points/lines by their group assignment
 
     // Selection
-    std::string selection_mode = "none"; // "none", "point", "line", "polygon"
+    std::string selection_mode = "none";// "none", "point", "line", "polygon"
 };
 
 /**
@@ -76,27 +73,23 @@ public:
 
     // === Type Identification ===
 
-    [[nodiscard]] QString getTypeName() const override
-    {
+    [[nodiscard]] QString getTypeName() const override {
         return QStringLiteral("TemporalProjectionViewWidget");
     }
     [[nodiscard]] QString getDisplayName() const override;
     void setDisplayName(QString const & name) override;
 
     // === Axis state access (for widgets and serialization) ===
-    [[nodiscard]] HorizontalAxisState * horizontalAxisState()
-    {
+    [[nodiscard]] HorizontalAxisState * horizontalAxisState() {
         return _horizontal_axis_state.get();
     }
-    [[nodiscard]] VerticalAxisState * verticalAxisState()
-    {
+    [[nodiscard]] VerticalAxisState * verticalAxisState() {
         return _vertical_axis_state.get();
     }
 
     // === View state (zoom / pan / bounds) ===
     /** @brief Get the current view state (bounds + zoom + pan). */
-    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const
-    {
+    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const {
         return _data.view_state;
     }
     void setXZoom(double zoom);
@@ -120,28 +113,28 @@ public:
     void setYBounds(double y_min, double y_max);
 
     // === Data Key Management ===
-    
+
     /** @brief Get all point data keys */
     [[nodiscard]] std::vector<QString> getPointDataKeys() const;
-    
+
     /** @brief Add a point data key */
     void addPointDataKey(QString const & key);
-    
+
     /** @brief Remove a point data key */
     void removePointDataKey(QString const & key);
-    
+
     /** @brief Clear all point data keys */
     void clearPointDataKeys();
-    
+
     /** @brief Get all line data keys */
     [[nodiscard]] std::vector<QString> getLineDataKeys() const;
-    
+
     /** @brief Add a line data key */
     void addLineDataKey(QString const & key);
-    
+
     /** @brief Remove a line data key */
     void removeLineDataKey(QString const & key);
-    
+
     /** @brief Clear all line data keys */
     void clearLineDataKeys();
 
@@ -152,16 +145,16 @@ public:
 
     /** @brief Get line style state (for LineStyleControls binding) */
     [[nodiscard]] LineStyleState * lineStyleState() { return _line_style_state.get(); }
-    
+
     /** @brief Get point size (convenience, reads from glyph style) */
     [[nodiscard]] float getPointSize() const { return _data.point_glyph_style.size; }
-    
+
     /** @brief Set point size (convenience, delegates to glyph style state) */
     void setPointSize(float size);
-    
+
     /** @brief Get line width (convenience, reads from line style) */
     [[nodiscard]] float getLineWidth() const { return _data.line_style.thickness; }
-    
+
     /** @brief Set line width (convenience, delegates to line style state) */
     void setLineWidth(float width);
 
@@ -174,10 +167,10 @@ public:
     void setColorByGroup(bool enabled);
 
     // === Selection Mode ===
-    
+
     /** @brief Get selection mode */
     [[nodiscard]] QString getSelectionMode() const { return QString::fromStdString(_data.selection_mode); }
-    
+
     /** @brief Set selection mode ("none", "point", "line", "polygon") */
     void setSelectionMode(QString const & mode);
 
@@ -207,4 +200,4 @@ private:
     std::unique_ptr<LineStyleState> _line_style_state;
 };
 
-#endif  // TEMPORAL_PROJECTION_VIEW_STATE_HPP
+#endif// TEMPORAL_PROJECTION_VIEW_STATE_HPP

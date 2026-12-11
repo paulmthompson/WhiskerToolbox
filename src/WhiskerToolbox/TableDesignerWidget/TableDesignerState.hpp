@@ -60,9 +60,6 @@
 #include "EditorState/EditorState.hpp"
 #include "TableDesignerStateData.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <QStringList>
 
 #include <string>
@@ -384,4 +381,4 @@ private:
     TableDesignerStateData _data;
 };
 
-#endif // TABLE_DESIGNER_STATE_HPP
+#endif// TABLE_DESIGNER_STATE_HPP

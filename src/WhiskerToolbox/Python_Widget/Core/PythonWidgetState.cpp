@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <rfl/json.hpp>
+
 PythonWidgetState::PythonWidgetState(QObject * parent)
     : EditorState(parent) {
     _data.instance_id = getInstanceId().toStdString();

@@ -16,11 +16,8 @@
  * @see SelectionContext for inter-widget communication
  */
 
-#include "GroupManagementWidget/GroupManagementWidgetStateData.hpp"
 #include "EditorState/EditorState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "GroupManagementWidget/GroupManagementWidgetStateData.hpp"
 
 #include <string>
 #include <vector>
@@ -124,4 +121,4 @@ private:
     GroupManagementWidgetStateData _data;
 };
 
-#endif // GROUP_MANAGEMENT_WIDGET_STATE_HPP
+#endif// GROUP_MANAGEMENT_WIDGET_STATE_HPP

@@ -13,9 +13,6 @@
 
 #include "EditorState/EditorState.hpp"
 
-#include <rfl.hpp>
-#include <rfl/json.hpp>
-
 #include <map>
 #include <memory>
 #include <optional>
@@ -26,7 +23,7 @@
  * @brief Options for plotting a PointData key in the 3D plot
  */
 struct ThreeDPlotDataOptions {
-    std::string data_key;  ///< Key of the PointData to plot
+    std::string data_key;///< Key of the PointData to plot
 };
 
 /**
@@ -35,8 +32,8 @@ struct ThreeDPlotDataOptions {
 struct ThreeDPlotStateData {
     std::string instance_id;
     std::string display_name = "3D Plot";
-    std::string active_point_data_key = "";  // Currently selected PointData key (deprecated, kept for compatibility)
-    std::map<std::string, ThreeDPlotDataOptions> plot_data_keys;  ///< Map of data key names to their options
+    std::string active_point_data_key = "";                     // Currently selected PointData key (deprecated, kept for compatibility)
+    std::map<std::string, ThreeDPlotDataOptions> plot_data_keys;///< Map of data key names to their options
 };
 
 /**

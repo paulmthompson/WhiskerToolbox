@@ -20,14 +20,11 @@
 #include "CorePlotting/DataTypes/LineStyleData.hpp"
 #include "EditorState/EditorState.hpp"
 #include "Plots/Common/GlyphStyleWidget/Core/GlyphStyleState.hpp"
-#include "Plots/Common/LineStyleControls/Core/LineStyleState.hpp"
-#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
 #include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisState.hpp"
-#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
+#include "Plots/Common/HorizontalAxisWidget/Core/HorizontalAxisStateData.hpp"
+#include "Plots/Common/LineStyleControls/Core/LineStyleState.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
 
 #include <map>
 #include <memory>
@@ -50,11 +47,11 @@ struct OnionSkinViewStateData {
     std::vector<std::string> mask_data_keys;
 
     // Temporal window
-    int window_behind = 5;   ///< Samples before current time
-    int window_ahead = 5;    ///< Samples after current time
+    int window_behind = 5;///< Samples before current time
+    int window_ahead = 5; ///< Samples after current time
 
     // Alpha curve
-    std::string alpha_curve = "linear"; ///< "linear", "exponential", "gaussian"
+    std::string alpha_curve = "linear";///< "linear", "exponential", "gaussian"
     float min_alpha = 0.1f;
     float max_alpha = 1.0f;
 
@@ -65,7 +62,7 @@ struct OnionSkinViewStateData {
     std::map<std::string, CorePlotting::LineStyleData> line_key_line_styles;
     /// Per-key mask contour styles (key → LineStyleData)
     std::map<std::string, CorePlotting::LineStyleData> mask_key_line_styles;
-    bool highlight_current = true;  ///< Draw current frame with distinct color/size
+    bool highlight_current = true;///< Draw current frame with distinct color/size
 };
 
 /**
@@ -89,27 +86,23 @@ public:
 
     // === Type Identification ===
 
-    [[nodiscard]] QString getTypeName() const override
-    {
+    [[nodiscard]] QString getTypeName() const override {
         return QStringLiteral("OnionSkinViewWidget");
     }
     [[nodiscard]] QString getDisplayName() const override;
     void setDisplayName(QString const & name) override;
 
     // === Axis state access (for widgets and serialization) ===
-    [[nodiscard]] HorizontalAxisState * horizontalAxisState()
-    {
+    [[nodiscard]] HorizontalAxisState * horizontalAxisState() {
         return _horizontal_axis_state.get();
     }
-    [[nodiscard]] VerticalAxisState * verticalAxisState()
-    {
+    [[nodiscard]] VerticalAxisState * verticalAxisState() {
         return _vertical_axis_state.get();
     }
 
     // === View state (zoom / pan / bounds) ===
     /** @brief Get the current view state (bounds + zoom + pan). */
-    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const
-    {
+    [[nodiscard]] CorePlotting::ViewStateData const & viewState() const {
         return _data.view_state;
     }
     void setXZoom(double zoom);
@@ -309,4 +302,4 @@ private:
     void _createMaskStyleStateForKey(std::string const & key);
 };
 
-#endif  // ONION_SKIN_VIEW_STATE_HPP
+#endif// ONION_SKIN_VIEW_STATE_HPP

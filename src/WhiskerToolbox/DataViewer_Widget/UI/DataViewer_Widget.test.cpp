@@ -30,6 +30,8 @@
 #include <memory>
 #include <vector>
 
+#include <rfl/json.hpp>
+
 // Helper functions to access options through state (replaces deprecated getAnalogConfig, etc.)
 namespace TestHelpers {
 

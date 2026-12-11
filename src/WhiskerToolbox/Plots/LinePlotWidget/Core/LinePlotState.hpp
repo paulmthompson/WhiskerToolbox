@@ -11,19 +11,16 @@
  * @see EditorState for base class documentation
  */
 
-#include "Plots/LinePlotWidget/Core/LinePlotStateData.hpp"
-#include "EditorState/EditorState.hpp"
 #include "CorePlotting/CoordinateTransform/ViewStateData.hpp"
+#include "EditorState/EditorState.hpp"
 #include "Plots/Common/LineStyleControls/Core/LineStyleState.hpp"
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentData.hpp"
 #include "Plots/Common/PlotAlignmentWidget/Core/PlotAlignmentState.hpp"
-#include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
 #include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisState.hpp"
-#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
+#include "Plots/Common/RelativeTimeAxisWidget/Core/RelativeTimeAxisStateData.hpp"
 #include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisState.hpp"
-
-#include <rfl.hpp>
-#include <rfl/json.hpp>
+#include "Plots/Common/VerticalAxisWidget/Core/VerticalAxisStateData.hpp"
+#include "Plots/LinePlotWidget/Core/LinePlotStateData.hpp"
 
 #include <map>
 #include <memory>
