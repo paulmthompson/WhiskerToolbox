@@ -45,6 +45,7 @@
 #include <variant>
 
 // ── Standard library I/O & formatting ────────────────────────────────
+#include <filesystem>
 #include <format>
 #include <sstream>
 
@@ -56,4 +57,4 @@
 //#include <nlohmann/json.hpp>
 //#include <spdlog/spdlog.h>
 
-#endif // WHISKERTOOLBOX_PCH_HPP
+#endif// WHISKERTOOLBOX_PCH_HPP
