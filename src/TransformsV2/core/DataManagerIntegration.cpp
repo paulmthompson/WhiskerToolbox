@@ -33,6 +33,7 @@
 #include <ranges>
 #include <type_traits>
 
+#include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
 
 namespace Neuralyzer::Transforms::V2 {

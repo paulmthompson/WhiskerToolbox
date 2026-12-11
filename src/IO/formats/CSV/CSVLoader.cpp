@@ -33,6 +33,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <utility>
 
 using namespace Neuralyzer::Reflection;

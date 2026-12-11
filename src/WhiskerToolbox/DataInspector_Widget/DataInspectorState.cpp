@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <nlohmann/json.hpp>
 #include <rfl/json.hpp>
 
 DataInspectorState::DataInspectorState(QObject * parent)

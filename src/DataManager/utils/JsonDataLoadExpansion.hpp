@@ -4,7 +4,7 @@
 #ifndef JSON_DATA_LOAD_EXPANSION_HPP
 #define JSON_DATA_LOAD_EXPANSION_HPP
 
-#include "nlohmann/json.hpp"
+#include <nlohmann/json_fwd.hpp>
 
 #include <map>
 #include <optional>

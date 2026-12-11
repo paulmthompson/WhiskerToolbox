@@ -1,7 +1,7 @@
 #ifndef IMAGE_DATA_JSON_HPP
 #define IMAGE_DATA_JSON_HPP
 
-#include "nlohmann/json.hpp"
+#include <nlohmann/json_fwd.hpp>
 
 #include <memory>
 #include <string>

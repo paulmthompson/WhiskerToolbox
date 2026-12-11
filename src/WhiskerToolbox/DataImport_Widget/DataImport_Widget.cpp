@@ -14,6 +14,7 @@
 #include <QStackedWidget>
 
 #include <array>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
 

@@ -15,6 +15,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <ranges>
 #include <variant>
 

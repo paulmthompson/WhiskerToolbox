@@ -5,6 +5,7 @@
 #include "maskdata/Mask_Data_HDF5_Schema.hpp"
 
 #include <iostream>
+#include <nlohmann/json.hpp>
 
 LoadResult HDF5FormatLoader::load(std::string const & filepath,
                                   DM_DataType dataType,

@@ -6,6 +6,7 @@
 
 #include <iostream>
 #include <memory>
+#include <nlohmann/json.hpp>
 
 std::string NumpyLoader::getFormatId() const {
     return "numpy";

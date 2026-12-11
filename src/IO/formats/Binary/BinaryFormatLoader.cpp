@@ -17,6 +17,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <optional>
 
 using namespace Neuralyzer::Reflection;

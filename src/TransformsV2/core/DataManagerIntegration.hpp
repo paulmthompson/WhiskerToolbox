@@ -3,7 +3,7 @@
 
 #include "DataManager/DataManagerTypes.hpp"// DataTypeVariant
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 #include <rfl/Generic.hpp>
 
 #include <fstream>

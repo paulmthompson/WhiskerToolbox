@@ -40,7 +40,7 @@
 #include "EditorState/StrongTypes.hpp"// Must be before any TimePosition usage in signals
 #include "TimeFrame/TimeFrame.hpp"
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <string>
 #include <vector>
