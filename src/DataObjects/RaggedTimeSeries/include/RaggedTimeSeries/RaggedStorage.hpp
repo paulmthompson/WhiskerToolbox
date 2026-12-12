@@ -297,6 +297,9 @@ public:
      * consider collecting indices and using removeByIndices().
      */
     bool removeByEntityId(EntityId entity_id) {
+        if (entity_id == EntityId(0)) {
+            return false;
+        }
         auto it = _entity_to_index.find(entity_id);
         if (it == _entity_to_index.end()) {
             return false;
@@ -399,6 +402,9 @@ public:
     [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const { return _entity_ids[idx]; }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _entity_to_index.find(id);
         if (it == _entity_to_index.end()) {
             return std::nullopt;
@@ -480,7 +486,9 @@ public:
             }
             EntityId const eid = gen(i, time, local_index);
             _entity_ids[i] = eid;
-            _entity_to_index[eid] = i;
+            if (eid != EntityId(0)) {
+                _entity_to_index[eid] = i;
+            }
         }
     }
 
@@ -490,9 +498,6 @@ public:
     void clearEntityIdsInPlace() {
         std::fill(_entity_ids.begin(), _entity_ids.end(), EntityId(0));
         _entity_to_index.clear();
-        if (!_entity_ids.empty()) {
-            _entity_to_index[EntityId(0)] = _entity_ids.size() - 1;
-        }
     }
 
     /**
@@ -533,7 +538,9 @@ private:
             _times.push_back(time);
             _data.push_back(std::move(data));
             _entity_ids.push_back(entity_id);
-            _entity_to_index[entity_id] = insert_idx;
+            if (entity_id != EntityId(0)) {
+                _entity_to_index[entity_id] = insert_idx;
+            }
 
             auto it = _time_ranges.find(time);
             if (it == _time_ranges.end()) {
@@ -557,7 +564,9 @@ private:
                     ++idx;
                 }
             }
-            _entity_to_index[entity_id] = insert_idx;
+            if (entity_id != EntityId(0)) {
+                _entity_to_index[entity_id] = insert_idx;
+            }
 
             for (auto & [unused_time, range]: _time_ranges) {
                 (void) unused_time;
@@ -580,14 +589,28 @@ private:
         _entity_to_index.clear();
         _time_ranges.clear();
 
+        bool entity_map_reserved = false;
+        auto index_entity = [this, &entity_map_reserved](size_t idx) {
+            EntityId const eid = _entity_ids[idx];
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    if (_entity_to_index.bucket_count() < _times.size()) {
+                        _entity_to_index.reserve(_times.size());
+                    }
+                    entity_map_reserved = true;
+                }
+                _entity_to_index[eid] = idx;
+            }
+        };
+
         size_t i = 0;
         while (i < _times.size()) {
             TimeFrameIndex const time = _times[i];
             size_t const start = i;
-            _entity_to_index[_entity_ids[i]] = i;
+            index_entity(i);
             ++i;
             while (i < _times.size() && _times[i] == time) {
-                _entity_to_index[_entity_ids[i]] = i;
+                index_entity(i);
                 ++i;
             }
             [[maybe_unused]] auto const [it, inserted] =
@@ -685,6 +708,9 @@ public:
     }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _entity_to_index.find(id);
         return it != _entity_to_index.end() ? std::optional{it->second} : std::nullopt;
     }
@@ -726,12 +752,19 @@ private:
         _entity_to_index.clear();
         _time_ranges.clear();
 
+        bool entity_map_reserved = false;
         for (size_t i = 0; i < _num_elements; ++i) {
             auto element = _view[i];
-            TimeFrameIndex time = std::get<0>(element);
-            EntityId eid = std::get<1>(element);
+            TimeFrameIndex const time = std::get<0>(element);
+            EntityId const eid = std::get<1>(element);
 
-            _entity_to_index[eid] = i;
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    _entity_to_index.reserve(_num_elements);
+                    entity_map_reserved = true;
+                }
+                _entity_to_index[eid] = i;
+            }
 
             auto it = _time_ranges.find(time);
             if (it == _time_ranges.end()) {
@@ -879,6 +912,9 @@ public:
     }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _local_entity_to_index.find(id);
         return it != _local_entity_to_index.end() ? std::optional{it->second} : std::nullopt;
     }
@@ -948,9 +984,17 @@ private:
         _local_entity_to_index.clear();
         _local_time_ranges.clear();
 
+        bool entity_map_reserved = false;
         for (size_t i = 0; i < _indices.size(); ++i) {
             size_t const src_idx = _indices[i];
-            _local_entity_to_index[_source->getEntityId(src_idx)] = i;
+            EntityId const eid = _source->getEntityId(src_idx);
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    _local_entity_to_index.reserve(_indices.size());
+                    entity_map_reserved = true;
+                }
+                _local_entity_to_index[eid] = i;
+            }
 
             TimeFrameIndex const time = _source->getTime(src_idx);
             auto it = _local_time_ranges.find(time);
