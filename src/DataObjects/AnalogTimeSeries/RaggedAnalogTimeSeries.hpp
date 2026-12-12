@@ -218,6 +218,9 @@ public:
      * 
      * @param time The time to query
      * @return std::span<float const> view over the data, or empty span if no data exists
+     * @perf_role RaggedAnalogTimeSeries::steady_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] std::span<float const> getDataAtTime(TimeFrameIndex time) const;
 
@@ -329,6 +332,9 @@ public:
      * @param time The time to append data at
      * @param data The vector of float values to append (will be copied)
      * @param notify Whether to notify observers after the operation
+     * @perf_role RaggedAnalogTimeSeries::monotonic_append
+     * @perf_time NlgN
+     * @perf_alloc linear_bytes
      */
     void appendAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify);
 

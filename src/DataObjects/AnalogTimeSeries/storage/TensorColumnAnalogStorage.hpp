@@ -45,6 +45,9 @@ public:
      * @pre tensor != nullptr
      * @pre tensor->ndim() == 2
      * @pre column_index < tensor->numColumns()
+     * @perf_role TensorData::zero_copy_view
+     * @perf_time (1)
+     * @perf_alloc max_bytes=4096
      */
     TensorColumnAnalogStorage(
             std::shared_ptr<TensorData const> tensor,

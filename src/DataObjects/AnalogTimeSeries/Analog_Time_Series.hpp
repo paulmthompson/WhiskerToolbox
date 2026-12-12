@@ -347,6 +347,9 @@ public:
      * @note Returns an empty span if no data points fall within the specified range
      * @note The span is valid as long as the AnalogTimeSeries object exists and is not modified
      * @see findDataArrayIndexGreaterOrEqual() and findDataArrayIndexLessOrEqual() for the underlying boundary logic
+     * @perf_role AnalogTimeSeries::range_query
+     * @perf_time NlgN
+     * @perf_alloc zero
      */
     [[nodiscard]] std::span<float const> getDataInTimeFrameIndexRange(TimeFrameIndex start_time, TimeFrameIndex end_time) const;
 
