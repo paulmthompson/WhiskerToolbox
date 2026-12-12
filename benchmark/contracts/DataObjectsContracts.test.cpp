@@ -606,6 +606,43 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
     CHECK(stats.bytes_allocated <= kMoveCount * pc::RaggedTimeSeries_bulk_transfer::max_bytes_per_elem);
 }
 
+// @covers RaggedTimeSeries::rebuild_entity_ids
+TEST_CASE("LineData::rebuildAllEntityIds assigns EntityIds in place without deep-copying Line2D payloads",
+          "[contracts][DataObjects][entity]") {
+    // 500 lines * 100 points * 8 bytes = 400 KB of inner Point2D<float> buffers.
+    constexpr std::size_t kLines = 500;
+    constexpr std::size_t kPointsPerLine = 100;
+
+    std::vector<std::pair<TimeFrameIndex, Line2D>> raw_lines;
+    raw_lines.reserve(kLines);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        raw_lines.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)));
+    }
+
+    LineData lines(std::move(raw_lines));
+    Line2D const * const data_buf_before = lines.getStorageCache().data_ptr;
+    Point2D<float> const * const first_pt_before = &*(*lines.elements().begin()).second.data.begin();
+
+    EntityRegistry registry;
+    lines.setIdentityContext("bench_rebuild_lines", &registry);
+
+    auto const stats = measureAllocations([&] {
+        lines.rebuildAllEntityIds();
+        return lines.getTotalEntryCount();
+    });
+
+    // Pointer identity guarantees neither _data nor Line2D buffers were reallocated/copied (works even under ASan).
+    CHECK(lines.getStorageCache().data_ptr == data_buf_before);
+    CHECK(&*(*lines.elements().begin()).second.data.begin() == first_pt_before);
+
+    if constexpr (kAllocationCountingSupported) {
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                       << " (400 KB+ extra if Line2D payloads are deep-copied)");
+        CHECK(stats.bytes_allocated <= kLines * pc::RaggedTimeSeries_rebuild_entity_ids::max_bytes_per_elem);
+    }
+}
+
 // @covers DigitalEventSeries::steady_query
 TEST_CASE("DigitalEventSeries::viewInRange steady-state queries perform zero heap allocations",
           "[contracts][zero-alloc][DataObjects][DigitalEventSeries]") {

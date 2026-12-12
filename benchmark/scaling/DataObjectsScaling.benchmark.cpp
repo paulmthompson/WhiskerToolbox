@@ -484,6 +484,35 @@ BENCHMARK(BM_RaggedTimeSeries_BulkTransfer)
         ->Range(64, 4096)
         ->Complexity();
 
+// @covers RaggedTimeSeries::rebuild_entity_ids
+void BM_RaggedTimeSeries_RebuildEntityIds(benchmark::State & state) {
+    auto const n = static_cast<std::size_t>(state.range(0));
+    constexpr std::size_t kPointsPerLine = 16;
+
+    std::vector<std::pair<TimeFrameIndex, Line2D>> raw_lines;
+    raw_lines.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        raw_lines.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)));
+    }
+    LineData lines(std::move(raw_lines));
+
+    for (auto _: state) {
+        state.PauseTiming();
+        EntityRegistry registry;
+        lines.setIdentityContext("bench_rebuild_scaling", &registry);
+        state.ResumeTiming();
+
+        lines.rebuildAllEntityIds();
+        benchmark::DoNotOptimize(lines.getTotalEntryCount());
+    }
+    state.SetComplexityN(state.range(0));
+}
+BENCHMARK(BM_RaggedTimeSeries_RebuildEntityIds)
+        ->RangeMultiplier(4)
+        ->Range(64, 4096)
+        ->Complexity();
+
 // @covers TensorData::monotonic_append
 void BM_TensorData_UpsertRows(benchmark::State & state) {
     auto const n = static_cast<std::size_t>(state.range(0));
