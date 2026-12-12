@@ -27,6 +27,11 @@ enum class RaggedAnalogStorageType {
     Lazy   ///< Lazy-evaluated transform
 };
 
+/**
+ * @brief Sorted flat time-range entry mapping a TimeFrameIndex to its [start, end) slice.
+ */
+using RaggedAnalogTimeRangeEntry = std::pair<TimeFrameIndex, std::pair<size_t, size_t>>;
+
 // =============================================================================
 // Cache Optimization Structure
 // =============================================================================
@@ -274,8 +279,8 @@ public:
      */
     void setAtTime(TimeFrameIndex time, std::vector<float> const & values) {
         // If time already exists, we need to rebuild
-        auto it = _time_ranges.find(time);
-        if (it != _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it != _time_ranges.end() && it->first == time) {
             // Remove existing data at this time
             removeAtTime(time);
         }
@@ -290,8 +295,8 @@ public:
      * @return Number of entries removed
      */
     size_t removeAtTime(TimeFrameIndex time) {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
             return 0;
         }
 
@@ -325,6 +330,7 @@ public:
     void reserve(size_t capacity) {
         _times.reserve(capacity);
         _values.reserve(capacity);
+        _time_ranges.reserve(capacity);
     }
 
     /**
@@ -345,8 +351,8 @@ public:
     [[nodiscard]] float getValueImpl(size_t idx) const { return _values[idx]; }
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
             return {0, 0};
         }
         _assertValidRange(time, it->second);
@@ -367,8 +373,8 @@ public:
      * @perf_alloc zero
      */
     [[nodiscard]] std::span<float const> getValuesAtTimeImpl(TimeFrameIndex time) const {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
             return {};
         }
         _assertValidRange(time, it->second);
@@ -400,9 +406,9 @@ public:
     [[nodiscard]] std::span<float const> valuesSpan() const { return _values; }
 
     /**
-     * @brief Get the time ranges map for iteration
+     * @brief Get the sorted flat time ranges span for iteration
      */
-    [[nodiscard]] std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const {
+    [[nodiscard]] std::span<RaggedAnalogTimeRangeEntry const> timeRanges() const {
         return _time_ranges;
     }
 
@@ -415,13 +421,22 @@ private:
         assert(_times[range.second - 1] == time);
     }
 
-    [[nodiscard]] size_t _resolveInsertIndex(TimeFrameIndex time) const {
-        auto const it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
-            return _times.size();
-        }
-        _assertValidRange(time, it->second);
-        return it->second.second;
+    [[nodiscard]] std::vector<RaggedAnalogTimeRangeEntry>::const_iterator
+    _lowerBoundTimeRange(TimeFrameIndex time) const {
+        return std::lower_bound(
+                _time_ranges.begin(),
+                _time_ranges.end(),
+                time,
+                [](RaggedAnalogTimeRangeEntry const & entry, TimeFrameIndex t) { return entry.first < t; });
+    }
+
+    [[nodiscard]] std::vector<RaggedAnalogTimeRangeEntry>::iterator
+    _lowerBoundTimeRange(TimeFrameIndex time) {
+        return std::lower_bound(
+                _time_ranges.begin(),
+                _time_ranges.end(),
+                time,
+                [](RaggedAnalogTimeRangeEntry const & entry, TimeFrameIndex t) { return entry.first < t; });
     }
 
     void _insertValuesAtTime(TimeFrameIndex time, std::span<float const> values) {
@@ -429,48 +444,78 @@ private:
         if (count == 0) {
             return;
         }
-        size_t const insert_idx = _resolveInsertIndex(time);
 
-        if (insert_idx == _times.size()) {
+        // Fast path 1: strictly monotonic new timestamp (O(1) amortized, zero binary search)
+        if (_time_ranges.empty() || time > _time_ranges.back().first) {
+            size_t const insert_idx = _times.size();
             for (float const value: values) {
                 _times.push_back(time);
                 _values.push_back(value);
             }
+            _time_ranges.emplace_back(time, std::pair<size_t, size_t>{insert_idx, insert_idx + count});
+            assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
+            assert(_times.size() == _values.size());
+            return;
+        }
 
-            auto it = _time_ranges.find(time);
-            if (it == _time_ranges.end()) {
-                _time_ranges[time] = {insert_idx, insert_idx + count};
-            } else {
-                assert(it->second.first < it->second.second);
-                assert(insert_idx == it->second.second);
-                it->second.second = insert_idx + count;
+        // Fast path 2: same timestamp as the last entry when its block ends at _times.size()
+        if (time == _time_ranges.back().first && _time_ranges.back().second.second == _times.size()) {
+            size_t const insert_idx = _times.size();
+            for (float const value: values) {
+                _times.push_back(time);
+                _values.push_back(value);
             }
+            _time_ranges.back().second.second = insert_idx + count;
+            assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
+            assert(_times.size() == _values.size());
+            return;
+        }
+
+        // General path: out-of-order new timestamp or revisiting an earlier timestamp
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
+            size_t const insert_idx = _times.size();
+            for (float const value: values) {
+                _times.push_back(time);
+                _values.push_back(value);
+            }
+            _time_ranges.emplace(it, time, std::pair<size_t, size_t>{insert_idx, insert_idx + count});
             assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
         } else {
-            std::vector<TimeFrameIndex> times_chunk(count, time);
-            auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
-            _times.insert(times_it, times_chunk.begin(), times_chunk.end());
-            auto const values_it = _values.begin() + static_cast<std::ptrdiff_t>(insert_idx);
-            _values.insert(values_it, values.begin(), values.end());
+            _assertValidRange(time, it->second);
+            size_t const insert_idx = it->second.second;
+            if (insert_idx == _times.size()) {
+                for (float const value: values) {
+                    _times.push_back(time);
+                    _values.push_back(value);
+                }
+                it->second.second = insert_idx + count;
+                assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
+            } else {
+                auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
+                _times.insert(times_it, count, time);
+                auto const values_it = _values.begin() + static_cast<std::ptrdiff_t>(insert_idx);
+                _values.insert(values_it, values.begin(), values.end());
 
-            for (auto & [unused_time, range]: _time_ranges) {
-                (void) unused_time;
-                if (range.first >= insert_idx) {
-                    range.first += count;
+                for (auto & [unused_time, range]: _time_ranges) {
+                    (void) unused_time;
+                    if (range.first >= insert_idx) {
+                        range.first += count;
+                    }
+                    if (range.second >= insert_idx) {
+                        range.second += count;
+                    }
                 }
-                if (range.second >= insert_idx) {
-                    range.second += count;
-                }
+                assert(insert_idx > 0 && _times[insert_idx - 1] == time);
+                assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
             }
-            assert(insert_idx > 0 && _times[insert_idx - 1] == time);
-            assert(_times[insert_idx] == time && _times[insert_idx + count - 1] == time);
         }
         assert(_times.size() == _values.size());
     }
 
     std::vector<TimeFrameIndex> _times;
     std::vector<float> _values;
-    std::map<TimeFrameIndex, std::pair<size_t, size_t>> _time_ranges;
+    std::vector<RaggedAnalogTimeRangeEntry> _time_ranges;
 };
 
 // =============================================================================
@@ -864,9 +909,9 @@ public:
     }
 
     /**
-     * @brief Get the time ranges map (owning storage only)
+     * @brief Get the sorted flat time ranges span (owning storage only)
      */
-    [[nodiscard]] std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const {
+    [[nodiscard]] std::span<RaggedAnalogTimeRangeEntry const> timeRanges() const {
         return _impl->timeRanges();
     }
 
@@ -905,7 +950,7 @@ private:
         virtual size_t removeAtTime(TimeFrameIndex time) = 0;
         virtual void reserve(size_t capacity) = 0;
         virtual void clear() = 0;
-        virtual std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const = 0;
+        virtual std::span<RaggedAnalogTimeRangeEntry const> timeRanges() const = 0;
     };
 
     template<typename StorageImpl>
@@ -1005,12 +1050,11 @@ private:
             }
         }
 
-        std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const override {
+        std::span<RaggedAnalogTimeRangeEntry const> timeRanges() const override {
             if constexpr (requires { _storage.timeRanges(); }) {
                 return _storage.timeRanges();
             } else {
-                static std::map<TimeFrameIndex, std::pair<size_t, size_t>> const empty_map{};
-                return empty_map;
+                return {};
             }
         }
     };

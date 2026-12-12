@@ -434,7 +434,7 @@ public:
         Iterator() = default;
 
         Iterator(RaggedAnalogTimeSeries const * series,
-                 std::map<TimeFrameIndex, std::pair<size_t, size_t>>::const_iterator time_it)
+                 std::span<RaggedAnalogTimeRangeEntry const>::iterator time_it)
             : _series(series),
               _time_iter(time_it) {}
 
@@ -464,7 +464,7 @@ public:
 
     private:
         RaggedAnalogTimeSeries const * _series = nullptr;
-        std::map<TimeFrameIndex, std::pair<size_t, size_t>>::const_iterator _time_iter;
+        std::span<RaggedAnalogTimeRangeEntry const>::iterator _time_iter;
     };
 
     /**

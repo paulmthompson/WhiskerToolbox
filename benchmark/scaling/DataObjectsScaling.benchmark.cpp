@@ -49,7 +49,7 @@ void BM_RaggedAnalog_AppendMonotonic(benchmark::State & state) {
 }
 BENCHMARK(BM_RaggedAnalog_AppendMonotonic)
         ->RangeMultiplier(4)
-        ->Range(64, 16384)
+        ->Range(256, 65536)
         ->Complexity();
 
 // @covers RaggedAnalogStorage::monotonic_append

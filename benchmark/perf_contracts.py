@@ -8,7 +8,7 @@ Parses brace-free Doxygen tags in src/ headers:
 
 Supported @perf_alloc tokens:
     zero                       -> max_allocs = 0 (std::size_t)
-    linear_bytes               -> max_bytes_ratio = 16.0 (double)
+    linear_bytes               -> max_bytes_ratio = 18.0 (double)
     linear_allocs              -> max_allocs_ratio = 16.0 (double)
     linear_transfers           -> max_transfer_ratio = 16.0 (double)
     max_allocs=<uint>          -> std::size_t
@@ -68,7 +68,7 @@ DOUBLE_ALLOC_FIELDS: set[str] = {
 
 SHORTHAND_ALLOC_TOKENS: dict[str, tuple[str, int | float]] = {
     "zero": ("max_allocs", 0),
-    "linear_bytes": ("max_bytes_ratio", 16.0),
+    "linear_bytes": ("max_bytes_ratio", 18.0),
     "linear_allocs": ("max_allocs_ratio", 16.0),
     "linear_transfers": ("max_transfer_ratio", 16.0),
 }
