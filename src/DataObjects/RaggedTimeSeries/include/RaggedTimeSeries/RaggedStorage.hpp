@@ -455,6 +455,47 @@ public:
     [[nodiscard]] TData & getMutableData(size_t idx) { return _data[idx]; }
 
     /**
+     * @brief Replace all EntityIds in place and rebuild only the EntityId lookup index.
+     *
+     * Leaves _times, _data, and _time_ranges completely untouched (zero payload copies,
+     * zero _time_ranges rebuild). Relies on the OwningRaggedStorage invariant that each
+     * distinct TimeFrameIndex occupies a single contiguous block in _times.
+     *
+     * @tparam IdGenerator Callable taking (size_t index, TimeFrameIndex time, int local_index) -> EntityId
+     * @param gen Generator invoked once per entry in storage order
+     */
+    template<typename IdGenerator>
+    void rebuildEntityIdsInPlace(IdGenerator && gen) {
+        assert(_times.size() == _entity_ids.size());
+        _entity_to_index.clear();
+        _entity_to_index.reserve(_entity_ids.size());
+
+        int local_index = 0;
+        for (size_t i = 0; i < _times.size(); ++i) {
+            TimeFrameIndex const time = _times[i];
+            if (i > 0 && time == _times[i - 1]) {
+                ++local_index;
+            } else {
+                local_index = 0;
+            }
+            EntityId const eid = gen(i, time, local_index);
+            _entity_ids[i] = eid;
+            _entity_to_index[eid] = i;
+        }
+    }
+
+    /**
+     * @brief Reset all EntityIds to EntityId(0) in place without copying data or rebuilding _time_ranges.
+     */
+    void clearEntityIdsInPlace() {
+        std::fill(_entity_ids.begin(), _entity_ids.end(), EntityId(0));
+        _entity_to_index.clear();
+        if (!_entity_ids.empty()) {
+            _entity_to_index[EntityId(0)] = _entity_ids.size() - 1;
+        }
+    }
+
+    /**
      * @brief Get the time ranges map for iteration
      */
     [[nodiscard]] std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const {
