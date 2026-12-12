@@ -152,22 +152,28 @@ public:
         if constexpr (std::ranges::sized_range<R>) {
             _storage.reserve(std::ranges::size(time_data_pairs));
         }
-        // Process the range, adding each element with automatic EntityId assignment.
-        // Move each payload when the range yields prvalues/rvalues, or when an owning
-        // (non-borrowed) container itself was passed as an rvalue (e.g. LineData(std::move(vec))).
+        // Compute once at compile time whether payloads from R can be moved safely:
+        // true for prvalue/rvalue-yielding ranges (e.g. views::transform) or rvalue
+        // owning (non-borrowed) containers (e.g. LineData(std::move(vec))).
+        using RangeRef = std::ranges::range_reference_t<R>;
+        constexpr bool range_owns_or_yields_rvalue =
+                !std::is_reference_v<RangeRef> ||
+                std::is_rvalue_reference_v<RangeRef> ||
+                (!std::is_lvalue_reference_v<R> &&
+                 !std::ranges::borrowed_range<std::remove_cvref_t<R>>);
+
+        // Freshly constructed RaggedTimeSeries has no identity registry yet, so append
+        // directly into _storage with EntityId(0) and refresh the storage cache once.
+        _invalidateStorageCache();
         for (auto && [time, data]: time_data_pairs) {
-            constexpr bool can_move =
-                    (!std::is_reference_v<std::ranges::range_reference_t<R>> ||
-                     std::is_rvalue_reference_v<std::ranges::range_reference_t<R>> ||
-                     (!std::is_lvalue_reference_v<R> &&
-                      !std::ranges::borrowed_range<std::remove_cvref_t<R>>) ) &&
-                    !std::is_const_v<std::remove_reference_t<decltype(data)>>;
-            if constexpr (can_move) {
-                addAtTime(time, std::move(data), NotifyObservers::No);
+            if constexpr (range_owns_or_yields_rvalue &&
+                          !std::is_const_v<std::remove_reference_t<decltype(data)>>) {
+                _storage.append(time, std::move(data), EntityId(0));
             } else {
-                addAtTime(time, data, NotifyObservers::No);
+                _storage.append(time, data, EntityId(0));
             }
         }
+        _updateStorageCache();
 
         // Single notification at end after all data is loaded
         if (!_storage.empty()) {
@@ -861,10 +867,10 @@ public:
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
     EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify) {
-        auto [start, end] = _storage.getTimeRange(time);
-        int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
         if (_identity_registry) {
+            auto const [start, end] = _storage.getTimeRange(time);
+            int const local_index = static_cast<int>(end - start);
             entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
         }
 
@@ -906,10 +912,10 @@ public:
      * @return Entity id assigned to the new entry, or EntityId(0) when no identity registry is set
      */
     EntityId addAtTime(TimeFrameIndex time, TData && data, NotifyObservers notify) {
-        auto [start, end] = _storage.getTimeRange(time);
-        int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
         if (_identity_registry) {
+            auto const [start, end] = _storage.getTimeRange(time);
+            int const local_index = static_cast<int>(end - start);
             entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
         }
 
@@ -952,10 +958,10 @@ public:
      */
     template<typename... TDataArgs>
     void emplaceAtTime(TimeFrameIndex time, TDataArgs &&... args) {
-        auto [start, end] = _storage.getTimeRange(time);
-        int const local_index = static_cast<int>(end - start);
         EntityId entity_id = EntityId(0);
         if (_identity_registry) {
+            auto const [start, end] = _storage.getTimeRange(time);
+            int const local_index = static_cast<int>(end - start);
             entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
         }
 
@@ -982,14 +988,17 @@ public:
             return;
         }
 
-        auto [start, end] = _storage.getTimeRange(time);
-        size_t const old_count = end - start;
+        size_t old_count = 0;
+        if (_identity_registry) {
+            auto const [start, end] = _storage.getTimeRange(time);
+            old_count = end - start;
+        }
 
         _invalidateStorageCache();
         for (size_t i = 0; i < data_to_add.size(); ++i) {
-            int const local_index = static_cast<int>(old_count + i);
             EntityId entity_id = EntityId(0);
             if (_identity_registry) {
+                int const local_index = static_cast<int>(old_count + i);
                 entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
             }
             _storage.append(time, data_to_add[i], entity_id);
@@ -1016,14 +1025,17 @@ public:
             return;
         }
 
-        auto [start, end] = _storage.getTimeRange(time);
-        size_t const old_count = end - start;
+        size_t old_count = 0;
+        if (_identity_registry) {
+            auto const [start, end] = _storage.getTimeRange(time);
+            old_count = end - start;
+        }
 
         _invalidateStorageCache();
         for (size_t i = 0; i < data_to_add.size(); ++i) {
-            int const local_index = static_cast<int>(old_count + i);
             EntityId entity_id = EntityId(0);
             if (_identity_registry) {
+                int const local_index = static_cast<int>(old_count + i);
                 entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
             }
             _storage.append(time, std::move(data_to_add[i]), entity_id);
