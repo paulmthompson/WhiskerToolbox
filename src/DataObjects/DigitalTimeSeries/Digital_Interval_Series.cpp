@@ -105,14 +105,17 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
 
     auto const result_interval = _addEventInternal(new_interval);
 
-    if (result_interval && _identity_registry) {
-        if (auto const idx = owning->findByInterval(*result_interval)) {
-            if (owning->getEntityId(*idx) == EntityId{0}) {
-                EntityId const entity_id = ensureIntervalEntityId(
-                        *_identity_registry, _identity_data_key, *result_interval);
-                owning->setEntityId(*idx, entity_id);
+    if (result_interval) {
+        if (_identity_registry) {
+            if (auto const idx = owning->findByInterval(*result_interval)) {
+                if (owning->getEntityId(*idx) == EntityId{0}) {
+                    EntityId const entity_id = ensureIntervalEntityId(
+                            *_identity_registry, _identity_data_key, *result_interval);
+                    owning->setEntityId(*idx, entity_id);
+                }
             }
         }
+        ++_version;
     }
 
     _cacheOptimizationPointers();
@@ -149,6 +152,10 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
 
     for (size_t i = 0; i < owning->size(); ++i) {
         TimeFrameInterval const existing = owning->getInterval(i);
+        if (indices_to_remove.empty() && is_contained(existing, new_interval)) {
+            // The new interval is completely contained within an existing interval, so we do nothing.
+            return std::nullopt;
+        }
         if (is_overlapping(existing, new_interval) || is_contiguous(existing, new_interval)) {
             new_interval.start = std::min(new_interval.start, existing.start);
             new_interval.end = std::max(new_interval.end, existing.end);
@@ -160,9 +167,6 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
             } else if (existing.start.getValue() == min_start && inherited_id == EntityId{0}) {
                 inherited_id = owning->getEntityId(i);
             }
-        } else if (is_contained(new_interval, existing)) {
-            // The new interval is completely contained within an existing interval, so we do nothing.
-            return std::nullopt;
         }
     }
 
@@ -187,7 +191,9 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
 
 void DigitalIntervalSeries::setEventAtTime(TimeFrameIndex time, bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
-    _setEventAtTimeInternal(time, event);
+    if (_setEventAtTimeInternal(time, event)) {
+        ++_version;
+    }
     _cacheOptimizationPointers();
     notifyObservers();
 }
@@ -207,11 +213,13 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
     for (size_t i = 0; i < owning->size(); ++i) {
         if (owning->getInterval(i) == interval) {
             owning->removeAt(i);
+            ++_version;
             _cacheOptimizationPointers();
             notifyObservers();
             return true;
         }
     }
+    _assertCacheCoherent();
     return false;
 }
 
@@ -249,26 +257,28 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
 
     if (removed_count > 0) {
         owning->sort();
+        ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
+    } else {
+        _assertCacheCoherent();
     }
 
     return removed_count;
 }
 
-void DigitalIntervalSeries::_setEventAtTimeInternal(TimeFrameIndex time, bool const event) {
+bool DigitalIntervalSeries::_setEventAtTimeInternal(TimeFrameIndex time, bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
     if (!event) {
-        _removeEventAtTimeInternal(time);
-    } else {
-        _addEventInternal(TimeFrameInterval{time, time});
+        return _removeEventAtTimeInternal(time);
     }
+    return _addEventInternal(TimeFrameInterval{time, time}).has_value();
 }
 
-void DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time) {
+bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time) {
     auto * owning = _storage.tryGetMutableOwning();
     if (!owning) {
-        return;// Caller should ensure mutable storage
+        return false;// Caller should ensure mutable storage
     }
 
     for (size_t i = 0; i < owning->size(); ++i) {
@@ -289,9 +299,10 @@ void DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time
                 owning->addInterval(following_event, EntityId{0});
                 owning->sort();
             }
-            return;
+            return true;
         }
     }
+    return false;
 }
 
 void DigitalIntervalSeries::rebuildAllEntityIds() {
@@ -300,6 +311,7 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
         return;// Can't rebuild IDs on non-owning storage
     }
 
+    bool const had_intervals = !owning->empty();
     for (size_t i = 0; i < owning->size(); ++i) {
         if (_identity_registry) {
             TimeFrameInterval const interval = owning->getInterval(i);
@@ -309,6 +321,11 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
             owning->setEntityId(i, EntityId{0});
         }
     }
+
+    if (had_intervals) {
+        ++_version;
+    }
+    _cacheOptimizationPointers();
 }
 
 // ========== Entity-Based Bulk Operations ==========
@@ -347,7 +364,7 @@ std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(E
     }
 
     if (auto const idx = _storage.findByEntityId(entity_id)) {
-        TimeFrameInterval interval = _storage.getInterval(*idx);
+        TimeFrameInterval const interval = _storage.getInterval(*idx);
         return toClockTicksInterval(interval, *_time_frame);
     }
 
@@ -416,6 +433,21 @@ int find_closest_preceding_event(DigitalIntervalSeries * digital_series, TimeFra
 
 void DigitalIntervalSeries::_cacheOptimizationPointers() {
     _cached_storage = _storage.tryGetCache();
+    _assertCacheCoherent();
+}
+
+void DigitalIntervalSeries::_assertCacheCoherent() const {
+#ifndef NDEBUG
+    auto const fresh = _storage.tryGetCache();
+    assert(_cached_storage.is_contiguous == fresh.is_contiguous &&
+           "DigitalIntervalSeries: cached contiguity diverged from _storage");
+    assert(_cached_storage.cache_size == fresh.cache_size &&
+           "DigitalIntervalSeries: cached size diverged from _storage");
+    assert(_cached_storage.intervals_ptr == fresh.intervals_ptr &&
+           "DigitalIntervalSeries: cached intervals_ptr diverged (missing _cacheOptimizationPointers?)");
+    assert(_cached_storage.entity_ids_ptr == fresh.entity_ids_ptr &&
+           "DigitalIntervalSeries: cached entity_ids_ptr diverged");
+#endif
 }
 
 void DigitalIntervalSeries::_syncStorageDisjointHint() {
@@ -430,6 +462,67 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
         std::shared_ptr<DigitalIntervalSeries const> const & source,
         TimeFrameIndex start,
         TimeFrameIndex end) {
+    // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
+    if (auto const * parent_view = source->_storage.tryGet<ViewDigitalIntervalStorage>()) {
+        auto shared_owning = parent_view->source();
+        ViewDigitalIntervalStorage view{shared_owning};
+
+        if (parent_view->isContiguousRange() && shared_owning->assumeDisjointIntervals()) {
+            if (start > end) {
+                view.setContiguousRange(0, 0);
+            } else {
+                auto const [src_start, src_end] = shared_owning->getOverlappingRange(start, end);
+                size_t const clamped_start = std::clamp(src_start, parent_view->rangeStart(), parent_view->rangeEnd());
+                size_t const clamped_end = std::clamp(src_end, parent_view->rangeStart(), parent_view->rangeEnd());
+                if (clamped_start >= clamped_end) {
+                    view.setContiguousRange(0, 0);
+                } else {
+                    view.setContiguousRange(clamped_start, clamped_end);
+                }
+            }
+        } else if (parent_view->isContiguousRange()) {
+            std::vector<size_t> filtered_indices;
+            if (start <= end) {
+                for (size_t i = parent_view->rangeStart(); i < parent_view->rangeEnd(); ++i) {
+                    TimeFrameInterval const & interval = shared_owning->getInterval(i);
+                    if (interval.start <= end && interval.end >= start) {
+                        filtered_indices.push_back(i);
+                    }
+                }
+            }
+            view.setIndices(std::move(filtered_indices));
+        } else {
+            std::vector<size_t> filtered_indices;
+            if (start <= end) {
+                auto const & parent_indices = parent_view->indices();
+                if (shared_owning->assumeDisjointIntervals()) {
+                    auto const [local_start, local_end] = parent_view->getOverlappingRange(start, end);
+                    filtered_indices.reserve(local_end - local_start);
+                    for (size_t i = local_start; i < local_end; ++i) {
+                        filtered_indices.push_back(parent_indices[i]);
+                    }
+                } else {
+                    for (size_t const src_idx: parent_indices) {
+                        TimeFrameInterval const & interval = shared_owning->getInterval(src_idx);
+                        if (interval.start <= end && interval.end >= start) {
+                            filtered_indices.push_back(src_idx);
+                        }
+                    }
+                }
+            }
+            view.setIndices(std::move(filtered_indices));
+        }
+
+        auto result = std::make_shared<DigitalIntervalSeries>();
+        result->_layout = source->layout();
+        result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
+        result->_time_frame = source->_time_frame;
+        result->_identity_data_key = source->_identity_data_key;
+        result->_identity_registry = source->_identity_registry;
+        result->_cacheOptimizationPointers();
+        return result;
+    }
+
     // Get shared owning storage from source (zero-copy via aliasing constructor)
     auto shared_owning = source->_storage.getSharedOwningStorage();
     if (!shared_owning) {
@@ -460,6 +553,32 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     result->_time_frame = source->_time_frame;
     result->_identity_data_key = source->_identity_data_key;
     result->_identity_registry = source->_identity_registry;
+
+    // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
+    if (auto const * parent_view = source->_storage.tryGet<ViewDigitalIntervalStorage>()) {
+        auto shared_owning = parent_view->source();
+        std::vector<size_t> filtered_indices;
+
+        if (parent_view->isContiguousRange()) {
+            for (size_t i = parent_view->rangeStart(); i < parent_view->rangeEnd(); ++i) {
+                if (entity_ids.contains(shared_owning->getEntityId(i))) {
+                    filtered_indices.push_back(i);
+                }
+            }
+        } else {
+            for (size_t const src_idx: parent_view->indices()) {
+                if (entity_ids.contains(shared_owning->getEntityId(src_idx))) {
+                    filtered_indices.push_back(src_idx);
+                }
+            }
+        }
+
+        ViewDigitalIntervalStorage view{std::move(shared_owning)};
+        view.setIndices(std::move(filtered_indices));
+        result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
+        result->_cacheOptimizationPointers();
+        return result;
+    }
 
     // Get shared owning storage from source (zero-copy via aliasing constructor)
     auto shared_owning = source->_storage.getSharedOwningStorage();

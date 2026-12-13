@@ -323,8 +323,12 @@ public:
 
     template<typename T, typename B>
     void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
+        bool changed = false;
         for (size_t i = 0; i < times.size(); ++i) {
-            _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]);
+            changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
+        }
+        if (changed) {
+            ++_version;
         }
         _cacheOptimizationPointers();
         notifyObservers();
@@ -601,14 +605,25 @@ public:
      */
     [[nodiscard]] DigitalIntervalStorageCache getStorageCache() const { return _storage.tryGetCache(); }
 
+    /**
+     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 0. Unchanged by no-op mutations (e.g., removing a non-existent interval or
+     *       adding an interval already contained in an existing disjoint interval). Views do not
+     *       inherit a live version link; compare against a cached version to detect staleness in O(1).
+     */
+    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+
 private:
     DigitalIntervalStorageWrapper _storage;
     DigitalIntervalStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     IntervalLayout _layout{IntervalLayout::Disjoint};
+    uint64_t _version{0};
 
     // Cache management
     void _cacheOptimizationPointers();
+    void _assertCacheCoherent() const;
 
     /**
      * @brief Sync owning storage disjoint-interval hint for range-query fast paths.
@@ -628,8 +643,8 @@ private:
      *         was fully contained in an existing interval (no-op).
      */
     std::optional<TimeFrameInterval> _addEventInternal(TimeFrameInterval new_interval);
-    void _setEventAtTimeInternal(TimeFrameIndex time, bool event);
-    void _removeEventAtTimeInternal(TimeFrameIndex time);
+    bool _setEventAtTimeInternal(TimeFrameIndex time, bool event);
+    bool _removeEventAtTimeInternal(TimeFrameIndex time);
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

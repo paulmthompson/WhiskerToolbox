@@ -8,6 +8,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <algorithm>// std::sort
+#include <cassert>
 
 DigitalEventSeries::DigitalEventSeries()
     : _storage(),
@@ -44,9 +45,11 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
     bool const added = owning->addEvent(event_time, entity_id);
 
     if (added) {
+        ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
     }
+    _assertCacheCoherent();
 }
 
 bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
@@ -58,9 +61,11 @@ bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
     bool const removed = owning->removeEvent(event_time);
 
     if (removed) {
+        ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
     }
+    _assertCacheCoherent();
 
     return removed;
 }
@@ -74,11 +79,13 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time, EntityId cons
     bool const added = owning->addEvent(event_time, entity_id);
 
     if (added) {
+        ++_version;
         _cacheOptimizationPointers();
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
         }
     }
+    _assertCacheCoherent();
 }
 
 void DigitalEventSeries::clear() {
@@ -87,7 +94,11 @@ void DigitalEventSeries::clear() {
         throw std::runtime_error("Cannot clear view or lazy storage");
     }
 
+    bool const had_events = !owning->empty();
     owning->clear();
+    if (had_events) {
+        ++_version;
+    }
     _cacheOptimizationPointers();
     notifyObservers();
 }
@@ -118,6 +129,9 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     // Remove from source by EntityId
     for (auto const & entry: to_move) {
         _storage.removeByEntityId(entry.id);
+    }
+    if (!to_move.empty()) {
+        ++_version;
     }
     _cacheOptimizationPointers();
 
@@ -164,6 +178,9 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
     for (auto const & eid: to_delete) {
         _storage.removeByEntityId(eid);
     }
+    if (!to_delete.empty()) {
+        ++_version;
+    }
     _cacheOptimizationPointers();
 
     if (notify == NotifyObservers::Yes && !to_delete.empty()) {
@@ -174,6 +191,23 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
 
 void DigitalEventSeries::_cacheOptimizationPointers() {
     _cached_storage = _storage.tryGetCache();
+    _assertCacheCoherent();
+}
+
+void DigitalEventSeries::_assertCacheCoherent() const {
+#ifndef NDEBUG
+    auto const fresh = _storage.tryGetCache();
+    assert(_cached_storage.is_contiguous == fresh.is_contiguous &&
+           "DigitalEventSeries: cached contiguity diverged from _storage");
+    assert(_cached_storage.cache_size == fresh.cache_size &&
+           "DigitalEventSeries: cached size diverged from _storage");
+    assert(_cached_storage.events_ptr == fresh.events_ptr &&
+           "DigitalEventSeries: cached events_ptr diverged (missing _cacheOptimizationPointers?)");
+    assert(_cached_storage.relative_events_ptr == fresh.relative_events_ptr &&
+           "DigitalEventSeries: cached relative_events_ptr diverged");
+    assert(_cached_storage.entity_ids_ptr == fresh.entity_ids_ptr &&
+           "DigitalEventSeries: cached entity_ids_ptr diverged");
+#endif
 }
 
 void DigitalEventSeries::rebuildAllEntityIds() {
@@ -187,10 +221,14 @@ void DigitalEventSeries::rebuildAllEntityIds() {
         return;
     }
 
+    bool const had_events = !owning->empty();
     if (!_identity_registry) {
         // Clear all entity IDs to zero
         std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
         owning->setEntityIds(std::move(zero_ids));
+        if (had_events) {
+            ++_version;
+        }
         _cacheOptimizationPointers();
         return;
     }
@@ -209,6 +247,9 @@ void DigitalEventSeries::rebuildAllEntityIds() {
     }
 
     owning->setEntityIds(std::move(new_ids));
+    if (had_events) {
+        ++_version;
+    }
     _cacheOptimizationPointers();
 }
 
@@ -235,6 +276,44 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
         TimeFrameIndex start,
         TimeFrameIndex end) {
+    // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
+    if (auto const * parent_view = source->_storage.tryGet<ViewDigitalEventStorage>()) {
+        auto shared_storage = parent_view->source();
+        auto view_storage = ViewDigitalEventStorage{shared_storage};
+
+        if (parent_view->isContiguousRange()) {
+            if (start > end) {
+                view_storage.setContiguousRange(0, 0);
+            } else {
+                auto const [src_start, src_end] = shared_storage->getTimeRange(start, end);
+                size_t const clamped_start = std::clamp(src_start, parent_view->rangeStart(), parent_view->rangeEnd());
+                size_t const clamped_end = std::clamp(src_end, parent_view->rangeStart(), parent_view->rangeEnd());
+                if (clamped_start >= clamped_end) {
+                    view_storage.setContiguousRange(0, 0);
+                } else {
+                    view_storage.setContiguousRange(clamped_start, clamped_end);
+                }
+            }
+        } else {
+            std::vector<size_t> filtered_indices;
+            if (start <= end) {
+                auto const [local_start, local_end] = parent_view->getTimeRange(start, end);
+                auto const & parent_indices = parent_view->indices();
+                filtered_indices.reserve(local_end - local_start);
+                for (size_t i = local_start; i < local_end; ++i) {
+                    filtered_indices.push_back(parent_indices[i]);
+                }
+            }
+            view_storage.setIndices(std::move(filtered_indices));
+        }
+
+        auto result = std::make_shared<DigitalEventSeries>();
+        result->_storage = DigitalEventStorageWrapper{std::move(view_storage)};
+        result->_time_frame = source->_time_frame;
+        result->_cacheOptimizationPointers();
+        return result;
+    }
+
     // Get shared owning storage from source (zero-copy)
     auto shared_storage = source->_storage.getSharedOwningStorage();
     if (!shared_storage) {
@@ -258,6 +337,35 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
 std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
         std::shared_ptr<DigitalEventSeries const> const & source,
         std::unordered_set<EntityId> const & entity_ids) {
+    // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
+    if (auto const * parent_view = source->_storage.tryGet<ViewDigitalEventStorage>()) {
+        auto shared_storage = parent_view->source();
+        std::vector<size_t> filtered_indices;
+
+        if (parent_view->isContiguousRange()) {
+            for (size_t i = parent_view->rangeStart(); i < parent_view->rangeEnd(); ++i) {
+                if (entity_ids.contains(shared_storage->getEntityId(i))) {
+                    filtered_indices.push_back(i);
+                }
+            }
+        } else {
+            for (size_t const src_idx: parent_view->indices()) {
+                if (entity_ids.contains(shared_storage->getEntityId(src_idx))) {
+                    filtered_indices.push_back(src_idx);
+                }
+            }
+        }
+
+        auto view_storage = ViewDigitalEventStorage{std::move(shared_storage)};
+        view_storage.setIndices(std::move(filtered_indices));
+
+        auto result = std::make_shared<DigitalEventSeries>();
+        result->_storage = DigitalEventStorageWrapper{std::move(view_storage)};
+        result->_time_frame = source->_time_frame;
+        result->_cacheOptimizationPointers();
+        return result;
+    }
+
     // Get shared owning storage from source (zero-copy)
     auto shared_storage = source->_storage.getSharedOwningStorage();
     if (!shared_storage) {

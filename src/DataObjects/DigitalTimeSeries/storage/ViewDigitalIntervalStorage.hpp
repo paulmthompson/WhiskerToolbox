@@ -34,12 +34,19 @@ public:
     explicit ViewDigitalIntervalStorage(std::shared_ptr<OwningDigitalIntervalStorage const> source);
 
     /**
-     * @brief Set the indices this view includes
+     * @brief Set the indices this view includes (sparse mode).
      */
     void setIndices(std::vector<size_t> indices);
 
     /**
-     * @brief Create view of all intervals
+     * @brief Set a half-open contiguous range [start_index, end_index) into source (O(1) memory).
+     *
+     * @pre start_index <= end_index && end_index <= source()->size()
+     */
+    void setContiguousRange(size_t start_index, size_t end_index);
+
+    /**
+     * @brief Create view of all intervals (O(1) contiguous range).
      */
     void setAllIndices();
 
@@ -47,8 +54,8 @@ public:
      * @brief Filter by overlapping time range [start, end].
      *
      * Delegates to the source owning storage when
-     * `source()->assumeDisjointIntervals()` is true (O(log n) on source size), otherwise
-     * uses @ref filterByOverlappingRangeLinear().
+     * `source()->assumeDisjointIntervals()` is true (O(log n) time, O(1) memory),
+     * otherwise uses @ref filterByOverlappingRangeLinear().
      *
      * @see filterByOverlappingRangeLinear()
      * @see OwningDigitalIntervalStorage::getOverlappingRangeImpl()
@@ -69,7 +76,7 @@ public:
     void filterByOverlappingRangeLinear(TimeFrameIndex start, TimeFrameIndex end);
 
     /**
-     * @brief Filter by contained time range [start, end]
+     * @brief Filter by contained time range [start, end] (O(1) contiguous range).
      */
     void filterByContainedRange(TimeFrameIndex start, TimeFrameIndex end);
 
@@ -84,15 +91,30 @@ public:
     [[nodiscard]] std::shared_ptr<OwningDigitalIntervalStorage const> source() const;
 
     /**
-     * @brief Get the indices vector
+     * @brief Whether this view uses O(1) contiguous range bounds instead of an explicit index vector.
      */
-    [[nodiscard]] std::vector<size_t> const & indices() const {
-        return _indices;
-    }
+    [[nodiscard]] bool isContiguousRange() const noexcept { return _is_contiguous_range; }
+
+    /**
+     * @brief Start index in source (meaningful when isContiguousRange() is true).
+     */
+    [[nodiscard]] size_t rangeStart() const noexcept { return _range_start; }
+
+    /**
+     * @brief Exclusive end index in source (meaningful when isContiguousRange() is true).
+     */
+    [[nodiscard]] size_t rangeEnd() const noexcept { return _range_end; }
+
+    /**
+     * @brief Get the indices vector (lazily materialized if in contiguous range mode).
+     */
+    [[nodiscard]] std::vector<size_t> const & indices() const;
 
     // ========== CRTP Implementation ==========
 
-    [[nodiscard]] size_t sizeImpl() const { return _indices.size(); }
+    [[nodiscard]] size_t sizeImpl() const {
+        return _is_contiguous_range ? (_range_end - _range_start) : _indices.size();
+    }
 
     [[nodiscard]] TimeFrameInterval const & getIntervalImpl(size_t idx) const;
 
@@ -130,11 +152,16 @@ public:
     [[nodiscard]] DigitalIntervalStorageCache tryGetCacheImpl() const;
 
 private:
-    void _rebuildLocalIndices();
+    void _ensureLocalIndices() const;
 
     std::shared_ptr<OwningDigitalIntervalStorage const> _source;
-    std::vector<size_t> _indices;
-    std::unordered_map<EntityId, size_t> _local_entity_id_to_index;
+    mutable std::vector<size_t> _indices;
+    mutable bool _indices_materialized{true};///< False while in contiguous mode until indices() is called
+    mutable std::unordered_map<EntityId, size_t> _local_entity_id_to_index;
+    mutable bool _local_indices_dirty{true};///< Lazy hash map construction (sparse mode only)
+    bool _is_contiguous_range{false};       ///< True when represented by [_range_start, _range_end)
+    size_t _range_start{0};
+    size_t _range_end{0};
 };
 
 

@@ -23,12 +23,14 @@ AnalogTimeSeries::AnalogTimeSeries(std::map<int, float> const & analog_map)
     : _data_storage(),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(analog_map);
+    _version = 0;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, std::vector<TimeFrameIndex> time_vector)
     : _data_storage(AnalogDataStorageWrapper(VectorAnalogDataStorage(std::vector<float>()))),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(std::move(analog_vector), std::move(time_vector));
+    _version = 0;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_samples)
@@ -39,6 +41,7 @@ AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_
         return;
     }
     setData(std::move(analog_vector));
+    _version = 0;
 }
 
 // Private constructor for factory methods
@@ -78,23 +81,9 @@ std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
         std::shared_ptr<AnalogTimeSeries const> const & source,
         TimeFrameIndex start_time,
         TimeFrameIndex end_time) {
-    // Get shared vector storage from source (zero-copy via aliasing constructor)
-    auto shared_storage = source->_data_storage.getSharedVectorStorage();
-    if (!shared_storage) {
-        // Source is mmap or lazy storage - materialize first
-        auto materialized = source->materialize();
-        return createView(materialized, start_time, end_time);
-    }
-
-    // Find the data array indices for the time range
-    auto start_index_opt = source->_findDataArrayIndexGreaterOrEqual(start_time);
-    auto end_index_opt = source->_findDataArrayIndexLessOrEqual(end_time);
-
-    // Handle empty range
-    if (!start_index_opt.has_value() || !end_index_opt.has_value()) {
-        // Return empty view
-        auto view_storage = ViewAnalogDataStorage{shared_storage, 0, 0};
-        AnalogDataStorageWrapper storage_wrapper(view_storage);
+    auto make_empty_view = [&source]() {
+        auto view_storage = ViewAnalogDataStorage{std::shared_ptr<void const>{}, nullptr, 0};
+        AnalogDataStorageWrapper storage_wrapper(std::move(view_storage));
 
         auto result = std::shared_ptr<AnalogTimeSeries>(
                 new AnalogTimeSeries(
@@ -102,6 +91,15 @@ std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
                         TimeIndexStorageFactory::createDenseFromZero(0)));
         result->_time_frame = source->_time_frame;
         return result;
+    };
+
+    // Find the data array indices for the time range (view-local if source is already a view)
+    auto start_index_opt = source->_findDataArrayIndexGreaterOrEqual(start_time);
+    auto end_index_opt = source->_findDataArrayIndexLessOrEqual(end_time);
+
+    // Handle empty range before touching storage (avoids unnecessary materialization on empty slices)
+    if (!start_index_opt.has_value() || !end_index_opt.has_value()) {
+        return make_empty_view();
     }
 
     size_t const start_idx = start_index_opt.value().getValue();
@@ -109,22 +107,27 @@ std::shared_ptr<AnalogTimeSeries> AnalogTimeSeries::createView(
 
     // Validate indices
     if (start_idx > end_idx) {
-        // Return empty view
-        auto view_storage = ViewAnalogDataStorage{shared_storage, 0, 0};
-        AnalogDataStorageWrapper storage_wrapper(view_storage);
-
-        auto result = std::shared_ptr<AnalogTimeSeries>(
-                new AnalogTimeSeries(
-                        std::move(storage_wrapper),
-                        TimeIndexStorageFactory::createDenseFromZero(0)));
-        result->_time_frame = source->_time_frame;
-        return result;
+        return make_empty_view();
     }
 
-    // Create view storage referencing the shared source (no copy!)
-    // end_idx + 1 because ViewAnalogDataStorage uses exclusive end
-    auto view_storage = ViewAnalogDataStorage{shared_storage, start_idx, end_idx + 1};
-    AnalogDataStorageWrapper storage_wrapper(view_storage);
+    // Try zero-copy view over any contiguous backend (Vector, TensorColumn, View, contiguous Mmap).
+    // For view-of-a-view, tryCreateContiguousView flattens directly to the root owner and applies
+    // the cumulative pointer offset from source's span, so view-local indices map to the exact slice.
+    AnalogDataStorageWrapper storage_wrapper;
+    if (auto view_storage = source->_data_storage.tryCreateContiguousView(start_idx, end_idx + 1)) {
+        storage_wrapper = AnalogDataStorageWrapper(std::move(*view_storage));
+    } else {
+        // Non-contiguous backend (strided/scaled mmap, block-cached mmap, lazy view, non-Armadillo tensor):
+        // materialize only the requested [start_idx, end_idx] slice rather than the entire source.
+        size_t const slice_count = end_idx - start_idx + 1;
+        std::vector<float> slice_data;
+        slice_data.reserve(slice_count);
+        for (size_t i = start_idx; i <= end_idx; ++i) {
+            slice_data.push_back(source->_data_storage.getValueAt(i));
+        }
+        auto vec_storage = std::make_shared<VectorAnalogDataStorage const>(std::move(slice_data));
+        storage_wrapper = AnalogDataStorageWrapper(ViewAnalogDataStorage{std::move(vec_storage), 0, slice_count});
+    }
 
     // Create time storage for the view range
     // Optimization: If source has dense time storage, create a new dense storage
@@ -170,6 +173,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector) {
     size_t const size = analog_vector.size();
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createDenseFromZero(size);
+    ++_version;
     _cacheOptimizationPointers();
 }
 
@@ -181,6 +185,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector, std::vector<Tim
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createFromTimeIndices(std::move(time_vector));
+    ++_version;
     _cacheOptimizationPointers();
 }
 
@@ -197,6 +202,7 @@ void AnalogTimeSeries::setData(std::map<int, float> const & analog_map) {
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(data_vec)));
     _time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(time_vec));
+    ++_version;
     _cacheOptimizationPointers();
 }
 

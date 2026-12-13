@@ -525,16 +525,32 @@ TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes wit
     }
 
     constexpr std::size_t kSamples = 100'000;// 400 KB of float data
-    std::vector<float> samples(kSamples, 1.0f);
+    std::vector<float> samples(kSamples);
+    for (std::size_t i = 0; i < kSamples; ++i) {
+        samples[i] = static_cast<float>(i);
+    }
     auto source = std::make_shared<AnalogTimeSeries>(std::move(samples), kSamples);
 
+    std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        return AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        return view1->getNumSamples();
     });
 
+    REQUIRE(view1->getAnalogTimeSeries()[0] == 10'000.0f);
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (320 KB+ if slice is copied)");
     CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and preserve exact cumulative offset
+    std::shared_ptr<AnalogTimeSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        return view2->getNumSamples();
+    });
+    REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
 }
 
 // @covers AnalogTimeSeries::zero_copy_view
@@ -546,7 +562,10 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
 
     constexpr std::size_t kSamples = 100'000;// 400 KB per column
     constexpr std::size_t kCols = 4;
-    std::vector<float> const flat(kSamples * kCols, 1.0f);
+    std::vector<float> flat(kSamples * kCols, 0.0f);
+    for (std::size_t r = 0; r < kSamples; ++r) {
+        flat[r * kCols + 1] = static_cast<float>(r);
+    }
     auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kSamples);
     auto tensor = std::make_shared<TensorData const>(
             TensorData::createTimeSeries2D(flat, kSamples, kCols, time_storage, nullptr));
@@ -555,13 +574,26 @@ TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(
     auto source = AnalogTimeSeries::createFromStorage(
             AnalogDataStorageWrapper(col_storage), time_storage);
 
+    std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        return AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        return view1->getNumSamples();
     });
 
+    REQUIRE(view1->getAnalogTimeSeries()[0] == 10'000.0f);
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (400 KB+ if TensorColumnAnalogStorage falls back to materialize())");
     CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view on tensor column: must stay O(1) and preserve exact cumulative offset
+    std::shared_ptr<AnalogTimeSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        return view2->getNumSamples();
+    });
+    REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
 }
 
 // @covers RaggedTimeSeries::bulk_transfer
@@ -696,16 +728,32 @@ TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying e
         source->addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
     }
 
+    std::shared_ptr<DigitalEventSeries> view1;
     auto const stats = measureAllocations([&] {
-        return DigitalEventSeries::createView(
+        view1 = DigitalEventSeries::createView(
                 source,
                 TimeFrameIndex{5'000},
                 TimeFrameIndex{45'000});
+        return view1->size();
     });
 
+    REQUIRE(view1->size() == 40'001);
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (320 KB+ if events or index vector are copied)");
     CHECK(stats.bytes_allocated <= pc::DigitalEventSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and intersect with parent view
+    std::shared_ptr<DigitalEventSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = DigitalEventSeries::createView(
+                view1,
+                TimeFrameIndex{0},
+                TimeFrameIndex{25'000});
+        return view2->size();
+    });
+    REQUIRE(view2->size() == 20'001);// [5000, 25000]
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::DigitalEventSeries_zero_copy_view::max_bytes);
 }
 
 // @covers DigitalIntervalSeries::steady_query
@@ -769,16 +817,32 @@ TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copyin
     auto source = std::make_shared<DigitalIntervalSeries>(ivs);
     source->setIdentityContext("bench_intervals_view", &registry);
 
+    std::shared_ptr<DigitalIntervalSeries> view1;
     auto const stats = measureAllocations([&] {
-        return DigitalIntervalSeries::createView(
+        view1 = DigitalIntervalSeries::createView(
                 source,
                 TimeFrameIndex{50'000},
                 TimeFrameIndex{450'000});
+        return view1->size();
     });
 
+    REQUIRE(view1->size() == 40'001);
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (320 KB+ if intervals or index vector are copied)");
     CHECK(stats.bytes_allocated <= pc::DigitalIntervalSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and intersect with parent view
+    std::shared_ptr<DigitalIntervalSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = DigitalIntervalSeries::createView(
+                view1,
+                TimeFrameIndex{0},
+                TimeFrameIndex{250'000});
+        return view2->size();
+    });
+    REQUIRE(view2->size() == 20'001);// [50000, 250000]
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::DigitalIntervalSeries_zero_copy_view::max_bytes);
 }
 
 // =============================================================================

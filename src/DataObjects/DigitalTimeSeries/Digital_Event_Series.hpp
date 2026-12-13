@@ -474,6 +474,15 @@ public:
      */
     [[nodiscard]] DigitalEventStorageType getStorageType() const { return _storage.getStorageType(); }
 
+    /**
+     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 0. Unchanged by no-op mutations (e.g., adding a duplicate event, removing a
+     *       non-existent event, or deleting/moving zero matching EntityIds). Views do not inherit a
+     *       live version link; compare against a cached version to detect staleness in O(1).
+     */
+    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+
     // ========== View and Lazy Factory Methods ==========
 
     /**
@@ -572,6 +581,10 @@ private:
 
     // Cache management
     void _cacheOptimizationPointers();
+    void _assertCacheCoherent() const;
+
+    // Monotonic mutation counter
+    uint64_t _version{0};
 
     // Identity
     std::string _identity_data_key;

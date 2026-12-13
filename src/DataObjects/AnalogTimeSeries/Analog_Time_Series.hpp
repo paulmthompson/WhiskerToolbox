@@ -138,6 +138,7 @@ public:
 
         // Use existing setData method for efficient storage setup
         setData(std::move(values), std::move(times));
+        _version = 0;
     }
 
     // ========== Factory Methods ==========
@@ -661,11 +662,20 @@ public:
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
+    /**
+     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 0 on newly constructed series. Views do not inherit a live version link;
+     *       compare against a cached version to detect staleness in O(1).
+     */
+    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+
 protected:
 private:
     AnalogDataStorageWrapper _data_storage;
     std::shared_ptr<TimeIndexStorage> _time_storage;
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+    uint64_t _version{0};
 
     // Cached optimization pointer for fast path access
     float const * _contiguous_data_ptr{nullptr};
@@ -693,6 +703,16 @@ private:
     void _cacheOptimizationPointers() {
         auto cache = _data_storage.tryGetCache();
         _contiguous_data_ptr = cache.isValid() ? cache.data_ptr : nullptr;
+        _assertCacheCoherent();
+    }
+
+    void _assertCacheCoherent() const {
+#ifndef NDEBUG
+        auto const fresh = _data_storage.tryGetCache();
+        float const * const expected = fresh.isValid() ? fresh.data_ptr : nullptr;
+        assert(_contiguous_data_ptr == expected &&
+               "AnalogTimeSeries: _contiguous_data_ptr diverged from _data_storage");
+#endif
     }
 
     /**
