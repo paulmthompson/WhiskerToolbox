@@ -37,6 +37,7 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
     add_executable(benchmark_contracts
         common/AllocationHooks.cpp
         contracts/DataObjectsContracts.test.cpp
+        contracts/CowViewContracts.test.cpp
         contracts/IOContracts.test.cpp
         contracts/PlottingContracts.test.cpp
     )

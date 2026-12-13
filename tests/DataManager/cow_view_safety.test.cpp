@@ -421,6 +421,48 @@ TEST_CASE("CoW Phase 1: DigitalEventStorageWrapper copy, burst-once detach, no-o
         REQUIRE(owner.addEvent(TimeFrameIndex{5000}, EntityId{5000}));
         CHECK(owner.tryGetCache().events_ptr == initial_ptr);
     }
+
+    SECTION("No-op mutations while view is alive do NOT detach") {
+        auto shared = owner.getSharedOwningStorage();
+        ViewDigitalEventStorage view{shared};
+        view.filterByTimeRange(TimeFrameIndex{0}, TimeFrameIndex{500});
+        REQUIRE(owner.isStorageShared());
+
+        CHECK_FALSE(owner.addEvent(TimeFrameIndex{0}, EntityId{999}));// Duplicate
+        CHECK_FALSE(owner.removeEvent(TimeFrameIndex{99999}));        // Missing
+        CHECK_FALSE(owner.removeByEntityId(EntityId{99999}));         // Missing EntityId
+        owner.reserve(100);                                           // Already reserved 256
+        CHECK(owner.tryGetCache().events_ptr == initial_ptr);
+        CHECK(owner.isStorageShared());
+    }
+}
+
+TEST_CASE("CoW Phase 1: DigitalEventSeries non-owning view rejects all mutations without touching source",
+          "[cow][phase1][DigitalEventSeries]") {
+    auto tf = makeIdentityTimeFrame(5000);
+    EntityRegistry registry;
+
+    auto source = std::make_shared<DigitalEventSeries>();
+    source->setTimeFrame(tf);
+    source->setIdentityContext("cow_events_ro", &registry);
+    source->addEvent(TimeFrameIndex{100});
+    source->addEvent(TimeFrameIndex{200});
+    source->addEvent(TimeFrameIndex{300});
+
+    auto view = DigitalEventSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{300});
+    auto target = std::make_shared<DigitalEventSeries>();
+    target->setTimeFrame(tf);
+
+    CHECK_THROWS_AS(view->addEvent(TimeFrameIndex{400}), std::runtime_error);
+    CHECK_THROWS_AS(view->addEvent(TimeFrameIndex{400}, EntityId{99}, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(view->removeEvent(TimeFrameIndex{100}), std::runtime_error);
+    CHECK_THROWS_AS(view->clear(), std::runtime_error);
+    CHECK_THROWS_AS(view->deleteByEntityIds({source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(view->moveByEntityIds(*target, {source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
+    CHECK_THROWS_AS(source->moveByEntityIds(*view, {source->getStoredEntityId(0)}, NotifyObservers::No), std::runtime_error);
+
+    CHECK(source->size() == 3);
+    CHECK(view->size() == 3);
 }
 
 TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is race-free",

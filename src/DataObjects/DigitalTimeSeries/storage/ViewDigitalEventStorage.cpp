@@ -82,10 +82,12 @@ std::vector<size_t> const & ViewDigitalEventStorage::indices() const {
 }
 
 TimeFrameIndex ViewDigitalEventStorage::getEventImpl(size_t idx) const {
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
     return _source->getEvent(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
 EntityId ViewDigitalEventStorage::getEntityIdImpl(size_t idx) const {
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
     return _source->getEntityId(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
@@ -151,6 +153,7 @@ std::pair<size_t, size_t> ViewDigitalEventStorage::getTimeRangeImpl(TimeFrameInd
 
 DigitalEventStorageCache ViewDigitalEventStorage::tryGetCacheImpl() const {
     if (_is_contiguous_range) {
+        assert(_range_start <= _range_end && _range_end <= _source->size());
         if (_range_start == _range_end) {
             return DigitalEventStorageCache{
                     .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
