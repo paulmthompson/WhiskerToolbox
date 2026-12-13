@@ -738,14 +738,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--appendpreservedentries">_appendPreservedEntries</a></strong>(std::vector&lt; std::tuple&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, TData, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; &gt; const &amp; entries, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)<br>Append multiple entries preserving EntityIds with a single cache update.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--appendpreservedentries">_appendPreservedEntries</a></strong>(std::vector&lt; std::tuple&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, TData, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; &gt; &amp;&amp; entries, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)</td>
+</tr>
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--clearattime">_clearAtTime</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)<br>Clear all data at a specific time (internal helper).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--updatestoragecache">_updateStorageCache</a></strong>() const<br>Update the cached storage pointers.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--invalidatestoragecache">_invalidateStorageCache</a></strong>() const<br>Invalidate the storage cache.</td>
 </tr>
@@ -908,7 +912,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>This will scale all points in the data structure by the ratio of the new size to the old size.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

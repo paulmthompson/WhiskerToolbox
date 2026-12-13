@@ -378,6 +378,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-isview" id="toc-function-isview" class="nav-link" data-scroll-target="#function-isview">function isView</a></li>
   <li><a href="#function-islazy" id="toc-function-islazy" class="nav-link" data-scroll-target="#function-islazy">function isLazy</a></li>
   <li><a href="#function-trygetcache" id="toc-function-trygetcache" class="nav-link" data-scroll-target="#function-trygetcache">function tryGetCache</a></li>
+  <li><a href="#function-trycreatecontiguousview" id="toc-function-trycreatecontiguousview" class="nav-link" data-scroll-target="#function-trycreatecontiguousview">function tryCreateContiguousView</a></li>
   <li><a href="#function-getsharedvectorstorage" id="toc-function-getsharedvectorstorage" class="nav-link" data-scroll-target="#function-getsharedvectorstorage">function getSharedVectorStorage</a></li>
   </ul></li>
   </ul></li>
@@ -482,6 +483,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classAnalogDataStorageWrapper.html#function-trygetcache">tryGetCache</a></strong>() const<br>Try to get a cache for fast-path contiguous access.</td>
 </tr>
 <tr class="even">
+<td>std::optional&lt; <a href="../../api_generated/Classes/classViewAnalogDataStorage.html">ViewAnalogDataStorage</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogDataStorageWrapper.html#function-trycreatecontiguousview">tryCreateContiguousView</a></strong>(std::size_t start_index, std::size_t end_index) const<br>Try to create a zero-copy view over a contiguous slice [start_index, end_index).</td>
+</tr>
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a> const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogDataStorageWrapper.html#function-getsharedvectorstorage">getSharedVectorStorage</a></strong>() const<br>Get shared pointer to vector storage for creating views.</td>
 </tr>
@@ -492,8 +497,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> AnalogDataStorageWrapper<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Type-erased wrapper for analog data storage.</p>
+<p><strong>Note</strong>: <a href="../../api_generated/Classes/classAnalogDataStorageWrapper.html">AnalogDataStorageWrapper</a> is currently read-only after construction (<a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> exposes no public data mutators). If any future in-place mutator is added to this wrapper, it MUST detach <code>_impl</code> via Copy-on-Write whenever <code>_impl.use_count() &gt; 1</code> so live <a href="../../api_generated/Classes/classViewAnalogDataStorage.html">ViewAnalogDataStorage</a> snapshots cannot be mutated or invalidated.</p>
 <p>Provides a uniform interface to different storage backends (vector, mmap, view, etc.) while enabling compile-time optimizations through template instantiation.</p>
-<p>Uses shared_ptr internally to enable zero-copy view creation via aliasing constructor. When creating a view from a <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a>, the view can share ownership of the source data without copying.</p>
+<p>Uses shared_ptr internally to enable zero-copy view creation via aliasing constructor. When creating a view from a contiguous backend, the view shares ownership of the backing storage without copying.</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -574,14 +580,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> AnalogDataStorageCache tryGetCache<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Try to get a cache for fast-path contiguous access.</p>
 </section>
+<section id="function-trycreatecontiguousview" class="level3">
+<h3 class="anchored" data-anchor-id="function-trycreatecontiguousview">function tryCreateContiguousView</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> ViewAnalogDataStorage <span class="op">&gt;</span> tryCreateContiguousView<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t start_index<span class="op">,</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t end_index</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Try to create a zero-copy view over a contiguous slice [start_index, end_index).</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>start_index</strong> Starting element index relative to this storage (inclusive).</li>
+<li><strong>end_index</strong> Ending element index relative to this storage (exclusive).</li>
+</ul>
+<p><strong>Return</strong>: <a href="../../api_generated/Classes/classViewAnalogDataStorage.html">ViewAnalogDataStorage</a> if this storage is contiguous, std::nullopt otherwise.</p>
+<p>Supports any contiguous storage backend (<a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a>, <a href="../../api_generated/Classes/classTensorColumnAnalogStorage.html">TensorColumnAnalogStorage</a>, contiguous <a href="../../api_generated/Classes/classMemoryMappedAnalogDataStorage.html">MemoryMappedAnalogDataStorage</a>, or an existing <a href="../../api_generated/Classes/classViewAnalogDataStorage.html">ViewAnalogDataStorage</a>). When slicing an existing <a href="../../api_generated/Classes/classViewAnalogDataStorage.html">ViewAnalogDataStorage</a>, the new view flattens directly to the root backing owner with the cumulative pointer offset, avoiding view-chain nesting and preserving exact element offsets.</p>
+</section>
 <section id="function-getsharedvectorstorage" class="level3">
 <h3 class="anchored" data-anchor-id="function-getsharedvectorstorage">function getSharedVectorStorage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> VectorAnalogDataStorage <span class="at">const</span> <span class="op">&gt;</span> getSharedVectorStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> VectorAnalogDataStorage <span class="at">const</span> <span class="op">&gt;</span> getSharedVectorStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get shared pointer to vector storage for creating views.</p>
 <p><strong>Return</strong>: shared_ptr to <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a>, or nullptr if not available.</p>
-<p>If this wrapper contains vector storage, uses aliasing constructor to share ownership. If this wrapper contains a view, returns the view’s existing source. Returns nullptr for other storage types (mmap, lazy).</p>
+<p>If this wrapper contains vector storage, uses aliasing constructor to share ownership. If this wrapper contains a view backed by vector storage, returns the view’s existing vector source. Returns nullptr for other storage types (mmap, lazy, tensor column).</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:28 +0000</p>
 
 
 </section>

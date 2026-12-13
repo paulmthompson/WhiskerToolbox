@@ -411,8 +411,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifdef TENSOR_BACKEND_LIBTORCH</span></span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Tensors/storage/LibTorchTensorStorage.hpp"</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;ATen/Functions.h&gt;</span><span class="pp"> </span><span class="co">// at::from_blob</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;c10/core/ScalarType.h&gt;</span><span class="pp"> </span><span class="co">// at::kFloat</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;ATen/Functions.h&gt;</span><span class="pp">     </span><span class="co">// at::from_blob</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;c10/core/ScalarType.h&gt;</span><span class="co">// at::kFloat</span></span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span></span>
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
@@ -1360,355 +1360,394 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-960"><a href="#cb1-960" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update row descriptor to ordinal</span></span>
 <span id="cb1-961"><a href="#cb1-961" aria-hidden="true" tabindex="-1"></a>    _rows <span class="op">=</span> RowDescriptor<span class="op">::</span>ordinal<span class="op">(</span>new_shape<span class="op">[</span><span class="dv">0</span><span class="op">]);</span></span>
 <span id="cb1-962"><a href="#cb1-962" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-963"><a href="#cb1-963" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-964"><a href="#cb1-964" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-965"><a href="#cb1-965" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-966"><a href="#cb1-966" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setData<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="op">&amp;&amp;</span> data<span class="op">,</span></span>
-<span id="cb1-967"><a href="#cb1-967" aria-hidden="true" tabindex="-1"></a>                         <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> new_shape<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-968"><a href="#cb1-968" aria-hidden="true" tabindex="-1"></a>    <span class="co">// For now, delegating to the const-ref version since makeStorage takes const ref.</span></span>
-<span id="cb1-969"><a href="#cb1-969" aria-hidden="true" tabindex="-1"></a>    <span class="co">// The Dense storage constructor does accept by value, but we'd need to refactor</span></span>
-<span id="cb1-970"><a href="#cb1-970" aria-hidden="true" tabindex="-1"></a>    <span class="co">// makeStorage to accept rvalue. Keeping this simple for initial implementation.</span></span>
-<span id="cb1-971"><a href="#cb1-971" aria-hidden="true" tabindex="-1"></a>    setData<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;&gt;(</span>data<span class="op">),</span> new_shape<span class="op">);</span></span>
-<span id="cb1-972"><a href="#cb1-972" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-973"><a href="#cb1-973" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-974"><a href="#cb1-974" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-975"><a href="#cb1-975" aria-hidden="true" tabindex="-1"></a><span class="co">// Column Mutation (LazyColumnTensorStorage only)</span></span>
-<span id="cb1-976"><a href="#cb1-976" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-977"><a href="#cb1-977" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-978"><a href="#cb1-978" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t TensorData<span class="op">::</span>appendColumn<span class="op">(</span><span class="bu">std::</span>string name<span class="op">,</span> ColumnProviderFn provider<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-979"><a href="#cb1-979" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> lazy <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>LazyColumnTensorStorage<span class="op">&gt;();</span></span>
-<span id="cb1-980"><a href="#cb1-980" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>lazy <span class="op">==</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-981"><a href="#cb1-981" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-982"><a href="#cb1-982" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendColumn: only supported for LazyColumnTensorStorage"</span><span class="op">);</span></span>
-<span id="cb1-983"><a href="#cb1-983" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-984"><a href="#cb1-984" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-985"><a href="#cb1-985" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Append to storage</span></span>
-<span id="cb1-986"><a href="#cb1-986" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_col_index <span class="op">=</span> lazy<span class="op">-&gt;</span>appendColumn<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>name<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>provider<span class="op">));</span></span>
-<span id="cb1-987"><a href="#cb1-987" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-988"><a href="#cb1-988" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor: resize last axis + update column names</span></span>
-<span id="cb1-989"><a href="#cb1-989" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_num_cols <span class="op">=</span> lazy<span class="op">-&gt;</span>numColumns<span class="op">();</span></span>
-<span id="cb1-990"><a href="#cb1-990" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> col_axis_index <span class="op">=</span> _dimensions<span class="op">.</span>findAxis<span class="op">(</span><span class="st">"channel"</span><span class="op">);</span></span>
-<span id="cb1-991"><a href="#cb1-991" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>col_axis_index<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-992"><a href="#cb1-992" aria-hidden="true" tabindex="-1"></a>        _dimensions<span class="op">.</span>setAxisSize<span class="op">(*</span>col_axis_index<span class="op">,</span> new_num_cols<span class="op">);</span></span>
-<span id="cb1-993"><a href="#cb1-993" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-994"><a href="#cb1-994" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-995"><a href="#cb1-995" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild column names from storage (authoritative source)</span></span>
-<span id="cb1-996"><a href="#cb1-996" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span>lazy<span class="op">-&gt;</span>columnNames<span class="op">());</span></span>
-<span id="cb1-997"><a href="#cb1-997" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-998"><a href="#cb1-998" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-999"><a href="#cb1-999" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> new_col_index<span class="op">;</span></span>
-<span id="cb1-1000"><a href="#cb1-1000" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1001"><a href="#cb1-1001" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1002"><a href="#cb1-1002" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>removeColumn<span class="op">(</span><span class="bu">std::</span>size_t col<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1003"><a href="#cb1-1003" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> lazy <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>LazyColumnTensorStorage<span class="op">&gt;();</span></span>
-<span id="cb1-1004"><a href="#cb1-1004" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>lazy <span class="op">==</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1005"><a href="#cb1-1005" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1006"><a href="#cb1-1006" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::removeColumn: only supported for LazyColumnTensorStorage"</span><span class="op">);</span></span>
-<span id="cb1-1007"><a href="#cb1-1007" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1008"><a href="#cb1-1008" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1009"><a href="#cb1-1009" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove from storage (validates col index and &gt; 1 column)</span></span>
-<span id="cb1-1010"><a href="#cb1-1010" aria-hidden="true" tabindex="-1"></a>    lazy<span class="op">-&gt;</span>removeColumn<span class="op">(</span>col<span class="op">);</span></span>
-<span id="cb1-1011"><a href="#cb1-1011" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1012"><a href="#cb1-1012" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor: resize last axis + update column names</span></span>
-<span id="cb1-1013"><a href="#cb1-1013" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_num_cols <span class="op">=</span> lazy<span class="op">-&gt;</span>numColumns<span class="op">();</span></span>
-<span id="cb1-1014"><a href="#cb1-1014" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> col_axis_index <span class="op">=</span> _dimensions<span class="op">.</span>findAxis<span class="op">(</span><span class="st">"channel"</span><span class="op">);</span></span>
-<span id="cb1-1015"><a href="#cb1-1015" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>col_axis_index<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1016"><a href="#cb1-1016" aria-hidden="true" tabindex="-1"></a>        _dimensions<span class="op">.</span>setAxisSize<span class="op">(*</span>col_axis_index<span class="op">,</span> new_num_cols<span class="op">);</span></span>
-<span id="cb1-1017"><a href="#cb1-1017" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1018"><a href="#cb1-1018" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1019"><a href="#cb1-1019" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild column names from storage</span></span>
-<span id="cb1-1020"><a href="#cb1-1020" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span>lazy<span class="op">-&gt;</span>columnNames<span class="op">());</span></span>
-<span id="cb1-1021"><a href="#cb1-1021" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1022"><a href="#cb1-1022" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1023"><a href="#cb1-1023" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1024"><a href="#cb1-1024" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1025"><a href="#cb1-1025" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1026"><a href="#cb1-1026" aria-hidden="true" tabindex="-1"></a><span class="co">// Row Mutation</span></span>
-<span id="cb1-1027"><a href="#cb1-1027" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1028"><a href="#cb1-1028" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1029"><a href="#cb1-1029" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> <span class="op">{</span></span>
-<span id="cb1-1030"><a href="#cb1-1030" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1031"><a href="#cb1-1031" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> insertRowInStorage<span class="op">(</span>TensorStorageWrapper <span class="op">&amp;</span> storage<span class="op">,</span></span>
-<span id="cb1-1032"><a href="#cb1-1032" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>size_t index<span class="op">,</span></span>
-<span id="cb1-1033"><a href="#cb1-1033" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1034"><a href="#cb1-1034" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> arma <span class="op">=</span> storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
-<span id="cb1-1035"><a href="#cb1-1035" aria-hidden="true" tabindex="-1"></a>        arma<span class="op">-&gt;</span>insertRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1036"><a href="#cb1-1036" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-1037"><a href="#cb1-1037" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1038"><a href="#cb1-1038" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> dense <span class="op">=</span> storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>DenseTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
-<span id="cb1-1039"><a href="#cb1-1039" aria-hidden="true" tabindex="-1"></a>        dense<span class="op">-&gt;</span>insertRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1040"><a href="#cb1-1040" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
-<span id="cb1-1041"><a href="#cb1-1041" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1042"><a href="#cb1-1042" aria-hidden="true" tabindex="-1"></a>    <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1043"><a href="#cb1-1043" aria-hidden="true" tabindex="-1"></a>            <span class="st">"TensorData row mutation: only supported for "</span></span>
-<span id="cb1-1044"><a href="#cb1-1044" aria-hidden="true" tabindex="-1"></a>            <span class="st">"ArmadilloTensorStorage or DenseTensorStorage"</span><span class="op">);</span></span>
-<span id="cb1-1045"><a href="#cb1-1045" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1046"><a href="#cb1-1046" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1047"><a href="#cb1-1047" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// anonymous namespace</span></span>
-<span id="cb1-1048"><a href="#cb1-1048" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1049"><a href="#cb1-1049" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>appendRow<span class="op">(</span><span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1050"><a href="#cb1-1050" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1051"><a href="#cb1-1051" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1052"><a href="#cb1-1052" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: only supported for 2D tensors, "</span></span>
-<span id="cb1-1053"><a href="#cb1-1053" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1054"><a href="#cb1-1054" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1055"><a href="#cb1-1055" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1056"><a href="#cb1-1056" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1057"><a href="#cb1-1057" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1058"><a href="#cb1-1058" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: not supported for TimeFrameIndex rows "</span></span>
-<span id="cb1-1059"><a href="#cb1-1059" aria-hidden="true" tabindex="-1"></a>                <span class="st">"(time index storage is immutable)"</span><span class="op">);</span></span>
-<span id="cb1-1060"><a href="#cb1-1060" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1061"><a href="#cb1-1061" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1062"><a href="#cb1-1062" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> insert_index <span class="op">=</span> numRows<span class="op">();</span></span>
-<span id="cb1-1063"><a href="#cb1-1063" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> insert_index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1064"><a href="#cb1-1064" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1065"><a href="#cb1-1065" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update row descriptor</span></span>
-<span id="cb1-1066"><a href="#cb1-1066" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>Ordinal<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1067"><a href="#cb1-1067" aria-hidden="true" tabindex="-1"></a>        _rows<span class="op">.</span>setOrdinalCount<span class="op">(</span>insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb1-1068"><a href="#cb1-1068" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1069"><a href="#cb1-1069" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Interval rows: caller must use the overload that takes an interval</span></span>
+<span id="cb1-963"><a href="#cb1-963" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-964"><a href="#cb1-964" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-965"><a href="#cb1-965" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-966"><a href="#cb1-966" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-967"><a href="#cb1-967" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setData<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="op">&amp;&amp;</span> data<span class="op">,</span></span>
+<span id="cb1-968"><a href="#cb1-968" aria-hidden="true" tabindex="-1"></a>                         <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> new_shape<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-969"><a href="#cb1-969" aria-hidden="true" tabindex="-1"></a>    <span class="co">// For now, delegating to the const-ref version since makeStorage takes const ref.</span></span>
+<span id="cb1-970"><a href="#cb1-970" aria-hidden="true" tabindex="-1"></a>    <span class="co">// The Dense storage constructor does accept by value, but we'd need to refactor</span></span>
+<span id="cb1-971"><a href="#cb1-971" aria-hidden="true" tabindex="-1"></a>    <span class="co">// makeStorage to accept rvalue. Keeping this simple for initial implementation.</span></span>
+<span id="cb1-972"><a href="#cb1-972" aria-hidden="true" tabindex="-1"></a>    setData<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;&gt;(</span>data<span class="op">),</span> new_shape<span class="op">);</span></span>
+<span id="cb1-973"><a href="#cb1-973" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-974"><a href="#cb1-974" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-975"><a href="#cb1-975" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-976"><a href="#cb1-976" aria-hidden="true" tabindex="-1"></a><span class="co">// Column Mutation (LazyColumnTensorStorage only)</span></span>
+<span id="cb1-977"><a href="#cb1-977" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-978"><a href="#cb1-978" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-979"><a href="#cb1-979" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t TensorData<span class="op">::</span>appendColumn<span class="op">(</span><span class="bu">std::</span>string name<span class="op">,</span> ColumnProviderFn provider<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-980"><a href="#cb1-980" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> lazy <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>LazyColumnTensorStorage<span class="op">&gt;();</span></span>
+<span id="cb1-981"><a href="#cb1-981" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>lazy <span class="op">==</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-982"><a href="#cb1-982" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-983"><a href="#cb1-983" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendColumn: only supported for LazyColumnTensorStorage"</span><span class="op">);</span></span>
+<span id="cb1-984"><a href="#cb1-984" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-985"><a href="#cb1-985" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-986"><a href="#cb1-986" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Append to storage</span></span>
+<span id="cb1-987"><a href="#cb1-987" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_col_index <span class="op">=</span> lazy<span class="op">-&gt;</span>appendColumn<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>name<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>provider<span class="op">));</span></span>
+<span id="cb1-988"><a href="#cb1-988" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-989"><a href="#cb1-989" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor: resize last axis + update column names</span></span>
+<span id="cb1-990"><a href="#cb1-990" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_num_cols <span class="op">=</span> lazy<span class="op">-&gt;</span>numColumns<span class="op">();</span></span>
+<span id="cb1-991"><a href="#cb1-991" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> col_axis_index <span class="op">=</span> _dimensions<span class="op">.</span>findAxis<span class="op">(</span><span class="st">"channel"</span><span class="op">);</span></span>
+<span id="cb1-992"><a href="#cb1-992" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>col_axis_index<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-993"><a href="#cb1-993" aria-hidden="true" tabindex="-1"></a>        _dimensions<span class="op">.</span>setAxisSize<span class="op">(*</span>col_axis_index<span class="op">,</span> new_num_cols<span class="op">);</span></span>
+<span id="cb1-994"><a href="#cb1-994" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-995"><a href="#cb1-995" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-996"><a href="#cb1-996" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild column names from storage (authoritative source)</span></span>
+<span id="cb1-997"><a href="#cb1-997" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span>lazy<span class="op">-&gt;</span>columnNames<span class="op">());</span></span>
+<span id="cb1-998"><a href="#cb1-998" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-999"><a href="#cb1-999" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1000"><a href="#cb1-1000" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1001"><a href="#cb1-1001" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> new_col_index<span class="op">;</span></span>
+<span id="cb1-1002"><a href="#cb1-1002" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1003"><a href="#cb1-1003" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1004"><a href="#cb1-1004" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>removeColumn<span class="op">(</span><span class="bu">std::</span>size_t col<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1005"><a href="#cb1-1005" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> lazy <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>LazyColumnTensorStorage<span class="op">&gt;();</span></span>
+<span id="cb1-1006"><a href="#cb1-1006" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>lazy <span class="op">==</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1007"><a href="#cb1-1007" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1008"><a href="#cb1-1008" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::removeColumn: only supported for LazyColumnTensorStorage"</span><span class="op">);</span></span>
+<span id="cb1-1009"><a href="#cb1-1009" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1010"><a href="#cb1-1010" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1011"><a href="#cb1-1011" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove from storage (validates col index and &gt; 1 column)</span></span>
+<span id="cb1-1012"><a href="#cb1-1012" aria-hidden="true" tabindex="-1"></a>    lazy<span class="op">-&gt;</span>removeColumn<span class="op">(</span>col<span class="op">);</span></span>
+<span id="cb1-1013"><a href="#cb1-1013" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1014"><a href="#cb1-1014" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor: resize last axis + update column names</span></span>
+<span id="cb1-1015"><a href="#cb1-1015" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_num_cols <span class="op">=</span> lazy<span class="op">-&gt;</span>numColumns<span class="op">();</span></span>
+<span id="cb1-1016"><a href="#cb1-1016" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> col_axis_index <span class="op">=</span> _dimensions<span class="op">.</span>findAxis<span class="op">(</span><span class="st">"channel"</span><span class="op">);</span></span>
+<span id="cb1-1017"><a href="#cb1-1017" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>col_axis_index<span class="op">.</span>has_value<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1018"><a href="#cb1-1018" aria-hidden="true" tabindex="-1"></a>        _dimensions<span class="op">.</span>setAxisSize<span class="op">(*</span>col_axis_index<span class="op">,</span> new_num_cols<span class="op">);</span></span>
+<span id="cb1-1019"><a href="#cb1-1019" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1020"><a href="#cb1-1020" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1021"><a href="#cb1-1021" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild column names from storage</span></span>
+<span id="cb1-1022"><a href="#cb1-1022" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span>lazy<span class="op">-&gt;</span>columnNames<span class="op">());</span></span>
+<span id="cb1-1023"><a href="#cb1-1023" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1024"><a href="#cb1-1024" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1025"><a href="#cb1-1025" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1026"><a href="#cb1-1026" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1027"><a href="#cb1-1027" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1028"><a href="#cb1-1028" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1029"><a href="#cb1-1029" aria-hidden="true" tabindex="-1"></a><span class="co">// Row Mutation</span></span>
+<span id="cb1-1030"><a href="#cb1-1030" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1031"><a href="#cb1-1031" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1032"><a href="#cb1-1032" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> <span class="op">{</span></span>
+<span id="cb1-1033"><a href="#cb1-1033" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1034"><a href="#cb1-1034" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> insertRowInStorage<span class="op">(</span>TensorStorageWrapper <span class="op">&amp;</span> storage<span class="op">,</span></span>
+<span id="cb1-1035"><a href="#cb1-1035" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>size_t index<span class="op">,</span></span>
+<span id="cb1-1036"><a href="#cb1-1036" aria-hidden="true" tabindex="-1"></a>                        <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1037"><a href="#cb1-1037" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> arma <span class="op">=</span> storage<span class="op">.</span>detachIfShared<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
+<span id="cb1-1038"><a href="#cb1-1038" aria-hidden="true" tabindex="-1"></a>        arma<span class="op">-&gt;</span>insertRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1039"><a href="#cb1-1039" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-1040"><a href="#cb1-1040" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1041"><a href="#cb1-1041" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> dense <span class="op">=</span> storage<span class="op">.</span>detachIfShared<span class="op">&lt;</span>DenseTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
+<span id="cb1-1042"><a href="#cb1-1042" aria-hidden="true" tabindex="-1"></a>        dense<span class="op">-&gt;</span>insertRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1043"><a href="#cb1-1043" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb1-1044"><a href="#cb1-1044" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1045"><a href="#cb1-1045" aria-hidden="true" tabindex="-1"></a>    <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1046"><a href="#cb1-1046" aria-hidden="true" tabindex="-1"></a>            <span class="st">"TensorData row mutation: only supported for "</span></span>
+<span id="cb1-1047"><a href="#cb1-1047" aria-hidden="true" tabindex="-1"></a>            <span class="st">"ArmadilloTensorStorage or DenseTensorStorage"</span><span class="op">);</span></span>
+<span id="cb1-1048"><a href="#cb1-1048" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1049"><a href="#cb1-1049" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1050"><a href="#cb1-1050" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// anonymous namespace</span></span>
+<span id="cb1-1051"><a href="#cb1-1051" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1052"><a href="#cb1-1052" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>appendRow<span class="op">(</span><span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1053"><a href="#cb1-1053" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1054"><a href="#cb1-1054" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1055"><a href="#cb1-1055" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: only supported for 2D tensors, "</span></span>
+<span id="cb1-1056"><a href="#cb1-1056" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1057"><a href="#cb1-1057" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1058"><a href="#cb1-1058" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1059"><a href="#cb1-1059" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1060"><a href="#cb1-1060" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1061"><a href="#cb1-1061" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: not supported for TimeFrameIndex rows "</span></span>
+<span id="cb1-1062"><a href="#cb1-1062" aria-hidden="true" tabindex="-1"></a>                <span class="st">"(time index storage is immutable)"</span><span class="op">);</span></span>
+<span id="cb1-1063"><a href="#cb1-1063" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1064"><a href="#cb1-1064" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>row_data<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> numColumns<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1065"><a href="#cb1-1065" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1066"><a href="#cb1-1066" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: row_data size ("</span> <span class="op">+</span></span>
+<span id="cb1-1067"><a href="#cb1-1067" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>row_data<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">") != numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1068"><a href="#cb1-1068" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1069"><a href="#cb1-1069" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-1070"><a href="#cb1-1070" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1071"><a href="#cb1-1071" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor (axis 0 size)</span></span>
-<span id="cb1-1072"><a href="#cb1-1072" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb1-1071"><a href="#cb1-1071" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> insert_index <span class="op">=</span> numRows<span class="op">();</span></span>
+<span id="cb1-1072"><a href="#cb1-1072" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> insert_index<span class="op">,</span> row_data<span class="op">);</span></span>
 <span id="cb1-1073"><a href="#cb1-1073" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1074"><a href="#cb1-1074" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1075"><a href="#cb1-1075" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1076"><a href="#cb1-1076" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1077"><a href="#cb1-1077" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>appendRow<span class="op">(</span><span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">,</span> TimeFrameInterval interval<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1078"><a href="#cb1-1078" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">!=</span> RowType<span class="op">::</span>Interval<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1079"><a href="#cb1-1079" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1080"><a href="#cb1-1080" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow(interval): row type must be Interval"</span><span class="op">);</span></span>
-<span id="cb1-1081"><a href="#cb1-1081" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1082"><a href="#cb1-1082" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1083"><a href="#cb1-1083" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1084"><a href="#cb1-1084" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: only supported for 2D tensors, "</span></span>
-<span id="cb1-1085"><a href="#cb1-1085" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1086"><a href="#cb1-1086" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1087"><a href="#cb1-1087" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1088"><a href="#cb1-1088" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1089"><a href="#cb1-1089" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> insert_index <span class="op">=</span> numRows<span class="op">();</span></span>
-<span id="cb1-1090"><a href="#cb1-1090" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> insert_index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1091"><a href="#cb1-1091" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1092"><a href="#cb1-1092" aria-hidden="true" tabindex="-1"></a>    _rows<span class="op">.</span>appendInterval<span class="op">(</span>interval<span class="op">);</span></span>
-<span id="cb1-1093"><a href="#cb1-1093" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb1-1094"><a href="#cb1-1094" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1095"><a href="#cb1-1095" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1096"><a href="#cb1-1096" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1097"><a href="#cb1-1097" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1098"><a href="#cb1-1098" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>insertRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1099"><a href="#cb1-1099" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1100"><a href="#cb1-1100" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1101"><a href="#cb1-1101" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: only supported for 2D tensors, "</span></span>
-<span id="cb1-1102"><a href="#cb1-1102" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1103"><a href="#cb1-1103" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1104"><a href="#cb1-1104" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1105"><a href="#cb1-1105" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1106"><a href="#cb1-1106" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1107"><a href="#cb1-1107" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: not supported for TimeFrameIndex rows "</span></span>
-<span id="cb1-1108"><a href="#cb1-1108" aria-hidden="true" tabindex="-1"></a>                <span class="st">"(time index storage is immutable)"</span><span class="op">);</span></span>
-<span id="cb1-1109"><a href="#cb1-1109" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1110"><a href="#cb1-1110" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;</span> numRows<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1111"><a href="#cb1-1111" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
-<span id="cb1-1112"><a href="#cb1-1112" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
-<span id="cb1-1113"><a href="#cb1-1113" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt; numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
-<span id="cb1-1114"><a href="#cb1-1114" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1115"><a href="#cb1-1115" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1116"><a href="#cb1-1116" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_row_count <span class="op">=</span> numRows<span class="op">()</span> <span class="op">+</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb1-1117"><a href="#cb1-1117" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1118"><a href="#cb1-1118" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1119"><a href="#cb1-1119" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update row descriptor</span></span>
-<span id="cb1-1120"><a href="#cb1-1120" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>Ordinal<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1121"><a href="#cb1-1121" aria-hidden="true" tabindex="-1"></a>        _rows<span class="op">.</span>setOrdinalCount<span class="op">(</span>new_row_count<span class="op">);</span></span>
-<span id="cb1-1122"><a href="#cb1-1122" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1123"><a href="#cb1-1123" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1124"><a href="#cb1-1124" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor (axis 0 size)</span></span>
-<span id="cb1-1125"><a href="#cb1-1125" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> new_row_count<span class="op">);</span></span>
-<span id="cb1-1126"><a href="#cb1-1126" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1127"><a href="#cb1-1127" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1128"><a href="#cb1-1128" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1129"><a href="#cb1-1129" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1130"><a href="#cb1-1130" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>insertRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">,</span></span>
-<span id="cb1-1131"><a href="#cb1-1131" aria-hidden="true" tabindex="-1"></a>                           TimeFrameInterval interval<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1132"><a href="#cb1-1132" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">!=</span> RowType<span class="op">::</span>Interval<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1133"><a href="#cb1-1133" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1134"><a href="#cb1-1134" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow(interval): row type must be Interval"</span><span class="op">);</span></span>
-<span id="cb1-1135"><a href="#cb1-1135" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1136"><a href="#cb1-1136" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1137"><a href="#cb1-1137" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1138"><a href="#cb1-1138" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: only supported for 2D tensors, "</span></span>
-<span id="cb1-1139"><a href="#cb1-1139" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1140"><a href="#cb1-1140" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1141"><a href="#cb1-1141" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1142"><a href="#cb1-1142" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;</span> numRows<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1143"><a href="#cb1-1143" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
-<span id="cb1-1144"><a href="#cb1-1144" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
-<span id="cb1-1145"><a href="#cb1-1145" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt; numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
-<span id="cb1-1146"><a href="#cb1-1146" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1147"><a href="#cb1-1147" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1148"><a href="#cb1-1148" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_row_count <span class="op">=</span> numRows<span class="op">()</span> <span class="op">+</span> <span class="dv">1</span><span class="op">;</span></span>
-<span id="cb1-1149"><a href="#cb1-1149" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1150"><a href="#cb1-1150" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1151"><a href="#cb1-1151" aria-hidden="true" tabindex="-1"></a>    _rows<span class="op">.</span>insertInterval<span class="op">(</span>index<span class="op">,</span> interval<span class="op">);</span></span>
-<span id="cb1-1152"><a href="#cb1-1152" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> new_row_count<span class="op">);</span></span>
+<span id="cb1-1074"><a href="#cb1-1074" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update row descriptor</span></span>
+<span id="cb1-1075"><a href="#cb1-1075" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>Ordinal<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1076"><a href="#cb1-1076" aria-hidden="true" tabindex="-1"></a>        _rows<span class="op">.</span>setOrdinalCount<span class="op">(</span>insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb1-1077"><a href="#cb1-1077" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1078"><a href="#cb1-1078" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Interval rows: caller must use the overload that takes an interval</span></span>
+<span id="cb1-1079"><a href="#cb1-1079" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1080"><a href="#cb1-1080" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor (axis 0 size)</span></span>
+<span id="cb1-1081"><a href="#cb1-1081" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb1-1082"><a href="#cb1-1082" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1083"><a href="#cb1-1083" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1084"><a href="#cb1-1084" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1085"><a href="#cb1-1085" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1086"><a href="#cb1-1086" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1087"><a href="#cb1-1087" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>appendRow<span class="op">(</span><span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">,</span> TimeFrameInterval interval<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1088"><a href="#cb1-1088" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">!=</span> RowType<span class="op">::</span>Interval<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1089"><a href="#cb1-1089" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1090"><a href="#cb1-1090" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow(interval): row type must be Interval"</span><span class="op">);</span></span>
+<span id="cb1-1091"><a href="#cb1-1091" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1092"><a href="#cb1-1092" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1093"><a href="#cb1-1093" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1094"><a href="#cb1-1094" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: only supported for 2D tensors, "</span></span>
+<span id="cb1-1095"><a href="#cb1-1095" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1096"><a href="#cb1-1096" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1097"><a href="#cb1-1097" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1098"><a href="#cb1-1098" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>row_data<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> numColumns<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1099"><a href="#cb1-1099" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1100"><a href="#cb1-1100" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::appendRow: row_data size ("</span> <span class="op">+</span></span>
+<span id="cb1-1101"><a href="#cb1-1101" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>row_data<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">") != numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1102"><a href="#cb1-1102" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1103"><a href="#cb1-1103" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1104"><a href="#cb1-1104" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1105"><a href="#cb1-1105" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> insert_index <span class="op">=</span> numRows<span class="op">();</span></span>
+<span id="cb1-1106"><a href="#cb1-1106" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> insert_index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1107"><a href="#cb1-1107" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1108"><a href="#cb1-1108" aria-hidden="true" tabindex="-1"></a>    _rows<span class="op">.</span>appendInterval<span class="op">(</span>interval<span class="op">);</span></span>
+<span id="cb1-1109"><a href="#cb1-1109" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> insert_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb1-1110"><a href="#cb1-1110" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1111"><a href="#cb1-1111" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1112"><a href="#cb1-1112" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1113"><a href="#cb1-1113" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1114"><a href="#cb1-1114" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1115"><a href="#cb1-1115" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>insertRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1116"><a href="#cb1-1116" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1117"><a href="#cb1-1117" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1118"><a href="#cb1-1118" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: only supported for 2D tensors, "</span></span>
+<span id="cb1-1119"><a href="#cb1-1119" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1120"><a href="#cb1-1120" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1121"><a href="#cb1-1121" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1122"><a href="#cb1-1122" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1123"><a href="#cb1-1123" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1124"><a href="#cb1-1124" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: not supported for TimeFrameIndex rows "</span></span>
+<span id="cb1-1125"><a href="#cb1-1125" aria-hidden="true" tabindex="-1"></a>                <span class="st">"(time index storage is immutable)"</span><span class="op">);</span></span>
+<span id="cb1-1126"><a href="#cb1-1126" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1127"><a href="#cb1-1127" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;</span> numRows<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1128"><a href="#cb1-1128" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
+<span id="cb1-1129"><a href="#cb1-1129" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
+<span id="cb1-1130"><a href="#cb1-1130" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt; numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
+<span id="cb1-1131"><a href="#cb1-1131" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1132"><a href="#cb1-1132" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>row_data<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> numColumns<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1133"><a href="#cb1-1133" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1134"><a href="#cb1-1134" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: row_data size ("</span> <span class="op">+</span></span>
+<span id="cb1-1135"><a href="#cb1-1135" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>row_data<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">") != numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1136"><a href="#cb1-1136" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1137"><a href="#cb1-1137" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1138"><a href="#cb1-1138" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1139"><a href="#cb1-1139" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_row_count <span class="op">=</span> numRows<span class="op">()</span> <span class="op">+</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb1-1140"><a href="#cb1-1140" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1141"><a href="#cb1-1141" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1142"><a href="#cb1-1142" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update row descriptor</span></span>
+<span id="cb1-1143"><a href="#cb1-1143" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>Ordinal<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1144"><a href="#cb1-1144" aria-hidden="true" tabindex="-1"></a>        _rows<span class="op">.</span>setOrdinalCount<span class="op">(</span>new_row_count<span class="op">);</span></span>
+<span id="cb1-1145"><a href="#cb1-1145" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1146"><a href="#cb1-1146" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1147"><a href="#cb1-1147" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Update dimension descriptor (axis 0 size)</span></span>
+<span id="cb1-1148"><a href="#cb1-1148" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> new_row_count<span class="op">);</span></span>
+<span id="cb1-1149"><a href="#cb1-1149" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1150"><a href="#cb1-1150" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1151"><a href="#cb1-1151" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1152"><a href="#cb1-1152" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-1153"><a href="#cb1-1153" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1154"><a href="#cb1-1154" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1155"><a href="#cb1-1155" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1156"><a href="#cb1-1156" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1157"><a href="#cb1-1157" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1158"><a href="#cb1-1158" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1159"><a href="#cb1-1159" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1160"><a href="#cb1-1160" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: only supported for 2D tensors, "</span></span>
-<span id="cb1-1161"><a href="#cb1-1161" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1162"><a href="#cb1-1162" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1163"><a href="#cb1-1163" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1164"><a href="#cb1-1164" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;=</span> numRows<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1165"><a href="#cb1-1165" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
-<span id="cb1-1166"><a href="#cb1-1166" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
-<span id="cb1-1167"><a href="#cb1-1167" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt;= numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
-<span id="cb1-1168"><a href="#cb1-1168" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1169"><a href="#cb1-1169" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1170"><a href="#cb1-1170" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> arma <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
-<span id="cb1-1171"><a href="#cb1-1171" aria-hidden="true" tabindex="-1"></a>        arma<span class="op">-&gt;</span>setRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1172"><a href="#cb1-1172" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> dense <span class="op">=</span> _storage<span class="op">.</span>tryGetMutableAs<span class="op">&lt;</span>DenseTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
-<span id="cb1-1173"><a href="#cb1-1173" aria-hidden="true" tabindex="-1"></a>        dense<span class="op">-&gt;</span>setRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
-<span id="cb1-1174"><a href="#cb1-1174" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb1-1175"><a href="#cb1-1175" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1176"><a href="#cb1-1176" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: only supported for "</span></span>
-<span id="cb1-1177"><a href="#cb1-1177" aria-hidden="true" tabindex="-1"></a>                <span class="st">"ArmadilloTensorStorage or DenseTensorStorage"</span><span class="op">);</span></span>
-<span id="cb1-1178"><a href="#cb1-1178" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1179"><a href="#cb1-1179" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1180"><a href="#cb1-1180" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1181"><a href="#cb1-1181" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1182"><a href="#cb1-1182" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1183"><a href="#cb1-1183" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>upsertRows<span class="op">(</span></span>
-<span id="cb1-1184"><a href="#cb1-1184" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;&gt;&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> frame_rows<span class="op">,</span></span>
-<span id="cb1-1185"><a href="#cb1-1185" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> time_frame<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1186"><a href="#cb1-1186" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>frame_rows<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1187"><a href="#cb1-1187" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">"TensorData::upsertRows: frame_rows must not be empty"</span><span class="op">);</span></span>
-<span id="cb1-1188"><a href="#cb1-1188" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1189"><a href="#cb1-1189" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>time_frame<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1190"><a href="#cb1-1190" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">"TensorData::upsertRows: time_frame must not be null"</span><span class="op">);</span></span>
-<span id="cb1-1191"><a href="#cb1-1191" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1192"><a href="#cb1-1192" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1193"><a href="#cb1-1193" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_cols <span class="op">=</span> frame_rows<span class="op">.</span>front<span class="op">().</span>second<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb1-1194"><a href="#cb1-1194" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> frame_rows<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1195"><a href="#cb1-1195" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>vec<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1196"><a href="#cb1-1196" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
-<span id="cb1-1197"><a href="#cb1-1197" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: inconsistent row sizes ("</span> <span class="op">+</span></span>
-<span id="cb1-1198"><a href="#cb1-1198" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>vec<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">" vs "</span> <span class="op">+</span></span>
-<span id="cb1-1199"><a href="#cb1-1199" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>new_cols<span class="op">)</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
-<span id="cb1-1200"><a href="#cb1-1200" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-1201"><a href="#cb1-1201" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1202"><a href="#cb1-1202" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1203"><a href="#cb1-1203" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build merged frame→data map: start from existing rows, overlay new ones</span></span>
-<span id="cb1-1204"><a href="#cb1-1204" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;&gt;</span> merged<span class="op">;</span></span>
-<span id="cb1-1205"><a href="#cb1-1205" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1206"><a href="#cb1-1206" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_storage<span class="op">.</span>isValid<span class="op">()</span> <span class="op">&amp;&amp;</span> numRows<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1207"><a href="#cb1-1207" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1208"><a href="#cb1-1208" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
-<span id="cb1-1209"><a href="#cb1-1209" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: existing tensor must be 2D, "</span></span>
-<span id="cb1-1210"><a href="#cb1-1210" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"current ndim="</span> <span class="op">+</span></span>
-<span id="cb1-1211"><a href="#cb1-1211" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
-<span id="cb1-1212"><a href="#cb1-1212" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-1213"><a href="#cb1-1213" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>numColumns<span class="op">()</span> <span class="op">!=</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1214"><a href="#cb1-1214" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
-<span id="cb1-1215"><a href="#cb1-1215" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: new row width ("</span> <span class="op">+</span></span>
-<span id="cb1-1216"><a href="#cb1-1216" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>new_cols<span class="op">)</span> <span class="op">+</span></span>
-<span id="cb1-1217"><a href="#cb1-1217" aria-hidden="true" tabindex="-1"></a>                    <span class="st">") != existing numColumns ("</span> <span class="op">+</span></span>
-<span id="cb1-1218"><a href="#cb1-1218" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
-<span id="cb1-1219"><a href="#cb1-1219" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-1154"><a href="#cb1-1154" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>insertRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">,</span></span>
+<span id="cb1-1155"><a href="#cb1-1155" aria-hidden="true" tabindex="-1"></a>                           TimeFrameInterval interval<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1156"><a href="#cb1-1156" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">!=</span> RowType<span class="op">::</span>Interval<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1157"><a href="#cb1-1157" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1158"><a href="#cb1-1158" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow(interval): row type must be Interval"</span><span class="op">);</span></span>
+<span id="cb1-1159"><a href="#cb1-1159" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1160"><a href="#cb1-1160" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1161"><a href="#cb1-1161" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1162"><a href="#cb1-1162" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: only supported for 2D tensors, "</span></span>
+<span id="cb1-1163"><a href="#cb1-1163" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1164"><a href="#cb1-1164" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1165"><a href="#cb1-1165" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1166"><a href="#cb1-1166" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;</span> numRows<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1167"><a href="#cb1-1167" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
+<span id="cb1-1168"><a href="#cb1-1168" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
+<span id="cb1-1169"><a href="#cb1-1169" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt; numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
+<span id="cb1-1170"><a href="#cb1-1170" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1171"><a href="#cb1-1171" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>row_data<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> numColumns<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1172"><a href="#cb1-1172" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1173"><a href="#cb1-1173" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::insertRow: row_data size ("</span> <span class="op">+</span></span>
+<span id="cb1-1174"><a href="#cb1-1174" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>row_data<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">") != numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1175"><a href="#cb1-1175" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1176"><a href="#cb1-1176" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1177"><a href="#cb1-1177" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1178"><a href="#cb1-1178" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_row_count <span class="op">=</span> numRows<span class="op">()</span> <span class="op">+</span> <span class="dv">1</span><span class="op">;</span></span>
+<span id="cb1-1179"><a href="#cb1-1179" aria-hidden="true" tabindex="-1"></a>    insertRowInStorage<span class="op">(</span>_storage<span class="op">,</span> index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1180"><a href="#cb1-1180" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1181"><a href="#cb1-1181" aria-hidden="true" tabindex="-1"></a>    _rows<span class="op">.</span>insertInterval<span class="op">(</span>index<span class="op">,</span> interval<span class="op">);</span></span>
+<span id="cb1-1182"><a href="#cb1-1182" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setAxisSize<span class="op">(</span><span class="dv">0</span><span class="op">,</span> new_row_count<span class="op">);</span></span>
+<span id="cb1-1183"><a href="#cb1-1183" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1184"><a href="#cb1-1184" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1185"><a href="#cb1-1185" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1186"><a href="#cb1-1186" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1187"><a href="#cb1-1187" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1188"><a href="#cb1-1188" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setRow<span class="op">(</span><span class="bu">std::</span>size_t index<span class="op">,</span> <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">float</span> <span class="at">const</span><span class="op">&gt;</span> row_data<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1189"><a href="#cb1-1189" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1190"><a href="#cb1-1190" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1191"><a href="#cb1-1191" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: only supported for 2D tensors, "</span></span>
+<span id="cb1-1192"><a href="#cb1-1192" aria-hidden="true" tabindex="-1"></a>                <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1193"><a href="#cb1-1193" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1194"><a href="#cb1-1194" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1195"><a href="#cb1-1195" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>index <span class="op">&gt;=</span> numRows<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1196"><a href="#cb1-1196" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>out_of_range<span class="op">(</span></span>
+<span id="cb1-1197"><a href="#cb1-1197" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: index "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>index<span class="op">)</span> <span class="op">+</span></span>
+<span id="cb1-1198"><a href="#cb1-1198" aria-hidden="true" tabindex="-1"></a>                <span class="st">" &gt;= numRows "</span> <span class="op">+</span> <span class="bu">std::</span>to_string<span class="op">(</span>numRows<span class="op">()));</span></span>
+<span id="cb1-1199"><a href="#cb1-1199" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1200"><a href="#cb1-1200" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>row_data<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> numColumns<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1201"><a href="#cb1-1201" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1202"><a href="#cb1-1202" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: row_data size ("</span> <span class="op">+</span></span>
+<span id="cb1-1203"><a href="#cb1-1203" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>row_data<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">") != numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1204"><a href="#cb1-1204" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1205"><a href="#cb1-1205" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1206"><a href="#cb1-1206" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1207"><a href="#cb1-1207" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> arma <span class="op">=</span> _storage<span class="op">.</span>detachIfShared<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
+<span id="cb1-1208"><a href="#cb1-1208" aria-hidden="true" tabindex="-1"></a>        arma<span class="op">-&gt;</span>setRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1209"><a href="#cb1-1209" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">*</span> dense <span class="op">=</span> _storage<span class="op">.</span>detachIfShared<span class="op">&lt;</span>DenseTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
+<span id="cb1-1210"><a href="#cb1-1210" aria-hidden="true" tabindex="-1"></a>        dense<span class="op">-&gt;</span>setRow<span class="op">(</span>index<span class="op">,</span> row_data<span class="op">);</span></span>
+<span id="cb1-1211"><a href="#cb1-1211" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb1-1212"><a href="#cb1-1212" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1213"><a href="#cb1-1213" aria-hidden="true" tabindex="-1"></a>                <span class="st">"TensorData::setRow: only supported for "</span></span>
+<span id="cb1-1214"><a href="#cb1-1214" aria-hidden="true" tabindex="-1"></a>                <span class="st">"ArmadilloTensorStorage or DenseTensorStorage"</span><span class="op">);</span></span>
+<span id="cb1-1215"><a href="#cb1-1215" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1216"><a href="#cb1-1216" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1217"><a href="#cb1-1217" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1218"><a href="#cb1-1218" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1219"><a href="#cb1-1219" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-1220"><a href="#cb1-1220" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1221"><a href="#cb1-1221" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Extract existing frame→data from current storage</span></span>
-<span id="cb1-1222"><a href="#cb1-1222" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1223"><a href="#cb1-1223" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> ts <span class="op">=</span> _rows<span class="op">.</span>timeStorage<span class="op">();</span></span>
-<span id="cb1-1224"><a href="#cb1-1224" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> numRows<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1225"><a href="#cb1-1225" aria-hidden="true" tabindex="-1"></a>                <span class="kw">auto</span> tfi <span class="op">=</span> ts<span class="op">.</span>getTimeFrameIndexAt<span class="op">(</span>i<span class="op">);</span></span>
-<span id="cb1-1226"><a href="#cb1-1226" aria-hidden="true" tabindex="-1"></a>                merged<span class="op">[</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>tfi<span class="op">.</span>getValue<span class="op">())]</span> <span class="op">=</span> row<span class="op">(</span>i<span class="op">);</span></span>
-<span id="cb1-1227"><a href="#cb1-1227" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb1-1228"><a href="#cb1-1228" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
-<span id="cb1-1229"><a href="#cb1-1229" aria-hidden="true" tabindex="-1"></a>            <span class="co">// Ordinal rows — treat row index as frame index</span></span>
-<span id="cb1-1230"><a href="#cb1-1230" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> numRows<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1231"><a href="#cb1-1231" aria-hidden="true" tabindex="-1"></a>                merged<span class="op">[</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>i<span class="op">)]</span> <span class="op">=</span> row<span class="op">(</span>i<span class="op">);</span></span>
-<span id="cb1-1232"><a href="#cb1-1232" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
-<span id="cb1-1233"><a href="#cb1-1233" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-1234"><a href="#cb1-1234" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1235"><a href="#cb1-1235" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1236"><a href="#cb1-1236" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Overlay new rows (overwrites existing frames, inserts new)</span></span>
-<span id="cb1-1237"><a href="#cb1-1237" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> frame_rows<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1238"><a href="#cb1-1238" aria-hidden="true" tabindex="-1"></a>        merged<span class="op">[</span>frame<span class="op">]</span> <span class="op">=</span> vec<span class="op">;</span></span>
+<span id="cb1-1221"><a href="#cb1-1221" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>upsertRows<span class="op">(</span></span>
+<span id="cb1-1222"><a href="#cb1-1222" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>pair<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;&gt;&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> frame_rows<span class="op">,</span></span>
+<span id="cb1-1223"><a href="#cb1-1223" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> time_frame<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1224"><a href="#cb1-1224" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>frame_rows<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1225"><a href="#cb1-1225" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">"TensorData::upsertRows: frame_rows must not be empty"</span><span class="op">);</span></span>
+<span id="cb1-1226"><a href="#cb1-1226" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1227"><a href="#cb1-1227" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>time_frame<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1228"><a href="#cb1-1228" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">"TensorData::upsertRows: time_frame must not be null"</span><span class="op">);</span></span>
+<span id="cb1-1229"><a href="#cb1-1229" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1230"><a href="#cb1-1230" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1231"><a href="#cb1-1231" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> new_cols <span class="op">=</span> frame_rows<span class="op">.</span>front<span class="op">().</span>second<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb1-1232"><a href="#cb1-1232" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> frame_rows<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1233"><a href="#cb1-1233" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>vec<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1234"><a href="#cb1-1234" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1235"><a href="#cb1-1235" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: inconsistent row sizes ("</span> <span class="op">+</span></span>
+<span id="cb1-1236"><a href="#cb1-1236" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>vec<span class="op">.</span>size<span class="op">())</span> <span class="op">+</span> <span class="st">" vs "</span> <span class="op">+</span></span>
+<span id="cb1-1237"><a href="#cb1-1237" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>new_cols<span class="op">)</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1238"><a href="#cb1-1238" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb1-1239"><a href="#cb1-1239" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-1240"><a href="#cb1-1240" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1241"><a href="#cb1-1241" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Flatten into sorted arrays</span></span>
-<span id="cb1-1242"><a href="#cb1-1242" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>TimeFrameIndex<span class="op">&gt;</span> time_indices<span class="op">;</span></span>
-<span id="cb1-1243"><a href="#cb1-1243" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> flat_data<span class="op">;</span></span>
-<span id="cb1-1244"><a href="#cb1-1244" aria-hidden="true" tabindex="-1"></a>    time_indices<span class="op">.</span>reserve<span class="op">(</span>merged<span class="op">.</span>size<span class="op">());</span></span>
-<span id="cb1-1245"><a href="#cb1-1245" aria-hidden="true" tabindex="-1"></a>    flat_data<span class="op">.</span>reserve<span class="op">(</span>merged<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> new_cols<span class="op">);</span></span>
-<span id="cb1-1246"><a href="#cb1-1246" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1247"><a href="#cb1-1247" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> merged<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1248"><a href="#cb1-1248" aria-hidden="true" tabindex="-1"></a>        time_indices<span class="op">.</span>emplace_back<span class="op">(</span>frame<span class="op">);</span></span>
-<span id="cb1-1249"><a href="#cb1-1249" aria-hidden="true" tabindex="-1"></a>        flat_data<span class="op">.</span>insert<span class="op">(</span>flat_data<span class="op">.</span>end<span class="op">(),</span> vec<span class="op">.</span>begin<span class="op">(),</span> vec<span class="op">.</span>end<span class="op">());</span></span>
-<span id="cb1-1250"><a href="#cb1-1250" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1251"><a href="#cb1-1251" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1252"><a href="#cb1-1252" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> n_rows <span class="op">=</span> time_indices<span class="op">.</span>size<span class="op">();</span></span>
-<span id="cb1-1253"><a href="#cb1-1253" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createFromTimeIndices<span class="op">(</span></span>
-<span id="cb1-1254"><a href="#cb1-1254" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>move<span class="op">(</span>time_indices<span class="op">));</span></span>
-<span id="cb1-1255"><a href="#cb1-1255" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1256"><a href="#cb1-1256" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild this tensor in-place</span></span>
-<span id="cb1-1257"><a href="#cb1-1257" aria-hidden="true" tabindex="-1"></a>    DimensionDescriptor dims<span class="op">{{{</span><span class="st">"time"</span><span class="op">,</span> n_rows<span class="op">},</span> <span class="op">{</span><span class="st">"channel"</span><span class="op">,</span> new_cols<span class="op">}}};</span></span>
+<span id="cb1-1241"><a href="#cb1-1241" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Build merged frame→data map: start from existing rows, overlay new ones</span></span>
+<span id="cb1-1242"><a href="#cb1-1242" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span><span class="dt">int</span><span class="op">,</span> <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;&gt;</span> merged<span class="op">;</span></span>
+<span id="cb1-1243"><a href="#cb1-1243" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1244"><a href="#cb1-1244" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_storage<span class="op">.</span>isValid<span class="op">()</span> <span class="op">&amp;&amp;</span> numRows<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1245"><a href="#cb1-1245" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>ndim<span class="op">()</span> <span class="op">!=</span> <span class="dv">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1246"><a href="#cb1-1246" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>logic_error<span class="op">(</span></span>
+<span id="cb1-1247"><a href="#cb1-1247" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: existing tensor must be 2D, "</span></span>
+<span id="cb1-1248"><a href="#cb1-1248" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"current ndim="</span> <span class="op">+</span></span>
+<span id="cb1-1249"><a href="#cb1-1249" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>ndim<span class="op">()));</span></span>
+<span id="cb1-1250"><a href="#cb1-1250" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-1251"><a href="#cb1-1251" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>numColumns<span class="op">()</span> <span class="op">!=</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1252"><a href="#cb1-1252" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span></span>
+<span id="cb1-1253"><a href="#cb1-1253" aria-hidden="true" tabindex="-1"></a>                    <span class="st">"TensorData::upsertRows: new row width ("</span> <span class="op">+</span></span>
+<span id="cb1-1254"><a href="#cb1-1254" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>new_cols<span class="op">)</span> <span class="op">+</span></span>
+<span id="cb1-1255"><a href="#cb1-1255" aria-hidden="true" tabindex="-1"></a>                    <span class="st">") != existing numColumns ("</span> <span class="op">+</span></span>
+<span id="cb1-1256"><a href="#cb1-1256" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">std::</span>to_string<span class="op">(</span>numColumns<span class="op">())</span> <span class="op">+</span> <span class="st">")"</span><span class="op">);</span></span>
+<span id="cb1-1257"><a href="#cb1-1257" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb1-1258"><a href="#cb1-1258" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1259"><a href="#cb1-1259" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Preserve column names if they match</span></span>
-<span id="cb1-1260"><a href="#cb1-1260" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>hasNamedColumns<span class="op">()</span> <span class="op">&amp;&amp;</span> columnNames<span class="op">().</span>size<span class="op">()</span> <span class="op">==</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1261"><a href="#cb1-1261" aria-hidden="true" tabindex="-1"></a>        dims<span class="op">.</span>setColumnNames<span class="op">(</span>columnNames<span class="op">());</span></span>
-<span id="cb1-1262"><a href="#cb1-1262" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1263"><a href="#cb1-1263" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1264"><a href="#cb1-1264" aria-hidden="true" tabindex="-1"></a>    _rows <span class="op">=</span> RowDescriptor<span class="op">::</span>fromTimeIndices<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>time_storage<span class="op">),</span> time_frame<span class="op">);</span></span>
-<span id="cb1-1265"><a href="#cb1-1265" aria-hidden="true" tabindex="-1"></a>    _dimensions <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>dims<span class="op">);</span></span>
-<span id="cb1-1266"><a href="#cb1-1266" aria-hidden="true" tabindex="-1"></a>    _storage <span class="op">=</span> makeStorage<span class="op">(</span>flat_data<span class="op">,</span> <span class="op">{</span>n_rows<span class="op">,</span> new_cols<span class="op">});</span></span>
-<span id="cb1-1267"><a href="#cb1-1267" aria-hidden="true" tabindex="-1"></a>    _time_frame <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>time_frame<span class="op">);</span></span>
-<span id="cb1-1268"><a href="#cb1-1268" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1269"><a href="#cb1-1269" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
-<span id="cb1-1270"><a href="#cb1-1270" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1271"><a href="#cb1-1271" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1272"><a href="#cb1-1272" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1273"><a href="#cb1-1273" aria-hidden="true" tabindex="-1"></a><span class="co">// Storage Access</span></span>
-<span id="cb1-1274"><a href="#cb1-1274" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1275"><a href="#cb1-1275" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1276"><a href="#cb1-1276" aria-hidden="true" tabindex="-1"></a>TensorStorageWrapper <span class="at">const</span> <span class="op">&amp;</span> TensorData<span class="op">::</span>storage<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
-<span id="cb1-1277"><a href="#cb1-1277" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _storage<span class="op">;</span></span>
-<span id="cb1-1278"><a href="#cb1-1278" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1279"><a href="#cb1-1279" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1280"><a href="#cb1-1280" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TensorData<span class="op">::</span>isContiguous<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
-<span id="cb1-1281"><a href="#cb1-1281" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>_storage<span class="op">.</span>isValid<span class="op">())</span> <span class="op">{</span></span>
-<span id="cb1-1282"><a href="#cb1-1282" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb1-1283"><a href="#cb1-1283" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-1284"><a href="#cb1-1284" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _storage<span class="op">.</span>isContiguous<span class="op">();</span></span>
-<span id="cb1-1285"><a href="#cb1-1285" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1286"><a href="#cb1-1286" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1287"><a href="#cb1-1287" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TensorData<span class="op">::</span>isEmpty<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
-<span id="cb1-1288"><a href="#cb1-1288" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="op">!</span>_storage<span class="op">.</span>isValid<span class="op">();</span></span>
-<span id="cb1-1289"><a href="#cb1-1289" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1290"><a href="#cb1-1290" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1291"><a href="#cb1-1291" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1292"><a href="#cb1-1292" aria-hidden="true" tabindex="-1"></a><span class="co">// TimeFrame</span></span>
-<span id="cb1-1293"><a href="#cb1-1293" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1294"><a href="#cb1-1294" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1295"><a href="#cb1-1295" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setTimeFrame<span class="op">(</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> tf<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1296"><a href="#cb1-1296" aria-hidden="true" tabindex="-1"></a>    _time_frame <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tf<span class="op">);</span></span>
-<span id="cb1-1297"><a href="#cb1-1297" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1298"><a href="#cb1-1298" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1299"><a href="#cb1-1299" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> TensorData<span class="op">::</span>getTimeFrame<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
-<span id="cb1-1300"><a href="#cb1-1300" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _time_frame<span class="op">;</span></span>
-<span id="cb1-1301"><a href="#cb1-1301" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-1302"><a href="#cb1-1302" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1303"><a href="#cb1-1303" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
-<span id="cb1-1304"><a href="#cb1-1304" aria-hidden="true" tabindex="-1"></a><span class="co">// Column Names Mutation</span></span>
-<span id="cb1-1305"><a href="#cb1-1305" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1259"><a href="#cb1-1259" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Extract existing frame→data from current storage</span></span>
+<span id="cb1-1260"><a href="#cb1-1260" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>_rows<span class="op">.</span>type<span class="op">()</span> <span class="op">==</span> RowType<span class="op">::</span>TimeFrameIndex<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1261"><a href="#cb1-1261" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> ts <span class="op">=</span> _rows<span class="op">.</span>timeStorage<span class="op">();</span></span>
+<span id="cb1-1262"><a href="#cb1-1262" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> numRows<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1263"><a href="#cb1-1263" aria-hidden="true" tabindex="-1"></a>                <span class="kw">auto</span> tfi <span class="op">=</span> ts<span class="op">.</span>getTimeFrameIndexAt<span class="op">(</span>i<span class="op">);</span></span>
+<span id="cb1-1264"><a href="#cb1-1264" aria-hidden="true" tabindex="-1"></a>                merged<span class="op">[</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>tfi<span class="op">.</span>getValue<span class="op">())]</span> <span class="op">=</span> row<span class="op">(</span>i<span class="op">);</span></span>
+<span id="cb1-1265"><a href="#cb1-1265" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb1-1266"><a href="#cb1-1266" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb1-1267"><a href="#cb1-1267" aria-hidden="true" tabindex="-1"></a>            <span class="co">// Ordinal rows — treat row index as frame index</span></span>
+<span id="cb1-1268"><a href="#cb1-1268" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> numRows<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1269"><a href="#cb1-1269" aria-hidden="true" tabindex="-1"></a>                merged<span class="op">[</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>i<span class="op">)]</span> <span class="op">=</span> row<span class="op">(</span>i<span class="op">);</span></span>
+<span id="cb1-1270"><a href="#cb1-1270" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
+<span id="cb1-1271"><a href="#cb1-1271" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-1272"><a href="#cb1-1272" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1273"><a href="#cb1-1273" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1274"><a href="#cb1-1274" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Overlay new rows (overwrites existing frames, inserts new)</span></span>
+<span id="cb1-1275"><a href="#cb1-1275" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> frame_rows<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1276"><a href="#cb1-1276" aria-hidden="true" tabindex="-1"></a>        merged<span class="op">[</span>frame<span class="op">]</span> <span class="op">=</span> vec<span class="op">;</span></span>
+<span id="cb1-1277"><a href="#cb1-1277" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1278"><a href="#cb1-1278" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1279"><a href="#cb1-1279" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Flatten into sorted arrays</span></span>
+<span id="cb1-1280"><a href="#cb1-1280" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>TimeFrameIndex<span class="op">&gt;</span> time_indices<span class="op">;</span></span>
+<span id="cb1-1281"><a href="#cb1-1281" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> flat_data<span class="op">;</span></span>
+<span id="cb1-1282"><a href="#cb1-1282" aria-hidden="true" tabindex="-1"></a>    time_indices<span class="op">.</span>reserve<span class="op">(</span>merged<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb1-1283"><a href="#cb1-1283" aria-hidden="true" tabindex="-1"></a>    flat_data<span class="op">.</span>reserve<span class="op">(</span>merged<span class="op">.</span>size<span class="op">()</span> <span class="op">*</span> new_cols<span class="op">);</span></span>
+<span id="cb1-1284"><a href="#cb1-1284" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1285"><a href="#cb1-1285" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> <span class="op">[</span>frame<span class="op">,</span> vec<span class="op">]:</span> merged<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1286"><a href="#cb1-1286" aria-hidden="true" tabindex="-1"></a>        time_indices<span class="op">.</span>emplace_back<span class="op">(</span>frame<span class="op">);</span></span>
+<span id="cb1-1287"><a href="#cb1-1287" aria-hidden="true" tabindex="-1"></a>        flat_data<span class="op">.</span>insert<span class="op">(</span>flat_data<span class="op">.</span>end<span class="op">(),</span> vec<span class="op">.</span>begin<span class="op">(),</span> vec<span class="op">.</span>end<span class="op">());</span></span>
+<span id="cb1-1288"><a href="#cb1-1288" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1289"><a href="#cb1-1289" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1290"><a href="#cb1-1290" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> n_rows <span class="op">=</span> time_indices<span class="op">.</span>size<span class="op">();</span></span>
+<span id="cb1-1291"><a href="#cb1-1291" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_storage <span class="op">=</span> TimeIndexStorageFactory<span class="op">::</span>createFromTimeIndices<span class="op">(</span></span>
+<span id="cb1-1292"><a href="#cb1-1292" aria-hidden="true" tabindex="-1"></a>            <span class="bu">std::</span>move<span class="op">(</span>time_indices<span class="op">));</span></span>
+<span id="cb1-1293"><a href="#cb1-1293" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1294"><a href="#cb1-1294" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Rebuild this tensor in-place</span></span>
+<span id="cb1-1295"><a href="#cb1-1295" aria-hidden="true" tabindex="-1"></a>    DimensionDescriptor dims<span class="op">{{{</span><span class="st">"time"</span><span class="op">,</span> n_rows<span class="op">},</span> <span class="op">{</span><span class="st">"channel"</span><span class="op">,</span> new_cols<span class="op">}}};</span></span>
+<span id="cb1-1296"><a href="#cb1-1296" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1297"><a href="#cb1-1297" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Preserve column names if they match</span></span>
+<span id="cb1-1298"><a href="#cb1-1298" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>hasNamedColumns<span class="op">()</span> <span class="op">&amp;&amp;</span> columnNames<span class="op">().</span>size<span class="op">()</span> <span class="op">==</span> new_cols<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1299"><a href="#cb1-1299" aria-hidden="true" tabindex="-1"></a>        dims<span class="op">.</span>setColumnNames<span class="op">(</span>columnNames<span class="op">());</span></span>
+<span id="cb1-1300"><a href="#cb1-1300" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1301"><a href="#cb1-1301" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1302"><a href="#cb1-1302" aria-hidden="true" tabindex="-1"></a>    _rows <span class="op">=</span> RowDescriptor<span class="op">::</span>fromTimeIndices<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>time_storage<span class="op">),</span> time_frame<span class="op">);</span></span>
+<span id="cb1-1303"><a href="#cb1-1303" aria-hidden="true" tabindex="-1"></a>    _dimensions <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>dims<span class="op">);</span></span>
+<span id="cb1-1304"><a href="#cb1-1304" aria-hidden="true" tabindex="-1"></a>    _storage <span class="op">=</span> makeStorage<span class="op">(</span>flat_data<span class="op">,</span> <span class="op">{</span>n_rows<span class="op">,</span> new_cols<span class="op">});</span></span>
+<span id="cb1-1305"><a href="#cb1-1305" aria-hidden="true" tabindex="-1"></a>    _time_frame <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>time_frame<span class="op">);</span></span>
 <span id="cb1-1306"><a href="#cb1-1306" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-1307"><a href="#cb1-1307" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setColumnNames<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> names<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-1308"><a href="#cb1-1308" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>names<span class="op">));</span></span>
-<span id="cb1-1309"><a href="#cb1-1309" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-1307"><a href="#cb1-1307" aria-hidden="true" tabindex="-1"></a>    <span class="op">++</span>_version<span class="op">;</span></span>
+<span id="cb1-1308"><a href="#cb1-1308" aria-hidden="true" tabindex="-1"></a>    notifyObservers<span class="op">();</span></span>
+<span id="cb1-1309"><a href="#cb1-1309" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1310"><a href="#cb1-1310" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1311"><a href="#cb1-1311" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1312"><a href="#cb1-1312" aria-hidden="true" tabindex="-1"></a><span class="co">// Storage Access</span></span>
+<span id="cb1-1313"><a href="#cb1-1313" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1314"><a href="#cb1-1314" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1315"><a href="#cb1-1315" aria-hidden="true" tabindex="-1"></a>TensorStorageWrapper <span class="at">const</span> <span class="op">&amp;</span> TensorData<span class="op">::</span>storage<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb1-1316"><a href="#cb1-1316" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _storage<span class="op">;</span></span>
+<span id="cb1-1317"><a href="#cb1-1317" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1318"><a href="#cb1-1318" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1319"><a href="#cb1-1319" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TensorData<span class="op">::</span>isContiguous<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb1-1320"><a href="#cb1-1320" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>_storage<span class="op">.</span>isValid<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb1-1321"><a href="#cb1-1321" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb1-1322"><a href="#cb1-1322" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-1323"><a href="#cb1-1323" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _storage<span class="op">.</span>isContiguous<span class="op">();</span></span>
+<span id="cb1-1324"><a href="#cb1-1324" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1325"><a href="#cb1-1325" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1326"><a href="#cb1-1326" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> TensorData<span class="op">::</span>isEmpty<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb1-1327"><a href="#cb1-1327" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="op">!</span>_storage<span class="op">.</span>isValid<span class="op">();</span></span>
+<span id="cb1-1328"><a href="#cb1-1328" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1329"><a href="#cb1-1329" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1330"><a href="#cb1-1330" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1331"><a href="#cb1-1331" aria-hidden="true" tabindex="-1"></a><span class="co">// TimeFrame</span></span>
+<span id="cb1-1332"><a href="#cb1-1332" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1333"><a href="#cb1-1333" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1334"><a href="#cb1-1334" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setTimeFrame<span class="op">(</span><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> tf<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1335"><a href="#cb1-1335" aria-hidden="true" tabindex="-1"></a>    _time_frame <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>tf<span class="op">);</span></span>
+<span id="cb1-1336"><a href="#cb1-1336" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1337"><a href="#cb1-1337" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1338"><a href="#cb1-1338" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>TimeFrame<span class="op">&gt;</span> TensorData<span class="op">::</span>getTimeFrame<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb1-1339"><a href="#cb1-1339" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _time_frame<span class="op">;</span></span>
+<span id="cb1-1340"><a href="#cb1-1340" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-1341"><a href="#cb1-1341" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1342"><a href="#cb1-1342" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1343"><a href="#cb1-1343" aria-hidden="true" tabindex="-1"></a><span class="co">// Column Names Mutation</span></span>
+<span id="cb1-1344"><a href="#cb1-1344" aria-hidden="true" tabindex="-1"></a><span class="co">// =============================================================================</span></span>
+<span id="cb1-1345"><a href="#cb1-1345" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-1346"><a href="#cb1-1346" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> TensorData<span class="op">::</span>setColumnNames<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> names<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-1347"><a href="#cb1-1347" aria-hidden="true" tabindex="-1"></a>    _dimensions<span class="op">.</span>setColumnNames<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>names<span class="op">));</span></span>
+<span id="cb1-1348"><a href="#cb1-1348" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:20 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:30 +0000</p>
 
 
 </section>

@@ -1106,7 +1106,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/SharedMmapBlockCache_8hpp.html#file-sharedmmapblockcache.hpp">hpp</a></strong> <br>Shared block-cached memory-mapped file for multi-channel binary data.</li>
 <li><strong>file <a href="../api_generated/Files/TensorColumnAnalogStorage_8hpp.html#file-tensorcolumnanalogstorage.hpp">hpp</a></strong> <br>Zero-copy analog storage backend referencing a <a href="../api_generated/Classes/classTensorData.html">TensorData</a> column.</li>
 <li><strong>file <a href="../api_generated/Files/VectorAnalogDataStorage_8hpp.html#file-vectoranalogdatastorage.hpp">hpp</a></strong> <br>Contiguous in-memory analog data storage backend.</li>
-<li><strong>file <a href="../api_generated/Files/ViewAnalogDataStorage_8hpp.html#file-viewanalogdatastorage.hpp">hpp</a></strong> <br>View-based analog data storage that references vector storage.</li>
+<li><strong>file <a href="../api_generated/Files/ViewAnalogDataStorage_8hpp.html#file-viewanalogdatastorage.hpp">hpp</a></strong> <br>Zero-copy view-based analog data storage over any contiguous float backend.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_9eac4d10d8608326d1736f5ac7b342e5.html#dir-src/dataobjects/analogtimeseries/utils">src/DataObjects/AnalogTimeSeries/utils</a></strong>
 <ul>
@@ -1141,7 +1141,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/DigitalEventStorage_8hpp.html#file-digitaleventstorage.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/DigitalEventStorageBase_8hpp.html#file-digitaleventstoragebase.hpp">hpp</a></strong> <br>CRTP base for digital event storage backends.</li>
 <li><strong>file <a href="../api_generated/Files/DigitalEventStorageCache_8hpp.html#file-digitaleventstoragecache.hpp">hpp</a></strong> <br>Cache and enum types for digital event storage backends.</li>
-<li><strong>file <a href="../api_generated/Files/DigitalIntervalStorage_8cpp.html#file-digitalintervalstorage.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/DigitalIntervalStorage_8cpp.html#file-digitalintervalstorage.cpp">cpp</a></strong> <br>Implementation helpers for digital interval storage wrapper and backends.</li>
 <li><strong>file <a href="../api_generated/Files/DigitalIntervalStorage_8hpp.html#file-digitalintervalstorage.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/DigitalIntervalStorageBase_8hpp.html#file-digitalintervalstoragebase.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/DigitalIntervalStorageCache_8hpp.html#file-digitalintervalstoragecache.hpp">hpp</a></strong></li>
@@ -1155,7 +1155,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/RelativeOwningDigitalEventStorage_8hpp.html#file-relativeowningdigitaleventstorage.hpp">hpp</a></strong> <br>Immutable owning digital event storage for relative <a href="../api_generated/Classes/classClockTicks.html">ClockTicks</a>.</li>
 <li><strong>file <a href="../api_generated/Files/ViewDigitalEventStorage_8cpp.html#file-viewdigitaleventstorage.cpp">cpp</a></strong> <br>Implementation of view-based digital event storage backend.</li>
 <li><strong>file <a href="../api_generated/Files/ViewDigitalEventStorage_8hpp.html#file-viewdigitaleventstorage.hpp">hpp</a></strong> <br>View-based digital event storage backend.</li>
-<li><strong>file <a href="../api_generated/Files/ViewDigitalIntervalStorage_8cpp.html#file-viewdigitalintervalstorage.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/ViewDigitalIntervalStorage_8cpp.html#file-viewdigitalintervalstorage.cpp">cpp</a></strong> <br>Implementation of view-based digital interval storage backend.</li>
 <li><strong>file <a href="../api_generated/Files/ViewDigitalIntervalStorage_8hpp.html#file-viewdigitalintervalstorage.hpp">hpp</a></strong></li>
 </ul></li>
 </ul></li>
@@ -4079,7 +4079,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/tableview__design__doc_8md.html#file-tableview-design-doc.md">tableview_design_doc.md</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:23 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:33 +0000</p>
 
 
 </section>

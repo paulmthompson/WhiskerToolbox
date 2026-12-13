@@ -402,10 +402,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-islazy" id="toc-function-islazy" class="nav-link" data-scroll-target="#function-islazy">function isLazy</a></li>
   <li><a href="#function-storesrelativetimes" id="toc-function-storesrelativetimes" class="nav-link" data-scroll-target="#function-storesrelativetimes">function storesRelativeTimes</a></li>
   <li><a href="#function-getstoragetype" id="toc-function-getstoragetype" class="nav-link" data-scroll-target="#function-getstoragetype">function getStorageType</a></li>
+  <li><a href="#function-version" id="toc-function-version" class="nav-link" data-scroll-target="#function-version">function version</a></li>
   <li><a href="#function-materialize" id="toc-function-materialize" class="nav-link" data-scroll-target="#function-materialize">function materialize</a></li>
   <li><a href="#function-createfromrelativeclockticks" id="toc-function-createfromrelativeclockticks" class="nav-link" data-scroll-target="#function-createfromrelativeclockticks">function createFromRelativeClockTicks</a></li>
   <li><a href="#function-createview" id="toc-function-createview" class="nav-link" data-scroll-target="#function-createview">function createView</a></li>
   <li><a href="#function-createview-1" id="toc-function-createview-1" class="nav-link" data-scroll-target="#function-createview-1">function createView</a></li>
+  <li><a href="#function-createfullview" id="toc-function-createfullview" class="nav-link" data-scroll-target="#function-createfullview">function createFullView</a></li>
   <li><a href="#function-createfromview" id="toc-function-createfromview" class="nav-link" data-scroll-target="#function-createfromview">function createFromView</a></li>
   </ul></li>
   </ul></li>
@@ -568,20 +570,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-getstoragetype">getStorageType</a></strong>() const<br>Get the underlying storage type.</td>
 </tr>
 <tr class="even">
+<td>uint64_t</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-version">version</a></strong>() const<br>Monotonically increasing revision counter incremented on every mutation of this series.</td>
+</tr>
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-materialize">materialize</a></strong>() const<br>Materialize a lazy or view series into owning storage.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createfromrelativeclockticks">createFromRelativeClockTicks</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/classClockTicks.html">ClockTicks</a> &gt; events, std::vector&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; entity_ids ={})<br>Create a series with immutable relative <a href="">ClockTicks</a> storage.</td>
 </tr>
-<tr class="even">
-<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end)<br>Create a view-based series filtering by time range.</td>
-</tr>
 <tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, std::unordered_set&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; const &amp; entity_ids)<br>Create a view-based series filtering by EntityIds.</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end)<br>Create a zero-copy CoW snapshot view filtering by time range [start, end] inclusive.</td>
+</tr>
+<tr class="even">
+<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, std::unordered_set&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; const &amp; entity_ids)<br>Create a zero-copy CoW snapshot view filtering by EntityIds.</td>
+</tr>
+<tr class="odd">
+<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createfullview">createFullView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source)<br>Create an O(1) immutable CoW snapshot covering all events in <code>source</code>.</td>
 </tr>
 <tr class="even">
 <td>template &lt;typename ViewType &gt; <br>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
@@ -1030,19 +1040,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> DigitalEventStorageType getStorageType<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the underlying storage type.</p>
 </section>
+<section id="function-version" class="level3">
+<h3 class="anchored" data-anchor-id="function-version">function version</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">uint64_t</span> version<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Monotonically increasing revision counter incremented on every mutation of this series.</p>
+<p><strong>Note</strong>: Starts at 0. Unchanged by no-op mutations (e.g., adding a duplicate event, removing a non-existent event, or deleting/moving zero matching EntityIds). Views do not inherit a live version link; compare against a cached version to detect staleness in O(1).</p>
+</section>
 <section id="function-materialize" class="level3">
 <h3 class="anchored" data-anchor-id="function-materialize">function materialize</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Materialize a lazy or view series into owning storage.</p>
 <p><strong>Return</strong>: New series with owning storage containing all events</p>
 <p>Copies all events from the current storage into a new series with owning storage. Useful when lazy evaluation is no longer desirable.</p>
 </section>
 <section id="function-createfromrelativeclockticks" class="level3">
 <h3 class="anchored" data-anchor-id="function-createfromrelativeclockticks">function createFromRelativeClockTicks</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createFromRelativeClockTicks<span class="op">(</span></span>
-<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> ClockTicks <span class="op">&gt;</span> events<span class="op">,</span></span>
-<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> entity_ids <span class="op">={}</span></span>
-<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createFromRelativeClockTicks<span class="op">(</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> ClockTicks <span class="op">&gt;</span> events<span class="op">,</span></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> entity_ids <span class="op">={}</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create a series with immutable relative <a href="">ClockTicks</a> storage.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1054,19 +1070,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-createview" class="level3">
 <h3 class="anchored" data-anchor-id="function-createview">function createView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Create a view-based series filtering by time range.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create a zero-copy CoW snapshot view filtering by time range [start, end] inclusive.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>source</strong> Source series to create view from</li>
-<li><strong>start</strong> Start time (inclusive)</li>
-<li><strong>end</strong> End time (inclusive)</li>
+<li><strong>source</strong> Source series to create view from (owning, view, or lazy).</li>
+<li><strong>start</strong> Start time (inclusive).</li>
+<li><strong>end</strong> End time (inclusive).</li>
 </ul>
-<p><strong>Return</strong>: New series backed by view storage</p>
+<p><strong>Return</strong>: New read-only series backed by view storage.</p>
+<p><strong>Note</strong>:</p>
+<ul>
+<li>Views register zero <a href="../../api_generated/Classes/classObserverData.html">ObserverData</a> callbacks; widgets observe <code>source</code> once and re-create views (or check <a href="../../api_generated/Classes/classDigitalEventSeries.html#function-version">version()</a>) when notified.</li>
+<li>Thread-safety: once <a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView()</a> returns, the returned view may be read on another thread concurrently with later mutations on <code>source</code>. Calling <a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView()</a> concurrently with a mutation on the same <code>source</code> is undefined behavior.</li>
+</ul>
+<p><strong>Postcondition</strong>:</p>
+<ul>
+<li>The returned view observes an immutable snapshot of <code>source</code> at creation time. Subsequent mutations to <code>source</code> detach via Copy-on-Write and never alter, shift, or invalidate live views.</li>
+<li>If <code>source</code> is already a view, the result strictly intersects with <code>source's</code> active subset and flattens to depth 1 (O(1) for contiguous range views).</li>
+</ul>
 <p><strong>Par</strong>:</p>
 <ul>
 <li>Performance Role</li>
@@ -1082,26 +1108,51 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-createview-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-createview-1">function createView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entity_ids</span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Create a view-based series filtering by EntityIds.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entity_ids</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create a zero-copy CoW snapshot view filtering by EntityIds.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>source</strong> Source series to create view from</li>
-<li><strong>entity_ids</strong> Set of EntityIds to include</li>
+<li><strong>source</strong> Source series to create view from (owning, view, or lazy).</li>
+<li><strong>entity_ids</strong> Set of EntityIds to include.</li>
 </ul>
-<p><strong>Return</strong>: New series backed by view storage</p>
+<p><strong>Return</strong>: New read-only series backed by view storage.</p>
+<p><strong>Note</strong>: Thread-safety: same handoff guarantee as the time-range <a href="../../api_generated/Classes/classDigitalEventSeries.html#function-createview">createView()</a> overload.</p>
+<p><strong>Postcondition</strong>:</p>
+<ul>
+<li>The returned view observes an immutable snapshot of <code>source</code> at creation time. Subsequent mutations to <code>source</code> detach via Copy-on-Write and never alter or invalidate live views.</li>
+<li>If <code>source</code> is already a view, the result strictly intersects with <code>source's</code> active subset and flattens to depth 1.</li>
+</ul>
+</section>
+<section id="function-createfullview" class="level3">
+<h3 class="anchored" data-anchor-id="function-createfullview">function createFullView</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> createFullView<span class="op">(</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create an O(1) immutable CoW snapshot covering all events in <code>source</code>.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>source</strong> Source series to snapshot.</li>
+</ul>
+<p><strong>Return</strong>: Immutable CoW snapshot containing the same events, EntityIds, and <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> as <code>source</code>.</p>
+<p><strong>Postcondition</strong>: Subsequent mutations on <code>source</code> never modify, shift, or invalidate the returned snapshot.</p>
+<ul>
+<li>If <code>source</code> is null, returns nullptr.</li>
+<li>If <code>source</code> is already a view, returns <code>source</code> directly (O(1), 0 allocations).</li>
+<li>If <code>source</code> is owning, wraps its shared storage in a full-range contiguous view (~200 B, 0 copies).</li>
+<li>If <code>source</code> is lazy or relative, materializes an independent snapshot preserving <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> and EntityIds.</li>
+</ul>
 </section>
 <section id="function-createfromview" class="level3">
 <h3 class="anchored" data-anchor-id="function-createfromview">function createFromView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ViewType <span class="op">&gt;</span></span>
-<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createFromView<span class="op">(</span></span>
-<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    ViewType view<span class="op">,</span></span>
-<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> num_elements<span class="op">,</span></span>
-<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeFrame <span class="op">&gt;</span> time_frame <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ViewType <span class="op">&gt;</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="op">&gt;</span> createFromView<span class="op">(</span></span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>    ViewType view<span class="op">,</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> num_elements<span class="op">,</span></span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeFrame <span class="op">&gt;</span> time_frame <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create a lazy-evaluated series from a transform view.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1115,7 +1166,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: New series backed by lazy storage</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:28 +0000</p>
 
 
 </section>

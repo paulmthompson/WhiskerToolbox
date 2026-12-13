@@ -459,7 +459,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::span&lt; float const &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classMemoryMappedAnalogDataStorage.html#function-getspanrangeimpl">getSpanRangeImpl</a></strong>(std::size_t , std::size_t ) const</td>
+<td><strong><a href="../../api_generated/Classes/classMemoryMappedAnalogDataStorage.html#function-getspanrangeimpl">getSpanRangeImpl</a></strong>(std::size_t start, std::size_t end) const</td>
 </tr>
 <tr class="odd">
 <td>bool</td>
@@ -624,8 +624,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-getspanrangeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getspanrangeimpl">function getSpanRangeImpl</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getSpanRangeImpl<span class="op">(</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t <span class="op">,</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t </span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t start<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t end</span>
 <span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-iscontiguousimpl" class="level3">
@@ -645,7 +645,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> MmapStorageConfig <span class="at">const</span> <span class="op">&amp;</span> getConfig<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get configuration used for this storage.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

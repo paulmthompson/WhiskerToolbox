@@ -400,6 +400,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-trygetmutableas" id="toc-function-trygetmutableas" class="nav-link" data-scroll-target="#function-trygetmutableas">function tryGetMutableAs</a></li>
   <li><a href="#function-getaschecked" id="toc-function-getaschecked" class="nav-link" data-scroll-target="#function-getaschecked">function getAsChecked</a></li>
   <li><a href="#function-getmutableaschecked" id="toc-function-getmutableaschecked" class="nav-link" data-scroll-target="#function-getmutableaschecked">function getMutableAsChecked</a></li>
+  <li><a href="#function-isshared" id="toc-function-isshared" class="nav-link" data-scroll-target="#function-isshared">function isShared</a></li>
+  <li><a href="#function-detachifshared" id="toc-function-detachifshared" class="nav-link" data-scroll-target="#function-detachifshared">function detachIfShared</a></li>
   <li><a href="#function-sharedstorage" id="toc-function-sharedstorage" class="nav-link" data-scroll-target="#function-sharedstorage">function sharedStorage</a></li>
   <li><a href="#function-trygetas-1" id="toc-function-trygetas-1" class="nav-link" data-scroll-target="#function-trygetas-1">function tryGetAs</a></li>
   <li><a href="#function-getaschecked-1" id="toc-function-getaschecked-1" class="nav-link" data-scroll-target="#function-getaschecked-1">function getAsChecked</a></li>
@@ -528,6 +530,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>template &lt;typename T &gt; <br>T *</td>
 <td><strong><a href="../../api_generated/Classes/classTensorStorageWrapper.html#function-getmutableaschecked">getMutableAsChecked</a></strong>(<a href="../../api_generated/Files/TensorStorageBase_8hpp.html#enum-tensorstoragetype">TensorStorageType</a> expected_type) const<br>Mutable version of getAsChecked.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classTensorStorageWrapper.html#function-isshared">isShared</a></strong>() const<br>Check whether the underlying storage is shared with any view or wrapper copy.</td>
+</tr>
+<tr class="odd">
+<td>template &lt;typename T &gt; <br>T *</td>
+<td><strong><a href="../../api_generated/Classes/classTensorStorageWrapper.html#function-detachifshared">detachIfShared</a></strong>()<br>Copy-on-Write detach for concrete storage type T when shared.</td>
 </tr>
 <tr class="even">
 <td>std::shared_ptr&lt; void const &gt;</td>
@@ -767,17 +777,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Mutable version of getAsChecked.</p>
 </section>
+<section id="function-isshared" class="level3">
+<h3 class="anchored" data-anchor-id="function-isshared">function isShared</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isShared<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether the underlying storage is shared with any view or wrapper copy.</p>
+</section>
+<section id="function-detachifshared" class="level3">
+<h3 class="anchored" data-anchor-id="function-detachifshared">function detachIfShared</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>T <span class="op">*</span> detachIfShared<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Copy-on-Write detach for concrete storage type T when shared.</p>
+<p><strong>Template Parameters</strong>:</p>
+<ul>
+<li><strong>T</strong> Copy-constructible concrete storage type (e.g., <a href="../../api_generated/Classes/classArmadilloTensorStorage.html">ArmadilloTensorStorage</a>, <a href="../../api_generated/Classes/classDenseTensorStorage.html">DenseTensorStorage</a>).</li>
+</ul>
+<p><strong>Return</strong>: Mutable pointer to exclusive <code>T</code>, or nullptr if backend does not match <code>T</code>.</p>
+<p><strong>Postcondition</strong>: If non-null is returned, <code>!isShared()</code> (<code>_impl.use_count() == 1</code>).</p>
+<p>If this wrapper holds <code>StorageModel&lt;T&gt;</code> and <code>_impl.use_count() &gt; 1</code>, clones <code>T</code> into a fresh exclusive <code>StorageModel&lt;T&gt;</code> so live views/copies observe an immutable snapshot. Returns nullptr if the wrapper is empty or holds a different backend type.</p>
+</section>
 <section id="function-sharedstorage" class="level3">
 <h3 class="anchored" data-anchor-id="function-sharedstorage">function sharedStorage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> <span class="dt">void</span> <span class="at">const</span> <span class="op">&gt;</span> sharedStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> <span class="dt">void</span> <span class="at">const</span> <span class="op">&gt;</span> sharedStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a shared_ptr to the internal concept (for ViewTensorStorage).</p>
 <p><strong>Return</strong>: shared_ptr to the internal StorageConcept (may be null)</p>
 <p>ViewTensorStorage needs to share ownership of the source storage to prevent dangling references. This method exposes the internal shared_ptr for that purpose.</p>
 </section>
 <section id="function-trygetas-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetas-1">function tryGetAs</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>T <span class="at">const</span> <span class="op">*</span> tryGetAs<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>T <span class="at">const</span> <span class="op">*</span> tryGetAs<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Template Parameters</strong>:</p>
 <ul>
 <li><strong>T</strong> The concrete storage type to cast to</li>
@@ -785,17 +813,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: Pointer to the concrete storage, or nullptr if wrong type</p>
 <p>Uses dynamic_cast to test whether the erased storage is of type T. Returns a const pointer to the concrete storage, or nullptr if the backend is a different type.</p>
 <p>Usage:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span><span class="op">*</span> arma <span class="op">=</span> wrapper<span class="op">.</span>tryGetAs<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fmat <span class="at">const</span><span class="op">&amp;</span> m <span class="op">=</span> arma<span class="op">-&gt;</span>matrix<span class="op">();</span></span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// zero-copy Armadillo access</span></span>
-<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span><span class="kw">auto</span><span class="op">*</span> arma <span class="op">=</span> wrapper<span class="op">.</span>tryGetAs<span class="op">&lt;</span>ArmadilloTensorStorage<span class="op">&gt;())</span> <span class="op">{</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    arma<span class="op">::</span>fmat <span class="at">const</span><span class="op">&amp;</span> m <span class="op">=</span> arma<span class="op">-&gt;</span>matrix<span class="op">();</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    <span class="co">// zero-copy Armadillo access</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-getaschecked-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-getaschecked-1">function getAsChecked</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>T <span class="at">const</span> <span class="op">*</span> getAsChecked<span class="op">(</span></span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>    TensorStorageType <span class="dt">expected_type</span></span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> T <span class="op">&gt;</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>T <span class="at">const</span> <span class="op">*</span> getAsChecked<span class="op">(</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>    TensorStorageType <span class="dt">expected_type</span></span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>expected_type</strong> The <a href="../../api_generated/Files/TensorStorageBase_8hpp.html#enum-tensorstoragetype">TensorStorageType</a> enum value corresponding to T</li>
@@ -808,7 +836,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Precondition</strong>: <code>expected_type</code> must be the correct <a href="../../api_generated/Files/TensorStorageBase_8hpp.html#enum-tensorstoragetype">TensorStorageType</a> for T. Passing the wrong enum is undefined behavior.</p>
 <p>When <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> (a static library) is absorbed into DataManagerIO (a shared library with hidden visibility), <code>dynamic_cast</code> fails across library boundaries because each module gets its own typeinfo for <code>StorageModel&lt;T&gt;</code>. This method works around that by checking the <code>[TensorStorageType](/api_generated/Files/TensorStorageBase_8hpp.md#enum-tensorstoragetype)</code> enum (which is value-based and works correctly across boundaries), then using <code>static_cast</code>.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:26 +0000</p>
 
 
 </section>

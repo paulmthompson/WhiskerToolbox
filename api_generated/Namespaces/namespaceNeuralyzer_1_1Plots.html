@@ -809,11 +809,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Plots.html#function-createfilteredeventseries">createFilteredEventSeries</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, std::vector&lt; size_t &gt; const &amp; kept_indices)<br>Create a filtered copy of a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a>.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Plots.html#function-createfilteredeventseries">createFilteredEventSeries</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt; const &amp; source, std::vector&lt; size_t &gt; const &amp; kept_indices)<br>Create a filtered view/snapshot of a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> preserving real EntityIds.</td>
 </tr>
 <tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Plots.html#function-createfilteredintervalseries">createFilteredIntervalSeries</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> const &gt; const &amp; source, std::vector&lt; size_t &gt; const &amp; kept_indices)<br>Create a filtered copy of a <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a>.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Plots.html#function-createfilteredintervalseries">createFilteredIntervalSeries</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> const &gt; const &amp; source, std::vector&lt; size_t &gt; const &amp; kept_indices)<br>Create a filtered view/snapshot of a <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> preserving real EntityIds.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a></td>
@@ -1747,15 +1747,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
 <span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> kept_indices</span>
 <span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Create a filtered copy of a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a>.</p>
+<p>Create a filtered view/snapshot of a <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> preserving real EntityIds.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>source</strong> Source event series.</li>
 <li><strong>kept_indices</strong> Indices in source view order to keep.</li>
 </ul>
-<p><strong>Return</strong>: Owning event series with the same <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> as source.</p>
+<p><strong>Return</strong>: Event series with the same <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> and preserved EntityIds.</p>
 <p><strong>Precondition</strong>: source must be non-null and kept_indices must be sorted ascending.</p>
-<p><strong>Postcondition</strong>: Output row order follows kept_indices.</p>
+<p><strong>Postcondition</strong>: Output row order and EntityIds match <code>kept_indices</code> in <code>source</code>.</p>
+<p>When all kept events carry unique non-zero EntityIds, returns a zero-copy CoW view referencing <code>source</code> via <code>DigitalEventSeries::createView(source, kept_ids)</code>. Otherwise (e.g., unregistered test series with sentinel <a href="../../api_generated/Classes/structEntityId.html">EntityId(0)</a>), builds an owning snapshot preserving every event’s stored <a href="../../api_generated/Classes/structEntityId.html">EntityId</a>.</p>
 </section>
 <section id="function-createfilteredintervalseries" class="level3">
 <h3 class="anchored" data-anchor-id="function-createfilteredintervalseries">function createFilteredIntervalSeries</h3>
@@ -1763,15 +1764,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
 <span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> kept_indices</span>
 <span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Create a filtered copy of a <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a>.</p>
+<p>Create a filtered view/snapshot of a <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> preserving real EntityIds.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>source</strong> Source interval series.</li>
 <li><strong>kept_indices</strong> Indices in source view order to keep.</li>
 </ul>
-<p><strong>Return</strong>: Owning interval series with the same <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> as source.</p>
+<p><strong>Return</strong>: <a href="../../api_generated/Files/interval__data_8hpp.html#using-interval">Interval</a> series with the same <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> and preserved EntityIds.</p>
 <p><strong>Precondition</strong>: source must be non-null and kept_indices must be sorted ascending.</p>
 <p><strong>Postcondition</strong>: Output row order follows kept_indices.</p>
+<p>When all kept intervals carry unique non-zero EntityIds, returns a zero-copy CoW view referencing <code>source</code> via <code>DigitalIntervalSeries::createView(source, kept_ids)</code>. Otherwise falls back to an owning copy of the kept intervals.</p>
 </section>
 <section id="function-physicalwindowtointerval" class="level3">
 <h3 class="anchored" data-anchor-id="function-physicalwindowtointerval">function physicalWindowToInterval</h3>
@@ -2355,7 +2357,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb77"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> MIN_ADAPTIVE_VISIBLE_RANGE_SCALE <span class="op">=</span> <span class="fl">0.01</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Minimum visible-range scale factor in a single wheel event (prevents runaway zoom).</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:19 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:28 +0000</p>
 
 
 </section>

@@ -386,6 +386,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-gettimestorage" id="toc-function-gettimestorage" class="nav-link" data-scroll-target="#function-gettimestorage">function getTimeStorage</a></li>
   <li><a href="#function-settimeframe" id="toc-function-settimeframe" class="nav-link" data-scroll-target="#function-settimeframe">function setTimeFrame</a></li>
   <li><a href="#function-gettimeframe" id="toc-function-gettimeframe" class="nav-link" data-scroll-target="#function-gettimeframe">function getTimeFrame</a></li>
+  <li><a href="#function-version" id="toc-function-version" class="nav-link" data-scroll-target="#function-version">function version</a></li>
   <li><a href="#function-elements" id="toc-function-elements" class="nav-link" data-scroll-target="#function-elements">function elements</a></li>
   <li><a href="#function-elementsview" id="toc-function-elementsview" class="nav-link" data-scroll-target="#function-elementsview">function elementsView</a></li>
   <li><a href="#function-getattime" id="toc-function-getattime" class="nav-link" data-scroll-target="#function-getattime">function getAtTime</a></li>
@@ -551,34 +552,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-gettimeframe">getTimeFrame</a></strong>() const<br>Get the time frame.</td>
 </tr>
 <tr class="even">
+<td>uint64_t</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-version">version</a></strong>() const<br>Monotonically increasing revision counter incremented on every mutation of this series.</td>
+</tr>
+<tr class="odd">
 <td>auto</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-elements">elements</a></strong>() const<br>Get a view of (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, float) pairs.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>auto</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-elementsview">elementsView</a></strong>() const<br>Get a view of <a href="">TimeValuePoint</a> objects (concept-compliant).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::optional&lt; float &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-getattime">getAtTime</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const<br>Get value at specific time.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-materialize">materialize</a></strong>() const</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-creatememorymapped">createMemoryMapped</a></strong>(<a href="../../api_generated/Classes/structMmapStorageConfig.html">MmapStorageConfig</a> config, std::vector&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> &gt; time_vector)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>template &lt;std::ranges::random_access_range ViewType&gt; <br>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-createfromview">createFromView</a></strong>(ViewType view, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeIndexStorage.html">TimeIndexStorage</a> &gt; time_storage)<br>Create <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a lazy view.</td>
 </tr>
-<tr class="even">
-<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> const &gt; const &amp; source, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start_time, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end_time)</td>
-</tr>
 <tr class="odd">
+<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-createview">createView</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> const &gt; const &amp; source, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start_time, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end_time)<br>Create a snapshot view of an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> within a time range [start_time, end_time].</td>
+</tr>
+<tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-createfromstorage">createFromStorage</a></strong>(<a href="../../api_generated/Classes/classAnalogDataStorageWrapper.html">AnalogDataStorageWrapper</a> storage, std::shared_ptr&lt; <a href="../../api_generated/Classes/classTimeIndexStorage.html">TimeIndexStorage</a> &gt; time_storage)<br>Create an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a custom storage backend.</td>
 </tr>
@@ -747,7 +752,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-getallsamples">getAllSamples()</a> for time-value pair iteration that works with any storage</li>
 </ul>
 <p><strong>Return</strong>: std::span<float const=""> view over the analog data values, or empty span if not contiguous</float></p>
-<p><strong>Note</strong>: For contiguous storage (vector), this provides zero-copy access. For non-contiguous storage, use <a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-getallsamples">getAllSamples()</a> iterator instead.</p>
+<p><strong>Note</strong>: For contiguous storage (vector, view, tensor column, or aligned single-channel Float32 memory-mapped storage), this provides zero-copy access. For non-contiguous storage, use <a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-getallsamples">getAllSamples()</a> iterator instead.</p>
 <p><strong>Par</strong>:</p>
 <ul>
 <li>Performance Role</li>
@@ -776,6 +781,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>Returns an empty span if no data points fall within the specified range</li>
 <li>The span is valid as long as the <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> object exists and is not modified</li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>AnalogTimeSeries::range_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 <p>This function returns a std::span over the data array for all points where <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> &gt;= start_time and <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> &lt;= end_time. The span provides a zero-copy view into the underlying data.</p>
 <p>If the exact start_time or end_time don’t exist in the series, it finds the closest available times:</p>
 <ul>
@@ -949,9 +961,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Get the time frame.</p>
 <p><strong>Return</strong>: std::shared_ptr<timeframe> The time frame</timeframe></p>
 </section>
+<section id="function-version" class="level3">
+<h3 class="anchored" data-anchor-id="function-version">function version</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">uint64_t</span> version<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Monotonically increasing revision counter incremented on every mutation of this series.</p>
+<p><strong>Note</strong>: Starts at 0 on newly constructed series. Views do not inherit a live version link; compare against a cached version to detect staleness in O(1).</p>
+</section>
 <section id="function-elements" class="level3">
 <h3 class="anchored" data-anchor-id="function-elements">function elements</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> elements<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> elements<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a view of (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, float) pairs.</p>
 <p><strong>See</strong>: <a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-elementsview">elementsView()</a> for concept-compliant iteration with <a href="../../api_generated/Classes/structAnalogTimeSeries_1_1TimeValuePoint.html">TimeValuePoint</a></p>
 <p><strong>Return</strong>: A lazy range view of (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, float) pairs</p>
@@ -960,7 +978,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-elementsview" class="level3">
 <h3 class="anchored" data-anchor-id="function-elementsview">function elementsView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> elementsView<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> elementsView<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get a view of <a href="">TimeValuePoint</a> objects (concept-compliant).</p>
 <p><strong>See</strong>:</p>
 <ul>
@@ -973,9 +991,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-getattime" class="level3">
 <h3 class="anchored" data-anchor-id="function-getattime">function getAtTime</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> getAtTime<span class="op">(</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">float</span> <span class="op">&gt;</span> getAtTime<span class="op">(</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get value at specific time.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -985,22 +1003,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-materialize" class="level3">
 <h3 class="anchored" data-anchor-id="function-materialize">function materialize</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-creatememorymapped" class="level3">
 <h3 class="anchored" data-anchor-id="function-creatememorymapped">function createMemoryMapped</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createMemoryMapped<span class="op">(</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    MmapStorageConfig config<span class="op">,</span></span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TimeFrameIndex <span class="op">&gt;</span> time_vector</span>
-<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createMemoryMapped<span class="op">(</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    MmapStorageConfig config<span class="op">,</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TimeFrameIndex <span class="op">&gt;</span> time_vector</span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-createfromview" class="level3">
 <h3 class="anchored" data-anchor-id="function-createfromview">function createFromView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="bu">std::</span>ranges::random_access_range ViewType<span class="op">&gt;</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createFromView<span class="op">(</span></span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    ViewType view<span class="op">,</span></span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeIndexStorage <span class="op">&gt;</span> time_storage</span>
-<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="bu">std::</span>ranges::random_access_range ViewType<span class="op">&gt;</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createFromView<span class="op">(</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>    ViewType view<span class="op">,</span></span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeIndexStorage <span class="op">&gt;</span> time_storage</span>
+<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a lazy view.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1028,39 +1046,72 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Creates an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> that computes values on-demand from a ranges view. The view must be a random-access range that yields elements compatible with (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, float) pairs or <a href="../../api_generated/Classes/structAnalogTimeSeries_1_1TimeValuePoint.html">TimeValuePoint</a>. No intermediate data is materialized - values are computed when accessed.</p>
 <p>This enables efficient transform pipelines without intermediate allocations:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Z-score normalization without materializing intermediate results</span></span>
-<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> base_series <span class="op">=</span> <span class="op">;</span></span>
-<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> mean <span class="op">=;</span></span>
-<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> std <span class="op">=</span> <span class="op">;</span></span>
-<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb29-6"><a href="#cb29-6" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> normalized_view <span class="op">=</span> base_series<span class="op">-&gt;</span>view<span class="op">()</span></span>
-<span id="cb29-7"><a href="#cb29-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">|</span> <span class="bu">std::</span>views::transform<span class="op">([</span>mean<span class="op">,</span> std<span class="op">](</span><span class="kw">auto</span> tv<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb29-8"><a href="#cb29-8" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> z_score <span class="op">=</span> <span class="op">(</span>tv<span class="op">.</span>value<span class="op">()</span> <span class="op">-</span> mean<span class="op">)</span> <span class="op">/</span> std<span class="op">;</span></span>
-<span id="cb29-9"><a href="#cb29-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> AnalogTimeSeries<span class="op">::</span>TimeValuePoint<span class="op">{</span>tv<span class="op">.</span>time_frame_index<span class="op">,</span> z_score<span class="op">};</span></span>
-<span id="cb29-10"><a href="#cb29-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
-<span id="cb29-11"><a href="#cb29-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb29-12"><a href="#cb29-12" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> normalized_series <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromView<span class="op">(</span></span>
-<span id="cb29-13"><a href="#cb29-13" aria-hidden="true" tabindex="-1"></a>    normalized_view<span class="op">,</span> </span>
-<span id="cb29-14"><a href="#cb29-14" aria-hidden="true" tabindex="-1"></a>    base_series<span class="op">-&gt;</span>getTimeStorage<span class="op">()</span></span>
-<span id="cb29-15"><a href="#cb29-15" aria-hidden="true" tabindex="-1"></a><span class="op">);</span></span>
-<span id="cb29-16"><a href="#cb29-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb29-17"><a href="#cb29-17" aria-hidden="true" tabindex="-1"></a><span class="co">// Access computes z-score on-demand</span></span>
-<span id="cb29-18"><a href="#cb29-18" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> value <span class="op">=</span> normalized_series<span class="op">-&gt;</span>getAtTime<span class="op">(</span>TimeFrameIndex<span class="op">(</span><span class="dv">100</span><span class="op">)).</span>value<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Z-score normalization without materializing intermediate results</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> base_series <span class="op">=</span> <span class="op">;</span></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> mean <span class="op">=;</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> std <span class="op">=</span> <span class="op">;</span></span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> normalized_view <span class="op">=</span> base_series<span class="op">-&gt;</span>view<span class="op">()</span></span>
+<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">|</span> <span class="bu">std::</span>views::transform<span class="op">([</span>mean<span class="op">,</span> std<span class="op">](</span><span class="kw">auto</span> tv<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> z_score <span class="op">=</span> <span class="op">(</span>tv<span class="op">.</span>value<span class="op">()</span> <span class="op">-</span> mean<span class="op">)</span> <span class="op">/</span> std<span class="op">;</span></span>
+<span id="cb30-9"><a href="#cb30-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> AnalogTimeSeries<span class="op">::</span>TimeValuePoint<span class="op">{</span>tv<span class="op">.</span>time_frame_index<span class="op">,</span> z_score<span class="op">};</span></span>
+<span id="cb30-10"><a href="#cb30-10" aria-hidden="true" tabindex="-1"></a>    <span class="op">});</span></span>
+<span id="cb30-11"><a href="#cb30-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb30-12"><a href="#cb30-12" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> normalized_series <span class="op">=</span> AnalogTimeSeries<span class="op">::</span>createFromView<span class="op">(</span></span>
+<span id="cb30-13"><a href="#cb30-13" aria-hidden="true" tabindex="-1"></a>    normalized_view<span class="op">,</span> </span>
+<span id="cb30-14"><a href="#cb30-14" aria-hidden="true" tabindex="-1"></a>    base_series<span class="op">-&gt;</span>getTimeStorage<span class="op">()</span></span>
+<span id="cb30-15"><a href="#cb30-15" aria-hidden="true" tabindex="-1"></a><span class="op">);</span></span>
+<span id="cb30-16"><a href="#cb30-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb30-17"><a href="#cb30-17" aria-hidden="true" tabindex="-1"></a><span class="co">// Access computes z-score on-demand</span></span>
+<span id="cb30-18"><a href="#cb30-18" aria-hidden="true" tabindex="-1"></a><span class="dt">float</span> value <span class="op">=</span> normalized_series<span class="op">-&gt;</span>getAtTime<span class="op">(</span>TimeFrameIndex<span class="op">(</span><span class="dv">100</span><span class="op">)).</span>value<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-createview" class="level3">
 <h3 class="anchored" data-anchor-id="function-createview">function createView</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start_time<span class="op">,</span></span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end_time</span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createView<span class="op">(</span></span>
+<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span></span>
+<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start_time<span class="op">,</span></span>
+<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end_time</span>
+<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create a snapshot view of an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> within a time range [start_time, end_time].</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>source</strong> Source <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to create a view from.</li>
+<li><strong>start_time</strong> Start of the time range (inclusive).</li>
+<li><strong>end_time</strong> End of the time range (inclusive).</li>
+</ul>
+<p><strong>Return</strong>: std::shared_ptr<analogtimeseries> View into the requested range (empty if no samples match).</analogtimeseries></p>
+<p><strong>Note</strong>:</p>
+<ul>
+<li><a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> exposes no public data mutators after construction. Views register zero <a href="../../api_generated/Classes/classObserverData.html">ObserverData</a> callbacks.</li>
+<li>Thread-safety: once <a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-createview">createView()</a> returns, the returned view may be read concurrently on worker threads without synchronization against other readers of <code>source</code>.</li>
+</ul>
+<p><strong>Postcondition</strong>:</p>
+<ul>
+<li>The returned view keeps its backing storage alive via shared ownership and remains valid even if <code>source</code> is subsequently destroyed.</li>
+<li>Returned view storage is always contiguous (supports span access via <a href="../../api_generated/Classes/classAnalogTimeSeries.html#function-getanalogtimeseries">getAnalogTimeSeries()</a>).</li>
+<li>Dense time index storage is sliced in O(1); sparse time index storage copies only the time indices within <code>[start_time, end_time]</code>.</li>
+</ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>AnalogTimeSeries::zero_copy_view * Time Complexity Contract</p>
+<ol type="1">
+<li></li>
+</ol>
+<ul>
+<li>Allocation Contract</li>
+</ul>
+<p>max_bytes=4096</p>
+<p>For contiguous backends (<code>Vector</code>, <code>TensorColumn</code>, aligned single-channel <code>Float32``MemoryMapped</code> with identity scale/offset, and existing <code>View</code>), returns an O(1) zero-copy <code>[ViewAnalogDataStorage](/api_generated/Classes/classViewAnalogDataStorage.md)</code> sharing ownership of the underlying backing buffer. Nested views (view-of-a-view) flatten directly to depth 1 with the cumulative pointer offset.</p>
+<p>For non-contiguous backends (strided/scaled/converted <code>MemoryMapped</code>, <code>LazyView</code>), materializes only the requested <code>[start_time, end_time]</code> slice rather than the entire source series.</p>
 </section>
 <section id="function-createfromstorage" class="level3">
 <h3 class="anchored" data-anchor-id="function-createfromstorage">function createFromStorage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createFromStorage<span class="op">(</span></span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a>    AnalogDataStorageWrapper storage<span class="op">,</span></span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeIndexStorage <span class="op">&gt;</span> time_storage</span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> createFromStorage<span class="op">(</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    AnalogDataStorageWrapper storage<span class="op">,</span></span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeIndexStorage <span class="op">&gt;</span> time_storage</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a custom storage backend.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1075,7 +1126,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>General-purpose factory that accepts a type-erased storage wrapper and shared time index storage. Used by zero-copy backends (e.g., <a href="../../api_generated/Classes/classTensorColumnAnalogStorage.html">TensorColumnAnalogStorage</a>) that construct the wrapper externally and pass it in.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:28 +0000</p>
 
 
 </section>

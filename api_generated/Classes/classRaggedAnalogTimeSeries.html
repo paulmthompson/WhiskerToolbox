@@ -807,6 +807,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>time</strong> The time to query</li>
 </ul>
 <p><strong>Return</strong>: std::span<float const=""> view over the data, or empty span if no data exists</float></p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedAnalogTimeSeries::steady_query * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>zero</p>
 <p>Returns a span view over the float vector at the specified time. For lazy storage, this may return empty span; use <a href="../../api_generated/Classes/classRaggedAnalogTimeSeries.html#function-getvaluesattimevec">getValuesAtTimeVec()</a> instead.</p>
 </section>
 <section id="function-getdataattime-1" class="level3">
@@ -952,6 +959,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>data</strong> The vector of float values to append (will be copied)</li>
 <li><strong>notify</strong> Whether to notify observers after the operation</li>
 </ul>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>RaggedAnalogTimeSeries::monotonic_append * Time Complexity Contract</p>
+<p>NlgN * Allocation Contract</p>
+<p>linear_bytes</p>
 <p>If no data exists at the given time, creates a new entry.</p>
 </section>
 <section id="function-appendattime-1" class="level3">
@@ -1075,7 +1089,7 @@ inline auto time_slices() const</code></pre>
 <span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeFrame <span class="op">&gt;</span> time_frame</span>
 <span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

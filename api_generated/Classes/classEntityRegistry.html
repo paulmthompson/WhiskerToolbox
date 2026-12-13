@@ -366,6 +366,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-ensureid" id="toc-function-ensureid" class="nav-link" data-scroll-target="#function-ensureid">function ensureId</a></li>
   <li><a href="#function-get" id="toc-function-get" class="nav-link" data-scroll-target="#function-get">function get</a></li>
   <li><a href="#function-rebindkey" id="toc-function-rebindkey" class="nav-link" data-scroll-target="#function-rebindkey">function rebindKey</a></li>
+  <li><a href="#function-rebinddatakey" id="toc-function-rebinddatakey" class="nav-link" data-scroll-target="#function-rebinddatakey">function rebindDataKey</a></li>
+  <li><a href="#function-markdeleted" id="toc-function-markdeleted" class="nav-link" data-scroll-target="#function-markdeleted">function markDeleted</a></li>
+  <li><a href="#function-isalive" id="toc-function-isalive" class="nav-link" data-scroll-target="#function-isalive">function isAlive</a></li>
   <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
   </ul></li>
   </ul></li>
@@ -422,6 +425,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindkey">rebindKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new (time, local_index) tuple.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebinddatakey">rebindDataKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, std::string const &amp; new_data_key)<br>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning data_key.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-markdeleted">markDeleted</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id)<br>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted while preserving its historical descriptor.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-isalive">isAlive</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Check whether an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> is currently registered and not deleted.</td>
+</tr>
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-clear">clear</a></strong>()<br>Clear all registered entities (session reset).</td>
 </tr>
@@ -491,13 +506,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Updates both lookup maps so ensureId on the new tuple returns the same id. Used when interval bounds change but the logical entity identity is preserved.</p>
 </section>
+<section id="function-rebinddatakey" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebinddatakey">function rebindDataKey</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindDataKey<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> new_data_key</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning data_key.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> previously allocated by ensureId on this registry</li>
+<li><strong>new_data_key</strong> New logical <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> key for the entity</li>
+</ul>
+<p><strong>Note</strong>: Thread-safe; no-op if id is unknown or already bound to new_data_key</p>
+<p>Updates both lookup maps so <code>get(id)-&gt;data_key</code> reflects the new owner and <code>ensureId(new_data_key, ...)</code> resolves to the same id. Used when an entity is moved between DataObjects via <code>moveByEntityIds()</code>.</p>
+</section>
+<section id="function-markdeleted" class="level3">
+<h3 class="anchored" data-anchor-id="function-markdeleted">function markDeleted</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> markDeleted<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted while preserving its historical descriptor.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to mark deleted</li>
+</ul>
+<p><strong>Note</strong>: Thread-safe; idempotent and no-op if id is unknown</p>
+<p>Marks <code>id</code> as no longer alive (<code>isAlive(id) == false</code>) and removes its tuple mapping from <code>m_tuple_to_id</code> so recreating an entity at the same <code>(data_key, kind, time, local_index)</code> allocates a fresh <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> rather than resurrecting the deleted one. <code>get(id)</code> continues to return the historical <a href="../../api_generated/Classes/structEntityDescriptor.html">EntityDescriptor</a> for lineage and audit inspection.</p>
+</section>
+<section id="function-isalive" class="level3">
+<h3 class="anchored" data-anchor-id="function-isalive">function isAlive</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isAlive<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> is currently registered and not deleted.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to query</li>
+</ul>
+<p><strong>Return</strong>: true iff <code>id</code> was registered via ensureId on this registry and has not been tombstoned by <a href="../../api_generated/Classes/classEntityRegistry.html#function-markdeleted">markDeleted()</a></p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Clear all registered entities (session reset).</p>
 <p><strong>Note</strong>: Thread-safe</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

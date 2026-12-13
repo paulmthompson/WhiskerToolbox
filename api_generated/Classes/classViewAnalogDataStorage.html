@@ -365,6 +365,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
   <li><a href="#function-viewanalogdatastorage" id="toc-function-viewanalogdatastorage" class="nav-link" data-scroll-target="#function-viewanalogdatastorage">function ViewAnalogDataStorage</a></li>
+  <li><a href="#function-viewanalogdatastorage-1" id="toc-function-viewanalogdatastorage-1" class="nav-link" data-scroll-target="#function-viewanalogdatastorage-1">function ViewAnalogDataStorage</a></li>
   <li><a href="#function-getvalueatimpl" id="toc-function-getvalueatimpl" class="nav-link" data-scroll-target="#function-getvalueatimpl">function getValueAtImpl</a></li>
   <li><a href="#function-sizeimpl" id="toc-function-sizeimpl" class="nav-link" data-scroll-target="#function-sizeimpl">function sizeImpl</a></li>
   <li><a href="#function-getspanimpl" id="toc-function-getspanimpl" class="nav-link" data-scroll-target="#function-getspanimpl">function getSpanImpl</a></li>
@@ -372,6 +373,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-iscontiguousimpl" id="toc-function-iscontiguousimpl" class="nav-link" data-scroll-target="#function-iscontiguousimpl">function isContiguousImpl</a></li>
   <li><a href="#function-getstoragetypeimpl" id="toc-function-getstoragetypeimpl" class="nav-link" data-scroll-target="#function-getstoragetypeimpl">function getStorageTypeImpl</a></li>
   <li><a href="#function-trygetcacheimpl" id="toc-function-trygetcacheimpl" class="nav-link" data-scroll-target="#function-trygetcacheimpl">function tryGetCacheImpl</a></li>
+  <li><a href="#function-owner" id="toc-function-owner" class="nav-link" data-scroll-target="#function-owner">function owner</a></li>
   <li><a href="#function-source" id="toc-function-source" class="nav-link" data-scroll-target="#function-source">function source</a></li>
   <li><a href="#function-data" id="toc-function-data" class="nav-link" data-scroll-target="#function-data">function data</a></li>
   <li><a href="#function-startindex" id="toc-function-startindex" class="nav-link" data-scroll-target="#function-startindex">function startIndex</a></li>
@@ -406,7 +408,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="viewanalogdatastorage" class="level1">
 <h1>ViewAnalogDataStorage</h1>
-<p>View-based analog data storage that references another storage. <a href="#detailed-description">More…</a></p>
+<p>View-based analog data storage that references another contiguous storage. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;ViewAnalogDataStorage.hpp&gt;</code></p>
 <p>Inherits from <a href="../../api_generated/Classes/classAnalogDataStorageBase.html">AnalogDataStorageBase&lt; ViewAnalogDataStorage &gt;</a></p>
 <section id="public-functions" class="level2">
@@ -421,39 +423,47 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-viewanalogdatastorage">ViewAnalogDataStorage</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a> const &gt; source, std::size_t start_index, std::size_t end_index)<br>Construct a view referencing source storage.</td>
+<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-viewanalogdatastorage">ViewAnalogDataStorage</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a> const &gt; source, std::size_t start_index, std::size_t end_index)<br>Construct a view referencing a <a href="">VectorAnalogDataStorage</a>.</td>
 </tr>
 <tr class="even">
+<td></td>
+<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-viewanalogdatastorage">ViewAnalogDataStorage</a></strong>(std::shared_ptr&lt; void const &gt; owner, float const * data_ptr, std::size_t size)<br>Construct a zero-copy view over any contiguous float buffer.</td>
+</tr>
+<tr class="odd">
 <td>float</td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-getvalueatimpl">getValueAtImpl</a></strong>(std::size_t index) const</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::size_t</td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-sizeimpl">sizeImpl</a></strong>() const</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::span&lt; float const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-getspanimpl">getSpanImpl</a></strong>() const<br>Get span over the view’s data range.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::span&lt; float const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-getspanrangeimpl">getSpanRangeImpl</a></strong>(std::size_t start, std::size_t end) const</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-iscontiguousimpl">isContiguousImpl</a></strong>() const</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../../api_generated/Files/AnalogDataStorageCache_8hpp.html#enum-analogstoragetype">AnalogStorageType</a></td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-getstoragetypeimpl">getStorageTypeImpl</a></strong>() const</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Classes/structAnalogDataStorageCache.html">AnalogDataStorageCache</a></td>
 <td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-trygetcacheimpl">tryGetCacheImpl</a></strong>() const</td>
 </tr>
+<tr class="even">
+<td>std::shared_ptr&lt; void const &gt; const &amp;</td>
+<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-owner">owner</a></strong>() const<br>Get the type-erased owner keeping the backing buffer alive.</td>
+</tr>
 <tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a> const &gt; const &amp;</td>
-<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-source">source</a></strong>() const<br>Get the source storage.</td>
+<td><strong><a href="../../api_generated/Classes/classViewAnalogDataStorage.html#function-source">source</a></strong>() const<br>Get the vector source storage (non-null only when constructed from <a href="">VectorAnalogDataStorage</a>).</td>
 </tr>
 <tr class="even">
 <td>float const *</td>
@@ -542,8 +552,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ViewAnalogDataStorage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>View-based analog data storage that references another storage.</p>
-<p>Holds a shared_ptr to a source <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a> and start/end indices into that source. Enables zero-copy filtered views for range queries.</p>
+<p>View-based analog data storage that references another contiguous storage.</p>
+<p>Holds a type-erased shared_ptr owner keeping the backing storage alive (e.g., <a href="../../api_generated/Classes/classVectorAnalogDataStorage.html">VectorAnalogDataStorage</a>, <a href="../../api_generated/Classes/classTensorColumnAnalogStorage.html">TensorColumnAnalogStorage</a>, or contiguous <a href="../../api_generated/Classes/classMemoryMappedAnalogDataStorage.html">MemoryMappedAnalogDataStorage</a>) along with a direct pointer and length into that contiguous float buffer. Enables O(1) zero-copy views and flat depth-1 view-of-a-view slicing without copying samples.</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -554,7 +564,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t start_index<span class="op">,</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t end_index</span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Construct a view referencing source storage.</p>
+<p>Construct a view referencing a <a href="">VectorAnalogDataStorage</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>source</strong> Shared pointer to source vector storage.</li>
@@ -562,62 +572,83 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>end_index</strong> Ending index (exclusive).</li>
 </ul>
 </section>
+<section id="function-viewanalogdatastorage-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-viewanalogdatastorage-1">function ViewAnalogDataStorage</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> ViewAnalogDataStorage<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> <span class="dt">void</span> <span class="at">const</span> <span class="op">&gt;</span> owner<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">float</span> <span class="at">const</span> <span class="op">*</span> data_ptr<span class="op">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t size</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Construct a zero-copy view over any contiguous float buffer.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>owner</strong> Type-erased shared_ptr keeping the backing storage alive (may be null when size == 0).</li>
+<li><strong>data_ptr</strong> Pointer to the start of the viewed slice (may be nullptr iff size == 0).</li>
+<li><strong>size</strong> Number of float elements in the viewed slice.</li>
+</ul>
+<p><strong>Precondition</strong>: size == 0 || data_ptr != nullptr</p>
+</section>
 <section id="function-getvalueatimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getvalueatimpl">function getValueAtImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">float</span> getValueAtImpl<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t index</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">float</span> getValueAtImpl<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t index</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-sizeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-sizeimpl">function sizeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t sizeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t sizeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-getspanimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getspanimpl">function getSpanImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getSpanImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getSpanImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get span over the view’s data range.</p>
 <p>Since source is contiguous, we can provide efficient span access.</p>
 </section>
 <section id="function-getspanrangeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getspanrangeimpl">function getSpanRangeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getSpanRangeImpl<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t start<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t end</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">&gt;</span> getSpanRangeImpl<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t start<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t end</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-iscontiguousimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-iscontiguousimpl">function isContiguousImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isContiguousImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isContiguousImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-getstoragetypeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getstoragetypeimpl">function getStorageTypeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> AnalogStorageType getStorageTypeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> AnalogStorageType getStorageTypeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-trygetcacheimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetcacheimpl">function tryGetCacheImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> AnalogDataStorageCache tryGetCacheImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> AnalogDataStorageCache tryGetCacheImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-owner" class="level3">
+<h3 class="anchored" data-anchor-id="function-owner">function owner</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> <span class="dt">void</span> <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> owner<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the type-erased owner keeping the backing buffer alive.</p>
 </section>
 <section id="function-source" class="level3">
 <h3 class="anchored" data-anchor-id="function-source">function source</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> VectorAnalogDataStorage <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the source storage.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> VectorAnalogDataStorage <span class="at">const</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the vector source storage (non-null only when constructed from <a href="">VectorAnalogDataStorage</a>).</p>
 </section>
 <section id="function-data" class="level3">
 <h3 class="anchored" data-anchor-id="function-data">function data</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">*</span> data<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">*</span> data<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get raw pointer to contiguous data.</p>
 </section>
 <section id="function-startindex" class="level3">
 <h3 class="anchored" data-anchor-id="function-startindex">function startIndex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t startIndex<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t startIndex<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the start index in source storage.</p>
 </section>
 <section id="function-endindex" class="level3">
 <h3 class="anchored" data-anchor-id="function-endindex">function endIndex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t endIndex<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>size_t endIndex<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the end index in source storage.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:26 +0000</p>
 
 
 </section>

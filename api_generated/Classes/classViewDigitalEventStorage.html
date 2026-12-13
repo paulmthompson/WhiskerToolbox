@@ -366,10 +366,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#function-viewdigitaleventstorage" id="toc-function-viewdigitaleventstorage" class="nav-link" data-scroll-target="#function-viewdigitaleventstorage">function ViewDigitalEventStorage</a></li>
   <li><a href="#function-setindices" id="toc-function-setindices" class="nav-link" data-scroll-target="#function-setindices">function setIndices</a></li>
+  <li><a href="#function-setcontiguousrange" id="toc-function-setcontiguousrange" class="nav-link" data-scroll-target="#function-setcontiguousrange">function setContiguousRange</a></li>
   <li><a href="#function-setallindices" id="toc-function-setallindices" class="nav-link" data-scroll-target="#function-setallindices">function setAllIndices</a></li>
   <li><a href="#function-filterbytimerange" id="toc-function-filterbytimerange" class="nav-link" data-scroll-target="#function-filterbytimerange">function filterByTimeRange</a></li>
   <li><a href="#function-filterbyentityids" id="toc-function-filterbyentityids" class="nav-link" data-scroll-target="#function-filterbyentityids">function filterByEntityIds</a></li>
   <li><a href="#function-source" id="toc-function-source" class="nav-link" data-scroll-target="#function-source">function source</a></li>
+  <li><a href="#function-iscontiguousrange" id="toc-function-iscontiguousrange" class="nav-link" data-scroll-target="#function-iscontiguousrange">function isContiguousRange</a></li>
+  <li><a href="#function-rangestart" id="toc-function-rangestart" class="nav-link" data-scroll-target="#function-rangestart">function rangeStart</a></li>
+  <li><a href="#function-rangeend" id="toc-function-rangeend" class="nav-link" data-scroll-target="#function-rangeend">function rangeEnd</a></li>
   <li><a href="#function-indices" id="toc-function-indices" class="nav-link" data-scroll-target="#function-indices">function indices</a></li>
   <li><a href="#function-sizeimpl" id="toc-function-sizeimpl" class="nav-link" data-scroll-target="#function-sizeimpl">function sizeImpl</a></li>
   <li><a href="#function-geteventimpl" id="toc-function-geteventimpl" class="nav-link" data-scroll-target="#function-geteventimpl">function getEventImpl</a></li>
@@ -429,27 +433,43 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setindices">setIndices</a></strong>(std::vector&lt; size_t &gt; indices)<br>Set the indices this view includes.</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setindices">setIndices</a></strong>(std::vector&lt; size_t &gt; indices)<br>Set the indices this view includes (sparse mode).</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setallindices">setAllIndices</a></strong>()<br>Create view of all events.</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setcontiguousrange">setContiguousRange</a></strong>(size_t start_index, size_t end_index)<br>Set a half-open contiguous range [start_index, end_index) into source (O(1) memory).</td>
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-filterbytimerange">filterByTimeRange</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end)<br>Filter by time range [start, end] inclusive.</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setallindices">setAllIndices</a></strong>()<br>Create view of all events (O(1) contiguous range).</td>
 </tr>
 <tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-filterbytimerange">filterByTimeRange</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> end)<br>Filter by time range [start, end] inclusive (O(log n) time, O(1) memory).</td>
+</tr>
+<tr class="even">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-filterbyentityids">filterByEntityIds</a></strong>(std::unordered_set&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; const &amp; ids)<br>Filter by <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> set.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classOwningDigitalEventStorage.html">OwningDigitalEventStorage</a> const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-source">source</a></strong>() const<br>Get the source storage.</td>
 </tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-iscontiguousrange">isContiguousRange</a></strong>() const<br>Whether this view uses O(1) contiguous range bounds instead of an explicit index vector.</td>
+</tr>
+<tr class="odd">
+<td>size_t</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-rangestart">rangeStart</a></strong>() const<br>Start index in source (meaningful when <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-iscontiguousrange">isContiguousRange()</a> is true).</td>
+</tr>
+<tr class="even">
+<td>size_t</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-rangeend">rangeEnd</a></strong>() const<br>Exclusive end index in source (meaningful when <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-iscontiguousrange">isContiguousRange()</a> is true).</td>
+</tr>
 <tr class="odd">
 <td>std::vector&lt; size_t &gt; const &amp;</td>
-<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-indices">indices</a></strong>() const<br>Get the indices vector.</td>
+<td><strong><a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-indices">indices</a></strong>() const<br>Get the indices vector (lazily materialized if in contiguous range mode).</td>
 </tr>
 <tr class="even">
 <td>size_t</td>
@@ -595,7 +615,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ViewDigitalEventStorage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>View-based digital event storage that references another storage.</p>
-<p>Holds a shared_ptr to a source <a href="../../api_generated/Classes/classOwningDigitalEventStorage.html">OwningDigitalEventStorage</a> and a vector of indices into that source. Enables zero-copy filtered views.</p>
+<p>Holds a shared_ptr to a source <a href="../../api_generated/Classes/classOwningDigitalEventStorage.html">OwningDigitalEventStorage</a>. For contiguous slices (e.g.&nbsp;<a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-filterbytimerange">filterByTimeRange()</a>, <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setallindices">setAllIndices()</a>, <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setcontiguousrange">setContiguousRange()</a>), stores only <code>[start, end)</code> bounds into the source with O(1) memory and zero index-vector or entity-map allocations. For arbitrary subsets (e.g.&nbsp;<a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-filterbyentityids">filterByEntityIds()</a>, <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-setindices">setIndices()</a>), stores an explicit index vector.</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -615,87 +635,111 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setIndices<span class="op">(</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> indices</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Set the indices this view includes.</p>
+<p>Set the indices this view includes (sparse mode).</p>
+</section>
+<section id="function-setcontiguousrange" class="level3">
+<h3 class="anchored" data-anchor-id="function-setcontiguousrange">function setContiguousRange</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setContiguousRange<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> start_index<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> end_index</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Set a half-open contiguous range [start_index, end_index) into source (O(1) memory).</p>
+<p><strong>Precondition</strong>: start_index &lt;= end_index &amp;&amp; end_index &lt;= <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-source">source()</a>-&gt;<a href="../../api_generated/Classes/classDigitalEventStorageBase.html#function-size">size()</a></p>
 </section>
 <section id="function-setallindices" class="level3">
 <h3 class="anchored" data-anchor-id="function-setallindices">function setAllIndices</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setAllIndices<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Create view of all events.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setAllIndices<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create view of all events (O(1) contiguous range).</p>
 </section>
 <section id="function-filterbytimerange" class="level3">
 <h3 class="anchored" data-anchor-id="function-filterbytimerange">function filterByTimeRange</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> filterByTimeRange<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Filter by time range [start, end] inclusive.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> filterByTimeRange<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Filter by time range [start, end] inclusive (O(log n) time, O(1) memory).</p>
 </section>
 <section id="function-filterbyentityids" class="level3">
 <h3 class="anchored" data-anchor-id="function-filterbyentityids">function filterByEntityIds</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> filterByEntityIds<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> ids</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> filterByEntityIds<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> ids</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Filter by <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> set.</p>
 </section>
 <section id="function-source" class="level3">
 <h3 class="anchored" data-anchor-id="function-source">function source</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OwningDigitalEventStorage <span class="at">const</span> <span class="op">&gt;</span> source<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OwningDigitalEventStorage <span class="at">const</span> <span class="op">&gt;</span> source<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the source storage.</p>
+</section>
+<section id="function-iscontiguousrange" class="level3">
+<h3 class="anchored" data-anchor-id="function-iscontiguousrange">function isContiguousRange</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isContiguousRange<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether this view uses O(1) contiguous range bounds instead of an explicit index vector.</p>
+</section>
+<section id="function-rangestart" class="level3">
+<h3 class="anchored" data-anchor-id="function-rangestart">function rangeStart</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_t</span> rangeStart<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Start index in source (meaningful when <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-iscontiguousrange">isContiguousRange()</a> is true).</p>
+</section>
+<section id="function-rangeend" class="level3">
+<h3 class="anchored" data-anchor-id="function-rangeend">function rangeEnd</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_t</span> rangeEnd<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Exclusive end index in source (meaningful when <a href="../../api_generated/Classes/classViewDigitalEventStorage.html#function-iscontiguousrange">isContiguousRange()</a> is true).</p>
 </section>
 <section id="function-indices" class="level3">
 <h3 class="anchored" data-anchor-id="function-indices">function indices</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> indices<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the indices vector.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> indices<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the indices vector (lazily materialized if in contiguous range mode).</p>
 </section>
 <section id="function-sizeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-sizeimpl">function sizeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_t</span> sizeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_t</span> sizeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-geteventimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-geteventimpl">function getEventImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>TimeFrameIndex getEventImpl<span class="op">(</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> idx</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>TimeFrameIndex getEventImpl<span class="op">(</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> idx</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-getentityidimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getentityidimpl">function getEntityIdImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>EntityId getEntityIdImpl<span class="op">(</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> idx</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>EntityId getEntityIdImpl<span class="op">(</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> idx</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-findbytimeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-findbytimeimpl">function findByTimeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> findByTimeImpl<span class="op">(</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> findByTimeImpl<span class="op">(</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-findbyentityidimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-findbyentityidimpl">function findByEntityIdImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> findByEntityIdImpl<span class="op">(</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="dt">size_t</span> <span class="op">&gt;</span> findByEntityIdImpl<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-gettimerangeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-gettimerangeimpl">function getTimeRangeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> getTimeRangeImpl<span class="op">(</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> getTimeRangeImpl<span class="op">(</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start<span class="op">,</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex end</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-gettimedomainimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-gettimedomainimpl">function getTimeDomainImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> DigitalEventTimeDomain getTimeDomainImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> DigitalEventTimeDomain getTimeDomainImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-getstoragetypeimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getstoragetypeimpl">function getStorageTypeImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> DigitalEventStorageType getStorageTypeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> DigitalEventStorageType getStorageTypeImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-trygetcacheimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetcacheimpl">function tryGetCacheImpl</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>DigitalEventStorageCache tryGetCacheImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>DigitalEventStorageCache tryGetCacheImpl<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return cache if view is contiguous.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:26 +0000</p>
 
 
 </section>

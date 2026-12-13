@@ -386,8 +386,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-intervals" id="toc-function-intervals" class="nav-link" data-scroll-target="#function-intervals">function intervals</a></li>
   <li><a href="#function-windows" id="toc-function-windows" class="nav-link" data-scroll-target="#function-windows">function windows</a></li>
   <li><a href="#function-alignmentpoints" id="toc-function-alignmentpoints" class="nav-link" data-scroll-target="#function-alignmentpoints">function alignmentPoints</a></li>
+  <li><a href="#function-isstale" id="toc-function-isstale" class="nav-link" data-scroll-target="#function-isstale">function isStale</a></li>
   <li><a href="#function-intervalat" id="toc-function-intervalat" class="nav-link" data-scroll-target="#function-intervalat">function intervalAt</a></li>
   <li><a href="#function-alignmenttimeat" id="toc-function-alignmenttimeat" class="nav-link" data-scroll-target="#function-alignmenttimeat">function alignmentTimeAt</a></li>
+  <li><a href="#function-alignmententityidat" id="toc-function-alignmententityidat" class="nav-link" data-scroll-target="#function-alignmententityidat">function alignmentEntityIdAt</a></li>
   <li><a href="#function-views" id="toc-function-views" class="nav-link" data-scroll-target="#function-views">function views</a></li>
   <li><a href="#function-transform" id="toc-function-transform" class="nav-link" data-scroll-target="#function-transform">function transform</a></li>
   <li><a href="#function-transformwithinterval" id="toc-function-transformwithinterval" class="nav-link" data-scroll-target="#function-transformwithinterval">function transformWithInterval</a></li>
@@ -526,19 +528,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> const &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-windows">windows</a></strong>() const<br>Get the prepared gather-window series used to define rows.</td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-windows">windows</a></strong>() const<br>Get the frozen prepared gather-window series used to define rows.</td>
 </tr>
 <tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-alignmentpoints">alignmentPoints</a></strong>() const<br>Get the companion alignment-point event series.</td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-alignmentpoints">alignmentPoints</a></strong>() const<br>Get the frozen companion alignment-point event series.</td>
 </tr>
 <tr class="even">
-<td><a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a></td>
-<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-intervalat">intervalAt</a></strong>(<a href="../../api_generated/Classes/classGatherResult.html#using-size-type">size_type</a> i) const<br>Get the interval at a specific index (O(1) access).</td>
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-isstale">isStale</a></strong>() const<br>Check whether any backing source, windows, or alignment series has been mutated since <a href="">gather()</a>.</td>
 </tr>
 <tr class="odd">
+<td><a href="../../api_generated/Files/interval__data_8hpp.html#using-timeframeinterval">TimeFrameInterval</a></td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-intervalat">intervalAt</a></strong>(<a href="../../api_generated/Classes/classGatherResult.html#using-size-type">size_type</a> i) const<br>Get the interval at an original (unreordered) index (O(1) access).</td>
+</tr>
+<tr class="even">
 <td><a href="../../api_generated/Classes/classClockTicks.html">ClockTicks</a></td>
-<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-alignmenttimeat">alignmentTimeAt</a></strong>(<a href="../../api_generated/Classes/classGatherResult.html#using-size-type">size_type</a> i) const<br>Get the alignment time for a specific trial (O(1) access).</td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-alignmenttimeat">alignmentTimeAt</a></strong>(<a href="../../api_generated/Classes/classGatherResult.html#using-size-type">size_type</a> i) const<br>Get the alignment time for a specific display-order trial (O(1) access).</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classGatherResult.html#function-alignmententityidat">alignmentEntityIdAt</a></strong>(<a href="../../api_generated/Classes/classGatherResult.html#using-size-type">size_type</a> i) const<br>Get the <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> of the alignment event or interval for display trial <code>i</code> (O(1) access).</td>
 </tr>
 <tr class="even">
 <td>auto</td>
@@ -714,88 +724,112 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-windows" class="level3">
 <h3 class="anchored" data-anchor-id="function-windows">function windows</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the prepared gather-window series used to define rows.</p>
-<p><strong>Return</strong>: Shared pointer to the original prepared windows, or nullptr for empty/default and legacy adapter-only results.</p>
-<p><strong>Postcondition</strong>: Return value is shared with the <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> and is never modified by it.</p>
+<p>Get the frozen prepared gather-window series used to define rows.</p>
+<p><strong>Return</strong>: Shared pointer to an immutable CoW snapshot of the prepared windows (in original, unreordered row order), or nullptr for empty/default results.</p>
+<p><strong>Postcondition</strong>: Return value is frozen at gather time and unaffected by subsequent mutations to the original interval series.</p>
 </section>
 <section id="function-alignmentpoints" class="level3">
 <h3 class="anchored" data-anchor-id="function-alignmentpoints">function alignmentPoints</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignmentPoints<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the companion alignment-point event series.</p>
-<p><strong>Return</strong>: Shared pointer to row-aligned alignment events, or nullptr when the gather has no companion alignment metadata.</p>
-<p><strong>Postcondition</strong>: If non-null, the series has the same row count as <code>[windows()](/api_generated/Classes/classGatherResult.md#function-windows)</code>.</p>
+<p>Get the frozen companion alignment-point event series.</p>
+<p><strong>Return</strong>: Shared pointer to an immutable CoW snapshot of row-aligned alignment events (in original, unreordered row order), or nullptr when no companion metadata exists.</p>
+<p><strong>Postcondition</strong>: If non-null, the series stays frozen at <code>[size()](/api_generated/Classes/classGatherResult.md#function-size) == _views.size()</code> even if the original alignment event series is subsequently mutated.</p>
+</section>
+<section id="function-isstale" class="level3">
+<h3 class="anchored" data-anchor-id="function-isstale">function isStale</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isStale<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether any backing source, windows, or alignment series has been mutated since <a href="">gather()</a>.</p>
+<p><strong>Return</strong>: true if source, windows, or alignment points have incremented their version() since this <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> was created; false otherwise.</p>
+<p>Compares live <code>version()</code> counters against the versions recorded when this <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> was constructed. Safe to call even if the original alignment/windows series has been destroyed (weak references expire cleanly).</p>
 </section>
 <section id="function-intervalat" class="level3">
 <h3 class="anchored" data-anchor-id="function-intervalat">function intervalAt</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> TimeFrameInterval intervalAt<span class="op">(</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> i</span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the interval at a specific index (O(1) access).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> TimeFrameInterval intervalAt<span class="op">(</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> i</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the interval at an original (unreordered) index (O(1) access).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>i</strong> Index of the interval</li>
+<li><strong>i</strong> Original row index in [0, <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a>). For reordered display positions, use <a href="../../api_generated/Classes/classGatherResult.html#function-intervalatreordered">intervalAtReordered()</a>.</li>
 </ul>
 <p><strong>Exceptions</strong>:</p>
 <ul>
 <li><strong>std::out_of_range</strong> if i &gt;= <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a></li>
 </ul>
-<p><strong>Return</strong>: The <a href="../../api_generated/Files/interval__data_8hpp.html#using-interval">Interval</a> at index i</p>
+<p><strong>Return</strong>: The <a href="../../api_generated/Files/interval__data_8hpp.html#using-interval">Interval</a> at original index i</p>
 </section>
 <section id="function-alignmenttimeat" class="level3">
 <h3 class="anchored" data-anchor-id="function-alignmenttimeat">function alignmentTimeAt</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> ClockTicks alignmentTimeAt<span class="op">(</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> i</span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the alignment time for a specific trial (O(1) access).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> ClockTicks alignmentTimeAt<span class="op">(</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> i</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the alignment time for a specific display-order trial (O(1) access).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>i</strong> Index of the trial</li>
+<li><strong>i</strong> Display-order trial index in [0, <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a>)</li>
 </ul>
 <p><strong>Exceptions</strong>:</p>
 <ul>
 <li><strong>std::out_of_range</strong> if i &gt;= <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a></li>
 </ul>
 <p><strong>Return</strong>: Alignment time for trial i as <a href="../../api_generated/Classes/classClockTicks.html">ClockTicks</a></p>
-<p>Returns the time point used for alignment (t=0 reference) for the specified trial. This is the value that should be subtracted from event times to get trial-relative times.</p>
+<p>Returns the time point used for alignment (t=0 reference) for display trial <code>i</code>, automatically applying any logical reordering from <a href="../../api_generated/Classes/classGatherResult.html#function-reorder">reorder()</a>.</p>
 <p>Prepared-window gathers with companion alignment points return the companion event time. Gathers without companion alignment metadata return the source-query interval start as a fallback.</p>
+</section>
+<section id="function-alignmententityidat" class="level3">
+<h3 class="anchored" data-anchor-id="function-alignmententityidat">function alignmentEntityIdAt</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> alignmentEntityIdAt<span class="op">(</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> i</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> of the alignment event or interval for display trial <code>i</code> (O(1) access).</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>i</strong> Display-order trial index in [0, <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a>).</li>
+</ul>
+<p><strong>Exceptions</strong>:</p>
+<ul>
+<li><strong>std::out_of_range</strong> if i &gt;= <a href="../../api_generated/Classes/classGatherResult.html#function-size">size()</a>.</li>
+</ul>
+<p><strong>Return</strong>: Real <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for trial <code>i</code>, or std::nullopt if no non-zero <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> metadata exists.</p>
+<p>Automatically applies any logical reordering from <a href="../../api_generated/Classes/classGatherResult.html#function-reorder">reorder()</a>. Prefers the companion alignment event’s stored <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> (when non-zero), falling back to the prepared window interval’s stored <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> (when non-zero).</p>
 </section>
 <section id="function-views" class="level3">
 <h3 class="anchored" data-anchor-id="function-views">function views</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> views<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> views<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get all views as a ranges-compatible view.</p>
 </section>
 <section id="function-transform" class="level3">
 <h3 class="anchored" data-anchor-id="function-transform">function transform</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> F <span class="op">&gt;</span></span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> transform<span class="op">(</span></span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>    F <span class="op">&amp;&amp;</span> func</span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> F <span class="op">&gt;</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> transform<span class="op">(</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>    F <span class="op">&amp;&amp;</span> func</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-transformwithinterval" class="level3">
 <h3 class="anchored" data-anchor-id="function-transformwithinterval">function transformWithInterval</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> F <span class="op">&gt;</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> transformWithInterval<span class="op">(</span></span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>    F <span class="op">&amp;&amp;</span> func</span>
-<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> F <span class="op">&gt;</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">auto</span> transformWithInterval<span class="op">(</span></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>    F <span class="op">&amp;&amp;</span> func</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-materialize" class="level3">
 <h3 class="anchored" data-anchor-id="function-materialize">function materialize</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> GatherResult materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> GatherResult materialize<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Materialize all views into owning storage.</p>
 <p><strong>Return</strong>: New <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> with materialized views and preserved trial metadata</p>
 <p>If views are backed by view storage, this creates a new <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> where each element has owning storage (copies the data).</p>
 </section>
 <section id="function-reorder" class="level3">
 <h3 class="anchored" data-anchor-id="function-reorder">function reorder</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> GatherResult reorder<span class="op">(</span></span>
-<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_type</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> indices</span>
-<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> GatherResult reorder<span class="op">(</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">size_type</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> indices</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-originalindex" class="level3">
 <h3 class="anchored" data-anchor-id="function-originalindex">function originalIndex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_type</span> originalIndex<span class="op">(</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> reordered_idx</span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">size_type</span> originalIndex<span class="op">(</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> reordered_idx</span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the original trial index for a position in a reordered result.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -806,14 +840,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-isreordered" class="level3">
 <h3 class="anchored" data-anchor-id="function-isreordered">function isReordered</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isReordered<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isReordered<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this result has been reordered.</p>
 </section>
 <section id="function-intervalatreordered" class="level3">
 <h3 class="anchored" data-anchor-id="function-intervalatreordered">function intervalAtReordered</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> TimeFrameInterval intervalAtReordered<span class="op">(</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> reordered_idx</span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> TimeFrameInterval intervalAtReordered<span class="op">(</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_type</span> reordered_idx</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the interval for a position in a reordered result.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -824,12 +858,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-create" class="level3">
 <h3 class="anchored" data-anchor-id="function-create">function create</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
-<span id="cb31-2"><a href="#cb31-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
-<span id="cb31-3"><a href="#cb31-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
-<span id="cb31-4"><a href="#cb31-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
-<span id="cb31-5"><a href="#cb31-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb31-6"><a href="#cb31-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb33-6"><a href="#cb33-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> from source and alignment intervals (<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> version).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -842,12 +876,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-create-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-create-1">function create</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
-<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
-<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
-<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
-<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> from source and alignment intervals (int64_t version).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -859,12 +893,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-create-2" class="level3">
 <h3 class="anchored" data-anchor-id="function-create-2">function create</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
-<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
-<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
-<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
-<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb33-6"><a href="#cb33-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> U  <span class="op">=</span>T<span class="op">&gt;</span></span>
+<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult create<span class="op">(</span></span>
+<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> U <span class="op">&gt;</span> source<span class="op">,</span></span>
+<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows<span class="op">,</span></span>
+<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb35-6"><a href="#cb35-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> using time range copies (for <a href="../../api_generated/Classes/classRaggedTimeSeries.html">RaggedTimeSeries</a> types).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -876,11 +910,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-fromrows" class="level3">
 <h3 class="anchored" data-anchor-id="function-fromrows">function fromRows</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult fromRows<span class="op">(</span></span>
-<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">value_type</span> <span class="op">&gt;</span> rows<span class="op">,</span></span>
-<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
-<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult fromRows<span class="op">(</span></span>
+<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">value_type</span> <span class="op">&gt;</span> rows<span class="op">,</span></span>
+<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalIntervalSeries <span class="at">const</span> <span class="op">&gt;</span> windows <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
+<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> DigitalEventSeries <span class="at">const</span> <span class="op">&gt;</span> alignment_points <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create a <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a> from already-created row DataObjects.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -898,11 +932,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-fromrowslike" class="level3">
 <h3 class="anchored" data-anchor-id="function-fromrowslike">function fromRowsLike</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParentT <span class="op">&gt;</span></span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult fromRowsLike<span class="op">(</span></span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a>    GatherResult<span class="op">&lt;</span> ParentT <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> parent<span class="op">,</span></span>
-<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">value_type</span> <span class="op">&gt;</span> rows</span>
-<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParentT <span class="op">&gt;</span></span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> GatherResult fromRowsLike<span class="op">(</span></span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a>    GatherResult<span class="op">&lt;</span> ParentT <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> parent<span class="op">,</span></span>
+<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">value_type</span> <span class="op">&gt;</span> rows</span>
+<span id="cb37-5"><a href="#cb37-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create transformed rows while preserving metadata from another <a href="../../api_generated/Classes/classGatherResult.html">GatherResult</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -921,7 +955,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Postcondition</strong>: The returned result has no direct-gather source provenance.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

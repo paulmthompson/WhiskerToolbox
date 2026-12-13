@@ -388,6 +388,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-dataspan" id="toc-function-dataspan" class="nav-link" data-scroll-target="#function-dataspan">function dataSpan</a></li>
   <li><a href="#function-entityidsspan" id="toc-function-entityidsspan" class="nav-link" data-scroll-target="#function-entityidsspan">function entityIdsSpan</a></li>
   <li><a href="#function-getmutabledata" id="toc-function-getmutabledata" class="nav-link" data-scroll-target="#function-getmutabledata">function getMutableData</a></li>
+  <li><a href="#function-rebuildentityidsinplace" id="toc-function-rebuildentityidsinplace" class="nav-link" data-scroll-target="#function-rebuildentityidsinplace">function rebuildEntityIdsInPlace</a></li>
+  <li><a href="#function-clearentityidsinplace" id="toc-function-clearentityidsinplace" class="nav-link" data-scroll-target="#function-clearentityidsinplace">function clearEntityIdsInPlace</a></li>
   <li><a href="#function-timeranges" id="toc-function-timeranges" class="nav-link" data-scroll-target="#function-timeranges">function timeRanges</a></li>
   </ul></li>
   </ul></li>
@@ -529,8 +531,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-getmutabledata">getMutableData</a></strong>(size_t idx)<br>Get mutable reference to data (use with caution).</td>
 </tr>
 <tr class="odd">
-<td>std::map&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, std::pair&lt; size_t, size_t &gt; &gt; const &amp;</td>
-<td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-timeranges">timeRanges</a></strong>() const<br>Get the time ranges map for iteration.</td>
+<td>template &lt;typename IdGenerator &gt; <br>void</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-rebuildentityidsinplace">rebuildEntityIdsInPlace</a></strong>(IdGenerator &amp;&amp; gen)<br>Replace all EntityIds in place and rebuild only the <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> lookup index.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-clearentityidsinplace">clearEntityIdsInPlace</a></strong>()<br>Reset all EntityIds to <a href="../../api_generated/Classes/structEntityId.html">EntityId(0)</a> in place without copying data or rebuilding _time_ranges.</td>
+</tr>
+<tr class="odd">
+<td>std::span&lt; <a href="../../api_generated/Files/RaggedStorage_8hpp.html#using-raggedtimerangeentry">RaggedTimeRangeEntry</a> const &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-timeranges">timeRanges</a></strong>() const<br>Get the sorted flat time ranges span for iteration.</td>
 </tr>
 </tbody>
 </table>
@@ -798,12 +808,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Get mutable reference to data (use with caution).</p>
 <p>Modifications through this reference do not update acceleration structures. Only use for in-place modifications that don’t change <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> or time.</p>
 </section>
+<section id="function-rebuildentityidsinplace" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebuildentityidsinplace">function rebuildEntityIdsInPlace</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> IdGenerator <span class="op">&gt;</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> rebuildEntityIdsInPlace<span class="op">(</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>    IdGenerator <span class="op">&amp;&amp;</span> gen</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Replace all EntityIds in place and rebuild only the <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> lookup index.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>gen</strong> Generator invoked once per entry in storage order</li>
+</ul>
+<p><strong>Template Parameters</strong>:</p>
+<ul>
+<li><strong>IdGenerator</strong> Callable taking (size_t index, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, int local_index) -&gt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a></li>
+</ul>
+<p>Leaves _times, _data, and _time_ranges completely untouched (zero payload copies, zero _time_ranges rebuild). Relies on the <a href="../../api_generated/Classes/classOwningRaggedStorage.html">OwningRaggedStorage</a> invariant that each distinct <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> occupies a single contiguous block in _times.</p>
+</section>
+<section id="function-clearentityidsinplace" class="level3">
+<h3 class="anchored" data-anchor-id="function-clearentityidsinplace">function clearEntityIdsInPlace</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> clearEntityIdsInPlace<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Reset all EntityIds to <a href="../../api_generated/Classes/structEntityId.html">EntityId(0)</a> in place without copying data or rebuilding _time_ranges.</p>
+</section>
 <section id="function-timeranges" class="level3">
 <h3 class="anchored" data-anchor-id="function-timeranges">function timeRanges</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the time ranges map for iteration.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> RaggedTimeRangeEntry <span class="at">const</span> <span class="op">&gt;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the sorted flat time ranges span for iteration.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

@@ -509,8 +509,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classOwningRaggedAnalogStorage.html#function-valuesspan">valuesSpan</a></strong>() const</td>
 </tr>
 <tr class="odd">
-<td>std::map&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, std::pair&lt; size_t, size_t &gt; &gt; const &amp;</td>
-<td><strong><a href="../../api_generated/Classes/classOwningRaggedAnalogStorage.html#function-timeranges">timeRanges</a></strong>() const<br>Get the time ranges map for iteration.</td>
+<td>std::span&lt; <a href="../../api_generated/Files/RaggedAnalogStorage_8hpp.html#using-raggedanalogtimerangeentry">RaggedAnalogTimeRangeEntry</a> const &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedAnalogStorage.html#function-timeranges">timeRanges</a></strong>() const<br>Get the sorted flat time ranges span for iteration.</td>
 </tr>
 </tbody>
 </table>
@@ -762,10 +762,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-timeranges" class="level3">
 <h3 class="anchored" data-anchor-id="function-timeranges">function timeRanges</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the time ranges map for iteration.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> RaggedAnalogTimeRangeEntry <span class="at">const</span> <span class="op">&gt;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the sorted flat time ranges span for iteration.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

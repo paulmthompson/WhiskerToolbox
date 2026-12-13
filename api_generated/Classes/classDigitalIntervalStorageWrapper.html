@@ -392,6 +392,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-tryget-1" id="toc-function-tryget-1" class="nav-link" data-scroll-target="#function-tryget-1">function tryGet</a></li>
   <li><a href="#function-trygetmutableowning" id="toc-function-trygetmutableowning" class="nav-link" data-scroll-target="#function-trygetmutableowning">function tryGetMutableOwning</a></li>
   <li><a href="#function-trygetowning" id="toc-function-trygetowning" class="nav-link" data-scroll-target="#function-trygetowning">function tryGetOwning</a></li>
+  <li><a href="#function-isstorageshared" id="toc-function-isstorageshared" class="nav-link" data-scroll-target="#function-isstorageshared">function isStorageShared</a></li>
   <li><a href="#function-getsharedowningstorage" id="toc-function-getsharedowningstorage" class="nav-link" data-scroll-target="#function-getsharedowningstorage">function getSharedOwningStorage</a></li>
   </ul></li>
   </ul></li>
@@ -545,13 +546,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/classOwningDigitalIntervalStorage.html">OwningDigitalIntervalStorage</a> *</td>
-<td><strong><a href="../../api_generated/Classes/classDigitalIntervalStorageWrapper.html#function-trygetmutableowning">tryGetMutableOwning</a></strong>()<br>Try to get mutable owning storage.</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalIntervalStorageWrapper.html#function-trygetmutableowning">tryGetMutableOwning</a></strong>()<br>Try to get mutable owning storage, detaching via CoW if shared with views/copies.</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/classOwningDigitalIntervalStorage.html">OwningDigitalIntervalStorage</a> const *</td>
 <td><strong><a href="../../api_generated/Classes/classDigitalIntervalStorageWrapper.html#function-trygetowning">tryGetOwning</a></strong>() const</td>
 </tr>
 <tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/classDigitalIntervalStorageWrapper.html#function-isstorageshared">isStorageShared</a></strong>() const<br>Check whether the underlying storage is shared with any view or wrapper copy.</td>
+</tr>
+<tr class="odd">
 <td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classOwningDigitalIntervalStorage.html">OwningDigitalIntervalStorage</a> const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classDigitalIntervalStorageWrapper.html#function-getsharedowningstorage">getSharedOwningStorage</a></strong>() const<br>Get shared pointer to owning storage for creating views.</td>
 </tr>
@@ -672,36 +677,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-addinterval" class="level3">
 <h3 class="anchored" data-anchor-id="function-addinterval">function addInterval</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> addInterval<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> addInterval<span class="op">(</span></span>
 <span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameInterval <span class="at">const</span> <span class="op">&amp;</span> interval<span class="op">,</span></span>
 <span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>    EntityId entity_id</span>
 <span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-removeinterval" class="level3">
 <h3 class="anchored" data-anchor-id="function-removeinterval">function removeInterval</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> removeInterval<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> removeInterval<span class="op">(</span></span>
 <span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameInterval <span class="at">const</span> <span class="op">&amp;</span> interval</span>
 <span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-removebyentityid" class="level3">
 <h3 class="anchored" data-anchor-id="function-removebyentityid">function removeByEntityId</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> removeByEntityId<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> removeByEntityId<span class="op">(</span></span>
 <span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
 <span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-reserve" class="level3">
 <h3 class="anchored" data-anchor-id="function-reserve">function reserve</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> reserve<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> reserve<span class="op">(</span></span>
 <span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">size_t</span> capacity</span>
 <span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-setentityids" class="level3">
 <h3 class="anchored" data-anchor-id="function-setentityids">function setEntityIds</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> setEntityIds<span class="op">(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setEntityIds<span class="op">(</span></span>
 <span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> ids</span>
 <span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
@@ -718,22 +723,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-trygetmutableowning" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetmutableowning">function tryGetMutableOwning</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>OwningDigitalIntervalStorage <span class="op">*</span> tryGetMutableOwning<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Try to get mutable owning storage.</p>
+<p>Try to get mutable owning storage, detaching via CoW if shared with views/copies.</p>
+<p><strong>Postcondition</strong>: If non-null is returned, this wrapper holds exclusive ownership of its owning storage.</p>
 </section>
 <section id="function-trygetowning" class="level3">
 <h3 class="anchored" data-anchor-id="function-trygetowning">function tryGetOwning</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>OwningDigitalIntervalStorage <span class="at">const</span> <span class="op">*</span> tryGetOwning<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="function-isstorageshared" class="level3">
+<h3 class="anchored" data-anchor-id="function-isstorageshared">function isStorageShared</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isStorageShared<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether the underlying storage is shared with any view or wrapper copy.</p>
+</section>
 <section id="function-getsharedowningstorage" class="level3">
 <h3 class="anchored" data-anchor-id="function-getsharedowningstorage">function getSharedOwningStorage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OwningDigitalIntervalStorage <span class="at">const</span> <span class="op">&gt;</span> getSharedOwningStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> OwningDigitalIntervalStorage <span class="at">const</span> <span class="op">&gt;</span> getSharedOwningStorage<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get shared pointer to owning storage for creating views.</p>
 <p><strong>Return</strong>: shared_ptr to owning storage, or nullptr if not available</p>
 <p>If this wrapper contains owning storage, uses the aliasing constructor to create a shared_ptr that shares ownership with the wrapper but points to the inner storage. This enables zero-copy view creation while keeping the source data alive.</p>
 <p>If this wrapper contains a view, returns the view’s existing source (which is already a shared_ptr).</p>
 <p>Returns nullptr for lazy storage.</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:18 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

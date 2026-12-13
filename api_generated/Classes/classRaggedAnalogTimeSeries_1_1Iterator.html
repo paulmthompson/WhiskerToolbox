@@ -464,7 +464,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classRaggedAnalogTimeSeries_1_1Iterator.html#function-iterator">Iterator</a></strong>(<a href="../../api_generated/Classes/classRaggedAnalogTimeSeries.html">RaggedAnalogTimeSeries</a> const * series, std::map&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, std::pair&lt; size_t, size_t &gt; &gt;::const_iterator time_it)</td>
+<td><strong><a href="../../api_generated/Classes/classRaggedAnalogTimeSeries_1_1Iterator.html#function-iterator">Iterator</a></strong>(<a href="../../api_generated/Classes/classRaggedAnalogTimeSeries.html">RaggedAnalogTimeSeries</a> const * series, std::span&lt; <a href="../../api_generated/Files/RaggedAnalogStorage_8hpp.html#using-raggedanalogtimerangeentry">RaggedAnalogTimeRangeEntry</a> const &gt;::iterator time_it)</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structRaggedAnalogTimeSeries_1_1TimeValueEntry.html">TimeValueEntry</a></td>
@@ -541,7 +541,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-iterator-1">function Iterator</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> Iterator<span class="op">(</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    RaggedAnalogTimeSeries <span class="at">const</span> <span class="op">*</span> series<span class="op">,</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="dt">size_t</span><span class="op">,</span> <span class="dt">size_t</span> <span class="op">&gt;</span> <span class="op">&gt;::</span>const_iterator time_it</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> RaggedAnalogTimeRangeEntry <span class="at">const</span> <span class="op">&gt;::</span>iterator time_it</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-operator" class="level3">
@@ -577,7 +577,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    Iterator <span class="at">const</span> <span class="op">&amp;</span> b</span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:27 +0000</p>
 
 
 </section>

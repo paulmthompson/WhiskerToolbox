@@ -405,7 +405,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="tensorcolumnanalogstorage" class="level1">
 <h1>TensorColumnAnalogStorage</h1>
-<p>Zero-copy analog storage backed by a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> column. <a href="#detailed-description">More…</a></p>
+<p>Zero-copy analog storage backed by a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> column snapshot. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;TensorColumnAnalogStorage.hpp&gt;</code></p>
 <p>Inherits from <a href="../../api_generated/Classes/classAnalogDataStorageBase.html">AnalogDataStorageBase&lt; TensorColumnAnalogStorage &gt;</a></p>
 <section id="public-functions" class="level2">
@@ -420,7 +420,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classTensorColumnAnalogStorage.html#function-tensorcolumnanalogstorage">TensorColumnAnalogStorage</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> const &gt; tensor, std::size_t column_index)<br>Construct storage referencing a specific column of a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a>.</td>
+<td><strong><a href="../../api_generated/Classes/classTensorColumnAnalogStorage.html#function-tensorcolumnanalogstorage">TensorColumnAnalogStorage</a></strong>(std::shared_ptr&lt; <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> const &gt; tensor, std::size_t column_index)<br>Construct storage referencing a snapshot of a specific column of a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a>.</td>
 </tr>
 <tr class="even">
 <td>float</td>
@@ -537,13 +537,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> TensorColumnAnalogStorage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Zero-copy analog storage backed by a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> column.</p>
+<p>Zero-copy analog storage backed by a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> column snapshot.</p>
 <p><strong>Precondition</strong>:</p>
 <ul>
 <li>The source tensor must be 2D.</li>
 <li>column_index must be in [0, tensor-&gt;numColumns()).</li>
 </ul>
-<p>Holds shared ownership of the source <a href="../../api_generated/Classes/classTensorData.html">TensorData</a> and a column index. When the tensor uses Armadillo storage (column-major layout), each column is contiguous in memory, enabling zero-copy span access via <code>arma::fmat::colptr()</code>. For non-Armadillo backends, element access goes through <code>[TensorData::at()](/api_generated/Classes/classTensorData.md#function-at)</code>.</p>
+<p>Captures shared ownership of the source <a href="../../api_generated/Classes/classTensorData.html">TensorData</a>’s underlying storage (<code>[TensorStorageWrapper](/api_generated/Classes/classTensorStorageWrapper.md)</code>) and its row count at construction time. When the tensor uses Armadillo storage (column-major layout), each column is contiguous in memory, enabling zero-copy span access via <code>arma::fmat::colptr()</code>. For non-Armadillo backends (e.g., <a href="../../api_generated/Classes/classDenseTensorStorage.html">DenseTensorStorage</a>), element access goes through the captured storage snapshot (<code>_storage.getValueAt()</code>).</p>
+<p>Because <code>_storage</code> shares ownership of the backing <code>TensorStorageWrapper::_impl</code>, subsequent mutations on the source <code>[TensorData](/api_generated/Classes/classTensorData.md)</code> (<code>appendRow</code>, <code>insertRow</code>, <code>setRow</code>, <code>upsertRows</code>, <code>setData</code> — including through shallow copies from <code>toArmadillo()</code>) detach via Copy-on-Write or replace <code>_storage</code>, leaving this column view an immutable, race-free snapshot of the column at construction time.</p>
 </section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
@@ -553,7 +554,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TensorData <span class="at">const</span> <span class="op">&gt;</span> tensor<span class="op">,</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t column_index</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Construct storage referencing a specific column of a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a>.</p>
+<p>Construct storage referencing a snapshot of a specific column of a <a href="../../api_generated/Classes/classTensorData.html">TensorData</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>tensor</strong> Shared pointer to the source tensor (const; view is read-only).</li>
@@ -565,6 +566,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>tensor-&gt;ndim() == 2</li>
 <li>column_index &lt; tensor-&gt;numColumns()</li>
 </ul>
+<p><strong>Postcondition</strong>: The view observes an immutable snapshot of column <code>column_index</code> with fixed row count <code>tensor-&gt;numRows()</code> at construction time.</p>
+<p><strong>Par</strong>:</p>
+<ul>
+<li>Performance Role</li>
+</ul>
+<p>TensorData::zero_copy_view * Time Complexity Contract</p>
+<ol type="1">
+<li></li>
+</ol>
+<ul>
+<li>Allocation Contract</li>
+</ul>
+<p>max_bytes=4096</p>
 </section>
 <section id="function-getvalueatimpl" class="level3">
 <h3 class="anchored" data-anchor-id="function-getvalueatimpl">function getValueAtImpl</h3>
@@ -614,7 +628,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">float</span> <span class="at">const</span> <span class="op">*</span> data<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get raw pointer to contiguous column data (nullptr if not Armadillo-backed).</p>
 <hr>
-<p>Updated on 2026-12-11 at 18:57:17 +0000</p>
+<p>Updated on 2026-12-13 at 22:07:26 +0000</p>
 
 
 </section>
