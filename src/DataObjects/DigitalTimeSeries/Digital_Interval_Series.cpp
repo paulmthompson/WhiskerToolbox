@@ -90,20 +90,49 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createOverlapping(
 
 // ========== Getters ==========
 
-void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
+OwningDigitalIntervalStorage * DigitalIntervalSeries::_ensureMutableOwning() {
     auto * owning = _storage.tryGetMutableOwning();
     if (!owning) {
-        // Non-owning storage - need to materialize first
+        // Non-owning (view/lazy) storage: materialize into an independent owning copy
+        // without touching the original source.
         auto materialized = materialize();
         _storage = std::move(materialized->_storage);
         owning = _storage.tryGetMutableOwning();
-        if (!owning) {
-            throw std::runtime_error("Failed to get mutable storage for addEvent");
+        if (owning) {
+            _syncStorageDisjointHint();
         }
-        _syncStorageDisjointHint();
+    }
+    return owning;
+}
+
+void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
+    // No-op check via read-only owning storage so contained/duplicate intervals never detach
+    if (auto const * owning_const = _storage.tryGetOwning()) {
+        if (_layout == IntervalLayout::Overlapping) {
+            if (owning_const->findByInterval(new_interval).has_value()) {
+                _assertCacheCoherent();
+                notifyObservers();
+                return;
+            }
+        } else {
+            for (size_t i = 0; i < owning_const->size(); ++i) {
+                if (is_contained(owning_const->getInterval(i), new_interval)) {
+                    _assertCacheCoherent();
+                    notifyObservers();
+                    return;
+                }
+            }
+        }
+    }
+
+    auto * owning = _ensureMutableOwning();
+    if (!owning) {
+        throw std::runtime_error("Failed to get mutable storage for addEvent");
     }
 
     auto const result_interval = _addEventInternal(new_interval);
+    assert(_storage.tryGetOwning() == owning &&
+           "DigitalIntervalSeries::addEvent: _addEventInternal must not re-detach owning storage");
 
     if (result_interval) {
         if (_identity_registry) {
@@ -133,9 +162,24 @@ void DigitalIntervalSeries::addEvent(TimeFrameIndex start, TimeFrameIndex end) {
 }
 
 std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFrameInterval new_interval) {
-    auto * owning = _storage.tryGetMutableOwning();
+    // Check read-only first when already owning so contained/duplicate intervals never detach
+    if (auto const * owning_const = _storage.tryGetOwning()) {
+        if (_layout == IntervalLayout::Overlapping) {
+            if (owning_const->findByInterval(new_interval).has_value()) {
+                return std::nullopt;
+            }
+        } else {
+            for (size_t i = 0; i < owning_const->size(); ++i) {
+                if (is_contained(owning_const->getInterval(i), new_interval)) {
+                    return std::nullopt;
+                }
+            }
+        }
+    }
+
+    auto * owning = _ensureMutableOwning();
     if (!owning) {
-        return std::nullopt;// Caller should have ensured mutable storage
+        return std::nullopt;
     }
 
     if (_layout == IntervalLayout::Overlapping) {
@@ -199,57 +243,66 @@ void DigitalIntervalSeries::setEventAtTime(TimeFrameIndex time, bool const event
 }
 
 bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
-    auto * owning = _storage.tryGetMutableOwning();
-    if (!owning) {
-        // Non-owning storage - need to materialize first
-        auto materialized = materialize();
-        _storage = std::move(materialized->_storage);
-        owning = _storage.tryGetMutableOwning();
-        if (!owning) {
+    // Check read-only first when owning so missing intervals never trigger a spurious CoW detach
+    if (auto const * owning_const = _storage.tryGetOwning()) {
+        auto const idx = owning_const->findByInterval(interval);
+        if (!idx.has_value()) {
+            _assertCacheCoherent();
             return false;
         }
+        auto * owning = _storage.tryGetMutableOwning();
+        owning->removeAt(*idx);
+        ++_version;
+        _cacheOptimizationPointers();
+        notifyObservers();
+        return true;
     }
 
-    for (size_t i = 0; i < owning->size(); ++i) {
-        if (owning->getInterval(i) == interval) {
-            owning->removeAt(i);
-            ++_version;
-            _cacheOptimizationPointers();
-            notifyObservers();
-            return true;
-        }
+    // Non-owning storage: check before materializing
+    if (!_storage.findByInterval(interval).has_value()) {
+        _assertCacheCoherent();
+        return false;
+    }
+    auto * owning = _ensureMutableOwning();
+    if (!owning) {
+        return false;
+    }
+    if (auto const idx = owning->findByInterval(interval)) {
+        owning->removeAt(*idx);
+        ++_version;
+        _cacheOptimizationPointers();
+        notifyObservers();
+        return true;
     }
     _assertCacheCoherent();
     return false;
 }
 
 size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> const & intervals) {
-    auto * owning = _storage.tryGetMutableOwning();
-    if (!owning) {
-        // Non-owning storage - need to materialize first
-        auto materialized = materialize();
-        _storage = std::move(materialized->_storage);
-        owning = _storage.tryGetMutableOwning();
-        if (!owning) {
-            return 0;
-        }
-    }
-
-    size_t removed_count = 0;
-
-    // Collect indices to remove (search for each interval)
+    // Collect matching indices via read-only access first so empty matches never detach
     std::vector<size_t> indices_to_remove;
     for (auto const & interval: intervals) {
-        for (size_t i = 0; i < owning->size(); ++i) {
-            if (owning->getInterval(i) == interval) {
+        for (size_t i = 0; i < _storage.size(); ++i) {
+            if (_storage.getInterval(i) == interval) {
                 indices_to_remove.push_back(i);
                 break;
             }
         }
     }
 
+    if (indices_to_remove.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
+
+    auto * owning = _ensureMutableOwning();
+    if (!owning) {
+        return 0;
+    }
+
     // Remove in reverse order
     std::ranges::sort(indices_to_remove, std::greater<>{});
+    size_t removed_count = 0;
     for (size_t const idx: indices_to_remove) {
         owning->removeAt(idx);
         removed_count++;
@@ -276,42 +329,50 @@ bool DigitalIntervalSeries::_setEventAtTimeInternal(TimeFrameIndex time, bool co
 }
 
 bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time) {
-    auto * owning = _storage.tryGetMutableOwning();
-    if (!owning) {
-        return false;// Caller should ensure mutable storage
-    }
-
-    for (size_t i = 0; i < owning->size(); ++i) {
-        TimeFrameInterval const existing = owning->getInterval(i);
-        if (is_contained(existing, time)) {
-            if (time == existing.start && time == existing.end) {
-                owning->removeAt(i);
-            } else if (time == existing.start) {
-                owning->setInterval(i, TimeFrameInterval{time + TimeFrameIndex{1}, existing.end});
-            } else if (time == existing.end) {
-                owning->setInterval(i, TimeFrameInterval{existing.start, time - TimeFrameIndex{1}});
-            } else {
-                // Split the interval
-                auto preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
-                auto following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
-                owning->removeAt(i);
-                owning->addInterval(preceding_event, EntityId{0});
-                owning->addInterval(following_event, EntityId{0});
-                owning->sort();
-            }
-            return true;
+    // Check read-only first so removing a time outside any interval never detaches
+    std::optional<size_t> match_idx;
+    for (size_t i = 0; i < _storage.size(); ++i) {
+        if (is_contained(_storage.getInterval(i), time)) {
+            match_idx = i;
+            break;
         }
     }
-    return false;
+    if (!match_idx.has_value()) {
+        return false;
+    }
+
+    auto * owning = _ensureMutableOwning();
+    if (!owning) {
+        return false;
+    }
+
+    size_t const i = *match_idx;
+    TimeFrameInterval const existing = owning->getInterval(i);
+    if (time == existing.start && time == existing.end) {
+        owning->removeAt(i);
+    } else if (time == existing.start) {
+        owning->setInterval(i, TimeFrameInterval{time + TimeFrameIndex{1}, existing.end});
+    } else if (time == existing.end) {
+        owning->setInterval(i, TimeFrameInterval{existing.start, time - TimeFrameIndex{1}});
+    } else {
+        // Split the interval
+        auto preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
+        auto following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
+        owning->removeAt(i);
+        owning->addInterval(preceding_event, EntityId{0});
+        owning->addInterval(following_event, EntityId{0});
+        owning->sort();
+    }
+    return true;
 }
 
 void DigitalIntervalSeries::rebuildAllEntityIds() {
-    auto * owning = _storage.tryGetMutableOwning();
-    if (!owning) {
-        return;// Can't rebuild IDs on non-owning storage
+    auto const * owning_const = _storage.tryGetOwning();
+    if (!owning_const || owning_const->empty()) {
+        return;// Can't rebuild IDs on non-owning storage or no-op on empty
     }
 
-    bool const had_intervals = !owning->empty();
+    auto * owning = _storage.tryGetMutableOwning();
     for (size_t i = 0; i < owning->size(); ++i) {
         if (_identity_registry) {
             TimeFrameInterval const interval = owning->getInterval(i);
@@ -322,9 +383,7 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
         }
     }
 
-    if (had_intervals) {
-        ++_version;
-    }
+    ++_version;
     _cacheOptimizationPointers();
 }
 

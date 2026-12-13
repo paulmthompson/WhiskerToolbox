@@ -118,10 +118,12 @@ std::vector<size_t> const & ViewDigitalIntervalStorage::indices() const {
 }
 
 TimeFrameInterval const & ViewDigitalIntervalStorage::getIntervalImpl(size_t idx) const {
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
     return _source->getInterval(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
 EntityId ViewDigitalIntervalStorage::getEntityIdImpl(size_t idx) const {
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
     return _source->getEntityId(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
@@ -283,6 +285,7 @@ std::pair<size_t, size_t> ViewDigitalIntervalStorage::getContainedRangeImpl(Time
 
 DigitalIntervalStorageCache ViewDigitalIntervalStorage::tryGetCacheImpl() const {
     if (_is_contiguous_range) {
+        assert(_range_start <= _range_end && _range_end <= _source->size());
         if (_range_start == _range_end) {
             return DigitalIntervalStorageCache{.intervals_ptr = nullptr, .entity_ids_ptr = nullptr, .cache_size = 0, .is_contiguous = true};
         }

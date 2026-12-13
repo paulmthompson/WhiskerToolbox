@@ -516,14 +516,28 @@ public:
             std::shared_ptr<TimeFrame> time_frame = nullptr);
 
     /**
-     * @brief Create a view of this series filtered by time range
-     * 
-     * Returns a new DigitalIntervalSeries that references this series' data
-     * without copying. The view includes intervals overlapping with [start, end].
-     * 
-     * @param start Start time (inclusive)
-     * @param end End time (inclusive)
-     * @return Shared pointer to new view-based series
+     * @brief Create a zero-copy CoW snapshot view filtering by overlapping time range [start, end].
+     *
+     * Returns a new DigitalIntervalSeries that references @p source's data without copying.
+     * The view includes intervals overlapping with [start, end].
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param start Start time (inclusive).
+     * @param end End time (inclusive).
+     * @return Shared pointer to new view-based series.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
+     *       or invalidate live views.
+     * @post If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1 (O(1) for disjoint contiguous range views).
+     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     *       re-create views (or check @ref version()) when notified.
+     * @note Thread-safety: once createView() returns, the returned view may be read on another
+     *       thread concurrently with later mutations on @p source. Calling createView()
+     *       concurrently with a mutation on the same @p source is undefined behavior.
+     * @note Mutating a view-backed DigitalIntervalSeries directly via addEvent()/removeInterval()/
+     *       setEventAtTime() materializes it into an independent owning copy without modifying @p source.
      * @perf_role DigitalIntervalSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
@@ -534,11 +548,16 @@ public:
             TimeFrameIndex end);
 
     /**
-     * @brief Create a view of this series filtered by EntityIds
-     * 
-     * @param source Source series to create view from
-     * @param entity_ids Set of EntityIds to include in the view
-     * @return Shared pointer to new view-based series
+     * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param entity_ids Set of EntityIds to include in the view.
+     * @return Shared pointer to new view-based series.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1.
+     * @note Thread-safety: same handoff guarantee as the time-range createView() overload.
      */
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,
@@ -636,6 +655,11 @@ private:
      * @see OwningDigitalIntervalStorage::getOverlappingRangeImpl()
      */
     void _syncStorageDisjointHint();
+
+    /**
+     * @brief Ensure this series has exclusive mutable owning storage (materializing views/lazy first).
+     */
+    OwningDigitalIntervalStorage * _ensureMutableOwning();
 
     /**
      * @brief Core mutation logic for adding/merging intervals.

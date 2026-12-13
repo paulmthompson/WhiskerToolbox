@@ -5,8 +5,8 @@
 #include "DigitalIntervalStorageCache.hpp"
 #include "LazyDigitalIntervalStorage.hpp"
 
-#include "Entity/EntityTypes.hpp"           // EntityId
-#include "TimeFrame/interval_data.hpp"      // Interval
+#include "Entity/EntityTypes.hpp"     // EntityId
+#include "TimeFrame/interval_data.hpp"// Interval
 
 #include <cstddef>  // int64_t, size_t
 #include <memory>   // std::shared_ptr
@@ -111,36 +111,27 @@ public:
         return _impl->tryGetCache();
     }
 
-    // ========== Mutation Operations ==========
+    // ========== Mutation Operations (Copy-on-Write Safe) ==========
 
-    bool addInterval(TimeFrameInterval const & interval, EntityId entity_id) {
-        return _impl->addInterval(interval, entity_id);
-    }
+    bool addInterval(TimeFrameInterval const & interval, EntityId entity_id);
 
-    bool removeInterval(TimeFrameInterval const & interval) {
-        return _impl->removeInterval(interval);
-    }
+    bool removeInterval(TimeFrameInterval const & interval);
 
-    bool removeByEntityId(EntityId id) {
-        return _impl->removeByEntityId(id);
-    }
+    bool removeByEntityId(EntityId id);
 
-    void reserve(size_t capacity) {
-        _impl->reserve(capacity);
-    }
+    void reserve(size_t capacity);
 
-    void clear() {
-        _impl->clear();
-    }
+    void clear();
 
-    void setEntityIds(std::vector<EntityId> ids) {
-        _impl->setEntityIds(std::move(ids));
-    }
+    void setEntityIds(std::vector<EntityId> ids);
 
     // ========== Type Access ==========
 
     template<typename StorageType>
     [[nodiscard]] StorageType * tryGet() {
+        if constexpr (std::is_same_v<StorageType, OwningDigitalIntervalStorage>) {
+            _detachOwningIfShared();
+        }
         auto * model = dynamic_cast<StorageModel<StorageType> *>(_impl.get());
         return model ? &model->_storage : nullptr;
     }
@@ -152,11 +143,20 @@ public:
     }
 
     /**
-     * @brief Try to get mutable owning storage
+     * @brief Try to get mutable owning storage, detaching via CoW if shared with views/copies.
+     *
+     * @post If non-null is returned, this wrapper holds exclusive ownership of its owning storage.
      */
     [[nodiscard]] OwningDigitalIntervalStorage * tryGetMutableOwning();
 
     [[nodiscard]] OwningDigitalIntervalStorage const * tryGetOwning() const;
+
+    /**
+     * @brief Check whether the underlying storage is shared with any view or wrapper copy.
+     */
+    [[nodiscard]] bool isStorageShared() const noexcept {
+        return _impl.use_count() > 1;
+    }
 
     /**
      * @brief Get shared pointer to owning storage for creating views
@@ -176,6 +176,8 @@ public:
     [[nodiscard]] std::shared_ptr<OwningDigitalIntervalStorage const> getSharedOwningStorage() const;
 
 private:
+    void _detachOwningIfShared();
+
     struct StorageConcept {
         virtual ~StorageConcept() = default;
 

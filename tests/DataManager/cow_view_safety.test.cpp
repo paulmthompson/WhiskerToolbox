@@ -592,6 +592,316 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries rebuildAllEntityIds updates owning
     CHECK(view->view()[0].entity_id == old_id_0);
 }
 
+TEST_CASE("CoW Phase 2: DigitalIntervalSeries Overlapping layout view survives mutations",
+          "[cow][phase2][DigitalIntervalSeries]") {
+    auto tf = makeIdentityTimeFrame(5000);
+    EntityRegistry registry;
+
+    auto source = DigitalIntervalSeries::createOverlapping(
+            {TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{300}},
+             TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{250}},
+             TimeFrameInterval{TimeFrameIndex{200}, TimeFrameIndex{400}}},
+            tf);
+    source->setIdentityContext("cow_overlapping", &registry);
+    source->rebuildAllEntityIds();
+    REQUIRE(source->layout() == IntervalLayout::Overlapping);
+    REQUIRE(source->size() == 3);
+
+    auto view = DigitalIntervalSeries::createView(source, TimeFrameIndex{120}, TimeFrameIndex{260});
+    REQUIRE(view->size() == 3);
+    EntityId const id0 = view->view()[0].entity_id;
+    EntityId const id1 = view->view()[1].entity_id;
+    EntityId const id2 = view->view()[2].entity_id;
+
+    // Insert overlapping intervals + remove an existing interval on source
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{500}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{175}, TimeFrameIndex{225}});
+    REQUIRE(source->removeInterval(TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{250}}));
+    REQUIRE(source->size() == 4);
+
+    // Live view must retain original 3 overlapping intervals & EntityIds
+    REQUIRE(view->size() == 3);
+    CHECK(view->view()[0].interval.start == ClockTicks{100});
+    CHECK(view->view()[0].interval.end == ClockTicks{300});
+    CHECK(view->view()[0].entity_id == id0);
+    CHECK(view->view()[1].interval.start == ClockTicks{150});
+    CHECK(view->view()[1].interval.end == ClockTicks{250});
+    CHECK(view->view()[1].entity_id == id1);
+    CHECK(view->view()[2].interval.start == ClockTicks{200});
+    CHECK(view->view()[2].interval.end == ClockTicks{400});
+    CHECK(view->view()[2].entity_id == id2);
+}
+
+TEST_CASE("CoW Phase 2: DigitalIntervalSeries nested view-of-a-view and sparse EntityId view survive mutations",
+          "[cow][phase2][DigitalIntervalSeries]") {
+    auto tf = makeIdentityTimeFrame(10000);
+    EntityRegistry registry;
+
+    auto source = std::make_shared<DigitalIntervalSeries>();
+    source->setTimeFrame(tf);
+    source->setIdentityContext("cow_iv_nested", &registry);
+    for (int i = 1; i <= 20; ++i) {
+        source->addEvent(TimeFrameInterval{TimeFrameIndex{i * 100}, TimeFrameIndex{i * 100 + 50}});
+    }
+    REQUIRE(source->size() == 20);
+
+    // Contiguous outer view [500, 1550] -> intervals 5..15 (11 intervals)
+    auto outer_view = DigitalIntervalSeries::createView(source, TimeFrameIndex{500}, TimeFrameIndex{1550});
+    REQUIRE(outer_view->size() == 11);
+
+    // Nested view-of-a-view [800, 1250] -> intervals 8..12 (5 intervals)
+    auto nested_view = DigitalIntervalSeries::createView(outer_view, TimeFrameIndex{800}, TimeFrameIndex{1250});
+    REQUIRE(nested_view->size() == 5);
+
+    // Sparse EntityId view picking indices 2, 9, 17 from source (3 intervals)
+    EntityId const id_2 = source->view()[2].entity_id;
+    EntityId const id_9 = source->view()[9].entity_id;
+    EntityId const id_17 = source->view()[17].entity_id;
+    std::unordered_set<EntityId> const filter_ids{id_2, id_9, id_17};
+    auto sparse_view = DigitalIntervalSeries::createView(source, filter_ids);
+    REQUIRE(sparse_view->size() == 3);
+
+    // Heavy mutations on source: removeIntervals, merge, split, rebuildAllEntityIds
+    std::vector<TimeFrameInterval> const to_remove{
+            TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{350}},
+            TimeFrameInterval{TimeFrameIndex{1000}, TimeFrameIndex{1050}},
+            TimeFrameInterval{TimeFrameIndex{1800}, TimeFrameIndex{1850}},
+    };
+    REQUIRE(source->removeIntervals(to_remove) == 3);
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{2050}});// collapses everything into 1!
+    source->setEventAtTime(TimeFrameIndex{900}, false);                            // splits into 2
+    source->rebuildAllEntityIds();
+    REQUIRE(source->size() == 2);
+
+    // Outer view, nested view, and sparse view must all remain exact snapshots
+    REQUIRE(outer_view->size() == 11);
+    CHECK(outer_view->view()[0].interval.start == ClockTicks{500});
+    CHECK(outer_view->view()[10].interval.end == ClockTicks{1550});
+
+    REQUIRE(nested_view->size() == 5);
+    CHECK(nested_view->view()[0].interval.start == ClockTicks{800});
+    CHECK(nested_view->view()[4].interval.end == ClockTicks{1250});
+
+    REQUIRE(sparse_view->size() == 3);
+    CHECK(sparse_view->view()[0].entity_id == id_2);
+    CHECK(sparse_view->view()[1].entity_id == id_9);
+    CHECK(sparse_view->view()[2].entity_id == id_17);
+    CHECK(sparse_view->getIntervalByEntityId(id_9).has_value());
+    CHECK(sparse_view->getIntervalByEntityId(id_9)->start == ClockTicks{1000});
+}
+
+TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
+          "[cow][phase2][DigitalIntervalStorage]") {
+    DigitalIntervalStorageWrapper owner;
+    owner.reserve(256);
+    for (int i = 0; i < 100; ++i) {
+        REQUIRE(owner.addInterval(
+                TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}},
+                EntityId{static_cast<std::uint64_t>(i + 1)}));
+    }
+    TimeFrameInterval const * const initial_ptr = owner.tryGetCache().intervals_ptr;
+    REQUIRE(initial_ptr != nullptr);
+    CHECK_FALSE(owner.isStorageShared());
+
+    SECTION("Unshared mutation stays in place (pointer identity preserved)") {
+        REQUIRE(owner.addInterval(
+                TimeFrameInterval{TimeFrameIndex{3000}, TimeFrameIndex{3010}},
+                EntityId{1001}));
+        CHECK(owner.tryGetCache().intervals_ptr == initial_ptr);
+        REQUIRE(owner.removeInterval(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10}}));
+        CHECK(owner.tryGetCache().intervals_ptr == initial_ptr);
+        REQUIRE(owner.removeByEntityId(EntityId{2}));
+        CHECK(owner.tryGetCache().intervals_ptr == initial_ptr);
+    }
+
+    SECTION("Copied wrapper detaches independently without mutating copy") {
+        DigitalIntervalStorageWrapper copy = owner;
+        CHECK(owner.isStorageShared());
+        CHECK(copy.isStorageShared());
+        CHECK(copy.tryGetCache().intervals_ptr == initial_ptr);
+
+        REQUIRE(owner.removeInterval(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10}}));
+        CHECK(owner.tryGetCache().intervals_ptr != initial_ptr);
+        CHECK(copy.tryGetCache().intervals_ptr == initial_ptr);
+        CHECK_FALSE(owner.isStorageShared());
+        CHECK_FALSE(copy.isStorageShared());
+        CHECK(owner.size() == 99);
+        CHECK(copy.size() == 100);
+    }
+
+    SECTION("Burst of 50 edits while view is alive detaches once, next 49 stay in place") {
+        auto shared = owner.getSharedOwningStorage();
+        ViewDigitalIntervalStorage view{shared};
+        view.setAllIndices();
+        REQUIRE(owner.isStorageShared());
+
+        REQUIRE(owner.removeInterval(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10}}));
+        TimeFrameInterval const * const detached_ptr = owner.tryGetCache().intervals_ptr;
+        CHECK(detached_ptr != initial_ptr);
+
+        for (int i = 1; i < 50; ++i) {
+            REQUIRE(owner.removeInterval(
+                    TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}}));
+            CHECK(owner.tryGetCache().intervals_ptr == detached_ptr);
+        }
+        CHECK(view.size() == 100);
+        CHECK(view.getInterval(0).start == TimeFrameIndex{0});
+    }
+
+    SECTION("Mutation after view is destroyed does NOT detach") {
+        {
+            auto shared = owner.getSharedOwningStorage();
+            ViewDigitalIntervalStorage view{shared};
+            view.filterByOverlappingRange(TimeFrameIndex{0}, TimeFrameIndex{500});
+            REQUIRE(view.size() > 0);
+        }
+        REQUIRE(owner.addInterval(
+                TimeFrameInterval{TimeFrameIndex{5000}, TimeFrameIndex{5010}},
+                EntityId{5000}));
+        CHECK(owner.tryGetCache().intervals_ptr == initial_ptr);
+    }
+
+    SECTION("No-op mutations while view is alive do NOT detach") {
+        auto shared = owner.getSharedOwningStorage();
+        ViewDigitalIntervalStorage view{shared};
+        view.filterByOverlappingRange(TimeFrameIndex{0}, TimeFrameIndex{500});
+        REQUIRE(owner.isStorageShared());
+
+        CHECK_FALSE(owner.addInterval(
+                TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10}}, EntityId{999}));// Duplicate
+        CHECK_FALSE(owner.removeInterval(
+                TimeFrameInterval{TimeFrameIndex{99999}, TimeFrameIndex{100000}}));// Missing
+        CHECK_FALSE(owner.removeByEntityId(EntityId{99999}));                      // Missing EntityId
+        owner.reserve(100);                                                        // Already reserved 256
+        CHECK(owner.tryGetCache().intervals_ptr == initial_ptr);
+        CHECK(owner.isStorageShared());
+    }
+
+    SECTION("O(1) CoW clear() preserves assumeDisjointIntervals() flag for both layouts") {
+        for (bool const disjoint_flag: {true, false}) {
+            OwningDigitalIntervalStorage owning;
+            owning.setAssumeDisjointIntervals(disjoint_flag);
+            owning.addInterval(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}}, EntityId{1});
+            DigitalIntervalStorageWrapper wrapper{std::move(owning)};
+
+            auto shared = wrapper.getSharedOwningStorage();
+            ViewDigitalIntervalStorage view{shared};
+            view.setAllIndices();
+            REQUIRE(wrapper.isStorageShared());
+
+            wrapper.clear();
+            CHECK(wrapper.empty());
+            CHECK_FALSE(wrapper.isStorageShared());
+            REQUIRE(wrapper.tryGetOwning() != nullptr);
+            CHECK(wrapper.tryGetOwning()->assumeDisjointIntervals() == disjoint_flag);
+            CHECK(view.size() == 1);
+            CHECK(view.getInterval(0).start == TimeFrameIndex{10});
+        }
+    }
+}
+
+TEST_CASE("CoW Phase 2: Mutating a view-backed DigitalIntervalSeries materializes independently without altering source",
+          "[cow][phase2][DigitalIntervalSeries]") {
+    auto tf = makeIdentityTimeFrame(5000);
+    EntityRegistry registry;
+
+    auto source = std::make_shared<DigitalIntervalSeries>();
+    source->setTimeFrame(tf);
+    source->setIdentityContext("cow_iv_materialize", &registry);
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{500}, TimeFrameIndex{600}});
+
+    auto view_a = DigitalIntervalSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{600});
+    auto view_b = DigitalIntervalSeries::createView(source, TimeFrameIndex{100}, TimeFrameIndex{600});
+    REQUIRE(view_a->isView());
+    REQUIRE(view_b->isView());
+
+    SECTION("addEvent on view materializes view without modifying source or sibling view") {
+        view_a->addEvent(TimeFrameInterval{TimeFrameIndex{700}, TimeFrameIndex{800}});
+        CHECK_FALSE(view_a->isView());
+        CHECK(view_a->size() == 4);
+        CHECK(source->size() == 3);
+        CHECK(view_b->isView());
+        CHECK(view_b->size() == 3);
+    }
+
+    SECTION("removeInterval on view materializes view without modifying source or sibling view") {
+        REQUIRE(view_a->removeInterval(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}}));
+        CHECK_FALSE(view_a->isView());
+        CHECK(view_a->size() == 2);
+        CHECK(source->size() == 3);
+        CHECK(view_b->size() == 3);
+    }
+
+    SECTION("setEventAtTime on view materializes view without modifying source or sibling view") {
+        view_a->setEventAtTime(TimeFrameIndex{350}, false);
+        CHECK_FALSE(view_a->isView());
+        CHECK(view_a->size() == 4);
+        CHECK(source->size() == 3);
+        CHECK(view_b->size() == 3);
+    }
+
+    SECTION("No-op removeInterval on view does NOT materialize or touch source") {
+        CHECK_FALSE(view_a->removeInterval(TimeFrameInterval{TimeFrameIndex{999}, TimeFrameIndex{1000}}));
+        CHECK(view_a->isView());
+        CHECK(source->size() == 3);
+    }
+}
+
+TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is race-free",
+          "[cow][phase2][DigitalIntervalSeries][threading]") {
+    auto tf = makeIdentityTimeFrame(50000);
+    auto source = std::make_shared<DigitalIntervalSeries>();
+    source->setTimeFrame(tf);
+    for (int i = 0; i < 400; ++i) {
+        source->addEvent(TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}});
+    }
+
+    // Create 40 snapshot views on main thread
+    std::vector<std::shared_ptr<DigitalIntervalSeries>> views;
+    views.reserve(40);
+    std::int64_t expected_sum = 0;
+    for (int t = 0; t < 40; ++t) {
+        auto v = DigitalIntervalSeries::createView(
+                source, TimeFrameIndex{t * 200}, TimeFrameIndex{t * 200 + 190});
+        for (auto const & iv: v->view()) {
+            expected_sum += iv.interval.start.getValue() + iv.interval.end.getValue();
+        }
+        views.push_back(std::move(v));
+    }
+
+    std::atomic<bool> start{false};
+    std::atomic<bool> ok{true};
+
+    // Worker thread repeatedly reads all 40 views while main thread merges/splits/removes on source
+    std::thread worker([&] {
+        while (!start.load(std::memory_order_acquire)) {}
+        for (int iter = 0; iter < 50; ++iter) {
+            std::int64_t sum = 0;
+            for (auto const & v: views) {
+                for (auto const & iv: v->view()) {
+                    sum += iv.interval.start.getValue() + iv.interval.end.getValue();
+                }
+            }
+            if (sum != expected_sum) {
+                ok.store(false, std::memory_order_relaxed);
+                break;
+            }
+        }
+    });
+
+    start.store(true, std::memory_order_release);
+    for (int i = 0; i < 100; ++i) {
+        source->removeInterval(TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}});
+        source->setEventAtTime(TimeFrameIndex{(i + 150) * 20 + 5}, false);
+    }
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10000}});// Giant merge!
+    worker.join();
+
+    CHECK(ok.load());
+}
+
 // =============================================================================
 // Phase 3a: AnalogTimeSeries & MemoryMappedAnalogDataStorage Views
 // =============================================================================
