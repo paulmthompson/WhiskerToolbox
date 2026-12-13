@@ -29,9 +29,11 @@
 #include "Entity/EntityRegistry.hpp"
 #include "GatherResult/GatherResult.hpp"
 #include "Tensors/TensorData.hpp"
+#include "Tensors/storage/DenseTensorStorage.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -41,6 +43,7 @@
 #include <stdexcept>
 #include <thread>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1289,9 +1292,225 @@ TEST_CASE("CoW Phase 3b: Small Ordinal TensorData appendRow detaches cleanly wit
     REQUIRE(tensor->numRows() == kRows + 32);
 
     // Channel view and its trial slice must stay valid snapshots (no ASan heap-use-after-free)
+    CHECK(ch1->getNumSamples() == kRows);
+    CHECK(ch1->getAnalogTimeSeries().size() == kRows);
     CHECK(ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
     CHECK(slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
     CHECK(slice->getAnalogTimeSeries()[20] == Catch::Approx(300.0f));
+}
+
+TEST_CASE("CoW Phase 3b: TimeFrameIndex TensorData upsertRows keeps TensorColumnAnalogStorage snapshot alive and fixed-size",
+          "[cow][phase3b][TensorData][upsertRows]") {
+    constexpr std::size_t kRows = 64;
+    constexpr std::size_t kCols = 4;
+    auto tf = makeIdentityTimeFrame(256);
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+
+    std::vector<float> flat(kRows * kCols, 0.0f);
+    for (std::size_t r = 0; r < kRows; ++r) {
+        flat[r * kCols + 1] = static_cast<float>(r) * 10.0f;
+    }
+
+    auto tensor = std::make_shared<TensorData>(
+            TensorData::createTimeSeries2D(flat, kRows, kCols, time_storage, tf));
+
+    auto col_storage = TensorColumnAnalogStorage(tensor, 1);
+    auto ch1 = AnalogTimeSeries::createFromStorage(AnalogDataStorageWrapper(col_storage), time_storage);
+    auto slice = AnalogTimeSeries::createView(ch1, TimeFrameIndex{10}, TimeFrameIndex{30});
+    REQUIRE(ch1->getNumSamples() == kRows);
+    REQUIRE(slice->getNumSamples() == 21);
+    CHECK(slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
+
+    // Upsert overwrites frame 10 AND appends 20 new frames (replaces _storage in place!)
+    std::vector<std::pair<int, std::vector<float>>> frame_rows;
+    frame_rows.emplace_back(10, std::vector<float>{0.0f, -999.0f, 0.0f, 0.0f});
+    for (int f = static_cast<int>(kRows); f < static_cast<int>(kRows + 20); ++f) {
+        frame_rows.emplace_back(f, std::vector<float>{1.0f, 777.0f, 2.0f, 3.0f});
+    }
+    tensor->upsertRows(frame_rows, tf);
+    REQUIRE(tensor->numRows() == kRows + 20);
+
+    // Live column view and its trial slice must keep old storage alive AND keep frozen size kRows
+    CHECK(ch1->getNumSamples() == kRows);
+    CHECK(ch1->getAnalogTimeSeries().size() == kRows);
+    CHECK(ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+    CHECK(ch1->getAnalogTimeSeries()[kRows - 1] == Catch::Approx(static_cast<float>(kRows - 1) * 10.0f));
+    CHECK(slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
+    CHECK(slice->getAnalogTimeSeries()[20] == Catch::Approx(300.0f));
+}
+
+TEST_CASE("CoW Phase 3b: TensorData setRow and toArmadillo shallow-copy column views stay isolated snapshots",
+          "[cow][phase3b][TensorData][setRow]") {
+    constexpr std::size_t kRows = 64;
+    constexpr std::size_t kCols = 4;
+    std::vector<float> flat(kRows * kCols, 0.0f);
+    for (std::size_t r = 0; r < kRows; ++r) {
+        flat[r * kCols + 1] = static_cast<float>(r) * 10.0f;
+    }
+
+    auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+
+    // Direct column view (TensorColumnViews pattern)
+    auto direct_ch1 = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+    auto direct_slice = AnalogTimeSeries::createView(direct_ch1, TimeFrameIndex{10}, TimeFrameIndex{20});
+
+    // Shallow-copy column view (exact TensorToAnalog.cpp pattern: std::make_shared<TensorData>(input.toArmadillo()))
+    auto shallow_tensor = std::make_shared<TensorData>(tensor->toArmadillo());
+    auto shallow_ch1 = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(TensorColumnAnalogStorage(shallow_tensor, 1)), time_storage);
+
+    REQUIRE(direct_ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+    REQUIRE(shallow_ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+
+    // In-place setRow on source tensor must detach storage rather than mutating live views
+    std::vector<float> const modified_row{1.0f, -555.0f, 2.0f, 3.0f};
+    tensor->setRow(10, modified_row);
+
+    CHECK(tensor->at(std::array<std::size_t, 2>{10, 1}) == Catch::Approx(-555.0f));
+    CHECK(direct_ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+    CHECK(direct_slice->getAnalogTimeSeries()[0] == Catch::Approx(100.0f));
+    CHECK(shallow_ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+}
+
+TEST_CASE("CoW Phase 3b: TensorData insertRow, DenseTensorStorage, version(), pointer identity, and worker-thread handoff",
+          "[cow][phase3b][TensorData]") {
+    constexpr std::size_t kRows = 64;
+    constexpr std::size_t kCols = 4;
+    std::vector<float> flat(kRows * kCols, 0.0f);
+    for (std::size_t r = 0; r < kRows; ++r) {
+        flat[r * kCols + 1] = static_cast<float>(r) * 10.0f;
+    }
+
+    SECTION("insertRow detaches cleanly and preserves live column view snapshot") {
+        auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+        auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+        auto ch1 = AnalogTimeSeries::createFromStorage(
+                AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+        REQUIRE(tensor->isStorageShared());
+
+        std::vector<float> const inserted{0.0f, -123.0f, 0.0f, 0.0f};
+        tensor->insertRow(0, inserted);
+
+        CHECK(tensor->numRows() == kRows + 1);
+        CHECK(tensor->at(std::array<std::size_t, 2>{0, 1}) == Catch::Approx(-123.0f));
+        CHECK_FALSE(tensor->isStorageShared());
+        CHECK(ch1->getNumSamples() == kRows);
+        CHECK(ch1->getAnalogTimeSeries()[0] == Catch::Approx(0.0f));
+        CHECK(ch1->getAnalogTimeSeries()[10] == Catch::Approx(100.0f));
+    }
+
+    SECTION("DenseTensorStorage column view stays an isolated snapshot on setRow") {
+        auto tf = makeIdentityTimeFrame(static_cast<int>(kRows));
+        auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+        DenseTensorStorage dense_storage(flat, {kRows, kCols});
+        auto tensor = std::make_shared<TensorData>(TensorData::createTimeSeries2DFromStorage(
+                TensorStorageWrapper(std::move(dense_storage)), time_storage, tf));
+
+        auto ch1 = AnalogTimeSeries::createFromStorage(
+                AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+        REQUIRE(tensor->isStorageShared());
+        REQUIRE(ch1->getAtTime(TimeFrameIndex{10}).value() == Catch::Approx(100.0f));
+
+        std::vector<float> const modified{0.0f, -888.0f, 0.0f, 0.0f};
+        tensor->setRow(10, modified);
+
+        CHECK(tensor->at(std::array<std::size_t, 2>{10, 1}) == Catch::Approx(-888.0f));
+        CHECK(ch1->getNumSamples() == kRows);
+        CHECK(ch1->getAtTime(TimeFrameIndex{10}).value() == Catch::Approx(100.0f));
+    }
+
+    SECTION("Unshared and post-view-destruction setRow mutate in place without reallocating") {
+        auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+        auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+        float const * const initial_ptr = tensor->asArmadilloMatrix().colptr(1);
+        REQUIRE_FALSE(tensor->isStorageShared());
+
+        std::vector<float> const row_a{0.0f, 42.0f, 0.0f, 0.0f};
+        tensor->setRow(5, row_a);
+        CHECK(tensor->asArmadilloMatrix().colptr(1) == initial_ptr);
+
+        {
+            auto ch1 = AnalogTimeSeries::createFromStorage(
+                    AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+            REQUIRE(tensor->isStorageShared());
+            // Invalid row width must throw WITHOUT detaching storage
+            std::vector<float> const bad_row{1.0f, 2.0f};
+            CHECK_THROWS_AS(tensor->setRow(5, bad_row), std::invalid_argument);
+            CHECK(tensor->isStorageShared());
+            CHECK(tensor->asArmadilloMatrix().colptr(1) == initial_ptr);
+        }
+
+        // View destroyed -> unshared again -> setRow stays in place!
+        REQUIRE_FALSE(tensor->isStorageShared());
+        std::vector<float> const row_b{0.0f, 84.0f, 0.0f, 0.0f};
+        tensor->setRow(6, row_b);
+        CHECK(tensor->asArmadilloMatrix().colptr(1) == initial_ptr);
+    }
+
+    SECTION("version() starts at 0 and increments monotonically on mutations") {
+        auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+        CHECK(tensor->version() == 0);
+
+        std::vector<float> const valid_row{1.0f, 2.0f, 3.0f, 4.0f};
+        std::vector<float> const bad_row{1.0f};
+        CHECK_THROWS_AS(tensor->setRow(0, bad_row), std::invalid_argument);
+        CHECK(tensor->version() == 0);
+
+        tensor->setRow(0, valid_row);
+        CHECK(tensor->version() == 1);
+        tensor->appendRow(valid_row);
+        CHECK(tensor->version() == 2);
+        tensor->insertRow(0, valid_row);
+        CHECK(tensor->version() == 3);
+
+        auto tf = makeIdentityTimeFrame(256);
+        tensor->upsertRows({{0, valid_row}}, tf);
+        CHECK(tensor->version() == 4);
+    }
+
+    SECTION("Worker-thread snapshot handoff of column views while main thread mutates TensorData") {
+        auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+        auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+
+        auto ch1 = AnalogTimeSeries::createFromStorage(
+                AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+        auto slice = AnalogTimeSeries::createView(ch1, TimeFrameIndex{10}, TimeFrameIndex{50});
+
+        double expected_sum = 0.0;
+        for (float const v: slice->getAnalogTimeSeries()) {
+            expected_sum += static_cast<double>(v);
+        }
+
+        std::atomic<bool> start{false};
+        std::atomic<bool> ok{true};
+        std::thread worker([&] {
+            while (!start.load(std::memory_order_acquire)) {}
+            for (int iter = 0; iter < 100; ++iter) {
+                double sum = 0.0;
+                for (float const v: slice->getAnalogTimeSeries()) {
+                    sum += static_cast<double>(v);
+                }
+                if (sum != expected_sum) {
+                    ok.store(false, std::memory_order_relaxed);
+                    break;
+                }
+            }
+        });
+
+        start.store(true, std::memory_order_release);
+        std::vector<float> const new_row{1.0f, -999.0f, 2.0f, 3.0f};
+        for (std::size_t i = 0; i < 32; ++i) {
+            tensor->setRow(i, new_row);
+            tensor->appendRow(new_row);
+        }
+        worker.join();
+
+        CHECK(ok.load());
+        CHECK(ch1->getNumSamples() == kRows);
+        CHECK(slice->getNumSamples() == 41);
+    }
 }
 
 // =============================================================================

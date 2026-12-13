@@ -11,14 +11,18 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/storage/MmapAnalogConfig.hpp"
+#include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DigitalTimeSeries/storage/DigitalIntervalStorage.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
 #include "DigitalTimeSeries/storage/ViewDigitalIntervalStorage.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -368,4 +372,75 @@ TEST_CASE("CoW Phase 3a Contract: Contiguous Float32 MemoryMapped AnalogTimeSeri
     mmap_series.reset();
     std::error_code ec;
     std::filesystem::remove(temp_file, ec);
+}
+
+// =============================================================================
+// Phase 3b: TensorData & TensorColumnAnalogStorage CoW Contracts
+// =============================================================================
+
+TEST_CASE("CoW Phase 3b Contract: TensorData setRow burst of 50 edits while column view alive detaches only once",
+          "[contracts][cow][phase3b][TensorData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kRows = 20'000;
+    constexpr std::size_t kCols = 8;// 640 KB matrix
+    std::vector<float> flat(kRows * kCols, 1.0f);
+    auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+    auto ch1 = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+    REQUIRE(tensor->isStorageShared());
+
+    std::vector<float> const replacement(kCols, 42.0f);
+    auto const first_set = measureAllocations([&] {
+        tensor->setRow(0, replacement);
+        return tensor->version();
+    });
+
+    auto const next_49_sets = measureAllocations([&] {
+        for (std::size_t r = 1; r < 50; ++r) {
+            tensor->setRow(r, replacement);
+        }
+        return tensor->version();
+    });
+
+    CHECK(ch1->getAnalogTimeSeries()[0] == Catch::Approx(1.0f));
+    INFO("first_set bytes=" << first_set.bytes_allocated
+                            << ", next_49_sets allocs=" << next_49_sets.alloc_count
+                            << ", bytes=" << next_49_sets.bytes_allocated);
+    CHECK(first_set.bytes_allocated > 0);
+    CHECK(next_49_sets.alloc_count == 0);
+    CHECK(next_49_sets.bytes_allocated == 0);
+}
+
+TEST_CASE("CoW Phase 3b Contract: TensorData setRow after column view destruction performs zero CoW clones",
+          "[contracts][cow][phase3b][TensorData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kRows = 20'000;
+    constexpr std::size_t kCols = 8;
+    std::vector<float> flat(kRows * kCols, 1.0f);
+    auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+
+    {
+        auto ch1 = AnalogTimeSeries::createFromStorage(
+                AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 1)), time_storage);
+        REQUIRE(tensor->isStorageShared());
+    }
+    REQUIRE_FALSE(tensor->isStorageShared());
+
+    std::vector<float> const replacement(kCols, 99.0f);
+    auto const stats = measureAllocations([&] {
+        tensor->setRow(0, replacement);
+        return tensor->version();
+    });
+
+    INFO("post-view setRow allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+    CHECK(stats.alloc_count == 0);
+    CHECK(stats.bytes_allocated == 0);
 }

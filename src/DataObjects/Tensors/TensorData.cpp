@@ -17,8 +17,8 @@
 
 #ifdef TENSOR_BACKEND_LIBTORCH
 #include "Tensors/storage/LibTorchTensorStorage.hpp"
-#include <ATen/Functions.h> // at::from_blob
-#include <c10/core/ScalarType.h> // at::kFloat
+#include <ATen/Functions.h>     // at::from_blob
+#include <c10/core/ScalarType.h>// at::kFloat
 #endif
 
 #include "TimeFrame/TimeFrame.hpp"
@@ -971,6 +971,7 @@ void TensorData::setData(std::vector<float> const & data,
     // Update row descriptor to ordinal
     _rows = RowDescriptor::ordinal(new_shape[0]);
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1006,6 +1007,7 @@ std::size_t TensorData::appendColumn(std::string name, ColumnProviderFn provider
     // Rebuild column names from storage (authoritative source)
     _dimensions.setColumnNames(lazy->columnNames());
 
+    ++_version;
     notifyObservers();
     return new_col_index;
 }
@@ -1030,6 +1032,7 @@ void TensorData::removeColumn(std::size_t col) {
     // Rebuild column names from storage
     _dimensions.setColumnNames(lazy->columnNames());
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1048,11 +1051,11 @@ namespace {
 void insertRowInStorage(TensorStorageWrapper & storage,
                         std::size_t index,
                         std::span<float const> row_data) {
-    if (auto * arma = storage.tryGetMutableAs<ArmadilloTensorStorage>()) {
+    if (auto * arma = storage.detachIfShared<ArmadilloTensorStorage>()) {
         arma->insertRow(index, row_data);
         return;
     }
-    if (auto * dense = storage.tryGetMutableAs<DenseTensorStorage>()) {
+    if (auto * dense = storage.detachIfShared<DenseTensorStorage>()) {
         dense->insertRow(index, row_data);
         return;
     }
@@ -1075,6 +1078,12 @@ void TensorData::appendRow(std::span<float const> row_data) {
                 "TensorData::appendRow: not supported for TimeFrameIndex rows "
                 "(time index storage is immutable)");
     }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::appendRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
 
     auto const insert_index = numRows();
     insertRowInStorage(_storage, insert_index, row_data);
@@ -1088,6 +1097,7 @@ void TensorData::appendRow(std::span<float const> row_data) {
     // Update dimension descriptor (axis 0 size)
     _dimensions.setAxisSize(0, insert_index + 1);
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1102,6 +1112,12 @@ void TensorData::appendRow(std::span<float const> row_data, TimeFrameInterval in
                 "current ndim=" +
                 std::to_string(ndim()));
     }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::appendRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
 
     auto const insert_index = numRows();
     insertRowInStorage(_storage, insert_index, row_data);
@@ -1109,6 +1125,7 @@ void TensorData::appendRow(std::span<float const> row_data, TimeFrameInterval in
     _rows.appendInterval(interval);
     _dimensions.setAxisSize(0, insert_index + 1);
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1129,6 +1146,12 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
                 "TensorData::insertRow: index " + std::to_string(index) +
                 " > numRows " + std::to_string(numRows()));
     }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::insertRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
 
     auto const new_row_count = numRows() + 1;
     insertRowInStorage(_storage, index, row_data);
@@ -1141,6 +1164,7 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
     // Update dimension descriptor (axis 0 size)
     _dimensions.setAxisSize(0, new_row_count);
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1161,6 +1185,12 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data,
                 "TensorData::insertRow: index " + std::to_string(index) +
                 " > numRows " + std::to_string(numRows()));
     }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::insertRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
 
     auto const new_row_count = numRows() + 1;
     insertRowInStorage(_storage, index, row_data);
@@ -1168,6 +1198,7 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data,
     _rows.insertInterval(index, interval);
     _dimensions.setAxisSize(0, new_row_count);
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1183,10 +1214,16 @@ void TensorData::setRow(std::size_t index, std::span<float const> row_data) {
                 "TensorData::setRow: index " + std::to_string(index) +
                 " >= numRows " + std::to_string(numRows()));
     }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::setRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
 
-    if (auto * arma = _storage.tryGetMutableAs<ArmadilloTensorStorage>()) {
+    if (auto * arma = _storage.detachIfShared<ArmadilloTensorStorage>()) {
         arma->setRow(index, row_data);
-    } else if (auto * dense = _storage.tryGetMutableAs<DenseTensorStorage>()) {
+    } else if (auto * dense = _storage.detachIfShared<DenseTensorStorage>()) {
         dense->setRow(index, row_data);
     } else {
         throw std::logic_error(
@@ -1194,6 +1231,7 @@ void TensorData::setRow(std::size_t index, std::span<float const> row_data) {
                 "ArmadilloTensorStorage or DenseTensorStorage");
     }
 
+    ++_version;
     notifyObservers();
 }
 
@@ -1283,6 +1321,7 @@ void TensorData::upsertRows(
     _storage = makeStorage(flat_data, {n_rows, new_cols});
     _time_frame = std::move(time_frame);
 
+    ++_version;
     notifyObservers();
 }
 

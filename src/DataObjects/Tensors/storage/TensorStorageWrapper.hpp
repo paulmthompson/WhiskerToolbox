@@ -3,6 +3,7 @@
 
 #include "TensorStorageBase.hpp"
 
+#include <cassert>
 #include <cstddef>
 #include <memory>
 #include <span>
@@ -220,6 +221,27 @@ public:
     // ========== Shared Ownership Access ==========
 
     /**
+     * @brief Check whether the underlying storage is shared with any view or wrapper copy.
+     */
+    [[nodiscard]] bool isShared() const noexcept {
+        return _impl != nullptr && _impl.use_count() > 1;
+    }
+
+    /**
+     * @brief Copy-on-Write detach for concrete storage type T when shared.
+     *
+     * If this wrapper holds `StorageModel<T>` and `_impl.use_count() > 1`, clones `T`
+     * into a fresh exclusive `StorageModel<T>` so live views/copies observe an immutable
+     * snapshot. Returns nullptr if the wrapper is empty or holds a different backend type.
+     *
+     * @tparam T Copy-constructible concrete storage type (e.g., ArmadilloTensorStorage, DenseTensorStorage).
+     * @return Mutable pointer to exclusive `T`, or nullptr if backend does not match `T`.
+     * @post If non-null is returned, `!isShared()` (`_impl.use_count() == 1`).
+     */
+    template<typename T>
+    [[nodiscard]] T * detachIfShared();
+
+    /**
      * @brief Get a shared_ptr to the internal concept (for ViewTensorStorage)
      *
      * ViewTensorStorage needs to share ownership of the source storage to
@@ -332,6 +354,25 @@ T * TensorStorageWrapper::tryGetMutableAs() {
     auto * model = dynamic_cast<StorageModel<T> *>(_impl.get());
     if (model == nullptr) {
         return nullptr;
+    }
+    return &model->_storage;
+}
+
+template<typename T>
+T * TensorStorageWrapper::detachIfShared() {
+    if (!_impl) {
+        return nullptr;
+    }
+    auto * model = dynamic_cast<StorageModel<T> *>(_impl.get());
+    if (model == nullptr) {
+        return nullptr;
+    }
+    if (_impl.use_count() > 1) {
+        auto fresh = std::make_shared<StorageModel<T>>(model->_storage);
+        model = fresh.get();
+        _impl = std::move(fresh);
+        assert(_impl.use_count() == 1 &&
+               "TensorStorageWrapper::detachIfShared: CoW detach failed to yield exclusive ownership");
     }
     return &model->_storage;
 }

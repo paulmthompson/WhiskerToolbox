@@ -37,6 +37,7 @@
 #include "TypeTraits/DataTypeTraits.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>
@@ -611,6 +612,11 @@ public:
      *
      * Updates the dimension descriptor (axis 0 size) and notifies observers.
      *
+     * @note Copy-on-Write: if storage is shared with any live view (e.g.,
+     *       TensorColumnAnalogStorage or a shallow copy from toArmadillo()), storage
+     *       detaches into an exclusive copy before mutating so live views remain
+     *       immutable snapshots.
+     *
      * @param row_data Values for the new row (size must equal numColumns())
      * @throws std::logic_error if the tensor is not 2D, is backed by an
      *         unsupported storage type, or has TimeFrameIndex rows
@@ -668,6 +674,11 @@ public:
      * The row must already exist. Row descriptor and dimension metadata are unchanged.
      * Notifies observers.
      *
+     * @note Copy-on-Write: if storage is shared with any live view (e.g.,
+     *       TensorColumnAnalogStorage or a shallow copy from toArmadillo()), storage
+     *       clones once into an exclusive copy so live views stay immutable snapshots;
+     *       subsequent setRow() calls mutate in place with zero allocations.
+     *
      * @param index Row index to overwrite (0-based)
      * @param row_data New values for the row (size must equal numColumns())
      * @throws std::logic_error if the tensor is not 2D or has unsupported storage
@@ -720,6 +731,21 @@ public:
      */
     [[nodiscard]] bool isEmpty() const noexcept;
 
+    /**
+     * @brief Whether the underlying storage is currently shared with any view or shallow copy
+     */
+    [[nodiscard]] bool isStorageShared() const noexcept { return _storage.isShared(); }
+
+    /**
+     * @brief Monotonically increasing mutation version counter
+     *
+     * Increments on every data/structure mutation (`setData`, `appendColumn`, `removeColumn`,
+     * `appendRow`, `insertRow`, `setRow`, `upsertRows`). Starts at 0 for newly constructed
+     * tensors. Consumers holding views or derived caches can compare `cached_version != version()`
+     * in O(1) to detect whether a refresh is needed.
+     */
+    [[nodiscard]] std::uint64_t version() const noexcept { return _version; }
+
     // ========== TimeFrame ==========
 
     /**
@@ -761,6 +787,7 @@ private:
     RowDescriptor _rows;                   ///< Row type (time/interval/ordinal)
     TensorStorageWrapper _storage;         ///< Type-erased storage backend
     std::shared_ptr<TimeFrame> _time_frame;///< Absolute time reference (nullable)
+    std::uint64_t _version{0};             ///< Monotonic mutation version counter
 };
 
 
