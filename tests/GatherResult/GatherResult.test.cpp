@@ -300,8 +300,12 @@ TEST_CASE("GatherResult - fromRows stores row DataObjects with optional metadata
     CHECK(result.source() == nullptr);
     CHECK(result[0] == rows[0]);
     CHECK(result[1] == rows[1]);
-    CHECK(result.windows() == windows);
-    CHECK(result.alignmentPoints() == alignment_events);
+    REQUIRE(result.windows() != nullptr);
+    CHECK(result.windows()->isView());
+    CHECK(result.windows()->size() == windows->size());
+    REQUIRE(result.alignmentPoints() != nullptr);
+    CHECK(result.alignmentPoints()->isView());
+    CHECK(result.alignmentPoints()->size() == alignment_events->size());
     CHECK(result.intervalAt(0) == TimeFrameInterval{TimeFrameIndex(10), TimeFrameIndex(20)});
     CHECK(result.intervalAt(1) == TimeFrameInterval{TimeFrameIndex(30), TimeFrameIndex(40)});
     CHECK(result.alignmentTimeAt(0) == ClockTicks(15));
@@ -359,8 +363,8 @@ TEST_CASE("GatherResult - fromRowsLike preserves reordered parent metadata",
     CHECK(child.source() == nullptr);
     CHECK(child[0] == rows[0]);
     CHECK(child[1] == rows[1]);
-    CHECK(child.windows() == windows);
-    CHECK(child.alignmentPoints() == alignment_events);
+    CHECK(child.windows() == parent.windows());
+    CHECK(child.alignmentPoints() == parent.alignmentPoints());
     CHECK(child.isReordered());
     CHECK(child.originalIndex(0) == 1);
     CHECK(child.originalIndex(1) == 0);

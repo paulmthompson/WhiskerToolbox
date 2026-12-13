@@ -659,6 +659,32 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     return result;
 }
 
+std::shared_ptr<DigitalIntervalSeries const> DigitalIntervalSeries::createFullView(
+        std::shared_ptr<DigitalIntervalSeries const> const & source) {
+    if (!source) {
+        return nullptr;
+    }
+    if (source->isView()) {
+        return source;
+    }
+
+    auto shared_owning = source->_storage.getSharedOwningStorage();
+    if (!shared_owning) {
+        // Lazy storage: materialize into an independent snapshot
+        return source->materialize();
+    }
+
+    auto result = std::make_shared<DigitalIntervalSeries>();
+    result->_layout = source->_layout;
+    result->_time_frame = source->_time_frame;
+
+    ViewDigitalIntervalStorage view{std::move(shared_owning)};
+    view.setAllIndices();
+    result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
+    result->_cacheOptimizationPointers();
+    return result;
+}
+
 std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::materialize() const {
     auto result = std::make_shared<DigitalIntervalSeries>();
     result->_layout = _layout;

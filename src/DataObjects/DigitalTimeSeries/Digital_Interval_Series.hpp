@@ -222,6 +222,16 @@ public:
     }
 
     /**
+     * @brief Get the stored EntityId at a flat storage index.
+     *
+     * @param index Flat index in [0, size())
+     * @return EntityId from internal storage
+     */
+    [[nodiscard]] EntityId getStoredEntityId(size_t index) const {
+        return _storage.getEntityId(index);
+    }
+
+    /**
      * @brief Get intervals in a time range as a lazy view of IntervalWithId objects
      * 
      * This is the primary range query interface. It requires a source TimeFrame
@@ -562,6 +572,21 @@ public:
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,
             std::unordered_set<EntityId> const & entity_ids);
+
+    /**
+     * @brief Create an O(1) immutable CoW snapshot covering all intervals in @p source.
+     *
+     * - If @p source is null, returns nullptr.
+     * - If @p source is already a view, returns @p source directly (O(1), 0 allocations).
+     * - If @p source is owning, wraps its shared storage in a full-range contiguous view (~200 B, 0 copies).
+     * - If @p source is lazy, materializes an independent snapshot preserving layout, TimeFrame, and EntityIds.
+     *
+     * @param source Source series to snapshot.
+     * @return Immutable CoW snapshot containing the same intervals, EntityIds, and TimeFrame as @p source.
+     * @post Subsequent mutations on @p source never modify, shift, or invalidate the returned snapshot.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries const> createFullView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source);
 
     /**
      * @brief Materialize this series into a new owning series

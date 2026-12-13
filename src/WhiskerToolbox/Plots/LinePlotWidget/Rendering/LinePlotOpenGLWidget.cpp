@@ -471,6 +471,7 @@ void LinePlotOpenGLWidget::rebuildScene() {
         _scene_renderer.clearScene();
         _line_renderer.clearData();
         _cached_alignment_times.clear();
+        _cached_alignment_entity_ids.clear();
         _cached_series_key.clear();
         return;
     }
@@ -481,6 +482,7 @@ void LinePlotOpenGLWidget::rebuildScene() {
         _scene_renderer.clearScene();
         _line_renderer.clearData();
         _cached_alignment_times.clear();
+        _cached_alignment_entity_ids.clear();
         _cached_series_key.clear();
         return;
     }
@@ -574,12 +576,16 @@ void LinePlotOpenGLWidget::rebuildScene() {
     // =========================================================================
     std::vector<ClockTicks> alignment_times;
     alignment_times.reserve(num_trials);
+    std::vector<std::optional<EntityId>> alignment_entity_ids;
+    alignment_entity_ids.reserve(num_trials);
     for (size_t trial = 0; trial < num_trials; ++trial) {
         alignment_times.push_back(gathered.alignmentTimeAt(trial));
+        alignment_entity_ids.push_back(gathered.alignmentEntityIdAt(trial));
     }
 
-    // Cache alignment times for relative→absolute time conversion on double-click
-    _cached_alignment_times = alignment_times;
+    // Cache alignment times (for double-click navigation) and real EntityIds (for selection/grouping)
+    _cached_alignment_times = std::move(alignment_times);
+    _cached_alignment_entity_ids = std::move(alignment_entity_ids);
 
     // Cache the series key for TimeFrame resolution on double-click
     {
@@ -855,10 +861,10 @@ std::unordered_set<EntityId> LinePlotOpenGLWidget::getSelectedEntities() const {
 }
 
 std::optional<EntityId> LinePlotOpenGLWidget::getEntityIdForTrial(std::uint32_t trial_index) const {
-    if (trial_index >= _cached_alignment_times.size()) {
+    if (trial_index >= _cached_alignment_entity_ids.size()) {
         return std::nullopt;
     }
-    return EntityId{static_cast<uint64_t>(_cached_alignment_times[trial_index].getValue())};
+    return _cached_alignment_entity_ids[trial_index];
 }
 
 void LinePlotOpenGLWidget::applyGroupColorsToLines() {
@@ -867,7 +873,7 @@ void LinePlotOpenGLWidget::applyGroupColorsToLines() {
     }
 
     auto const & cpu = _line_store.cpuData();
-    if (cpu.empty() || _cached_alignment_times.empty()) {
+    if (cpu.empty() || _cached_alignment_entity_ids.empty()) {
         return;
     }
 

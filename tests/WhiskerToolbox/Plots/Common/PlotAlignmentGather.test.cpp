@@ -771,3 +771,55 @@ TEST_CASE("createAlignedGatherResult - cross-timeframe event alignment",
     CHECK(result.alignmentTimeAt(0) == ClockTicks(60));
     REQUIRE(result[0]->size() == 3);
 }
+
+TEST_CASE("createAlignedGatherResult - prevent_overlap preserves real EntityIds and CoW snapshot",
+          "[PlotAlignmentGather][cow][phase5]") {
+    auto dm = std::make_shared<DataManager>();
+    auto tf = createIdentityTimeFrame(10000);
+    dm->setTime(TimeKey("clock"), tf);
+
+    // 4 spikes at 1000, 1020 (overlaps with 1000 for window_size=200), 2000, 3000
+    auto spikes = std::make_shared<DigitalEventSeries>();
+    spikes->setTimeFrame(tf);
+    dm->setData<DigitalEventSeries>("spikes", spikes, TimeKey("clock"));
+    spikes->addEvent(TimeFrameIndex(1000));
+    spikes->addEvent(TimeFrameIndex(1020));
+    spikes->addEvent(TimeFrameIndex(2000));
+    spikes->addEvent(TimeFrameIndex(3000));
+    REQUIRE(spikes->size() == 4);
+
+    EntityId const id_1000 = spikes->getStoredEntityId(0);
+    EntityId const id_2000 = spikes->getStoredEntityId(2);
+    EntityId const id_3000 = spikes->getStoredEntityId(3);
+    REQUIRE(id_1000 != EntityId{0});
+    REQUIRE(id_1000.id != 1000);// Guard against timestamp collision
+
+    std::vector<float> samples(5000, 1.0f);
+    auto analog = std::make_shared<AnalogTimeSeries>(std::move(samples), 5000);
+    analog->setTimeFrame(tf);
+    dm->setData<AnalogTimeSeries>("ch1", analog, TimeKey("clock"));
+
+    PlotAlignmentData align_data;
+    align_data.alignment_event_key = "spikes";
+    align_data.window_size = 200.0;
+    align_data.prevent_overlap = true;
+
+    auto result = createAlignedGatherResult<AnalogTimeSeries>(dm, "ch1", align_data);
+    REQUIRE(result.size() == 3);// 1020 pruned!
+
+    REQUIRE(result.alignmentEntityIdAt(0).has_value());
+    REQUIRE(result.alignmentEntityIdAt(1).has_value());
+    REQUIRE(result.alignmentEntityIdAt(2).has_value());
+    CHECK(*result.alignmentEntityIdAt(0) == id_1000);
+    CHECK(*result.alignmentEntityIdAt(1) == id_2000);
+    CHECK(*result.alignmentEntityIdAt(2) == id_3000);
+
+    // Mutate/clear source spikes after gather -> frozen result stays coherent at size 3
+    spikes->clear();
+    REQUIRE(spikes->size() == 0);
+    REQUIRE(result.size() == 3);
+    REQUIRE(result.alignmentPoints()->size() == 3);
+    CHECK(*result.alignmentEntityIdAt(0) == id_1000);
+    CHECK(*result.alignmentEntityIdAt(1) == id_2000);
+    CHECK(*result.alignmentEntityIdAt(2) == id_3000);
+}

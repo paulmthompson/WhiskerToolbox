@@ -23,6 +23,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -254,37 +255,69 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
 }
 
 /**
- * @brief Create a filtered copy of a DigitalEventSeries.
+ * @brief Create a filtered view/snapshot of a DigitalEventSeries preserving real EntityIds.
+ *
+ * When all kept events carry unique non-zero EntityIds, returns a zero-copy CoW view
+ * referencing @p source via `DigitalEventSeries::createView(source, kept_ids)`. Otherwise
+ * (e.g., unregistered test series with sentinel EntityId(0)), builds an owning snapshot
+ * preserving every event's stored EntityId.
  *
  * @param source Source event series.
  * @param kept_indices Indices in source view order to keep.
- * @return Owning event series with the same TimeFrame as source.
+ * @return Event series with the same TimeFrame and preserved EntityIds.
  * @pre source must be non-null and kept_indices must be sorted ascending.
- * @post Output row order follows kept_indices.
+ * @post Output row order and EntityIds match @p kept_indices in @p source.
  */
 [[nodiscard]] inline std::shared_ptr<DigitalEventSeries> createFilteredEventSeries(
         std::shared_ptr<DigitalEventSeries const> const & source,
         std::vector<size_t> const & kept_indices) {
     assert(source && "createFilteredEventSeries: source must not be null");
 
-    std::vector<TimeFrameIndex> kept_events;
-    kept_events.reserve(kept_indices.size());
-
-    for (size_t const index: kept_indices) {
-        kept_events.push_back(source->getStoredEvent(index));
+    if (kept_indices.empty()) {
+        auto empty = std::make_shared<DigitalEventSeries>();
+        empty->setTimeFrame(source->getTimeFrame());
+        return empty;
     }
 
-    auto filtered = std::make_shared<DigitalEventSeries>(std::move(kept_events));
+    // Prefer zero-copy EntityId view when all kept events have distinct non-zero EntityIds
+    std::unordered_set<EntityId> kept_ids;
+    kept_ids.reserve(kept_indices.size());
+    bool all_unique_nonzero = true;
+    for (size_t const index: kept_indices) {
+        EntityId const eid = source->getStoredEntityId(index);
+        if (eid == EntityId{0} || !kept_ids.insert(eid).second) {
+            all_unique_nonzero = false;
+            break;
+        }
+    }
+
+    if (all_unique_nonzero) {
+        auto view = DigitalEventSeries::createView(source, kept_ids);
+        if (view->size() == kept_indices.size()) {
+            return view;
+        }
+    }
+
+    auto filtered = std::make_shared<DigitalEventSeries>();
     filtered->setTimeFrame(source->getTimeFrame());
+    for (size_t const index: kept_indices) {
+        filtered->addEvent(source->getStoredEvent(index),
+                           source->getStoredEntityId(index),
+                           NotifyObservers::No);
+    }
     return filtered;
 }
 
 /**
- * @brief Create a filtered copy of a DigitalIntervalSeries.
+ * @brief Create a filtered view/snapshot of a DigitalIntervalSeries preserving real EntityIds.
+ *
+ * When all kept intervals carry unique non-zero EntityIds, returns a zero-copy CoW view
+ * referencing @p source via `DigitalIntervalSeries::createView(source, kept_ids)`. Otherwise
+ * falls back to an owning copy of the kept intervals.
  *
  * @param source Source interval series.
  * @param kept_indices Indices in source view order to keep.
- * @return Owning interval series with the same TimeFrame as source.
+ * @return Interval series with the same TimeFrame and preserved EntityIds.
  * @pre source must be non-null and kept_indices must be sorted ascending.
  * @post Output row order follows kept_indices.
  */
@@ -292,6 +325,30 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
         std::shared_ptr<DigitalIntervalSeries const> const & source,
         std::vector<size_t> const & kept_indices) {
     assert(source && "createFilteredIntervalSeries: source must not be null");
+
+    if (kept_indices.empty()) {
+        auto empty = std::make_shared<DigitalIntervalSeries>();
+        empty->setTimeFrame(source->getTimeFrame());
+        return empty;
+    }
+
+    std::unordered_set<EntityId> kept_ids;
+    kept_ids.reserve(kept_indices.size());
+    bool all_unique_nonzero = true;
+    for (size_t const index: kept_indices) {
+        EntityId const eid = source->getStoredEntityId(index);
+        if (eid == EntityId{0} || !kept_ids.insert(eid).second) {
+            all_unique_nonzero = false;
+            break;
+        }
+    }
+
+    if (all_unique_nonzero) {
+        auto view = DigitalIntervalSeries::createView(source, kept_ids);
+        if (view->size() == kept_indices.size()) {
+            return view;
+        }
+    }
 
     std::vector<TimeFrameInterval> kept_intervals;
     kept_intervals.reserve(kept_indices.size());
@@ -463,7 +520,7 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
             window_time_frame);
     PreparedAlignmentWindows prepared{
             .windows = std::move(windows),
-            .alignment_points = alignment_events};
+            .alignment_points = DigitalEventSeries::createFullView(alignment_events)};
 
     if (prevent_overlap) {
         prepared = prunePreparedAlignmentWindows(prepared.windows, prepared.alignment_points);
@@ -496,7 +553,7 @@ toIntervalEventPoint(AlignmentPoint point) noexcept {
             context);
 
     return PreparedAlignmentWindows{
-            .windows = alignment_intervals,
+            .windows = DigitalIntervalSeries::createFullView(alignment_intervals),
             .alignment_points = std::move(alignment_points)};
 }
 

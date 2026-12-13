@@ -157,6 +157,10 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     auto * owning = _storage.tryGetMutableOwning();
     for (auto const & entry: to_move) {
         owning->removeByEntityId(entry.id);
+        if (_identity_registry && target._identity_registry == _identity_registry &&
+            !target._identity_data_key.empty()) {
+            _identity_registry->rebindDataKey(entry.id, target._identity_data_key);
+        }
     }
     ++_version;
     _cacheOptimizationPointers();
@@ -214,6 +218,9 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
     auto * owning = _storage.tryGetMutableOwning();
     for (auto const & eid: to_delete) {
         owning->removeByEntityId(eid);
+        if (_identity_registry) {
+            _identity_registry->markDeleted(eid);
+        }
     }
     ++_version;
     _cacheOptimizationPointers();
@@ -414,6 +421,31 @@ std::shared_ptr<DigitalEventSeries> DigitalEventSeries::createView(
     result->_time_frame = source->_time_frame;
     result->_cacheOptimizationPointers();
 
+    return result;
+}
+
+std::shared_ptr<DigitalEventSeries const> DigitalEventSeries::createFullView(
+        std::shared_ptr<DigitalEventSeries const> const & source) {
+    if (!source) {
+        return nullptr;
+    }
+    if (source->isView()) {
+        return source;
+    }
+
+    auto shared_storage = source->_storage.getSharedOwningStorage();
+    if (!shared_storage) {
+        // Lazy or relative storage: materialize into an independent snapshot
+        return source->materialize();
+    }
+
+    auto view_storage = ViewDigitalEventStorage{std::move(shared_storage)};
+    view_storage.setAllIndices();
+
+    auto result = std::make_shared<DigitalEventSeries>();
+    result->_storage = DigitalEventStorageWrapper{std::move(view_storage)};
+    result->_time_frame = source->_time_frame;
+    result->_cacheOptimizationPointers();
     return result;
 }
 

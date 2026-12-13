@@ -170,8 +170,9 @@ private:
     QMenu * _context_menu{nullptr};
     uint64_t _last_group_generation{0};
 
-    // --- Cached alignment data (for relative → absolute time conversion) ---
+    // --- Cached alignment data (times for double-click navigation, real EntityIds for selection/grouping) ---
     std::vector<ClockTicks> _cached_alignment_times;
+    std::vector<std::optional<EntityId>> _cached_alignment_entity_ids;
     std::string _cached_series_key;
 
     int _widget_width{1};

@@ -544,6 +544,21 @@ public:
             std::unordered_set<EntityId> const & entity_ids);
 
     /**
+     * @brief Create an O(1) immutable CoW snapshot covering all events in @p source.
+     *
+     * - If @p source is null, returns nullptr.
+     * - If @p source is already a view, returns @p source directly (O(1), 0 allocations).
+     * - If @p source is owning, wraps its shared storage in a full-range contiguous view (~200 B, 0 copies).
+     * - If @p source is lazy or relative, materializes an independent snapshot preserving TimeFrame and EntityIds.
+     *
+     * @param source Source series to snapshot.
+     * @return Immutable CoW snapshot containing the same events, EntityIds, and TimeFrame as @p source.
+     * @post Subsequent mutations on @p source never modify, shift, or invalidate the returned snapshot.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries const> createFullView(
+            std::shared_ptr<DigitalEventSeries const> const & source);
+
+    /**
      * @brief Create a lazy-evaluated series from a transform view
      * 
      * @tparam ViewType Random-access range type yielding EventWithId-like objects

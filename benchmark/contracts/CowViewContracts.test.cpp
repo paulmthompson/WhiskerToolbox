@@ -386,7 +386,7 @@ TEST_CASE("CoW Phase 3b Contract: TensorData setRow burst of 50 edits while colu
 
     constexpr std::size_t kRows = 20'000;
     constexpr std::size_t kCols = 8;// 640 KB matrix
-    std::vector<float> flat(kRows * kCols, 1.0f);
+    std::vector<float> const flat(kRows * kCols, 1.0f);
     auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
     auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
     auto ch1 = AnalogTimeSeries::createFromStorage(
@@ -423,7 +423,7 @@ TEST_CASE("CoW Phase 3b Contract: TensorData setRow after column view destructio
 
     constexpr std::size_t kRows = 20'000;
     constexpr std::size_t kCols = 8;
-    std::vector<float> flat(kRows * kCols, 1.0f);
+    std::vector<float> const flat(kRows * kCols, 1.0f);
     auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
     auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
 
@@ -443,4 +443,58 @@ TEST_CASE("CoW Phase 3b Contract: TensorData setRow after column view destructio
     INFO("post-view setRow allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
     CHECK(stats.alloc_count == 0);
     CHECK(stats.bytes_allocated == 0);
+}
+
+// =============================================================================
+// Phase 5: createFullView() O(1) Snapshot Contracts
+// =============================================================================
+
+TEST_CASE("CoW Phase 5 Contract: DigitalEventSeries and DigitalIntervalSeries createFullView() is O(1) zero-copy",
+          "[contracts][cow][phase5]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    EntityRegistry registry;
+    auto events = makeLargeEventSeries(50'000, registry);
+    auto intervals = makeLargeIntervalSeries(20'000, registry);
+
+    std::shared_ptr<DigitalEventSeries const> event_snap;
+    auto const event_stats = measureAllocations([&] {
+        event_snap = DigitalEventSeries::createFullView(events);
+        return event_snap->size();
+    });
+    REQUIRE(event_snap->size() == 50'000);
+    INFO("event createFullView(owning) allocs=" << event_stats.alloc_count
+                                                << ", bytes=" << event_stats.bytes_allocated);
+    CHECK(event_stats.bytes_allocated <= 4096);
+
+    // Passing an existing view must be 0 allocs / 0 bytes and return the exact same pointer
+    std::shared_ptr<DigitalEventSeries const> event_snap_2;
+    auto const event_view_stats = measureAllocations([&] {
+        event_snap_2 = DigitalEventSeries::createFullView(event_snap);
+        return event_snap_2->size();
+    });
+    CHECK(event_snap_2.get() == event_snap.get());
+    CHECK(event_view_stats.alloc_count == 0);
+    CHECK(event_view_stats.bytes_allocated == 0);
+
+    std::shared_ptr<DigitalIntervalSeries const> iv_snap;
+    auto const iv_stats = measureAllocations([&] {
+        iv_snap = DigitalIntervalSeries::createFullView(intervals);
+        return iv_snap->size();
+    });
+    REQUIRE(iv_snap->size() == 20'000);
+    INFO("interval createFullView(owning) allocs=" << iv_stats.alloc_count
+                                                   << ", bytes=" << iv_stats.bytes_allocated);
+    CHECK(iv_stats.bytes_allocated <= 4096);
+
+    std::shared_ptr<DigitalIntervalSeries const> iv_snap_2;
+    auto const iv_view_stats = measureAllocations([&] {
+        iv_snap_2 = DigitalIntervalSeries::createFullView(iv_snap);
+        return iv_snap_2->size();
+    });
+    CHECK(iv_snap_2.get() == iv_snap.get());
+    CHECK(iv_view_stats.alloc_count == 0);
+    CHECK(iv_view_stats.bytes_allocated == 0);
 }

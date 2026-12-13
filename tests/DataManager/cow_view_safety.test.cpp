@@ -1672,3 +1672,213 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
         }
     }
 }
+
+TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate with DigitalEventSeries",
+          "[cow][phase5][EntityRegistry]") {
+    auto tf = makeIdentityTimeFrame(20000);
+    EntityRegistry registry;
+
+    auto source = std::make_shared<DigitalEventSeries>();
+    source->setTimeFrame(tf);
+    source->setIdentityContext("spikes_all", &registry);
+
+    auto cluster_b = std::make_shared<DigitalEventSeries>();
+    cluster_b->setTimeFrame(tf);
+    cluster_b->setIdentityContext("spikes_cluster_b", &registry);
+
+    source->addEvent(TimeFrameIndex{1000});
+    source->addEvent(TimeFrameIndex{2000});
+    source->addEvent(TimeFrameIndex{3000});
+
+    EntityId const id_1000 = source->getStoredEntityId(0);
+    EntityId const id_2000 = source->getStoredEntityId(1);
+    EntityId const id_3000 = source->getStoredEntityId(2);
+    REQUIRE(registry.isAlive(id_1000));
+    REQUIRE(registry.isAlive(id_2000));
+    REQUIRE(registry.isAlive(id_3000));
+    REQUIRE_FALSE(registry.isAlive(EntityId{999999}));
+
+    // Move id_2000 from spikes_all to spikes_cluster_b
+    REQUIRE(source->moveByEntityIds(*cluster_b, {id_2000}, NotifyObservers::No) == 1);
+    CHECK(registry.isAlive(id_2000));
+    auto const moved_desc = registry.get(id_2000);
+    REQUIRE(moved_desc.has_value());
+    CHECK(moved_desc->data_key == "spikes_cluster_b");
+    // Re-ensuring on new key returns same id; old key gets a fresh id
+    CHECK(registry.ensureId("spikes_cluster_b", EntityKind::EventEntity, TimeFrameIndex{2000},
+                            moved_desc->local_index) == id_2000);
+    CHECK(registry.ensureId("spikes_all", EntityKind::EventEntity, TimeFrameIndex{2000},
+                            moved_desc->local_index) != id_2000);
+
+    // Delete id_1000 from spikes_all -> tombstoned, historical descriptor preserved, no resurrection
+    REQUIRE(source->deleteByEntityIds({id_1000}, NotifyObservers::No) == 1);
+    CHECK_FALSE(registry.isAlive(id_1000));
+    auto const deleted_desc = registry.get(id_1000);
+    REQUIRE(deleted_desc.has_value());
+    CHECK(deleted_desc->data_key == "spikes_all");
+    CHECK(deleted_desc->time_value == 1000);
+
+    // Adding a new event at t=1000 allocates a fresh EntityId rather than resurrecting id_1000
+    source->addEvent(TimeFrameIndex{1000});
+    EntityId const new_id_1000 = source->getStoredEntityId(0);
+    CHECK(new_id_1000 != id_1000);
+    CHECK(registry.isAlive(new_id_1000));
+    CHECK_FALSE(registry.isAlive(id_1000));
+}
+
+TEST_CASE("CoW Phase 5: createFullView() snapshots owning, view, and lazy event/interval series",
+          "[cow][phase5][createFullView]") {
+    auto tf = makeIdentityTimeFrame(10000);
+    EntityRegistry registry;
+
+    SECTION("DigitalEventSeries::createFullView") {
+        auto events = std::make_shared<DigitalEventSeries>();
+        events->setTimeFrame(tf);
+        events->setIdentityContext("full_view_events", &registry);
+        events->addEvent(TimeFrameIndex{1000});
+        events->addEvent(TimeFrameIndex{2000});
+        events->addEvent(TimeFrameIndex{3000});
+
+        auto full_snap = DigitalEventSeries::createFullView(events);
+        REQUIRE(full_snap != nullptr);
+        CHECK(full_snap->isView());
+        CHECK(full_snap->size() == 3);
+
+        // Passing an existing view returns the exact same shared_ptr (0 allocations)
+        auto same_snap = DigitalEventSeries::createFullView(full_snap);
+        CHECK(same_snap.get() == full_snap.get());
+
+        // Mutating/clearing source leaves snapshot intact
+        events->clear();
+        REQUIRE(events->size() == 0);
+        CHECK(full_snap->size() == 3);
+        CHECK(full_snap->view()[1].time() == ClockTicks{2000});
+
+        // Lazy event series materializes into an independent snapshot
+        std::vector<EventWithId> lazy_src{
+                EventWithId{TimeFrameIndex{500}, EntityId{41}},
+                EventWithId{TimeFrameIndex{600}, EntityId{42}}};
+        auto lazy_view = std::views::all(lazy_src);
+        auto lazy_series = DigitalEventSeries::createFromView(lazy_view, lazy_src.size(), tf);
+        REQUIRE(lazy_series->isLazy());
+        auto lazy_snap = DigitalEventSeries::createFullView(lazy_series);
+        REQUIRE(lazy_snap != nullptr);
+        CHECK_FALSE(lazy_snap->isLazy());
+        REQUIRE(lazy_snap->size() == 2);
+        CHECK(lazy_snap->getStoredEntityId(0) == EntityId{41});
+        CHECK(lazy_snap->getStoredEntityId(1) == EntityId{42});
+    }
+
+    SECTION("DigitalIntervalSeries::createFullView") {
+        auto intervals = std::make_shared<DigitalIntervalSeries>();
+        intervals->setTimeFrame(tf);
+        intervals->setIdentityContext("full_view_intervals", &registry);
+        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
+        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{300}, TimeFrameIndex{400}});
+
+        auto full_snap = DigitalIntervalSeries::createFullView(intervals);
+        REQUIRE(full_snap != nullptr);
+        CHECK(full_snap->isView());
+        CHECK(full_snap->size() == 2);
+
+        // Passing an existing view returns the exact same shared_ptr
+        auto same_snap = DigitalIntervalSeries::createFullView(full_snap);
+        CHECK(same_snap.get() == full_snap.get());
+
+        // Mutating source via merge leaves full snapshot intact
+        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{150}, TimeFrameIndex{350}});
+        REQUIRE(intervals->size() == 1);
+        CHECK(full_snap->size() == 2);
+        CHECK(full_snap->getStoredInterval(0).end == TimeFrameIndex{200});
+    }
+}
+
+TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), and spike-sorting delete/move",
+          "[cow][phase5][GatherResult]") {
+    auto tf = makeIdentityTimeFrame(20000);
+    EntityRegistry registry;
+
+    auto spikes = std::make_shared<DigitalEventSeries>();
+    spikes->setTimeFrame(tf);
+    spikes->setIdentityContext("probe_spikes_e2e", &registry);
+    for (std::int64_t i = 1; i <= 10; ++i) {
+        spikes->addEvent(TimeFrameIndex{i * 1000});
+    }
+
+    auto cluster_b = std::make_shared<DigitalEventSeries>();
+    cluster_b->setTimeFrame(tf);
+    cluster_b->setIdentityContext("probe_cluster_b", &registry);
+
+    std::vector<float> ch1_samples(12000, 0.0f);
+    for (std::size_t i = 0; i < ch1_samples.size(); ++i) {
+        ch1_samples[i] = static_cast<float>(i);
+    }
+    auto ch1 = std::make_shared<AnalogTimeSeries>(std::move(ch1_samples), 12000);
+    ch1->setTimeFrame(tf);
+
+    std::vector<TimeFrameInterval> win_vec;
+    win_vec.reserve(10);
+    for (std::int64_t i = 1; i <= 10; ++i) {
+        win_vec.push_back(TimeFrameInterval{TimeFrameIndex{i * 1000 - 50}, TimeFrameIndex{i * 1000 + 50}});
+    }
+    auto windows = std::make_shared<DigitalIntervalSeries>(win_vec);
+    windows->setTimeFrame(tf);
+    windows->setIdentityContext("probe_windows", &registry);
+    windows->rebuildAllEntityIds();
+
+    auto gathered = gather(ch1, windows, std::shared_ptr<DigitalEventSeries const>(spikes));
+    REQUIRE(gathered.size() == 10);
+    CHECK_FALSE(gathered.isStale());
+
+    // Capture real EntityIds (distinct from timestamps 1000..10000)
+    std::vector<EntityId> real_ids;
+    real_ids.reserve(10);
+    for (std::size_t i = 0; i < 10; ++i) {
+        auto const eid = gathered.alignmentEntityIdAt(i);
+        REQUIRE(eid.has_value());
+        CHECK(eid->id != static_cast<std::uint64_t>((i + 1) * 1000));
+        CHECK(*eid == spikes->getStoredEntityId(i));
+        real_ids.push_back(*eid);
+    }
+
+    // Reorder in reverse and verify alignmentEntityIdAt & alignmentTimeAt follow display order
+    std::vector<std::size_t> const reverse_order{9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+    auto reordered = gathered.reorder(reverse_order);
+    CHECK_FALSE(reordered.isStale());
+    REQUIRE(reordered.alignmentEntityIdAt(0).has_value());
+    CHECK(*reordered.alignmentEntityIdAt(0) == real_ids[9]);
+    CHECK(reordered.alignmentTimeAt(0) == ClockTicks{10000});
+    CHECK(*reordered.alignmentEntityIdAt(9) == real_ids[0]);
+    CHECK(reordered.alignmentTimeAt(9) == ClockTicks{1000});
+
+    // Spike-sorting workflow: delete trials 0 & 3 as noise, move trials 1 & 2 to cluster_b
+    REQUIRE(spikes->deleteByEntityIds({real_ids[0], real_ids[3]}, NotifyObservers::No) == 2);
+    REQUIRE(spikes->moveByEntityIds(*cluster_b, {real_ids[1], real_ids[2]}, NotifyObservers::No) == 2);
+    REQUIRE(spikes->size() == 6);
+    REQUIRE(cluster_b->size() == 2);
+
+    // Held GatherResult and its reordered view stay frozen at size 10 AND report isStale() == true
+    CHECK(gathered.isStale());
+    CHECK(reordered.isStale());
+    CHECK(gathered.alignmentPoints()->size() == 10);
+    CHECK(*gathered.alignmentEntityIdAt(0) == real_ids[0]);
+    CHECK(*reordered.alignmentEntityIdAt(9) == real_ids[0]);
+
+    // EntityRegistry reflects deletions and data_key rebind
+    CHECK_FALSE(registry.isAlive(real_ids[0]));
+    CHECK_FALSE(registry.isAlive(real_ids[3]));
+    CHECK(registry.isAlive(real_ids[1]));
+    CHECK(registry.get(real_ids[1])->data_key == "probe_cluster_b");
+
+    // Interval-only gather (no companion alignment_points) falls back to window EntityId
+    auto iv_gathered = gather(ch1, windows);
+    REQUIRE(iv_gathered.size() == 10);
+    CHECK_FALSE(iv_gathered.isStale());
+    REQUIRE(iv_gathered.alignmentEntityIdAt(0).has_value());
+    CHECK(*iv_gathered.alignmentEntityIdAt(0) == windows->getStoredEntityId(0));
+
+    // Mutating windows marks iv_gathered stale while keeping frozen snapshot size 10
+    windows->removeInterval(win_vec[0]);
+    CHECK(iv_gathered.isStale());
+    CHECK(iv_gathered.windows()->size() == 10);
+}
