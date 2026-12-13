@@ -959,14 +959,19 @@ TEST_CASE("CoW Phase 3a: AnalogTimeSeries::createView works on single-channel Fl
 
     auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
     REQUIRE(mmap_series->getNumSamples() == kSamples);
+    auto const root_span = mmap_series->getAnalogTimeSeries();
+    REQUIRE(root_span.size() == kSamples);
+    float const * const root_ptr = root_span.data();
 
     auto view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{100}, TimeFrameIndex{300});
     REQUIRE(view1->getNumSamples() == 201);
+    CHECK(view1->getAnalogTimeSeries().data() == root_ptr + 100);
     CHECK(view1->getAnalogTimeSeries()[0] == Catch::Approx(300.0f));
     CHECK(view1->getAnalogTimeSeries()[200] == Catch::Approx(900.0f));
 
     auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{150}, TimeFrameIndex{200});
     REQUIRE(view2->getNumSamples() == 51);
+    CHECK(view2->getAnalogTimeSeries().data() == root_ptr + 150);
     CHECK(view2->getAnalogTimeSeries()[0] == Catch::Approx(450.0f));
 
     // Dropping original mmap_series handle must leave mmap views intact
@@ -978,6 +983,280 @@ TEST_CASE("CoW Phase 3a: AnalogTimeSeries::createView works on single-channel Fl
     view1.reset();
     std::error_code ec;
     std::filesystem::remove(temp_file, ec);
+}
+
+TEST_CASE("CoW Phase 3a: MemoryMappedAnalogDataStorage edge cases (aligned header, unaligned header, strided Int16, scaled Float32, sparse timestamps)",
+          "[cow][phase3a][AnalogTimeSeries][mmap]") {
+    SECTION("Aligned header + non-zero element offset is contiguous zero-copy") {
+        std::filesystem::path const temp_file =
+                std::filesystem::temp_directory_path() / "test_cow_mmap_aligned_hdr.bin";
+        constexpr std::size_t kHeaderBytes = 16;
+        constexpr std::size_t kOffsetElems = 4;
+        constexpr std::size_t kTotalFloats = 200;
+        constexpr std::size_t kSamples = kTotalFloats - kOffsetElems;
+
+        std::vector<char> header(kHeaderBytes, 0x5A);
+        std::vector<float> raw(kTotalFloats);
+        for (std::size_t i = 0; i < kTotalFloats; ++i) {
+            raw[i] = static_cast<float>(i) * 2.0f;
+        }
+        {
+            std::ofstream out(temp_file, std::ios::binary);
+            out.write(header.data(), static_cast<std::streamsize>(header.size()));
+            out.write(reinterpret_cast<char const *>(raw.data()),
+                      static_cast<std::streamsize>(raw.size() * sizeof(float)));
+        }
+
+        MmapStorageConfig config;
+        config.file_path = temp_file;
+        config.header_size = kHeaderBytes;
+        config.offset = kOffsetElems;
+        config.stride = 1;
+        config.data_type = MmapDataType::Float32;
+        config.scale_factor = 1.0f;
+        config.offset_value = 0.0f;
+        config.num_samples = kSamples;
+
+        std::vector<TimeFrameIndex> times;
+        times.reserve(kSamples);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            times.emplace_back(static_cast<std::int64_t>(i));
+        }
+
+        auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
+        auto const root_span = mmap_series->getAnalogTimeSeries();
+        REQUIRE(root_span.size() == kSamples);
+        CHECK(root_span[0] == Catch::Approx(8.0f));// raw[4] = 8.0f
+
+        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{10}, TimeFrameIndex{30});
+        REQUIRE(view->getNumSamples() == 21);
+        CHECK(view->getAnalogTimeSeries().data() == root_span.data() + 10);
+        CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(28.0f));// raw[14] = 28.0f
+
+        mmap_series.reset();
+        CHECK(view->getAnalogTimeSeries()[20] == Catch::Approx(68.0f));// raw[34] = 68.0f
+
+        view.reset();
+        std::error_code ec;
+        std::filesystem::remove(temp_file, ec);
+    }
+
+    SECTION("Unaligned header_size falls back safely to slice materialization without UB") {
+        std::filesystem::path const temp_file =
+                std::filesystem::temp_directory_path() / "test_cow_mmap_unaligned_hdr.bin";
+        constexpr std::size_t kHeaderBytes = 5;// Not a multiple of alignof(float)
+        constexpr std::size_t kSamples = 100;
+
+        std::vector<char> header(kHeaderBytes, 0x11);
+        std::vector<float> raw(kSamples);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            raw[i] = static_cast<float>(i) + 0.25f;
+        }
+        {
+            std::ofstream out(temp_file, std::ios::binary);
+            out.write(header.data(), static_cast<std::streamsize>(header.size()));
+            out.write(reinterpret_cast<char const *>(raw.data()),
+                      static_cast<std::streamsize>(raw.size() * sizeof(float)));
+        }
+
+        MmapStorageConfig config;
+        config.file_path = temp_file;
+        config.header_size = kHeaderBytes;
+        config.stride = 1;
+        config.data_type = MmapDataType::Float32;
+        config.num_samples = kSamples;
+
+        std::vector<TimeFrameIndex> times;
+        times.reserve(kSamples);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            times.emplace_back(static_cast<std::int64_t>(i));
+        }
+
+        auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
+        CHECK(mmap_series->getAnalogTimeSeries().empty());// Unaligned -> non-contiguous
+
+        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{20}, TimeFrameIndex{40});
+        REQUIRE(view->getNumSamples() == 21);
+        CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(20.25f));
+        CHECK(view->getAnalogTimeSeries()[20] == Catch::Approx(40.25f));
+
+        mmap_series.reset();
+        CHECK(view->getAnalogTimeSeries()[10] == Catch::Approx(30.25f));
+
+        view.reset();
+        std::error_code ec;
+        std::filesystem::remove(temp_file, ec);
+    }
+
+    SECTION("Strided Int16 mmap with scale and offset materializes only requested slice") {
+        std::filesystem::path const temp_file =
+                std::filesystem::temp_directory_path() / "test_cow_mmap_strided_int16.bin";
+        constexpr std::size_t kSamples = 200;
+        constexpr std::size_t kChannels = 3;
+
+        std::vector<std::int16_t> interleaved(kSamples * kChannels);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            interleaved[i * kChannels + 0] = static_cast<std::int16_t>(i);
+            interleaved[i * kChannels + 1] = static_cast<std::int16_t>(i * 2);
+            interleaved[i * kChannels + 2] = static_cast<std::int16_t>(i * 3);
+        }
+        {
+            std::ofstream out(temp_file, std::ios::binary);
+            out.write(reinterpret_cast<char const *>(interleaved.data()),
+                      static_cast<std::streamsize>(interleaved.size() * sizeof(std::int16_t)));
+        }
+
+        MmapStorageConfig config;
+        config.file_path = temp_file;
+        config.offset = 1;// Channel 1
+        config.stride = kChannels;
+        config.data_type = MmapDataType::Int16;
+        config.scale_factor = 0.5f;
+        config.offset_value = 10.0f;
+        config.num_samples = kSamples;
+
+        std::vector<TimeFrameIndex> times;
+        times.reserve(kSamples);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            times.emplace_back(static_cast<std::int64_t>(i));
+        }
+
+        auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
+        CHECK(mmap_series->getAnalogTimeSeries().empty());
+
+        auto view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{50}, TimeFrameIndex{100});
+        REQUIRE(view1->getNumSamples() == 51);
+        // Channel 1 at i=50 -> raw=100 -> 100 * 0.5 + 10 = 60.0
+        CHECK(view1->getAnalogTimeSeries()[0] == Catch::Approx(60.0f));
+        CHECK(view1->getAnalogTimeSeries()[50] == Catch::Approx(110.0f));
+
+        auto view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{60}, TimeFrameIndex{70});
+        REQUIRE(view2->getNumSamples() == 11);
+        CHECK(view2->getAnalogTimeSeries().data() == view1->getAnalogTimeSeries().data() + 10);
+        CHECK(view2->getAnalogTimeSeries()[0] == Catch::Approx(70.0f));
+
+        mmap_series.reset();
+        view1.reset();
+        CHECK(view2->getAnalogTimeSeries()[10] == Catch::Approx(80.0f));
+
+        view2.reset();
+        std::error_code ec;
+        std::filesystem::remove(temp_file, ec);
+    }
+
+    SECTION("Sparse timestamps on contiguous Float32 mmap preserve zero-copy span and exact times") {
+        std::filesystem::path const temp_file =
+                std::filesystem::temp_directory_path() / "test_cow_mmap_sparse.bin";
+        constexpr std::size_t kSamples = 50;
+        std::vector<float> raw(kSamples);
+        std::vector<TimeFrameIndex> sparse_times;
+        sparse_times.reserve(kSamples);
+        for (std::size_t i = 0; i < kSamples; ++i) {
+            raw[i] = static_cast<float>(i) * 5.0f;
+            sparse_times.emplace_back(static_cast<std::int64_t>(i * 10));// 0, 10, 20, ...
+        }
+        {
+            std::ofstream out(temp_file, std::ios::binary);
+            out.write(reinterpret_cast<char const *>(raw.data()),
+                      static_cast<std::streamsize>(raw.size() * sizeof(float)));
+        }
+
+        MmapStorageConfig config;
+        config.file_path = temp_file;
+        config.data_type = MmapDataType::Float32;
+        config.num_samples = kSamples;
+
+        auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, sparse_times);
+        float const * const root_ptr = mmap_series->getAnalogTimeSeries().data();
+        REQUIRE(root_ptr != nullptr);
+
+        // Request [105, 255] -> matches sparse times 110..250 (indices 11..25, 15 samples)
+        auto view = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{105}, TimeFrameIndex{255});
+        REQUIRE(view->getNumSamples() == 15);
+        CHECK(view->getAnalogTimeSeries().data() == root_ptr + 11);
+        CHECK(view->getAnalogTimeSeries()[0] == Catch::Approx(55.0f));
+        CHECK(view->getAtTime(TimeFrameIndex{110}).value() == Catch::Approx(55.0f));
+        CHECK(view->getAtTime(TimeFrameIndex{250}).value() == Catch::Approx(125.0f));
+        CHECK_FALSE(view->getAtTime(TimeFrameIndex{100}).has_value());
+
+        mmap_series.reset();
+        CHECK(view->getAtTime(TimeFrameIndex{200}).value() == Catch::Approx(100.0f));
+
+        view.reset();
+        std::error_code ec;
+        std::filesystem::remove(temp_file, ec);
+    }
+}
+
+TEST_CASE("CoW Phase 3a: AnalogTimeSeries 32-channel TensorColumn view-of-a-view and worker-thread handoff",
+          "[cow][phase3a][AnalogTimeSeries][threading]") {
+    constexpr std::size_t kRows = 2000;
+    constexpr std::size_t kChannels = 32;
+    auto tf = makeIdentityTimeFrame(static_cast<int>(kRows));
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+
+    std::vector<float> flat(kRows * kChannels);
+    for (std::size_t r = 0; r < kRows; ++r) {
+        for (std::size_t c = 0; c < kChannels; ++c) {
+            flat[r * kChannels + c] = static_cast<float>(c * 10000 + r);
+        }
+    }
+
+    auto tensor = std::make_shared<TensorData>(
+            TensorData::createTimeSeries2D(flat, kRows, kChannels, time_storage, tf));
+
+    // Wrap channel 17 as an AnalogTimeSeries, create trial views + nested subviews
+    auto ch17 = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 17)), time_storage);
+    float const * const ch17_ptr = ch17->getAnalogTimeSeries().data();
+    REQUIRE(ch17_ptr != nullptr);
+
+    std::vector<std::shared_ptr<AnalogTimeSeries>> trial_views;
+    trial_views.reserve(20);
+    double expected_sum = 0.0;
+    for (std::size_t t = 0; t < 20; ++t) {
+        auto const start = static_cast<std::int64_t>(t * 100);
+        auto v1 = AnalogTimeSeries::createView(ch17, TimeFrameIndex{start}, TimeFrameIndex{start + 80});
+        auto v2 = AnalogTimeSeries::createView(v1, TimeFrameIndex{start + 10}, TimeFrameIndex{start + 50});
+        REQUIRE(v2->getNumSamples() == 41);
+        CHECK(v2->getAnalogTimeSeries().data() == ch17_ptr + start + 10);
+        for (float const sample: v2->getAnalogTimeSeries()) {
+            expected_sum += static_cast<double>(sample);
+        }
+        trial_views.push_back(std::move(v2));
+    }
+
+    // Drop channel and tensor local handles; views keep backing storage alive
+    ch17.reset();
+    tensor.reset();
+
+    std::atomic<bool> ok{true};
+    std::thread worker([&] {
+        for (int iter = 0; iter < 50; ++iter) {
+            double sum = 0.0;
+            for (auto const & v: trial_views) {
+                for (float const sample: v->getAnalogTimeSeries()) {
+                    sum += static_cast<double>(sample);
+                }
+            }
+            if (sum != expected_sum) {
+                ok.store(false, std::memory_order_relaxed);
+                break;
+            }
+        }
+    });
+
+    // Main thread reads the same views concurrently
+    double main_sum = 0.0;
+    for (auto const & v: trial_views) {
+        for (float const sample: v->getAnalogTimeSeries()) {
+            main_sum += static_cast<double>(sample);
+        }
+    }
+    worker.join();
+
+    CHECK(ok.load());
+    CHECK(main_sum == Catch::Approx(expected_sum));
 }
 
 // =============================================================================

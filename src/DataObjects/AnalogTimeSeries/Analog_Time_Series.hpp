@@ -238,47 +238,33 @@ public:
     }
 
     /**
-     * @brief Create a zero-copy view of an AnalogTimeSeries within a time range
-     * 
-     * Creates an AnalogTimeSeries that references the source's data without copying.
-     * The view shares ownership of the underlying storage via shared_ptr, ensuring
-     * the source data remains valid for the lifetime of the view.
-     * 
-     * This enables efficient windowed access patterns (e.g., plotting segments of
-     * a long time series) without data duplication.
-     * 
-     * @param source Source AnalogTimeSeries to create a view from
-     * @param start_time Start of the time range (inclusive)
-     * @param end_time End of the time range (inclusive)
-     * @return std::shared_ptr<AnalogTimeSeries> View into the source data
-     * 
-     * @throws std::runtime_error if source storage is not vector-backed (mmap or lazy)
-     * 
-     * @note The source must outlive all views or must be kept alive via shared_ptr.
-     *       Since views share ownership of the underlying data, the data remains valid
-     *       as long as any view exists.
-     * @note View storage is contiguous (supports span access) since it references
-     *       contiguous source data.
-     * @note For lazy or mmap storage, call materialize() first then create views.
-     * 
-     * @example Creating windowed views for multi-trial plotting:
-     * @code
-     * auto full_series = std::make_shared<AnalogTimeSeries>(data, times);
-     * 
-     * std::vector<std::shared_ptr<AnalogTimeSeries>> trial_views;
-     * for (auto const& trial_start : trial_times) {
-     *     auto view = AnalogTimeSeries::createView(
-     *         full_series,
-     *         trial_start,
-     *         TimeFrameIndex{trial_start.getValue() + window_size});
-     *     trial_views.push_back(view);
-     * }
-     * 
-     * // All views share the same underlying data (zero copies)
-     * for (auto const& view : trial_views) {
-     *     plotToBuffer(view->getSpan());
-     * }
-     * @endcode
+     * @brief Create a snapshot view of an AnalogTimeSeries within a time range [start_time, end_time].
+     *
+     * For contiguous backends (`Vector`, `TensorColumn`, aligned single-channel `Float32`
+     * `MemoryMapped` with identity scale/offset, and existing `View`), returns an O(1)
+     * zero-copy `ViewAnalogDataStorage` sharing ownership of the underlying backing buffer.
+     * Nested views (view-of-a-view) flatten directly to depth 1 with the cumulative pointer
+     * offset.
+     *
+     * For non-contiguous backends (strided/scaled/converted `MemoryMapped`, `LazyView`),
+     * materializes only the requested `[start_time, end_time]` slice rather than the entire
+     * source series.
+     *
+     * @param source Source AnalogTimeSeries to create a view from.
+     * @param start_time Start of the time range (inclusive).
+     * @param end_time End of the time range (inclusive).
+     * @return std::shared_ptr<AnalogTimeSeries> View into the requested range (empty if no samples match).
+     *
+     * @post The returned view keeps its backing storage alive via shared ownership and remains
+     *       valid even if @p source is subsequently destroyed.
+     * @post Returned view storage is always contiguous (supports span access via getAnalogTimeSeries()).
+     * @post Dense time index storage is sliced in O(1); sparse time index storage copies only
+     *       the time indices within `[start_time, end_time]`.
+     * @note AnalogTimeSeries exposes no public data mutators after construction. Views register
+     *       zero ObserverData callbacks.
+     * @note Thread-safety: once createView() returns, the returned view may be read concurrently
+     *       on worker threads without synchronization against other readers of @p source.
+     *
      * @perf_role AnalogTimeSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
@@ -319,7 +305,8 @@ public:
      * 
      * @return std::span<float const> view over the analog data values, or empty span if not contiguous
      * 
-     * @note For contiguous storage (vector), this provides zero-copy access.
+     * @note For contiguous storage (vector, view, tensor column, or aligned single-channel
+     *       Float32 memory-mapped storage), this provides zero-copy access.
      *       For non-contiguous storage, use getAllSamples() iterator instead.
      * 
      * @see getTimeSeries() for accessing the corresponding time indices

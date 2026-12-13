@@ -9,6 +9,8 @@
 
 #include "common/AllocationCounter.hpp"
 
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/storage/MmapAnalogConfig.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DigitalTimeSeries/storage/DigitalIntervalStorage.hpp"
@@ -21,6 +23,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <numeric>
 #include <unordered_set>
@@ -127,7 +131,7 @@ TEST_CASE("CoW Phase 1 Contract: DigitalEventSeries burst of 50 deletes detaches
 
     auto const next_49_deletes = measureAllocations([&] {
         std::size_t removed = 0;
-        for (int i = 2; i <= 50; ++i) {
+        for (std::int64_t i = 2; i <= 50; ++i) {
             if (source->removeEvent(TimeFrameIndex{i * 10})) {
                 ++removed;
             }
@@ -202,7 +206,7 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalStorageWrapper clear() while vie
         return wrapper.size();
     });
 
-    REQUIRE(wrapper.size() == 0);
+    REQUIRE(wrapper.empty());
     REQUIRE(view.size() == kIntervals);
     REQUIRE(wrapper.tryGetOwning() != nullptr);
     CHECK(wrapper.tryGetOwning()->assumeDisjointIntervals());
@@ -261,8 +265,8 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries burst of 50 removes detac
 
     auto const next_49_removes = measureAllocations([&] {
         std::size_t removed = 0;
-        for (int i = 2; i <= 50; ++i) {
-            auto const start = static_cast<std::int64_t>(i * 20);
+        for (std::int64_t i = 2; i <= 50; ++i) {
+            auto const start = i * 20;
             if (source->removeInterval(TimeFrameInterval{TimeFrameIndex{start}, TimeFrameIndex{start + 10}})) {
                 ++removed;
             }
@@ -304,4 +308,64 @@ TEST_CASE("CoW Phase 2 Contract: DigitalIntervalSeries mutation after view destr
     INFO("post-view remove allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
     CHECK(stats.alloc_count == 0);
     CHECK(stats.bytes_allocated == 0);
+}
+
+// =============================================================================
+// Phase 3a: MemoryMappedAnalogDataStorage Zero-Copy View Contract
+// =============================================================================
+
+TEST_CASE("CoW Phase 3a Contract: Contiguous Float32 MemoryMapped AnalogTimeSeries::createView is O(1) zero-copy",
+          "[contracts][cow][phase3a][AnalogTimeSeries][mmap]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    std::filesystem::path const temp_file =
+            std::filesystem::temp_directory_path() / "test_cow_contract_mmap_float32.bin";
+    constexpr std::size_t kSamples = 50'000;// 200 KB of float32 samples
+    std::vector<float> raw(kSamples);
+    std::vector<TimeFrameIndex> times;
+    times.reserve(kSamples);
+    for (std::size_t i = 0; i < kSamples; ++i) {
+        raw[i] = static_cast<float>(i);
+        times.emplace_back(static_cast<std::int64_t>(i));
+    }
+    {
+        std::ofstream out(temp_file, std::ios::binary);
+        out.write(reinterpret_cast<char const *>(raw.data()),
+                  static_cast<std::streamsize>(raw.size() * sizeof(float)));
+    }
+
+    MmapStorageConfig config;
+    config.file_path = temp_file;
+    config.data_type = MmapDataType::Float32;
+    config.num_samples = kSamples;
+    config.stride = 1;
+    config.scale_factor = 1.0f;
+    config.offset_value = 0.0f;
+
+    auto mmap_series = AnalogTimeSeries::createMemoryMapped(config, times);
+    REQUIRE(mmap_series->getAnalogTimeSeries().size() == kSamples);
+
+    std::shared_ptr<AnalogTimeSeries> view1;
+    std::shared_ptr<AnalogTimeSeries> view2;
+    auto const stats = measureAllocations([&] {
+        view1 = AnalogTimeSeries::createView(mmap_series, TimeFrameIndex{10'000}, TimeFrameIndex{40'000});
+        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{15'000}, TimeFrameIndex{35'000});
+        return view2->getNumSamples();
+    });
+
+    REQUIRE(view1->getNumSamples() == 30'001);
+    REQUIRE(view2->getNumSamples() == 20'001);
+    CHECK(view2->getAnalogTimeSeries().data() == mmap_series->getAnalogTimeSeries().data() + 15'000);
+    INFO("mmap view + nested view allocs=" << stats.alloc_count
+                                           << ", bytes=" << stats.bytes_allocated
+                                           << " (> 200 KB if samples were copied)");
+    CHECK(stats.bytes_allocated <= 4096);
+
+    view2.reset();
+    view1.reset();
+    mmap_series.reset();
+    std::error_code ec;
+    std::filesystem::remove(temp_file, ec);
 }

@@ -6,6 +6,7 @@
 #include "VectorAnalogDataStorage.hpp"
 #include "ViewAnalogDataStorage.hpp"
 
+#include <cassert>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -21,8 +22,13 @@
  * while enabling compile-time optimizations through template instantiation.
  *
  * Uses shared_ptr internally to enable zero-copy view creation via aliasing constructor.
- * When creating a view from a VectorAnalogDataStorage, the view can share ownership
- * of the source data without copying.
+ * When creating a view from a contiguous backend, the view shares ownership of the
+ * backing storage without copying.
+ *
+ * @note AnalogDataStorageWrapper is currently read-only after construction (AnalogTimeSeries
+ *       exposes no public data mutators). If any future in-place mutator is added to this
+ *       wrapper, it MUST detach `_impl` via Copy-on-Write whenever `_impl.use_count() > 1`
+ *       so live ViewAnalogDataStorage snapshots cannot be mutated or invalidated.
  */
 class AnalogDataStorageWrapper {
 public:
@@ -98,6 +104,11 @@ public:
             return std::nullopt;
         }
         auto const span = getSpan();
+        assert(span.size() == size() &&
+               "AnalogDataStorageWrapper: contiguous storage must return a full-length span");
+        if (span.size() != size()) {
+            return std::nullopt;
+        }
         if (start_index > end_index || end_index > span.size()) {
             throw std::out_of_range("AnalogDataStorageWrapper::tryCreateContiguousView: invalid range");
         }

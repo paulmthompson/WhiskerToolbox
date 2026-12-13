@@ -9,23 +9,25 @@
 #include "AnalogDataStorageBase.hpp"
 #include "MmapAnalogConfig.hpp"
 
+#include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <stdexcept>
 
 #ifdef _WIN32
-    #ifndef WIN32_LEAN_AND_MEAN
-        #define WIN32_LEAN_AND_MEAN
-    #endif
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
-    #include <windows.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #else
-    #include <fcntl.h>
-    #include <sys/mman.h>
-    #include <sys/stat.h>
-    #include <unistd.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 /**
@@ -70,21 +72,24 @@ public:
     }
 
     [[nodiscard]] std::span<float const> getSpanImpl() const {
-        // Memory-mapped data with stride or type conversion is not contiguous as float.
-        return {};
+        auto const * ptr = _contiguousFloatData();
+        if (ptr == nullptr) {
+            return {};
+        }
+        return std::span<float const>(ptr, _num_samples);
     }
 
-    [[nodiscard]] std::span<float const> getSpanRangeImpl(std::size_t /*start*/, std::size_t /*end*/) const {
-        // Non-contiguous storage cannot provide spans.
-        return {};
+    [[nodiscard]] std::span<float const> getSpanRangeImpl(std::size_t start, std::size_t end) const {
+        auto const * ptr = _contiguousFloatData();
+        if (ptr == nullptr || start >= end || end > _num_samples) {
+            return {};
+        }
+        return std::span<float const>(ptr + start, end - start);
     }
 
     [[nodiscard]] bool isContiguousImpl() const {
-        // Only contiguous if stride=1 and native float32 (no conversion).
-        return _config.stride == 1
-               && _config.data_type == MmapDataType::Float32
-               && _config.scale_factor == 1.0f
-               && _config.offset_value == 0.0f;
+        // Only contiguous if stride=1, native float32 (no conversion), and float-aligned.
+        return _config.stride == 1 && _config.data_type == MmapDataType::Float32 && _config.scale_factor == 1.0f && _config.offset_value == 0.0f && (_config.header_size % alignof(float) == 0);
     }
 
     [[nodiscard]] AnalogStorageType getStorageTypeImpl() const {
@@ -92,8 +97,14 @@ public:
     }
 
     [[nodiscard]] AnalogDataStorageCache tryGetCacheImpl() const {
-        // Even when logically contiguous, data is not stored as float* directly here.
-        return AnalogDataStorageCache{};
+        auto const * ptr = _contiguousFloatData();
+        if (ptr == nullptr) {
+            return AnalogDataStorageCache{};
+        }
+        return AnalogDataStorageCache{
+                .data_ptr = ptr,
+                .cache_size = _num_samples,
+                .is_contiguous = true};
     }
 
     /**
@@ -104,6 +115,17 @@ public:
     }
 
 private:
+    [[nodiscard]] float const * _contiguousFloatData() const noexcept {
+        if (!isContiguousImpl() || _mapped_data == nullptr || _num_samples == 0) {
+            return nullptr;
+        }
+        std::size_t const byte_offset = _config.header_size + _config.offset * sizeof(float);
+        auto const * byte_ptr = static_cast<char const *>(_mapped_data) + byte_offset;
+        assert(reinterpret_cast<std::uintptr_t>(byte_ptr) % alignof(float) == 0 &&
+               "MemoryMappedAnalogDataStorage: contiguous float data must be float-aligned");
+        return reinterpret_cast<float const *>(byte_ptr);
+    }
+
     void _openAndMapFile();
     void _closeAndUnmap();
     [[nodiscard]] std::size_t _getElementSize() const;
@@ -125,4 +147,3 @@ private:
 };
 
 #endif// MEMORY_MAPPED_ANALOG_DATA_STORAGE_HPP
-
