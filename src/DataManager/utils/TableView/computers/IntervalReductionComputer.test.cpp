@@ -22,11 +22,11 @@
 
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <numeric>
 #include <span>
-#include <iostream>
 #include <vector>
 
 /**
@@ -224,7 +224,7 @@ public:
     }
 
     auto getDataInRange(TimeFrameIndex start, TimeFrameIndex end,
-                        TimeFrame const * target_timeFrame) -> std::vector<float> {
+                        TimeFrame const * target_timeFrame) -> std::vector<float> override {
         // Convert TimeFrameIndex to time values for comparison
         auto startTime = target_timeFrame->getTimeAtIndex(start);
         auto endTime = target_timeFrame->getTimeAtIndex(end);

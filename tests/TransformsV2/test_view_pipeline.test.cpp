@@ -69,7 +69,7 @@ inline std::shared_ptr<MaskData> createTestMaskData() {
         mask_data->addAtTime(TimeFrameIndex(20), mask, NotifyObservers::No);
     }
 
-    return std::move(mask_data);
+    return mask_data;
 }
 
 struct CountingExecutorParams {

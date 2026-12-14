@@ -30,12 +30,15 @@ in the same commit as the fixes so regressions are caught immediately.
 
 | File | Scope | What it enforces |
 |---|---|---|
-| `floor_clang_tidy.json` | All `src/` production code | 9 high-SNR `clang-tidy` bug checks (see ledger below) |
-| `floor_clangsa_core.json` | `src/DataObjects/*`, `src/DataManager/*` (incl. tests) | Full `clangsa --enable sensitive` profile (68 checkers) |
-| `floor_clangsa_gui.json` | `src/WhiskerToolbox/*` | `cplusplus.NewDelete`, `core.CallAndMessage`, `core.NonNullParamChecker` |
+| `floor_clang_tidy.json` | All `src/` production code | 24 high-SNR `clang-tidy` bug & performance checks (see ledger below) |
+| `floor_clangsa.json` | All `src/` production code | Full `clangsa --enable sensitive` profile (68 checkers) |
+| `floor_cppcheck.json` | All `src/` production code | Cppcheck `default` profile with `--library=qt` (minus 5 documented parser/vendored FPs) |
+| `floor_clazy.py` | All `src/WhiskerToolbox/` Qt production code | Clazy `level1` profile (51 Qt6 checks; excludes `non-pod-global-static`) |
+| `warning_audit.py` | All `src/` production code (`-fsyntax-only`) | Deduplicated Clang/GCC compiler warning inventory & `--diff` audit without rebuilding `.o` files |
 | `skipfile.txt` | — | Includes `*/src/*`, excludes `_autogen`, `cmake_pch`, third-party & system headers |
 | `skipfile_prod.txt` | — | Same as `skipfile.txt`, plus excludes `*.test.cpp` / `*.test.hpp` |
 | `tidyargs.txt` / `saargs.txt` | — | Passes `-Wdeprecated` so Clang's `__DEPRECATED` macro matches CMake PCH files |
+| `cppcheckargs.txt` | — | Passes `--library=qt` so Cppcheck understands Qt macros and APIs |
 
 #### Current Passing Floor Ledger
 
@@ -50,34 +53,72 @@ in the same commit as the fixes so regressions are caught immediately.
 - `bugprone-stringview-nullptr`
 - `bugprone-copy-constructor-init`
 - `bugprone-virtual-near-miss`
+- `bugprone-assert-side-effect`
+- `bugprone-forwarding-reference-overload`
+- `bugprone-parent-virtual-call`
+- `bugprone-redundant-branch-condition`
+- `bugprone-string-constructor`
+- `bugprone-suspicious-semicolon`
+- `bugprone-undelegated-constructor`
+- `bugprone-unused-raii`
+- `misc-throw-by-value-catch-by-reference`
+- `misc-uniqueptr-reset-release`
+- `performance-for-range-copy`
+- `performance-inefficient-vector-operation`
+- `performance-move-const-arg`
+- `performance-no-automatic-move`
+- `performance-unnecessary-copy-initialization`
 
-**`clangsa` (`floor_clangsa_core.json` — `src/DataObjects/*` and `src/DataManager/*`):**
+**`clangsa` (`floor_clangsa.json` — all `src/` production code):**
 
-- Full `default` + `sensitive` profile (68 checkers, including `core.*`, `cplusplus.*`, `deadcode.DeadStores`, `optin.cplusplus.UninitializedObject`, `optin.cplusplus.VirtualCall`, `optin.core.EnumCastOutOfRange`).
+- Full `default` + `sensitive` profile (68 checkers, including `core.*`, `cplusplus.*`, `deadcode.DeadStores`, `security.FloatLoopCounter`, `optin.cplusplus.UninitializedObject`, `optin.cplusplus.VirtualCall`, `optin.core.EnumCastOutOfRange`). *(Test files excluded via `skipfile_prod.txt` due to intentional `new QApplication` test singletons and move-semantics/dead-store tests.)*
 
-**`clangsa` (`floor_clangsa_gui.json` — `src/WhiskerToolbox/*`):**
+**`cppcheck` (`floor_cppcheck.json` — all `src/` production code):**
 
-- `cplusplus.NewDelete` (use-after-free, double-free, e.g. `QCache::insert()` ownership traps)
-- `core.CallAndMessage` (null-pointer method calls)
-- `core.NonNullParamChecker` (forming references to null pointers / passing null to non-null params)
+- Full CodeChecker `default` Cppcheck profile with `--library=qt` (covers null-pointer dereferences, out-of-bounds, dangling lifetimes, uninitialized variables/structs, Rule-of-Three, virtual calls in constructors, ignored `[[nodiscard]]` returns, etc.).
+- 5 noisy/parser-bug IDs disabled: `cppcheck-duplInheritedMember` (`DataTraits` static constexpr overrides), `cppcheck-selfInitialization` (template `x(x)` parser bug in vendored `rosl.hpp`), `cppcheck-identicalInnerCondition` (C++17 `if`-init-stmt parser bug), `cppcheck-identicalConditionAfterEarlyExit` (cross-thread atomic `shouldCancel()`), and `cppcheck-uninitMemberVar` (STL iterators / vendored `bop12` & `rosl.hpp`).
+
+**`clazy` (`floor_clazy.py` — all `src/WhiskerToolbox/` Qt production code):**
+
+- Full Clazy `level0` + `level1` profile (**51 Qt6 checks**, covering `connect-3arg-lambda`, `lambda-in-connect`, `lambda-unique-connection`, `connect-non-signal`, `fully-qualified-moc-types`, `returning-data-from-temporary`, `wrong-qevent-cast`, `range-loop-detach`, `range-loop-reference`, `detaching-temporary`, `qstring-arg`, `qcolor-from-literal`, `use-static-qregularexpression`, `unused-non-trivial-variable`, `no-module-include`, etc.).
+- 1 check disabled: `non-pod-global-static` (architectural mismatch with RAII static registration singletons like `*ImportRegistrar` / `*ExplorerRegistrar`).
+
+#### Compiler Warning Passing Floor (`cmake/CompilerWarnings.cmake`)
+
+Rather than enabling blanket `-Werror` (which breaks builds whenever a compiler upgrade adds an unrelated style warning), `cmake/CompilerWarnings.cmake` enforces explicit **per-flag** `-Werror=<flag>` / `/we<num>` rules gated by `ENABLE_WARNING_FLOOR` (default `ON`). Every promoted flag has been verified at **0 warnings** across `src/` and `tests/` before promotion.
+
+- **Clang (20 promoted `-Werror=<flag>` checks):**
+  `-Werror=return-type`, `-Werror=uninitialized`, `-Werror=sometimes-uninitialized`, `-Werror=init-self`, `-Werror=null-dereference`, `-Werror=return-stack-address`, `-Werror=dangling`, `-Werror=dangling-gsl`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=inconsistent-missing-override`, `-Werror=reorder-ctor`, `-Werror=dangling-else`, `-Werror=format`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-assign`, `-Werror=self-move`
+- **GCC (12 promoted `-Werror=<flag>` checks):**
+  `-Werror=return-type`, `-Werror=init-self`, `-Werror=return-local-addr`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=reorder`, `-Werror=dangling-else`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-move`
+- **MSVC (2 promoted `/we<num>` checks):**
+  `/we4289` (nonstandard `for`-loop scope), `/we4715` (not all control paths return a value)
+
+Use `tools/static_analysis/warning_audit.py` (or `./tools/static_analysis/run_floor.sh warnings`) to inventory remaining advisory warnings via `-fsyntax-only` without invalidating the build cache, drill into a single flag with `--flag -W<name>`, drive it to 0, and promote `-Werror=<flag>` in `cmake/CompilerWarnings.cmake` in the same commit.
 
 #### Running the floor
 
 From the repository root (with `CodeChecker` on `PATH` or installed in a conda env named `codechecker`):
 
 ```bash
-# Fast check on only git-modified production files under src/ (~5-15s):
+# Fast check on only git-modified production files under src/ (~10-30s):
+./tools/static_analysis/run_floor.sh all --diff
 ./tools/static_analysis/run_floor.sh tidy --diff
+./tools/static_analysis/run_floor.sh clangsa --diff
+./tools/static_analysis/run_floor.sh cppcheck --diff
+./tools/static_analysis/run_floor.sh clazy --diff
+./tools/static_analysis/run_floor.sh warnings --diff
 
-# Full clang-tidy floor across all src/ production files:
+# Full floors across all src/ production code:
 ./tools/static_analysis/run_floor.sh tidy
-
-# Module-scoped Clang Static Analyzer floors:
-./tools/static_analysis/run_floor.sh clangsa-core
-./tools/static_analysis/run_floor.sh clangsa-gui
-
-# Everything in the passing floor:
+./tools/static_analysis/run_floor.sh clangsa
+./tools/static_analysis/run_floor.sh cppcheck
+./tools/static_analysis/run_floor.sh clazy
+./tools/static_analysis/run_floor.sh warnings
 ./tools/static_analysis/run_floor.sh all
+
+# Drill into a specific compiler warning flag to drive it to 0:
+python3 tools/static_analysis/warning_audit.py --flag -Wunused-result
 ```
 
 Override defaults with environment variables if needed (for example, `BUILD_DIR=out/build/Clang/Debug JOBS=6 ./tools/static_analysis/run_floor.sh tidy`).
@@ -103,3 +144,9 @@ Override defaults with environment variables if needed (for example, `BUILD_DIR=
 <https://github.com/wolfpld/tracy>
 
 ### Infer
+
+[Meta Infer](https://fbinfer.com/) (`v1.3.0` prebuilt Linux tarball, which bundles Clang 21) can be used for **interprocedural deep audits** (its *Pulse* separation-logic engine excels at catching cross-function null dereferences, template-instantiated Rule-of-Zero copy bugs inside type-erased `StorageModel` wrappers, and hidden container copies that single-TU tools miss).
+
+- **PCH handling:** Infer's bundled Clang rejects `.pch` binaries compiled by system Clang. Either configure a separate analysis build with `-DDISABLE_PCH=ON` (see `cmake/EnablePCH.cmake`), or strip `-Winvalid-pch` / `-include-pch` and rewrite `-include .../cmake_pch.hxx` to `-include src/whiskertoolbox_pch.hpp` in a temporary `compile_commands.json` (so Clang does not auto-load the adjacent `.pch` file).
+- **Inline suppressions:** Document intentional defensive copies with a rationale and `// @infer-ignore <ISSUE_TYPE>` on the line above (see `ObserverData::notifyObservers()` in `src/Observer/Observer_Data.cpp`).
+- **Why Infer is not in the automated passing floor:** Infer's Pulse engine currently emits library-model false positives on Armadillo `arma::Mat` internals, Eigen `DenseStorage` allocators, `std::strtoul` out-parameters, and type-erased virtual struct-return (`sret`) calls, and can hit internal OCaml capture crashes on heavy `TransformsV2` template TUs. Use it periodically for targeted audits rather than as a hard CI gate.

@@ -71,11 +71,11 @@ macro(_whiskertoolbox_ensure_pch_host)
         add_library(_whiskertoolbox_pch_host STATIC "${_pch_host_src}")
 
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${CLANG_OPTIONS})
+            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
         elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${GCC_WARNINGS})
+            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
-            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${MSVC_WARNINGS})
+            target_compile_options(_whiskertoolbox_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
         endif()
 
         target_precompile_headers(_whiskertoolbox_pch_host PRIVATE
@@ -105,11 +105,11 @@ macro(_whiskertoolbox_ensure_qt_pch_host)
         target_link_libraries(_whiskertoolbox_qt_pch_host PRIVATE Qt6::Widgets)
 
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${CLANG_OPTIONS})
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
         elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${GCC_WARNINGS})
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
-            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${MSVC_WARNINGS})
+            target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
         endif()
 
         target_precompile_headers(_whiskertoolbox_qt_pch_host PRIVATE
@@ -132,11 +132,11 @@ macro(_whiskertoolbox_ensure_test_pch_host)
         target_link_libraries(_whiskertoolbox_test_pch_host PRIVATE Catch2::Catch2)
 
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${CLANG_OPTIONS})
+            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
         elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${GCC_WARNINGS})
+            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
-            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${MSVC_WARNINGS})
+            target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
         endif()
 
         target_precompile_headers(_whiskertoolbox_test_pch_host PRIVATE
@@ -164,11 +164,11 @@ macro(_whiskertoolbox_ensure_qt_test_pch_host)
         target_link_libraries(_whiskertoolbox_qt_test_pch_host PRIVATE Qt6::Widgets Catch2::Catch2)
 
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${CLANG_OPTIONS})
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
         elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${GCC_WARNINGS})
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
-            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${MSVC_WARNINGS})
+            target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
         endif()
 
         target_precompile_headers(_whiskertoolbox_qt_test_pch_host PRIVATE

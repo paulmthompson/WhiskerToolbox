@@ -2540,10 +2540,8 @@ std::vector<ColumnInfo> TableDesignerWidget::getEnabledColumnInfos() const {
                             source_key = QString("events:%1").arg(source_key.mid(8));
                         } else if (source_key.startsWith("Intervals: ")) {
                             source_key = QString("intervals:%1").arg(source_key.mid(11));
-                        } else if (source_key.startsWith("analog:")) {
-                            source_key = source_key;// already prefixed
-                        } else if (source_key.startsWith("lines:")) {
-                            source_key = source_key;// already prefixed
+                        } else if (source_key.startsWith("analog:") || source_key.startsWith("lines:")) {
+                            // already prefixed
                         } else if (source_key.startsWith("TimeFrame: ")) {
                             // TimeFrame used only for row selector; columns require concrete sources
                             source_key = source_key.mid(11);
@@ -2591,10 +2589,8 @@ std::vector<ColumnInfo> TableDesignerWidget::getEnabledColumnInfos() const {
                         source_key = QString("events:%1").arg(source_key.mid(8));
                     } else if (source_key.startsWith("Intervals: ")) {
                         source_key = QString("intervals:%1").arg(source_key.mid(11));
-                    } else if (source_key.startsWith("analog:")) {
-                        source_key = source_key;// already prefixed
-                    } else if (source_key.startsWith("lines:")) {
-                        source_key = source_key;// already prefixed
+                    } else if (source_key.startsWith("analog:") || source_key.startsWith("lines:")) {
+                        // already prefixed
                     } else if (source_key.startsWith("TimeFrame: ")) {
                         // TimeFrame used only for row selector; columns require concrete sources
                         source_key = source_key.mid(11);

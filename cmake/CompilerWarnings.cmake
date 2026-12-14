@@ -2,6 +2,10 @@
 #
 # https://github.com/lefticus/cppbestpractices/blob/master/02-Use_the_Tools_Available.md
 
+option(ENABLE_WARNING_FLOOR
+       "Treat verified zero-warning passing-floor compiler flags as errors"
+       ON)
+
 if("${CLANG_OPTIONS}" STREQUAL "")
     set(CLANG_OPTIONS
             -Wall
@@ -22,6 +26,37 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Wimplicit-fallthrough # warn on statements that fallthrough without an explicit annotation
             -fPIC
     )
+
+    # Passing Floor / Ratchet (see docs/developer/analysis/static_analysis.qmd):
+    # Kept separate from CLANG_OPTIONS so external FetchContent subprojects (such as
+    # whisker-analysis/janelia) that inherit CLANG_OPTIONS are not broken by -Werror.
+    # Applied to all WhiskerToolbox targets via set_target_compiler_warnings().
+    if(ENABLE_WARNING_FLOOR)
+        set(CLANG_WARNING_FLOOR
+            -Werror=return-type
+            -Werror=uninitialized
+            -Werror=sometimes-uninitialized
+            -Werror=init-self
+            -Werror=null-dereference
+            -Werror=return-stack-address
+            -Werror=dangling
+            -Werror=dangling-gsl
+            -Werror=non-virtual-dtor
+            -Werror=delete-non-virtual-dtor
+            -Werror=overloaded-virtual
+            -Werror=inconsistent-missing-override
+            -Werror=reorder-ctor
+            -Werror=dangling-else
+            -Werror=format
+            -Werror=format-security
+            -Werror=pessimizing-move
+            -Werror=redundant-move
+            -Werror=self-assign
+            -Werror=self-move
+        )
+    else()
+        set(CLANG_WARNING_FLOOR "")
+    endif()
 
     if(ENABLE_OPTIMIZATION_REPORTS)
         list(APPEND CLANG_OPTIONS 
@@ -69,6 +104,13 @@ if("${MSVC_WARNINGS}" STREQUAL "")
         /utf-8 # Set source and execution character set to UTF-8
 
     )
+    if(ENABLE_WARNING_FLOOR)
+        set(MSVC_WARNING_FLOOR
+            /we4715 # not all control paths return a value (MSVC equivalent of -Werror=return-type)
+        )
+    else()
+        set(MSVC_WARNING_FLOOR "")
+    endif()
   endif()
 
   if("${GCC_WARNINGS}" STREQUAL "")
@@ -98,6 +140,24 @@ if("${MSVC_WARNINGS}" STREQUAL "")
          -Wuninitialized
          -fPIC
      )
+     if(ENABLE_WARNING_FLOOR)
+         set(GCC_WARNING_FLOOR
+             -Werror=return-type
+             -Werror=init-self
+             -Werror=return-local-addr
+             -Werror=non-virtual-dtor
+             -Werror=delete-non-virtual-dtor
+             -Werror=overloaded-virtual
+             -Werror=reorder
+             -Werror=dangling-else
+             -Werror=format-security
+             -Werror=pessimizing-move
+             -Werror=redundant-move
+             -Werror=self-move
+         )
+     else()
+         set(GCC_WARNING_FLOOR "")
+     endif()
    endif()
 
 include(GenerateExportHeader)
@@ -113,20 +173,20 @@ function(set_target_compiler_warnings target_name)
 
   if(target_type STREQUAL "INTERFACE_LIBRARY")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-      target_compile_options(${target_name} INTERFACE ${CLANG_OPTIONS})
+      target_compile_options(${target_name} INTERFACE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-      target_compile_options(${target_name} INTERFACE ${GCC_WARNINGS})
+      target_compile_options(${target_name} INTERFACE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
     elseif(MSVC)
-      target_compile_options(${target_name} INTERFACE ${MSVC_WARNINGS})
+      target_compile_options(${target_name} INTERFACE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
     endif()
     return()
   else()
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-      target_compile_options(${target_name} PRIVATE ${CLANG_OPTIONS})
+      target_compile_options(${target_name} PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-      target_compile_options(${target_name} PRIVATE ${GCC_WARNINGS})
+      target_compile_options(${target_name} PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
     elseif(MSVC)
-      target_compile_options(${target_name} PRIVATE ${MSVC_WARNINGS})
+      target_compile_options(${target_name} PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
     endif()
   endif()
 

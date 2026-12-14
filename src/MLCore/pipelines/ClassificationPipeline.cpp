@@ -549,7 +549,6 @@ ClassificationPipelineResult runClassificationPipeline(
                 filtered_lb[i] = labeled_labels[labeled_cols[i]];
                 filtered_tm.push_back(labeled_times[labeled_cols[i]]);
             }
-            labeled_features = labeled_features;
             labeled_labels = filtered_lb;
             labeled_times = filtered_tm;
         } else {

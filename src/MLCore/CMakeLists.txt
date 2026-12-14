@@ -122,16 +122,16 @@ target_link_libraries(MLCore PRIVATE
 
 # Apply compiler warnings (if defined in parent scope) but remove OpenMP flags
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND DEFINED CLANG_OPTIONS)
-    target_compile_options(MLCore PRIVATE ${CLANG_OPTIONS})
+    target_compile_options(MLCore PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
 endif()
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND DEFINED GCC_WARNINGS)
-    target_compile_options(MLCore PRIVATE ${GCC_WARNINGS})
+    target_compile_options(MLCore PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
 endif()
 
 if (MSVC AND DEFINED MSVC_WARNINGS)
     # Create a copy of MSVC_WARNINGS without OpenMP flags
-    set(MLCore_MSVC_WARNINGS ${MSVC_WARNINGS})
+    set(MLCore_MSVC_WARNINGS ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
     list(FILTER MLCore_MSVC_WARNINGS EXCLUDE REGEX "/openmp")
     target_compile_options(MLCore PRIVATE ${MLCore_MSVC_WARNINGS})
 
