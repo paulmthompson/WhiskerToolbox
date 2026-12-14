@@ -4,6 +4,7 @@
  */
 
 #include "Commands/register_core_commands.hpp"
+#include "CoreUtilities/NeuralyzerVersion.hpp"
 #include "DataManager.hpp"
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DeepLearning/register_deeplearning_commands.hpp"
@@ -43,6 +44,8 @@ namespace {
 struct CliParseResult {
     bool m_valid = false;                                          ///< True when arguments are valid.
     bool m_show_help = false;                                      ///< True when usage should be printed.
+    bool m_show_version = false;                                   ///< True when version metadata should be printed.
+    bool m_json_output = false;                                    ///< True when structured JSON output is requested.
     std::string m_error;                                           ///< Error message when parsing fails.
     std::string m_config_path;                                     ///< Pipeline JSON config path.
     Neuralyzer::DataManagerPipeline::JsonPipelineOptions m_options;///< Runner options.
@@ -57,11 +60,31 @@ void printUsage(std::string_view const executable_name) {
     std::cout << "Usage: " << executable_name << " [options] <pipeline.json>\n\n"
               << "Options:\n"
               << "  --help                         Show this help text.\n"
+              << "  --version                      Print Neuralyzer version and git SHA and exit.\n"
+              << "  --json                         Emit machine-readable JSON output (e.g. with --version).\n"
               << "  --no-load-transform            Skip legacy data loading and transformation processing.\n"
               << "  --no-commands                  Skip root-level commands[].\n"
               << "  --continue-on-command-error    Continue executing commands after command failures.\n"
               << "  --no-saves                     Skip root-level saves[].\n"
               << "  --continue-on-save-error       Continue executing saves after save failures.\n";
+}
+
+/**
+ * @brief Print build version and git commit SHA in plain text or JSON.
+ * @param json_output If true, emit structured JSON on stdout.
+ * @post Version metadata is written to stdout.
+ */
+void printVersion(bool const json_output) {
+    if (json_output) {
+        nlohmann::json const payload = {
+                {"neuralyzer_version", Neuralyzer::version()},
+                {"git_sha", Neuralyzer::gitSha()}};
+        std::cout << payload.dump(2) << '\n';
+        return;
+    }
+
+    std::cout << "DataManagerPipelineRunner " << Neuralyzer::version()
+              << " (" << Neuralyzer::gitSha() << ")\n";
 }
 
 /**
@@ -71,7 +94,7 @@ void printUsage(std::string_view const executable_name) {
  * @return Parsed command-line result.
  * @pre argc must be non-negative.
  * @pre argv must contain at least argc entries.
- * @post Returned m_valid is true only when a config path or help flag was supplied.
+ * @post Returned m_valid is true only when a config path, help, or version flag was supplied.
  */
 CliParseResult parseArguments(int const argc, char ** argv) {
     CliParseResult parsed;
@@ -81,6 +104,14 @@ CliParseResult parseArguments(int const argc, char ** argv) {
             parsed.m_show_help = true;
             parsed.m_valid = true;
             return parsed;
+        }
+        if (arg == "--version") {
+            parsed.m_show_version = true;
+            continue;
+        }
+        if (arg == "--json") {
+            parsed.m_json_output = true;
+            continue;
         }
 
         if (arg == "--no-load-transform") {
@@ -114,6 +145,11 @@ CliParseResult parseArguments(int const argc, char ** argv) {
             return parsed;
         }
         parsed.m_config_path = std::string(arg);
+    }
+
+    if (parsed.m_show_version) {
+        parsed.m_valid = true;
+        return parsed;
     }
 
     if (parsed.m_config_path.empty()) {
@@ -184,6 +220,11 @@ int main(int argc, char ** argv) {
 
     if (args.m_show_help) {
         printUsage(executable_name);
+        return 0;
+    }
+
+    if (args.m_show_version) {
+        printVersion(args.m_json_output);
         return 0;
     }
 

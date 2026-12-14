@@ -92,3 +92,11 @@ add_test(
                 "-DEXPECTED_OUTPUTS=base_angle.csv,follicle_xy.csv,curvature.csv,base_angle_4x.csv,curvature_4x.csv"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_pipeline_outputs.cmake")
 configure_pipeline_runner_test(DataManagerPipelineRunner_whisker_kinematics_multiphase)
+
+add_test(
+        NAME DataManagerPipelineRunner_version_json
+        COMMAND ${CMAKE_COMMAND}
+                "-DRUNNER=$<TARGET_FILE:DataManagerPipelineRunner>"
+                "-DEXPECTED_VERSION=${PROJECT_VERSION}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_version_output.cmake")
+configure_pipeline_runner_test(DataManagerPipelineRunner_version_json)
