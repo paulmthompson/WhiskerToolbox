@@ -10,6 +10,7 @@ if(ENABLE_FFMPEG)
       ffmpeg_wrapper
       GIT_REPOSITORY https://github.com/paulmthompson/ffmpeg_wrapper.git
       GIT_TAG 685217d03589ffd390fb98ffdd42c015bbae80c6
+      SYSTEM
     )
 endif()
 

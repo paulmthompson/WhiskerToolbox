@@ -16,7 +16,6 @@ CostFunction createMahalanobisCostFunction(Eigen::MatrixXd const & H,
         constexpr double kInnovationRegEps = 1e-6;
         constexpr double kLargeInvalidAssociationCost = 1e5;
         constexpr double kSvdTolScale = 1e-10;
-        constexpr double kTinyDenomEps = 1e-20;
 
         Eigen::VectorXd innovation = observation - (H * predicted_state.state_mean);
         Eigen::MatrixXd innovation_covariance = H * predicted_state.state_covariance * H.transpose() + R;

@@ -82,12 +82,12 @@ Export_Video_Widget::Export_Video_Widget(
     _updateMediaWidgetComboBox();
 
     // Connect to editor registry signals for state changes
-    connect(_editor_registry, &EditorRegistry::stateRegistered, this, [this](const EditorInstanceId& instance_id, const EditorTypeId& type_id) {
+    connect(_editor_registry, &EditorRegistry::stateRegistered, this, [this](EditorInstanceId const & instance_id, EditorTypeId const & type_id) {
         if (type_id.toString() == QStringLiteral("MediaWidget")) {
             _updateMediaWidgetComboBox();
         }
     });
-    connect(_editor_registry, &EditorRegistry::stateUnregistered, this, [this](const EditorInstanceId& instance_id) {
+    connect(_editor_registry, &EditorRegistry::stateUnregistered, this, [this](EditorInstanceId const & instance_id) {
         // Check if we need to update - the unregistered state might have been a MediaWidget
         _updateMediaWidgetComboBox();
     });
@@ -168,7 +168,7 @@ void Export_Video_Widget::_exportVideo() {
 
                 for (int i = 0; i < sequence.title_frames; i++) {
                     QImage const title_frame = _generateTitleFrame(output_width, output_height,
-                                                             sequence.title_text, sequence.title_font_size);
+                                                                   sequence.title_text, sequence.title_font_size);
                     _writeFrameToVideo(title_frame);
                 }
             }
@@ -677,11 +677,13 @@ void Export_Video_Widget::_onAudioSourceTableItemChanged(QTableWidgetItem * item
     }
 }
 
-std::vector<float> Export_Video_Widget::_generateClickAudio(float duration_seconds, int sample_rate, double click_duration) {
-    int const total_samples = static_cast<int>(duration_seconds * sample_rate);
-    int const click_samples = static_cast<int>(click_duration * sample_rate);
+std::vector<float> Export_Video_Widget::_generateClickAudio(float click_duration_seconds, int sample_rate) {
+    int const click_samples = static_cast<int>(click_duration_seconds * static_cast<float>(sample_rate));
+    if (click_samples <= 0) {
+        return {};
+    }
 
-    std::vector<float> audio_data(total_samples, 0.0f);
+    std::vector<float> audio_data(static_cast<std::size_t>(click_samples), 0.0f);
 
     // Generate a neuroscience-style spike click.
     // Real extracellular recordings are bandpass-filtered ~300 Hz–8 kHz, so action
@@ -694,7 +696,7 @@ std::vector<float> Export_Video_Widget::_generateClickAudio(float duration_secon
     float const frequency = 3000.0f;   // 3 kHz — bright, percussive tick quality
     float const decay_rate = 1500.0f;  // Decay to <5% in ~2 ms
     float const biphasic_ratio = 0.35f;// Negative phase relative to positive
-    for (int i = 0; i < std::min(click_samples, total_samples); ++i) {
+    for (int i = 0; i < click_samples; ++i) {
         float const t = static_cast<float>(i) / static_cast<float>(sample_rate);
         float const amplitude = std::exp(-t * decay_rate);
         // Biphasic: primary fast lobe + slower opposite-polarity lobe
@@ -716,7 +718,7 @@ std::vector<float> Export_Video_Widget::_convertEventsToAudioTrack(int start_fra
         return audio_track;// Return silent track if audio is disabled
     }
 
-    double const click_duration = ui->click_duration_spinbox->value();
+    auto const click_duration = static_cast<float>(ui->click_duration_spinbox->value());
 
     // Get master time frame for conversion (camera/video time frame)
     auto master_time_frame = _data_manager->getTime(TimeKey("time"));
@@ -754,14 +756,14 @@ std::vector<float> Export_Video_Widget::_convertEventsToAudioTrack(int start_fra
             // Calculate relative position within the exported frame range (0.0 to 1.0)
             int64_t const master_frame_value = event_index_in_master.getValue();
             float const relative_position = static_cast<float>(master_frame_value - start_frame) /
-                                      static_cast<float>(end_frame - start_frame);
+                                            static_cast<float>(end_frame - start_frame);
 
             // Map relative position to audio sample index
             int const sample_index = static_cast<int>(relative_position * static_cast<float>(total_samples));
 
             if (sample_index >= 0 && sample_index < total_samples) {
                 // Generate click audio
-                auto click_audio = _generateClickAudio(click_duration, audio_sample_rate, click_duration);
+                auto click_audio = _generateClickAudio(click_duration, audio_sample_rate);
 
                 // Mix click into audio track with volume scaling
                 for (int i = 0; i < static_cast<int>(click_audio.size()) && (sample_index + i) < total_samples; ++i) {

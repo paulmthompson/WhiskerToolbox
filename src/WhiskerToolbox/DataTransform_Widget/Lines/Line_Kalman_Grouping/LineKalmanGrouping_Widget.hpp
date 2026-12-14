@@ -19,7 +19,7 @@ namespace Ui {
 class LineKalmanGrouping_Widget;
 }
 
-class LineKalmanGroupingParameters;
+struct LineKalmanGroupingParameters;
 
 /**
  * @brief Widget for configuring line Kalman grouping parameters

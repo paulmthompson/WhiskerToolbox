@@ -402,8 +402,6 @@ TEST_CASE("V2 Element Transform: LineBaseFlip Registry Integration",
 TEST_CASE("V2 Pipeline: LineBaseFlip on LineData Container",
           "[transforms][v2][pipeline][line_base_flip]") {
 
-    auto & registry = ElementRegistry::instance();
-
     SECTION("Execute via pipeline on single-frame LineData") {
         auto line_data = line_base_flip_scenarios::simple_horizontal_line();
         auto time_frame = std::make_shared<TimeFrame>();

@@ -1,12 +1,12 @@
 #include "GroupManager.hpp"
-#include "Entity/EntityGroupManager.hpp"
 #include "DataManager/DataManager.hpp"
+#include "Entity/EntityGroupManager.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QSignalSpy>
 #include <unordered_set>
 #include <vector>
-#include <QSignalSpy>
 
 TEST_CASE("GroupManager - Group CRUD", "[groupmanager][groups][crud]") {
     EntityGroupManager egm;
@@ -127,7 +127,6 @@ TEST_CASE("GroupManager - Group Visibility", "[groupmanager][visibility]") {
     GroupManager gm(&egm, dm);
 
     int g = gm.createGroup(QString("VisibleGroup"));
-    GroupId gid = static_cast<GroupId>(g);
 
     SECTION("Default visibility is true") {
         auto group = gm.getGroup(g);
@@ -137,13 +136,13 @@ TEST_CASE("GroupManager - Group Visibility", "[groupmanager][visibility]") {
 
     SECTION("Set group visibility") {
         REQUIRE(gm.setGroupVisibility(g, false));
-        
+
         auto group = gm.getGroup(g);
         REQUIRE(group.has_value());
         REQUIRE(group->visible == false);
-        
+
         REQUIRE(gm.setGroupVisibility(g, true));
-        
+
         group = gm.getGroup(g);
         REQUIRE(group.has_value());
         REQUIRE(group->visible == true);
@@ -152,18 +151,18 @@ TEST_CASE("GroupManager - Group Visibility", "[groupmanager][visibility]") {
     SECTION("Entity group visibility check") {
         std::unordered_set<EntityId> ids = {EntityId(1), EntityId(2), EntityId(3)};
         REQUIRE(gm.assignEntitiesToGroup(g, ids));
-        
+
         // Group is visible by default
         REQUIRE(gm.isEntityGroupVisible(EntityId(1)) == true);
         REQUIRE(gm.isEntityGroupVisible(EntityId(2)) == true);
         REQUIRE(gm.isEntityGroupVisible(EntityId(3)) == true);
-        
+
         // Hide the group
         REQUIRE(gm.setGroupVisibility(g, false));
         REQUIRE(gm.isEntityGroupVisible(EntityId(1)) == false);
         REQUIRE(gm.isEntityGroupVisible(EntityId(2)) == false);
         REQUIRE(gm.isEntityGroupVisible(EntityId(3)) == false);
-        
+
         // Show the group again
         REQUIRE(gm.setGroupVisibility(g, true));
         REQUIRE(gm.isEntityGroupVisible(EntityId(1)) == true);
@@ -199,22 +198,22 @@ TEST_CASE("GroupManager - Group Merge", "[groupmanager][merge]") {
         std::unordered_set<EntityId> ids2 = {EntityId(4), EntityId(5), EntityId(6)};
         REQUIRE(gm.assignEntitiesToGroup(g1, ids1));
         REQUIRE(gm.assignEntitiesToGroup(g2, ids2));
-        
+
         REQUIRE(gm.getGroupMemberCount(g1) == 3);
         REQUIRE(gm.getGroupMemberCount(g2) == 3);
-        
+
         // Merge g2 into g1
         std::vector<int> source_groups = {g2};
         REQUIRE(gm.mergeGroups(g1, source_groups));
-        
+
         // Check that g1 now has all entities
         REQUIRE(gm.getGroupMemberCount(g1) == 6);
         REQUIRE(egm.getGroupSize(gid1) == 6);
-        
+
         // Check that g2 no longer exists
         REQUIRE_FALSE(egm.hasGroup(gid2));
         REQUIRE(gm.getGroupMemberCount(g2) == 0);
-        
+
         // Verify entities are in the merged group
         REQUIRE(egm.isEntityInGroup(gid1, EntityId(1)));
         REQUIRE(egm.isEntityInGroup(gid1, EntityId(2)));
@@ -232,15 +231,15 @@ TEST_CASE("GroupManager - Group Merge", "[groupmanager][merge]") {
         REQUIRE(gm.assignEntitiesToGroup(g1, ids1));
         REQUIRE(gm.assignEntitiesToGroup(g2, ids2));
         REQUIRE(gm.assignEntitiesToGroup(g3, ids3));
-        
+
         // Merge g2 and g3 into g1
         std::vector<int> source_groups = {g2, g3};
         REQUIRE(gm.mergeGroups(g1, source_groups));
-        
+
         // Check that g1 now has all entities
         REQUIRE(gm.getGroupMemberCount(g1) == 6);
         REQUIRE(egm.getGroupSize(gid1) == 6);
-        
+
         // Check that source groups no longer exist
         REQUIRE_FALSE(egm.hasGroup(gid2));
         REQUIRE_FALSE(egm.hasGroup(gid3));
@@ -272,9 +271,9 @@ TEST_CASE("GroupManager - Signals emit once per logical change", "[groupmanager]
 
     SECTION("setGroupName unchanged does not emit groupModified; change emits once") {
         QSignalSpy modSpy(&gm, &GroupManager::groupModified);
-        REQUIRE(gm.setGroupName(g, QString("G1"))); // unchanged
+        REQUIRE(gm.setGroupName(g, QString("G1")));// unchanged
         REQUIRE(modSpy.count() == 0);
-        REQUIRE(gm.setGroupName(g, QString("G2"))); // changed
+        REQUIRE(gm.setGroupName(g, QString("G2")));// changed
         REQUIRE(modSpy.count() == 1);
     }
 

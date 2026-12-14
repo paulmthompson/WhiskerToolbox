@@ -78,21 +78,6 @@ std::shared_ptr<PointData> createTestPointData() {
     return point_data;
 }
 
-// Helper to create PointData with multiple points per time frame
-std::shared_ptr<PointData> createMultiPointData() {
-    auto point_data = std::make_shared<PointData>();
-
-    // T=0: Two points at y=3 and y=5 -> distances 3.0 and 5.0, sum = 8.0
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{5.0f, 3.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{5.0f, 5.0f}, NotifyObservers::No);
-
-    // T=1: Two points at y=2 and y=4 -> distances 2.0 and 4.0, sum = 6.0
-    point_data->addAtTime(TimeFrameIndex(1), Point2D<float>{5.0f, 2.0f}, NotifyObservers::No);
-    point_data->addAtTime(TimeFrameIndex(1), Point2D<float>{5.0f, 4.0f}, NotifyObservers::No);
-
-    return point_data;
-}
-
 // Create a TimeFrame for testing
 std::shared_ptr<TimeFrame> createTestTimeFrame() {
     return std::make_shared<TimeFrame>(std::vector<int>{0, 1, 2, 3, 4});

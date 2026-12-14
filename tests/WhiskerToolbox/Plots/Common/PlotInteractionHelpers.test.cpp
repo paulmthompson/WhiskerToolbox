@@ -321,14 +321,14 @@ TEST_CASE("computeViewAxisRefreshMask returns none when unchanged",
 
 TEST_CASE("adaptiveZoomMultiplier applies 3% visible-range step per notch",
           "[PlotInteractionHelpers]") {
-    float const factor = Neuralyzer::Plots::adaptiveZoomMultiplier(1.0f);
-    REQUIRE_THAT(factor, Catch::Matchers::WithinAbs(1.0f / 0.97f, 0.001));
+    double const factor = Neuralyzer::Plots::adaptiveZoomMultiplier(1.0);
+    REQUIRE_THAT(factor, Catch::Matchers::WithinAbs(1.0 / 0.97, 0.001));
 }
 
 TEST_CASE("adaptiveZoomMultiplier zooms out for negative delta",
           "[PlotInteractionHelpers]") {
-    float const factor = Neuralyzer::Plots::adaptiveZoomMultiplier(-1.0f);
-    REQUIRE_THAT(factor, Catch::Matchers::WithinAbs(1.0f / 1.03f, 0.001));
+    double const factor = Neuralyzer::Plots::adaptiveZoomMultiplier(-1.0);
+    REQUIRE_THAT(factor, Catch::Matchers::WithinAbs(1.0 / 1.03, 0.001));
 }
 
 TEST_CASE("adaptiveZoomMultiplier is identity for zero delta",

@@ -61,6 +61,14 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=instantiation-after-specialization
             -Werror=unused-but-set-variable
             -Werror=misleading-indentation
+            # Wave 2: ABI safety, deprecations, float narrowing, dead code
+            -Werror=mismatched-tags
+            -Werror=deprecated-declarations
+            -Werror=implicit-float-conversion
+            -Wno-error=implicit-int-float-conversion # sub-warning kept advisory until Wave 3+ (56 sites)
+            -Werror=unused-function
+            -Werror=unused-variable
+            -Werror=unused-local-typedef
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -163,12 +171,18 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              -Werror=redundant-move
              -Werror=self-move
              # Wave 1: sparse high-SNR correctness & dead-code checks
-             # (float-conversion held on GCC because GCC includes double->float narrowing under it)
              -Werror=switch
              -Werror=implicit-fallthrough
              -Werror=unused-result
              -Werror=unused-but-set-variable
              -Werror=misleading-indentation
+             # Wave 2: ABI safety, deprecations, float narrowing, dead code
+             -Werror=mismatched-tags
+             -Werror=deprecated-declarations
+             -Werror=float-conversion
+             -Werror=unused-function
+             -Werror=unused-variable
+             -Werror=unused-local-typedefs
          )
      else()
          set(GCC_WARNING_FLOOR "")

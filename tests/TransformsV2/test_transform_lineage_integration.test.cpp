@@ -1,11 +1,11 @@
-#include "Lineage/EntityResolver.hpp"
-#include "Lineage/LineageRecorder.hpp"
-#include "Entity/Lineage/LineageRegistry.hpp"
-#include "Entity/Lineage/LineageTypes.hpp"
-#include "DataManager.hpp"
-#include "Masks/Mask_Data.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "DataManager.hpp"
+#include "Entity/Lineage/LineageRegistry.hpp"
+#include "Entity/Lineage/LineageTypes.hpp"
+#include "Lineage/EntityResolver.hpp"
+#include "Lineage/LineageRecorder.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/algorithms/SumReduction/SumReduction.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
@@ -35,36 +35,32 @@ std::shared_ptr<MaskData> createTestMaskData(std::shared_ptr<TimeFrame> time_fra
 
     // T0: One mask with 4 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{1, 0},
-                Point2D<uint32_t>{1, 1}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{0, 1},
+                     Point2D<uint32_t>{1, 0},
+                     Point2D<uint32_t>{1, 1}});
         mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
     }
 
     // T10: Two masks
     {
-        Mask2D mask1({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{1, 0}});
+        Mask2D mask1({Point2D<uint32_t>{0, 0},
+                      Point2D<uint32_t>{1, 0}});
         mask_data->addAtTime(TimeFrameIndex(1), mask1, NotifyObservers::No);
 
-        Mask2D mask2({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{0, 2}});
+        Mask2D mask2({Point2D<uint32_t>{0, 0},
+                      Point2D<uint32_t>{0, 1},
+                      Point2D<uint32_t>{0, 2}});
         mask_data->addAtTime(TimeFrameIndex(1), mask2, NotifyObservers::No);
     }
 
     // T20: One mask with 5 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{1, 0},
-                Point2D<uint32_t>{1, 1},
-                Point2D<uint32_t>{2, 0}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{0, 1},
+                     Point2D<uint32_t>{1, 0},
+                     Point2D<uint32_t>{1, 1},
+                     Point2D<uint32_t>{2, 0}});
         mask_data->addAtTime(TimeFrameIndex(2), mask, NotifyObservers::No);
     }
 
@@ -200,7 +196,6 @@ TEST_CASE("Transform Lineage Integration - Chain: MaskArea → SumReduction", "[
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
     // Capture mask EntityIds before transform
-    auto mask_ids_t0 = mask_data->getEntityIdsAtTime(TimeFrameIndex(0));
     auto mask_ids_t1 = mask_data->getEntityIdsAtTime(TimeFrameIndex(1));// 2 masks
 
     // Execute MaskArea first
@@ -251,7 +246,7 @@ TEST_CASE("Transform Lineage Integration - Chain: MaskArea → SumReduction", "[
         auto source_ids = resolver.resolveToSource("total_areas", TimeFrameIndex(1));
 
         // Should get all intermediate area values at T1 (which themselves map to all masks at T1)
-        // But since mask_areas doesn't have EntityIds (it's AnalogTimeSeries), 
+        // But since mask_areas doesn't have EntityIds (it's AnalogTimeSeries),
         // we need to resolve through the chain
         // This tests the OneToOneByTime case for mask_areas → masks
         // For AllToOneByTime (total_areas → mask_areas), we get all entries at that time
@@ -310,39 +305,35 @@ std::shared_ptr<MaskData> createSingleMaskPerTimeData(std::shared_ptr<TimeFrame>
 
     // T0: One mask with 3 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{0, 2}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{0, 1},
+                     Point2D<uint32_t>{0, 2}});
         mask_data->addAtTime(TimeFrameIndex(0), mask, NotifyObservers::No);
     }
 
     // T1: One mask with 5 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{1, 0},
-                Point2D<uint32_t>{1, 1},
-                Point2D<uint32_t>{2, 0}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{0, 1},
+                     Point2D<uint32_t>{1, 0},
+                     Point2D<uint32_t>{1, 1},
+                     Point2D<uint32_t>{2, 0}});
         mask_data->addAtTime(TimeFrameIndex(1), mask, NotifyObservers::No);
     }
 
     // T2: One mask with 2 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{1, 0}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{1, 0}});
         mask_data->addAtTime(TimeFrameIndex(2), mask, NotifyObservers::No);
     }
 
     // T3: One mask with 4 pixels
     {
-        Mask2D mask({
-                Point2D<uint32_t>{0, 0},
-                Point2D<uint32_t>{0, 1},
-                Point2D<uint32_t>{1, 0},
-                Point2D<uint32_t>{1, 1}});
+        Mask2D mask({Point2D<uint32_t>{0, 0},
+                     Point2D<uint32_t>{0, 1},
+                     Point2D<uint32_t>{1, 0},
+                     Point2D<uint32_t>{1, 1}});
         mask_data->addAtTime(TimeFrameIndex(3), mask, NotifyObservers::No);
     }
 
@@ -385,7 +376,7 @@ std::shared_ptr<MaskData> createMultipleMasksPerTimeData(std::shared_ptr<TimeFra
 
     // T2: Four masks with areas 1, 2, 3, 4
     {
-        Mask2D mask1({Point2D<uint32_t>{0, 0}});// 1 pixel
+        Mask2D mask1({Point2D<uint32_t>{0, 0}});                         // 1 pixel
         Mask2D mask2({Point2D<uint32_t>{1, 0}, Point2D<uint32_t>{1, 1}});// 2 pixels
         Mask2D mask3({Point2D<uint32_t>{2, 0}, Point2D<uint32_t>{2, 1},
                       Point2D<uint32_t>{2, 2}});// 3 pixels
@@ -419,7 +410,7 @@ TEST_CASE("Full Pipeline - Single Mask Per Time", "[lineage][transforms][integra
     auto time_frame = std::make_shared<TimeFrame>(times);
 
     auto mask_data = createSingleMaskPerTimeData(time_frame);
-    
+
     // Must add to DataManager FIRST to get EntityIds assigned
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
@@ -461,7 +452,7 @@ TEST_CASE("Full Pipeline - Single Mask Per Time", "[lineage][transforms][integra
 
     // Verify transform results
     REQUIRE(totals->getNumSamples() == 4);
-    
+
     // Single mask per time: area values should match pixel counts
     // T0: 3, T1: 5, T2: 2, T3: 4
     auto total_data = totals->getAnalogTimeSeries();
@@ -518,7 +509,7 @@ TEST_CASE("Full Pipeline - Multiple Masks Per Time", "[lineage][transforms][inte
     auto time_frame = std::make_shared<TimeFrame>(times);
 
     auto mask_data = createMultipleMasksPerTimeData(time_frame);
-    
+
     // Must add to DataManager FIRST to get EntityIds assigned
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 
@@ -563,7 +554,7 @@ TEST_CASE("Full Pipeline - Multiple Masks Per Time", "[lineage][transforms][inte
 
     // Verify transform results (sum of areas at each time)
     REQUIRE(totals->getNumSamples() == 4);
-    
+
     auto total_data = totals->getAnalogTimeSeries();
     // T0: 2+4+3 = 9, T1: 5+1 = 6, T2: 1+2+3+4 = 10, T3: 6
     CHECK(total_data[0] == 9.0f);
@@ -598,7 +589,7 @@ TEST_CASE("Full Pipeline - Multiple Masks Per Time", "[lineage][transforms][inte
 
         REQUIRE(root_ids.size() == 4);
         CHECK_THAT(root_ids, UnorderedEquals(std::vector<EntityId>{
-                ids_t2[0], ids_t2[1], ids_t2[2], ids_t2[3]}));
+                                     ids_t2[0], ids_t2[1], ids_t2[2], ids_t2[3]}));
     }
 
     SECTION("resolveToRoot at T3 - 1 mask") {
@@ -642,7 +633,7 @@ TEST_CASE("Full Pipeline - Mixed Single and Multiple Masks", "[lineage][transfor
     auto time_frame = std::make_shared<TimeFrame>(times);
 
     auto mask_data = createTestMaskData(time_frame);
-    
+
     // Must add to DataManager FIRST to get EntityIds assigned
     dm.setData<MaskData>("masks", mask_data, TimeKey("time"));
 

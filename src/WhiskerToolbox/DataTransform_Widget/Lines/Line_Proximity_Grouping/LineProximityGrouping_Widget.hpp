@@ -16,7 +16,7 @@ namespace Ui {
 class LineProximityGrouping_Widget;
 }
 
-class LineProximityGroupingParameters;
+struct LineProximityGroupingParameters;
 
 /**
  * @brief Widget for configuring line proximity grouping parameters
@@ -29,7 +29,7 @@ class LineProximityGrouping_Widget : public DataManagerParameter_Widget {
     Q_OBJECT
 
 public:
-    explicit LineProximityGrouping_Widget(QWidget* parent = nullptr);
+    explicit LineProximityGrouping_Widget(QWidget * parent = nullptr);
     ~LineProximityGrouping_Widget() override;
 
     [[nodiscard]] std::unique_ptr<TransformParametersBase> getParameters() const override;
@@ -42,15 +42,15 @@ private slots:
     void onCreateNewGroupToggled(bool enabled);
 
 private:
-    Ui::LineProximityGrouping_Widget* ui;
-    
+    Ui::LineProximityGrouping_Widget * ui;
+
     void setupUI();
     void connectSignals();
     void updateParametersFromUI();
     void updateNewGroupControls();
-    
+
     // Helper to validate and update parameters
     bool validateParameters() const;
 };
 
-#endif // LINEPROXIMITYGROUPING_WIDGET_HPP
+#endif// LINEPROXIMITYGROUPING_WIDGET_HPP

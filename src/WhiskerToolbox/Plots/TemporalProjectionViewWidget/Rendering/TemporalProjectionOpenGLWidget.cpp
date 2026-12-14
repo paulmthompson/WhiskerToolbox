@@ -648,8 +648,9 @@ void TemporalProjectionOpenGLWidget::handleClickSelection(QPoint const & screen_
     QPointF const world = screenToWorld(screen_pos);
 
     // Configure hit tester with reasonable tolerance
-    float const world_per_pixel_x = (_cached_view_state.x_max - _cached_view_state.x_min) /
-                                    (_widget_width * _cached_view_state.x_zoom);
+    float const world_per_pixel_x = static_cast<float>(
+            (_cached_view_state.x_max - _cached_view_state.x_min) /
+            (_widget_width * _cached_view_state.x_zoom));
     float const world_tolerance = 10.0f * world_per_pixel_x;// 10 pixel tolerance
 
     CorePlotting::HitTestConfig config;

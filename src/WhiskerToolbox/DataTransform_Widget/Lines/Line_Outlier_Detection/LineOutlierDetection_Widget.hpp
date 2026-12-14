@@ -16,7 +16,7 @@ namespace Ui {
 class LineOutlierDetection_Widget;
 }
 
-class LineOutlierDetectionParameters;
+struct LineOutlierDetectionParameters;
 
 /**
  * @brief Widget for configuring line outlier detection parameters
@@ -52,4 +52,4 @@ private:
     bool validateParameters() const;
 };
 
-#endif // LINEOUTLIERDETECTION_WIDGET_HPP
+#endif// LINEOUTLIERDETECTION_WIDGET_HPP

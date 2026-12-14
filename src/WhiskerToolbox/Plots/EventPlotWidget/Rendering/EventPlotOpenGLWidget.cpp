@@ -29,37 +29,6 @@
 #include <numeric>
 #include <utility>
 
-namespace {
-
-/// Parsed result from a series_trial_key like "spikes_trial_42"
-struct SeriesTrialKey {
-    std::string event_name;///< The event name prefix (e.g. "spikes")
-    int trial_index{-1};   ///< The trial number (e.g. 42), or -1 on failure
-
-    [[nodiscard]] bool isValid() const { return trial_index >= 0; }
-};
-
-/// Parse a series_trial_key of the form "{event_name}_trial_{N}".
-/// Finds the *last* occurrence of "_trial_" to handle event names that
-/// might themselves contain "_trial_" (unlikely but safe).
-[[nodiscard]] SeriesTrialKey parseSeriesTrialKey(std::string const & key) {
-    constexpr std::string_view delimiter = "_trial_";
-    auto pos = key.rfind(delimiter);
-    if (pos == std::string::npos) {
-        return {};
-    }
-    std::string name = key.substr(0, pos);
-    std::string const number_str = key.substr(pos + delimiter.size());
-    try {
-        int const trial_index = std::stoi(number_str);
-        return {std::move(name), trial_index};
-    } catch (...) {
-        return {};
-    }
-}
-
-}// anonymous namespace
-
 EventPlotOpenGLWidget::EventPlotOpenGLWidget(QWidget * parent)
     : QOpenGLWidget(parent) {
     // Set widget attributes for OpenGL
@@ -756,8 +725,9 @@ std::optional<Neuralyzer::Plots::EventPlotEventHit> EventPlotOpenGLWidget::findE
 
     // Configure hit tester with pixel tolerance converted to world units
     // X tolerance: convert pixels to time units
-    float const world_per_pixel_x = (_cached_view_state.x_max - _cached_view_state.x_min) /
-                                    (_widget_width * _cached_view_state.x_zoom);
+    float const world_per_pixel_x = static_cast<float>(
+            (_cached_view_state.x_max - _cached_view_state.x_min) /
+            (_widget_width * _cached_view_state.x_zoom));
     float const world_tolerance = tolerance_pixels * world_per_pixel_x;
 
     spdlog::debug("[EventPlotGL] findEventNear: screen=({}, {}) world=({:.4f}, {:.4f}) "
@@ -820,8 +790,9 @@ void EventPlotOpenGLWidget::handleClickSelection(QPoint const & screen_pos) {
     QPointF const world = screenToWorld(screen_pos);
 
     // Configure hit tester with reasonable tolerance
-    float const world_per_pixel_x = (_cached_view_state.x_max - _cached_view_state.x_min) /
-                                    (_widget_width * _cached_view_state.x_zoom);
+    float const world_per_pixel_x = static_cast<float>(
+            (_cached_view_state.x_max - _cached_view_state.x_min) /
+            (_widget_width * _cached_view_state.x_zoom));
     float const world_tolerance = 10.0f * world_per_pixel_x;// 10 pixel tolerance
 
     int const num_trials = static_cast<int>(_cached_alignment_times.size());

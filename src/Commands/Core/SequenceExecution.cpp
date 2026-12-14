@@ -183,7 +183,7 @@ SequenceResult executeSequence(
         // Execute the command inside a CommandGuard scope
         CommandResult cmd_result;
         {
-            CommandGuard const guard;
+            [[maybe_unused]] CommandGuard const guard;
             cmd_result = cmd->execute(ctx);
         }
         if (!cmd_result.success) {

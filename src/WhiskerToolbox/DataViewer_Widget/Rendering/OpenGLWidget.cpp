@@ -2216,11 +2216,6 @@ void OpenGLWidget::setOverlayCrosshair(bool enabled) {
 
 namespace {
 
-/// Convert NDC Y [-1, +1] to canvas pixel Y (top-down)
-float ndcToPixelY(float ndc_y, int canvas_height) {
-    return static_cast<float>(canvas_height) * (1.0f - ndc_y) / 2.0f;
-}
-
 /// Convert world Y to canvas pixel Y via effective viewport (accounts for zoom and pan)
 float worldYToPixel(float world_y, CorePlotting::EffectiveYViewport const & eff, int canvas_height) {
     float const y_range = eff.y_max - eff.y_min;
@@ -2231,11 +2226,6 @@ float worldYToPixel(float world_y, CorePlotting::EffectiveYViewport const & eff,
     float const normalized_y = (world_y - eff.y_min) / y_range;
     // Canvas: 0 = top, height = bottom → invert
     return static_cast<float>(canvas_height) * (1.0f - normalized_y);
-}
-
-/// Convert NDC X [-1, +1] to canvas pixel X (left-to-right)
-float ndcToPixelX(float ndc_x, int canvas_width) {
-    return static_cast<float>(canvas_width) * (ndc_x + 1.0f) / 2.0f;
 }
 
 /// Color for overlay elements by series type

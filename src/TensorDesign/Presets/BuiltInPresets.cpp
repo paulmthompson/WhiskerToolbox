@@ -34,23 +34,6 @@ namespace {
     return schema;
 }
 
-[[nodiscard]] ParameterSchema eventWindowSchema() {
-    auto schema = outputSourceSchema("EventPresenceAroundIntervalStartPresetArgs");
-    schema.fields.push_back(ParameterFieldDescriptor{
-            .name = "pre",
-            .type_name = "int",
-            .raw_type_name = "int64_t",
-            .display_name = "Pre",
-            .tooltip = "Clock ticks before the row interval start."});
-    schema.fields.push_back(ParameterFieldDescriptor{
-            .name = "post",
-            .type_name = "int",
-            .raw_type_name = "int64_t",
-            .display_name = "Post",
-            .tooltip = "Clock ticks after the row interval start."});
-    return schema;
-}
-
 [[nodiscard]] ParameterSchema rowModifierWindowSchema() {
     ParameterSchema schema;
     schema.params_type_name = "RowModifierWindowArgs";

@@ -287,7 +287,7 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
         REQUIRE(group_filter_combo->itemText(0) == QStringLiteral("All Groups"));
 
         // Create first group
-        int const group1_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         QCoreApplication::processEvents();
 
         // Combo box should now have "All Groups" and "Group A"
@@ -296,7 +296,7 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
         REQUIRE(group_filter_combo->itemText(1) == QStringLiteral("Group A"));
 
         // Create second group
-        int const group2_id = group_manager->createGroup("Group B");
+        (void) group_manager->createGroup("Group B");
         QCoreApplication::processEvents();
 
         // Combo box should now have "All Groups", "Group A", and "Group B"
@@ -306,7 +306,7 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
         REQUIRE(group_filter_combo->itemText(2) == QStringLiteral("Group B"));
 
         // Create third group
-        int const group3_id = group_manager->createGroup("Group C");
+        (void) group_manager->createGroup("Group C");
         QCoreApplication::processEvents();
 
         // Combo box should now have all four items
@@ -329,9 +329,9 @@ TEST_CASE("LineInspector group filter updates when groups are added", "[LineInsp
         REQUIRE(group_filter_combo != nullptr);
 
         // Create groups
-        int const group1_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         int const group2_id = group_manager->createGroup("Group B");
-        int const group3_id = group_manager->createGroup("Group C");
+        (void) group_manager->createGroup("Group C");
         QCoreApplication::processEvents();
 
         REQUIRE(group_filter_combo->count() == 4);// "All Groups" + 3 groups
@@ -704,7 +704,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         REQUIRE(group_filter_combo != nullptr);
 
         // Create first group
-        int const group_a_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         QCoreApplication::processEvents();
 
         REQUIRE(group_filter_combo->count() == 2);// "All Groups" + "Group A"
@@ -714,7 +714,7 @@ TEST_CASE("LineInspector and LineTableView integration with groups", "[LineInspe
         QCoreApplication::processEvents();
 
         // Create second group
-        int const group_b_id = group_manager->createGroup("Group B");
+        (void) group_manager->createGroup("Group B");
         QCoreApplication::processEvents();
 
         // Combo box should have updated with new group
@@ -1115,9 +1115,6 @@ TEST_CASE("LineInspector and LineTableView move and copy operations", "[LineInsp
         auto entity_ids_frame10 = source_line_data->getEntityIdsAtTime(TimeFrameIndex(10));
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
-
-        EntityId const entity0 = entity_ids_frame0[0];
-        EntityId const entity1 = entity_ids_frame0[1];
 
         // Create inspector and view, and connect them
         LineInspector inspector(data_manager, nullptr, nullptr);

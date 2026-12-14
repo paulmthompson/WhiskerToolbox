@@ -351,7 +351,6 @@ TEST_CASE(
 
         REQUIRE(result_intervals != nullptr);
         // With treat_as_zero, the gap should break the interval
-        auto const & intervals = result_intervals->view();
         REQUIRE(result_intervals->size() == 2);
     }
 
@@ -368,7 +367,6 @@ TEST_CASE(
 
         REQUIRE(result_intervals != nullptr);
         // With ignore mode, the gap doesn't break the interval
-        auto const & intervals = result_intervals->view();
         REQUIRE(result_intervals->size() == 2);
     }
 
@@ -384,7 +382,6 @@ TEST_CASE(
                 "AnalogIntervalThreshold", *ats, params, ctx);
 
         REQUIRE(result_intervals != nullptr);
-        auto const & intervals = result_intervals->view();
         // Should detect intervals normally when there are no gaps
         REQUIRE(result_intervals->size() == 2);
     }

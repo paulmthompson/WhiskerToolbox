@@ -81,7 +81,7 @@ int cbop::findIntersection (const Segment_2& seg0, const Segment_2& seg1, Point_
 	auto smin = std::min (s0, s1);
 	auto smax = std::max (s0, s1);
 	float w[2];
-	int imax = ::findIntersection (0.0, 1.0, smin, smax, w);
+	int imax = ::findIntersection (0.0f, 1.0f, static_cast<float>(smin), static_cast<float>(smax), w);
 
 	if (imax > 0) {
 		pi0 = Point_2 (p0.x () + w[0] * d0.x (), p0.y () + w[0] * d0.y ());

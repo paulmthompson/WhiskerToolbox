@@ -192,7 +192,7 @@ private:
         lfp_indices.reserve(201);
 
         for (int i = 0; i < 201; ++i) {
-            float value = std::sin(2.0f * M_PI * i / 50.0f);// 4 cycles over 200 points
+            float value = static_cast<float>(std::sin(2.0 * M_PI * i / 50.0));// 4 cycles over 200 points
             lfp_values.push_back(value);
             lfp_indices.emplace_back(i);
         }
@@ -251,7 +251,7 @@ private:
      */
     void registerTestComputers() {
         auto & registry = getTableRegistry();
-        auto & computer_registry = registry.getComputerRegistry();
+        (void) registry.getComputerRegistry();
     }
 };
 
@@ -1090,7 +1090,8 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Table cr
         REQUIRE(column_infos.size() == enabled_computers);
 
         // Build the table
-        bool build_success = widget.buildTableFromTree();
+        bool const build_success = widget.buildTableFromTree();
+        REQUIRE(build_success);
 
         // Verify the table was built and stored
         auto built_table = registry.getBuiltTable(table_id);

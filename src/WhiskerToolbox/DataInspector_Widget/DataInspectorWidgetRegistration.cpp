@@ -11,6 +11,7 @@
 #include "KeymapSystem/KeyAction.hpp"
 #include "KeymapSystem/KeyActionAdapter.hpp"
 #include "KeymapSystem/KeymapManager.hpp"
+#include "TimeController/TimeController.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
@@ -98,7 +99,7 @@ void registerTypes(EditorRegistry * registry,
     auto gm = group_manager;
     auto cr = recorder;
     auto * km = keymap_manager;
-    auto const& pipeline_dir = pipeline_config_dir;
+    auto const & pipeline_dir = pipeline_config_dir;
 
     registry->registerType({.type_id = QStringLiteral("DataInspector"),
                             .display_name = QStringLiteral("Data Inspector"),
@@ -181,7 +182,7 @@ void registerTypes(EditorRegistry * registry,
                                                              return;
                                                          }
 
-                                                         std::shared_ptr<TimeFrame> canonical_tf = reg->currentTimeFrame();
+                                                         std::shared_ptr<TimeFrame> canonical_tf = reg->timeController()->currentTimeFrame();
                                                          if (!canonical_tf) {
                                                              canonical_tf = dm->getTime(TimeKey("time"));
                                                          }

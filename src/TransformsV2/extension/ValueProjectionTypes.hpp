@@ -274,9 +274,6 @@ using ProjectedPair = std::pair<InElement const &, Value>;
 template<std::ranges::input_range Range, typename Proj>
     requires std::invocable<Proj, std::ranges::range_reference_t<Range>>
 auto makeProjectedView(Range && range, Proj && projection) {
-    using Element = std::ranges::range_value_t<Range>;
-    using Value = std::invoke_result_t<Proj, Element const &>;
-
     return std::forward<Range>(range) | std::views::transform([proj = std::forward<Proj>(projection)](auto const & elem) {
                return std::make_pair(std::cref(elem), proj(elem));
            });

@@ -13,7 +13,7 @@ namespace Ui {
 class LineIndexGrouping_Widget;
 }
 
-class LineIndexGroupingParameters;
+struct LineIndexGroupingParameters;
 
 /**
  * @brief Widget for configuring line index grouping parameters
@@ -26,7 +26,7 @@ class LineIndexGrouping_Widget : public DataManagerParameter_Widget {
     Q_OBJECT
 
 public:
-    explicit LineIndexGrouping_Widget(QWidget* parent = nullptr);
+    explicit LineIndexGrouping_Widget(QWidget * parent = nullptr);
     ~LineIndexGrouping_Widget() override;
 
     [[nodiscard]] std::unique_ptr<TransformParametersBase> getParameters() const override;
@@ -39,11 +39,11 @@ private slots:
     void onClearExistingGroupsToggled(bool enabled);
 
 private:
-    Ui::LineIndexGrouping_Widget* ui;
-    
+    Ui::LineIndexGrouping_Widget * ui;
+
     void setupUI();
     void connectSignals();
     void updateParametersFromUI();
 };
 
-#endif // LINEINDEXGROUPING_WIDGET_HPP
+#endif// LINEINDEXGROUPING_WIDGET_HPP

@@ -594,7 +594,7 @@ TEST_CASE("media group actions register with EditorFocused scope and Alt+digit d
                             .category = category,
                             .scope = scope,
                             .default_binding = QKeySequence(
-                                    static_cast<int>(Qt::ALT | keys[static_cast<size_t>(i)]))});
+                                    QKeyCombination(Qt::ALT, keys[static_cast<size_t>(i)]))});
     }
 
     CHECK(mgr.allActions().size() == 9);
@@ -603,7 +603,7 @@ TEST_CASE("media group actions register with EditorFocused scope and Alt+digit d
     for (int i = 0; i < 9; ++i) {
         auto id = QStringLiteral("media.assign_group_%1").arg(i + 1);
         CHECK(mgr.bindingFor(id) ==
-              QKeySequence(static_cast<int>(Qt::ALT | keys[static_cast<size_t>(i)])));
+              QKeySequence(QKeyCombination(Qt::ALT, keys[static_cast<size_t>(i)])));
     }
 
     // Verify scope and category

@@ -14,7 +14,7 @@ namespace Ui {
 class LineGroupToIntervals_Widget;
 }
 
-class LineGroupToIntervalsParameters;
+struct LineGroupToIntervalsParameters;
 
 /**
  * @brief Widget for configuring line group to intervals parameters
@@ -27,7 +27,7 @@ class LineGroupToIntervals_Widget : public DataManagerParameter_Widget {
     Q_OBJECT
 
 public:
-    explicit LineGroupToIntervals_Widget(QWidget* parent = nullptr);
+    explicit LineGroupToIntervals_Widget(QWidget * parent = nullptr);
     ~LineGroupToIntervals_Widget() override;
 
     [[nodiscard]] std::unique_ptr<TransformParametersBase> getParameters() const override;
@@ -43,8 +43,8 @@ private slots:
     void refreshGroupList();
 
 private:
-    Ui::LineGroupToIntervals_Widget* ui;
-    
+    Ui::LineGroupToIntervals_Widget * ui;
+
     void setupUI();
     void connectSignals();
     void updateParametersFromUI();
@@ -52,4 +52,4 @@ private:
     void updateInfoText();
 };
 
-#endif // LINEGROUPTOINTERVALS_WIDGET_HPP
+#endif// LINEGROUPTOINTERVALS_WIDGET_HPP

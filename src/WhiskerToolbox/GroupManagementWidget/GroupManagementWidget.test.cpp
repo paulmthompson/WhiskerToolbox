@@ -1,13 +1,13 @@
 #include "GroupManagementWidget.hpp"
-#include "Entity/EntityGroupManager.hpp"
 #include "DataManager/DataManager.hpp"
+#include "Entity/EntityGroupManager.hpp"
 #include "GroupManager.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
-#include <QTableWidget>
 #include <QCheckBox>
+#include <QTableWidget>
 
 #include <optional>
 #include <unordered_set>
@@ -59,7 +59,7 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Rows u
     REQUIRE(table->rowCount() == 0);
 
     int g1 = gm.createGroup(QString("A"));
-    int g2 = gm.createGroup(QString("B"));
+    (void) gm.createGroup(QString("B"));
     QCoreApplication::processEvents();
     REQUIRE(table->rowCount() == 2);
 
@@ -76,7 +76,6 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Member
     auto * table = findGroupsTable(widget);
 
     int g = gm.createGroup(QString("M"));
-    GroupId gid = static_cast<GroupId>(g);
     QCoreApplication::processEvents();
     REQUIRE(table->rowCount() == 1);
 
@@ -118,7 +117,6 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Member
     auto * table = findGroupsTable(widget);
 
     int g = gm.createGroup(QString("G"));
-    GroupId gid = static_cast<GroupId>(g);
     QCoreApplication::processEvents();
     REQUIRE(table->rowCount() == 1);
 
@@ -160,7 +158,7 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Visibi
 
     int row = findRowForGroupId(table, g);
     REQUIRE(row >= 0);
-    
+
     // Check that visibility checkbox exists and is checked by default
     auto * visibility_checkbox = qobject_cast<QCheckBox *>(table->cellWidget(row, 2));
     REQUIRE(visibility_checkbox != nullptr);
@@ -169,7 +167,7 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Visibi
     // Toggle visibility
     visibility_checkbox->setChecked(false);
     QCoreApplication::processEvents();
-    
+
     // Verify the group visibility was updated
     auto group = gm.getGroup(g);
     REQUIRE(group.has_value());
@@ -178,7 +176,7 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Visibi
     // Toggle back to visible
     visibility_checkbox->setChecked(true);
     QCoreApplication::processEvents();
-    
+
     group = gm.getGroup(g);
     REQUIRE(group.has_value());
     REQUIRE(group->visible == true);
@@ -210,7 +208,7 @@ TEST_CASE_METHOD(GroupManagementWidgetQtFixture, "GroupManagementWidget - Observ
 
     // Simulate transform-created putative group created directly on EntityGroupManager
     GroupId putative_gid = egm.createGroup("Putative:Group 1");
-    (void)putative_gid;
+    (void) putative_gid;
     egm.notifyGroupsChanged();
     QCoreApplication::processEvents();
 

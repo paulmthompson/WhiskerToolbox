@@ -9,13 +9,7 @@ float calculateMaskArea(
         Mask2D const & mask,
         MaskAreaParams const & params) {
 
-    // Count pixels in the mask
-    int count = 0;
-    for (auto const & pixel: mask) {
-        ++count;
-    }
-
-    float area = static_cast<float>(count);
+    float const area = static_cast<float>(mask.size());
 
     if (area < params.min_area.value()) {
         return 0.0f;
@@ -35,7 +29,7 @@ float calculateMaskAreaWithContext(
     int total_pixels = static_cast<int>(mask.size());// Count of pixels in mask
     int processed = 0;
 
-    for (auto const & pixel: mask) {
+    for (std::size_t i = 0; i < mask.size(); ++i) {
         // Check for cancellation periodically
         if (ctx.shouldCancel()) {
             throw std::runtime_error("Computation cancelled");

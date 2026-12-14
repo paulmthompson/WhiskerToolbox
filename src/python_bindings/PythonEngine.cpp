@@ -68,6 +68,7 @@ std::filesystem::path PythonEngine::executableDirectory() {
     return std::filesystem::current_path();
 }
 
+#ifdef _WIN32
 static std::filesystem::path findPythonHome() {
     auto exe_dir = PythonEngine::executableDirectory();
 
@@ -120,6 +121,7 @@ static std::filesystem::path findPythonHome() {
 // Keep the wide-string alive for the lifetime of the process.
 // Py_SetPythonHome does NOT copy the string; it stores the pointer.
 static std::wstring s_python_home;
+#endif
 
 // ---------------------------------------------------------------------------
 // Construction / Destruction

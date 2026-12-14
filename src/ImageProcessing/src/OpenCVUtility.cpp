@@ -1,10 +1,10 @@
 #include "ImageProcessing/OpenCVUtility.hpp"
 
+#include <iostream>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/opencv.hpp>
 #include <opencv2/photo.hpp>
-#include <iostream>
 
 namespace ImageProcessing {
 
@@ -13,7 +13,7 @@ cv::Mat load_mask_from_image(std::string const & filename, bool const invert) {
 
     if (image.empty()) {
         std::cerr << "Could not open or find the image: " << filename << std::endl;
-        return cv::Mat(); // Return an empty matrix
+        return cv::Mat();// Return an empty matrix
     }
 
     if (invert) {
@@ -30,14 +30,14 @@ cv::Mat convert_vector_to_mat(std::vector<uint8_t> & vec, ImageSize const image_
     // Determine the OpenCV type based on the number of channels
     int cv_type;
     if (channels == 1) {
-        cv_type = CV_8UC1; // Grayscale
+        cv_type = CV_8UC1;// Grayscale
     } else if (channels == 3) {
-        cv_type = CV_8UC3; // BGR
+        cv_type = CV_8UC3;// BGR
     } else if (channels == 4) {
-        cv_type = CV_8UC4; // BGRA
+        cv_type = CV_8UC4;// BGRA
     } else {
         std::cerr << "Unsupported number of channels: " << channels << std::endl;
-        return cv::Mat(); // Return an empty matrix
+        return cv::Mat();// Return an empty matrix
     }
 
     return cv::Mat(image_size.height, image_size.width, cv_type, vec.data());
@@ -46,13 +46,13 @@ cv::Mat convert_vector_to_mat(std::vector<uint8_t> & vec, ImageSize const image_
 cv::Mat convert_vector_to_mat(std::vector<Point2D<float>> & vec, ImageSize const image_size) {
     cv::Mat mask_image(image_size.height, image_size.width, CV_8UC1, cv::Scalar(0));
 
-    for (auto const & point : vec) {
+    for (auto const & point: vec) {
         int x = static_cast<int>(std::round(point.x));
         int y = static_cast<int>(std::round(point.y));
 
         // Check bounds
         if (x >= 0 && x < image_size.width && y >= 0 && y < image_size.height) {
-            mask_image.at<uint8_t>(y, x) = 255; // Set pixel to white (255)
+            mask_image.at<uint8_t>(y, x) = 255;// Set pixel to white (255)
         }
     }
 
@@ -78,7 +78,7 @@ std::vector<Point2D<uint32_t>> create_mask(cv::Mat const & mat) {
 
     for (int y = 0; y < mat.rows; ++y) {
         for (int x = 0; x < mat.cols; ++x) {
-            if (mat.at<uint8_t>(y, x) > 0) { // Assuming a binary mask where 0 is background
+            if (mat.at<uint8_t>(y, x) > 0) {// Assuming a binary mask where 0 is background
                 mask.push_back({static_cast<uint32_t>(x), static_cast<uint32_t>(y)});
             }
         }
@@ -104,53 +104,53 @@ void median_blur(cv::Mat & mat, int const kernel_size) {
  * @param output_mat Output BGR colored matrix
  * @param colormap_type The single-color colormap type
  */
-static void _applySingleColorMapping(cv::Mat const& input_mat, cv::Mat& output_mat, ColormapType colormap_type) {
+static void _applySingleColorMapping(cv::Mat const & input_mat, cv::Mat & output_mat, ColormapType colormap_type) {
     // Create a 3-channel BGR image
     output_mat = cv::Mat::zeros(input_mat.rows, input_mat.cols, CV_8UC3);
-    
+
     // Define the color channel values (BGR format)
     cv::Vec3b color_values;
-    
+
     switch (colormap_type) {
         case ColormapType::Red:
-            color_values = cv::Vec3b(0, 0, 255);    // Red in BGR
+            color_values = cv::Vec3b(0, 0, 255);// Red in BGR
             break;
         case ColormapType::Green:
-            color_values = cv::Vec3b(0, 255, 0);    // Green in BGR
+            color_values = cv::Vec3b(0, 255, 0);// Green in BGR
             break;
         case ColormapType::Blue:
-            color_values = cv::Vec3b(255, 0, 0);    // Blue in BGR
+            color_values = cv::Vec3b(255, 0, 0);// Blue in BGR
             break;
         case ColormapType::Cyan:
-            color_values = cv::Vec3b(255, 255, 0);  // Cyan in BGR
+            color_values = cv::Vec3b(255, 255, 0);// Cyan in BGR
             break;
         case ColormapType::Magenta:
-            color_values = cv::Vec3b(255, 0, 255);  // Magenta in BGR
+            color_values = cv::Vec3b(255, 0, 255);// Magenta in BGR
             break;
         case ColormapType::Yellow:
-            color_values = cv::Vec3b(0, 255, 255);  // Yellow in BGR
+            color_values = cv::Vec3b(0, 255, 255);// Yellow in BGR
             break;
         default:
-            color_values = cv::Vec3b(0, 0, 255);    // Default to red
+            color_values = cv::Vec3b(0, 0, 255);// Default to red
             break;
     }
-    
+
     // Apply the color mapping
     for (int y = 0; y < input_mat.rows; ++y) {
         for (int x = 0; x < input_mat.cols; ++x) {
             uint8_t intensity = input_mat.at<uint8_t>(y, x);
-            
+
             // Scale each channel by the intensity
-            cv::Vec3b& pixel = output_mat.at<cv::Vec3b>(y, x);
-            pixel[0] = (color_values[0] * intensity) / 255;  // Blue channel
-            pixel[1] = (color_values[1] * intensity) / 255;  // Green channel
-            pixel[2] = (color_values[2] * intensity) / 255;  // Red channel
+            cv::Vec3b & pixel = output_mat.at<cv::Vec3b>(y, x);
+            pixel[0] = (color_values[0] * intensity) / 255;// Blue channel
+            pixel[1] = (color_values[1] * intensity) / 255;// Green channel
+            pixel[2] = (color_values[2] * intensity) / 255;// Red channel
         }
     }
 }
 
 // New options-based implementations
-void linear_transform(cv::Mat & mat, ContrastOptions const& options) {
+void linear_transform(cv::Mat & mat, ContrastOptions const & options) {
     // Always calculate alpha and beta from min/max values for consistent behavior
     double const alpha = (options.display_max <= options.display_min)
                                  ? 1.0
@@ -162,11 +162,11 @@ void linear_transform(cv::Mat & mat, ContrastOptions const& options) {
     mat.convertTo(mat, -1, alpha, beta);
 }
 
-void gamma_transform(cv::Mat & mat, GammaOptions const& options) {
+void gamma_transform(cv::Mat & mat, GammaOptions const & options) {
     if (mat.depth() == CV_8U) {
         // Original 8-bit implementation using lookup table
         cv::Mat lookupTable(1, 256, CV_8U);
-        uchar* p = lookupTable.ptr();
+        uchar * p = lookupTable.ptr();
         for (int i = 0; i < 256; ++i) {
             p[i] = cv::saturate_cast<uchar>(pow(i / 255.0, options.gamma) * 255.0);
         }
@@ -174,29 +174,29 @@ void gamma_transform(cv::Mat & mat, GammaOptions const& options) {
     } else if (mat.depth() == CV_32F) {
         // 32-bit float implementation using direct computation
         // For float data, we assume it's normalized to 0-255 range
-        mat.forEach<float>([&options](float& pixel, const int* /*position*/) {
+        mat.forEach<float>([&options](float & pixel, int const * /*position*/) {
             // Normalize to 0-1 range, apply gamma, then scale back to 0-255
             float normalized = pixel / 255.0f;
-            normalized = std::max(0.0f, std::min(1.0f, normalized)); // Clamp to valid range
-            pixel = std::pow(normalized, options.gamma) * 255.0f;
+            normalized = std::max(0.0f, std::min(1.0f, normalized));// Clamp to valid range
+            pixel = std::pow(normalized, static_cast<float>(options.gamma)) * 255.0f;
         });
     } else {
         // For other bit depths, convert to 8-bit temporarily, apply gamma, then convert back
         cv::Mat temp;
         mat.convertTo(temp, CV_8U);
-        
+
         cv::Mat lookupTable(1, 256, CV_8U);
-        uchar* p = lookupTable.ptr();
+        uchar * p = lookupTable.ptr();
         for (int i = 0; i < 256; ++i) {
             p[i] = cv::saturate_cast<uchar>(pow(i / 255.0, options.gamma) * 255.0);
         }
         cv::LUT(temp, lookupTable, temp);
-        
+
         temp.convertTo(mat, mat.depth());
     }
 }
 
-void clahe(cv::Mat & mat, ClaheOptions const& options) {
+void clahe(cv::Mat & mat, ClaheOptions const & options) {
     if (mat.depth() == CV_8U) {
         // CLAHE works directly with 8-bit data
         cv::Ptr<cv::CLAHE> clahe_ptr = cv::createCLAHE(options.clip_limit, cv::Size(options.grid_size, options.grid_size));
@@ -205,36 +205,36 @@ void clahe(cv::Mat & mat, ClaheOptions const& options) {
         // For 32-bit float, convert to 8-bit, apply CLAHE, then convert back
         cv::Mat temp_8bit;
         mat.convertTo(temp_8bit, CV_8U);
-        
+
         cv::Ptr<cv::CLAHE> clahe_ptr = cv::createCLAHE(options.clip_limit, cv::Size(options.grid_size, options.grid_size));
         clahe_ptr->apply(temp_8bit, temp_8bit);
-        
+
         temp_8bit.convertTo(mat, CV_32F);
     } else {
         // For other bit depths, convert to 8-bit, apply CLAHE, then convert back
         cv::Mat temp_8bit;
         mat.convertTo(temp_8bit, CV_8U);
-        
+
         cv::Ptr<cv::CLAHE> clahe_ptr = cv::createCLAHE(options.clip_limit, cv::Size(options.grid_size, options.grid_size));
         clahe_ptr->apply(temp_8bit, temp_8bit);
-        
+
         temp_8bit.convertTo(mat, mat.depth());
     }
 }
 
-void sharpen_image(cv::Mat & mat, SharpenOptions const& options) {
+void sharpen_image(cv::Mat & mat, SharpenOptions const & options) {
     cv::Mat blurred;
     cv::GaussianBlur(mat, blurred, cv::Size(0, 0), options.sigma);
     cv::addWeighted(mat, 1.0 + 1.0, blurred, -1.0, 0, mat);
 }
 
-void bilateral_filter(cv::Mat & mat, BilateralOptions const& options) {
+void bilateral_filter(cv::Mat & mat, BilateralOptions const & options) {
     cv::Mat temp;
     cv::bilateralFilter(mat, temp, options.diameter, options.sigma_color, options.sigma_spatial);
     mat = temp;
 }
 
-void median_filter(cv::Mat & mat, MedianOptions const& options) {
+void median_filter(cv::Mat & mat, MedianOptions const & options) {
     // Sanitize kernel size: odd and >= 3
     int k = options.kernel_size;
     if (k < 3) k = 3;
@@ -252,43 +252,43 @@ void median_filter(cv::Mat & mat, MedianOptions const& options) {
     }
 }
 
-std::vector<Point2D<uint32_t>> dilate_mask(std::vector<Point2D<uint32_t>> const& mask, ImageSize image_size, MaskDilationOptions const& options) {
+std::vector<Point2D<uint32_t>> dilate_mask(std::vector<Point2D<uint32_t>> const & mask, ImageSize image_size, MaskDilationOptions const & options) {
     if (mask.empty() || !options.active) {
         return mask;
     }
-    
+
     // Convert point-based mask to cv::Mat
     cv::Mat mask_mat = cv::Mat::zeros(image_size.height, image_size.width, CV_8UC1);
-    
+
     // Fill the mask matrix with points
-    for (auto const& point : mask) {
+    for (auto const & point: mask) {
         int x = static_cast<int>(std::round(point.x));
         int y = static_cast<int>(std::round(point.y));
         if (x >= 0 && x < image_size.width && y >= 0 && y < image_size.height) {
             mask_mat.at<uint8_t>(y, x) = 255;
         }
     }
-    
+
     // Apply dilation/erosion
     dilate_mask_mat(mask_mat, options);
-    
+
     // Convert back to point-based representation
     return create_mask(mask_mat);
 }
 
-void dilate_mask_mat(cv::Mat& mat, MaskDilationOptions const& options) {
+void dilate_mask_mat(cv::Mat & mat, MaskDilationOptions const & options) {
     if (!options.active) {
         return;
     }
-    
+
     int kernel_size = options.is_grow_mode ? options.grow_size : options.shrink_size;
-    
+
     if (kernel_size <= 0) {
         return;
     }
-    
+
     cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(kernel_size, kernel_size));
-    
+
     if (options.is_grow_mode) {
         cv::dilate(mat, mat, kernel);
     } else {
@@ -296,14 +296,14 @@ void dilate_mask_mat(cv::Mat& mat, MaskDilationOptions const& options) {
     }
 }
 
-std::vector<uint8_t> apply_magic_eraser_with_options(std::vector<uint8_t> const& image, 
-                                                    ImageSize image_size, 
-                                                    std::vector<uint8_t> const& mask,
-                                                    MagicEraserOptions const& options) {
+std::vector<uint8_t> apply_magic_eraser_with_options(std::vector<uint8_t> const & image,
+                                                     ImageSize image_size,
+                                                     std::vector<uint8_t> const & mask,
+                                                     MagicEraserOptions const & options) {
     // Create mutable copies for the conversion functions
     std::vector<uint8_t> image_copy = image;
     std::vector<uint8_t> mask_copy = mask;
-    
+
     // Convert the input vector to a cv::Mat
     cv::Mat inputImage = convert_vector_to_mat(image_copy, image_size);
     cv::Mat inputImage3Channel;
@@ -316,7 +316,7 @@ std::vector<uint8_t> apply_magic_eraser_with_options(std::vector<uint8_t> const&
     if (filter_size % 2 == 0) filter_size += 1;
     if (filter_size < 3) filter_size = 3;
     if (filter_size > 101) filter_size = 101;
-    
+
     cv::medianBlur(inputImage, medianBlurredImage, filter_size);
     cv::Mat medianBlurredImage3Channel;
     cv::cvtColor(medianBlurredImage, medianBlurredImage3Channel, cv::COLOR_GRAY2BGR);
@@ -353,20 +353,20 @@ std::vector<uint8_t> apply_magic_eraser_with_options(std::vector<uint8_t> const&
     return output;
 }
 
-void apply_magic_eraser(cv::Mat& mat, MagicEraserOptions const& options) {
+void apply_magic_eraser(cv::Mat & mat, MagicEraserOptions const & options) {
 
     auto mask = options.mask;
     // Only apply if we have a valid mask
     if (mask.empty() || options.image_size.width <= 0 || options.image_size.height <= 0) {
         return;
     }
-    
+
     // Check if the image dimensions match the stored mask dimensions
     if (mat.rows != options.image_size.height || mat.cols != options.image_size.width) {
         std::cerr << "Magic eraser: Image dimensions don't match stored mask dimensions" << std::endl;
         return;
     }
-    
+
     // Convert the image to 3-channel for seamless cloning
     cv::Mat inputImage3Channel;
     if (mat.channels() == 1) {
@@ -382,14 +382,14 @@ void apply_magic_eraser(cv::Mat& mat, MagicEraserOptions const& options) {
     if (filter_size % 2 == 0) filter_size += 1;
     if (filter_size < 3) filter_size = 3;
     if (filter_size > 101) filter_size = 101;
-    
+
     cv::Mat grayMat;
     if (mat.channels() == 3) {
         cv::cvtColor(mat, grayMat, cv::COLOR_BGR2GRAY);
     } else {
         grayMat = mat.clone();
     }
-    
+
     cv::medianBlur(grayMat, medianBlurredImage, filter_size);
     cv::Mat medianBlurredImage3Channel;
     cv::cvtColor(medianBlurredImage, medianBlurredImage3Channel, cv::COLOR_GRAY2BGR);
@@ -427,16 +427,16 @@ void apply_magic_eraser(cv::Mat& mat, MagicEraserOptions const& options) {
     }
 }
 
-void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
+void apply_colormap(cv::Mat & mat, ColormapOptions const & options) {
     if (options.colormap == ColormapType::None) {
         return;
     }
-    
+
     // Only apply to grayscale images
     if (mat.channels() != 1) {
         return;
     }
-    
+
     cv::Mat normalized_mat;
     if (options.normalize) {
         // Normalize to 0-255 range and convert to 8-bit for colormap application
@@ -449,20 +449,20 @@ void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
             mat.convertTo(normalized_mat, CV_8U);
         }
     }
-    
+
     cv::Mat colored_mat;
-    
+
     // Check if it's a single-color channel mapping
-    if (options.colormap == ColormapType::Red || options.colormap == ColormapType::Green || 
+    if (options.colormap == ColormapType::Red || options.colormap == ColormapType::Green ||
         options.colormap == ColormapType::Blue || options.colormap == ColormapType::Cyan ||
         options.colormap == ColormapType::Magenta || options.colormap == ColormapType::Yellow) {
-        
+
         // Apply single-color channel mapping
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
         int cv_colormap;
-        
+
         switch (options.colormap) {
             case ColormapType::Jet:
                 cv_colormap = cv::COLORMAP_JET;
@@ -519,20 +519,20 @@ void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
                 cv_colormap = cv::COLORMAP_JET;
                 break;
         }
-        
+
         cv::applyColorMap(normalized_mat, colored_mat, cv_colormap);
     }
-    
+
     // Apply alpha blending if needed
     if (options.alpha < 1.0) {
         // Convert original grayscale to BGR for blending
         cv::Mat gray_bgr;
         cv::cvtColor(normalized_mat, gray_bgr, cv::COLOR_GRAY2BGR);
-        
+
         // Blend colored image with grayscale
         cv::addWeighted(colored_mat, options.alpha, gray_bgr, 1.0 - options.alpha, 0, colored_mat);
     }
-    
+
     // Return BGR format (not BGRA) to maintain compatibility
     mat = colored_mat;
 }
@@ -544,38 +544,38 @@ void apply_colormap(cv::Mat& mat, ColormapOptions const& options) {
  * @param options Colormap options
  * @return BGR image data if colormap is applied, empty vector if not
  */
-std::vector<uint8_t> apply_colormap_for_display(std::vector<uint8_t> const& grayscale_data, 
-                                               ImageSize image_size,
-                                               ColormapOptions const& options) {
+std::vector<uint8_t> apply_colormap_for_display(std::vector<uint8_t> const & grayscale_data,
+                                                ImageSize image_size,
+                                                ColormapOptions const & options) {
     if (options.colormap == ColormapType::None) {
-        return {}; // Return empty vector to indicate no colormap applied
+        return {};// Return empty vector to indicate no colormap applied
     }
-    
+
     // Create cv::Mat from grayscale data
-    cv::Mat gray_mat(image_size.height, image_size.width, CV_8UC1, 
-                     const_cast<uint8_t*>(grayscale_data.data()));
-    
+    cv::Mat gray_mat(image_size.height, image_size.width, CV_8UC1,
+                     const_cast<uint8_t *>(grayscale_data.data()));
+
     cv::Mat normalized_mat;
     if (options.normalize) {
         cv::normalize(gray_mat, normalized_mat, 0, 255, cv::NORM_MINMAX, CV_8UC1);
     } else {
         normalized_mat = gray_mat.clone();
     }
-    
+
     // Apply the colormap
     cv::Mat colored_mat;
-    
+
     // Check if it's a single-color channel mapping
-    if (options.colormap == ColormapType::Red || options.colormap == ColormapType::Green || 
+    if (options.colormap == ColormapType::Red || options.colormap == ColormapType::Green ||
         options.colormap == ColormapType::Blue || options.colormap == ColormapType::Cyan ||
         options.colormap == ColormapType::Magenta || options.colormap == ColormapType::Yellow) {
-        
+
         // Apply single-color channel mapping
         _applySingleColorMapping(normalized_mat, colored_mat, options.colormap);
     } else {
         // Apply standard OpenCV colormap
         int cv_colormap;
-        
+
         switch (options.colormap) {
             case ColormapType::Jet:
                 cv_colormap = cv::COLORMAP_JET;
@@ -632,26 +632,26 @@ std::vector<uint8_t> apply_colormap_for_display(std::vector<uint8_t> const& gray
                 cv_colormap = cv::COLORMAP_JET;
                 break;
         }
-        
+
         cv::applyColorMap(normalized_mat, colored_mat, cv_colormap);
     }
-    
+
     // Apply alpha blending if needed
     if (options.alpha < 1.0) {
         cv::Mat gray_bgr;
         cv::cvtColor(normalized_mat, gray_bgr, cv::COLOR_GRAY2BGR);
         cv::addWeighted(colored_mat, options.alpha, gray_bgr, 1.0 - options.alpha, 0, colored_mat);
     }
-    
+
     // Convert to BGRA for Qt display
     cv::Mat bgra_mat;
     cv::cvtColor(colored_mat, bgra_mat, cv::COLOR_BGR2BGRA);
-    
+
     // Convert to vector
     std::vector<uint8_t> result(bgra_mat.total() * bgra_mat.elemSize());
     std::memcpy(result.data(), bgra_mat.data, result.size());
-    
+
     return result;
 }
 
-} // namespace ImageProcessing
+}// namespace ImageProcessing

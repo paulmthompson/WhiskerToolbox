@@ -3,15 +3,14 @@
  * @brief Registers DeepLearning-owned commands with the CommandRegistry singleton
  */
 
- #include "DeepLearning/register_deeplearning_commands.hpp"
+#include "DeepLearning/register_deeplearning_commands.hpp"
 
- #include "Commands/Core/CommandRegistry.hpp"
- 
- namespace dl {
- 
- void register_deeplearning_commands() {
-     auto & reg = commands::CommandRegistry::instance();
- }
- 
- }// namespace dl
- 
+#include "Commands/Core/CommandRegistry.hpp"
+
+namespace dl {
+
+void register_deeplearning_commands() {
+    // DeepLearning commands will be registered here via CommandRegistry::instance().
+}
+
+}// namespace dl

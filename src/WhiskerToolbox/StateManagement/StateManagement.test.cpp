@@ -18,11 +18,6 @@
 
 using namespace StateManagement;
 
-// Helper to process pending events (needed for QTimer-based debounce)
-static void processEvents() {
-    QCoreApplication::processEvents();
-}
-
 // ============================================================================
 // AppPreferences Tests
 // ============================================================================
@@ -62,7 +57,7 @@ TEST_CASE("AppPreferences - load nonexistent file uses defaults", "[StateManagem
     REQUIRE(tmp_dir.isValid());
 
     AppPreferences prefs(tmp_dir.path());
-    prefs.load(); // No file exists — should not crash
+    prefs.load();// No file exists — should not crash
 
     CHECK(prefs.pythonEnvSearchPaths().empty());
     CHECK(prefs.preferredPythonEnv().empty());
@@ -185,11 +180,11 @@ TEST_CASE("SessionStore - recent workspaces moves duplicates to front", "[StateM
 
     session.addRecentWorkspace("/exp01/ws.whisker");
     session.addRecentWorkspace("/exp02/ws.whisker");
-    session.addRecentWorkspace("/exp01/ws.whisker"); // Re-add
+    session.addRecentWorkspace("/exp01/ws.whisker");// Re-add
 
     auto recent = session.recentWorkspaces();
     REQUIRE(recent.size() == 2);
-    CHECK(recent[0] == "/exp01/ws.whisker"); // Moved to front
+    CHECK(recent[0] == "/exp01/ws.whisker");// Moved to front
     CHECK(recent[1] == "/exp02/ws.whisker");
 }
 
@@ -322,7 +317,7 @@ TEST_CASE("SessionStore - rememberPath ignores empty path", "[StateManagement][S
     QObject::connect(&session, &SessionStore::sessionChanged,
                      [&]() { signal_count++; });
 
-    session.rememberPath("test", ""); // Empty path should be ignored
+    session.rememberPath("test", "");// Empty path should be ignored
     CHECK(signal_count == 0);
     CHECK(session.lastUsedPath("test").isEmpty());
 }

@@ -82,16 +82,6 @@ bool maskContainsPoint(Mask2D const & mask, uint32_t x, uint32_t y) {
     return false;
 }
 
-std::pair<uint32_t, uint32_t> minMaskCoordinates(Mask2D const & mask) {
-    uint32_t min_x = mask.front().x;
-    uint32_t min_y = mask.front().y;
-    for (auto const & point: mask) {
-        min_x = std::min(min_x, point.x);
-        min_y = std::min(min_y, point.y);
-    }
-    return {min_x, min_y};
-}
-
 bool masksHaveSamePoints(Mask2D const & a, Mask2D const & b) {
     if (a.size() != b.size()) {
         return false;

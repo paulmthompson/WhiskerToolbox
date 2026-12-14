@@ -197,7 +197,6 @@ void MultiFeatureKalmanFilter::createSystemMatrices() {
 
     // Create process noise matrix (Q)
     Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(total_state_size_, total_state_size_);
-    std::size_t state_idx = 0;
 
     for (std::size_t i = 0; i < state_mappings_.size(); ++i) {
         auto const & mapping = state_mappings_[i];

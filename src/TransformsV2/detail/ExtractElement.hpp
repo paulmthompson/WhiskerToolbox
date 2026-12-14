@@ -21,12 +21,8 @@ namespace Neuralyzer::Transforms::V2 {
  */
 template<typename IterValue, typename ElementType>
 decltype(auto) extractElement(IterValue const & iter_value) {
-    using ValueType = std::decay_t<IterValue>;
-
     // Check if it's a pair (time, something)
     if constexpr (requires { iter_value.second; }) {
-        using SecondType = std::decay_t<decltype(iter_value.second)>;
-
         // Case 1: pair.second is std::reference_wrapper<DataEntry<T>>
         if constexpr (requires { iter_value.second.get().data; }) {
             return iter_value.second.get().data;

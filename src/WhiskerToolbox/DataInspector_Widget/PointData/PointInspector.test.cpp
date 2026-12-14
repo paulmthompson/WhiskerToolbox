@@ -193,7 +193,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
         REQUIRE(group_filter_combo->itemText(0) == QStringLiteral("All Groups"));
 
         // Create first group
-        int group1_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         app->processEvents();
 
         // Combo box should now have "All Groups" and "Group A"
@@ -202,7 +202,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
         REQUIRE(group_filter_combo->itemText(1) == QStringLiteral("Group A"));
 
         // Create second group
-        int group2_id = group_manager->createGroup("Group B");
+        (void) group_manager->createGroup("Group B");
         app->processEvents();
 
         // Combo box should now have "All Groups", "Group A", and "Group B"
@@ -212,7 +212,7 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
         REQUIRE(group_filter_combo->itemText(2) == QStringLiteral("Group B"));
 
         // Create third group
-        int group3_id = group_manager->createGroup("Group C");
+        (void) group_manager->createGroup("Group C");
         app->processEvents();
 
         // Combo box should now have all four items
@@ -235,9 +235,9 @@ TEST_CASE("PointInspector group filter updates when groups are added", "[PointIn
         REQUIRE(group_filter_combo != nullptr);
 
         // Create groups
-        int group1_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         int group2_id = group_manager->createGroup("Group B");
-        int group3_id = group_manager->createGroup("Group C");
+        (void) group_manager->createGroup("Group C");
         app->processEvents();
 
         REQUIRE(group_filter_combo->count() == 4);// "All Groups" + 3 groups
@@ -578,7 +578,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         REQUIRE(group_filter_combo != nullptr);
 
         // Create first group
-        int group_a_id = group_manager->createGroup("Group A");
+        (void) group_manager->createGroup("Group A");
         app->processEvents();
 
         REQUIRE(group_filter_combo->count() == 2);// "All Groups" + "Group A"
@@ -588,7 +588,7 @@ TEST_CASE("PointInspector and PointTableView integration with groups", "[PointIn
         app->processEvents();
 
         // Create second group
-        int group_b_id = group_manager->createGroup("Group B");
+        (void) group_manager->createGroup("Group B");
         app->processEvents();
 
         // Combo box should have updated with new group
@@ -957,9 +957,6 @@ TEST_CASE("PointInspector and PointTableView move and copy operations", "[PointI
         auto entity_ids_frame10 = source_point_data->getEntityIdsAtTime(TimeFrameIndex(10));
         REQUIRE(entity_ids_frame0.size() == 2);
         REQUIRE(entity_ids_frame10.size() == 1);
-
-        EntityId entity0 = entity_ids_frame0[0];
-        EntityId entity1 = entity_ids_frame0[1];
 
         // Create inspector and view, and connect them
         PointInspector inspector(data_manager, nullptr, nullptr);

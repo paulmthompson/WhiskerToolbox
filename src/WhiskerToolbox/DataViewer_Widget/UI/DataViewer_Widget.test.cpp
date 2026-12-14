@@ -609,7 +609,6 @@ private:
 
 TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Enable Analog Series One By One", "[DataViewer_Widget][Analog]") {
     auto & widget = getWidget();
-    auto & dm = getDataManager();
     auto const keys = getAnalogKeys();
 
     REQUIRE(keys.size() == 5);
@@ -660,19 +659,10 @@ TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - En
             REQUIRE(std::abs(centers[k] - expected) <= tol_center);
         }
 
-        // Heights should be roughly proportional to the available spacing between centers
-        // Expected spacing between adjacent centers
-        float const expected_spacing = 2.0f / static_cast<float>(enabled_count + 1);
+        // Heights should be fairly consistent across series (within 40%)
         float const min_h = *std::min_element(heights.begin(), heights.end());
         float const max_h = *std::max_element(heights.begin(), heights.end());
 
-        // Bounds: each height within [0.4, 1.2] * expected spacing
-        for (auto const h: heights) {
-            //           REQUIRE(h >= expected_spacing * 0.4f);
-            //         REQUIRE(h <= expected_spacing * 1.2f);
-        }
-
-        // And heights should be fairly consistent across series (within 40%)
         if (min_h > 0.0f) {
             REQUIRE((max_h / min_h) <= 1.4f);
         }
@@ -774,7 +764,6 @@ TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Gr
 
 TEST_CASE_METHOD(DataViewerWidgetMultiAnalogTestFixture, "DataViewer_Widget - Apply spikesorter configuration ordering", "[DataViewer_Widget][Analog][Config]") {
     auto & widget = getWidget();
-    auto & dm = getDataManager();
     auto const keys = getAnalogKeys();
     REQUIRE(keys.size() >= 4);
 
@@ -2311,7 +2300,6 @@ TEST_CASE_METHOD(DataViewerWidgetShortVideoTestFixture, "DataViewer_Widget - Sho
     // causes the X axis to get stuck at 2 samples
 
     auto & widget = getWidget();
-    auto & dm = getDataManager();
 
     // Open the widget
     widget.openWidget();

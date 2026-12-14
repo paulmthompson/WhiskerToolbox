@@ -216,13 +216,6 @@ signals:
      * which contains both the index and the TimeFrame pointer for clock identity.
      */
     void timeChanged(TimePosition position);
-
-    /**
-     * @brief Deprecated signal for backward compatibility
-     * @deprecated Use timeChanged(TimePosition) instead
-     */
-    [[deprecated("Use timeChanged(TimePosition) instead")]]
-    void timeChanged(int x);
 };
 
 

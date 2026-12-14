@@ -1,8 +1,8 @@
 #ifndef EXPORT_VIDEO_WIDGET_HPP
 #define EXPORT_VIDEO_WIDGET_HPP
 
-#include "EditorState/StrongTypes.hpp" // Qt metatype registration for TimePosition
-#include "TimeFrame/TimeFrame.hpp"  // For TimePosition
+#include "EditorState/StrongTypes.hpp"// Qt metatype registration for TimePosition
+#include "TimeFrame/TimeFrame.hpp"    // For TimePosition
 
 #include <QImage>
 #include <QWidget>
@@ -10,7 +10,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-
 
 
 class DataManager;
@@ -131,10 +130,9 @@ private:
     void _updateMediaWidgetComboBox();
 
     // Audio generation methods
-    static std::vector<float> _generateClickAudio(float duration_seconds, int sample_rate, double click_duration) ;
+    static std::vector<float> _generateClickAudio(float click_duration_seconds, int sample_rate);
     std::vector<float> _convertEventsToAudioTrack(int start_frame, int end_frame, int video_fps, int audio_sample_rate) const;
-    static void _writeAudioFile(std::string const & audio_filename, std::vector<float> const & audio_data, int sample_rate) ;
-
+    static void _writeAudioFile(std::string const & audio_filename, std::vector<float> const & audio_data, int sample_rate);
 };
 
 

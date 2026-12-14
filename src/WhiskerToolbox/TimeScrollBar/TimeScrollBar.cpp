@@ -204,11 +204,8 @@ void TimeScrollBar::Slider_Scroll(int newPos) {
     // Update frame labels
     _updateFrameLabels(frame_id);
 
-    // Emit new signal (preferred)
+    // Emit timeChanged signal
     emit timeChanged(position);
-
-    // Emit deprecated signal for backward compatibility
-    emit timeChanged(frame_id);
 }
 
 
@@ -435,11 +432,8 @@ void TimeScrollBar::FrameSpinBoxChanged(int new_frame) {
     ui->horizontalScrollBar->setSliderPosition(frame_id);
     _updateFrameLabels(frame_id);
 
-    // Emit new signal (preferred)
+    // Emit timeChanged signal
     emit timeChanged(position);
-
-    // Emit deprecated signal for backward compatibility
-    emit timeChanged(frame_id);
 }
 
 int TimeScrollBar::getFrameJumpValue() const {

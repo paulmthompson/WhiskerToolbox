@@ -135,21 +135,6 @@ std::vector<TimeFrameIndex> filterRowTimes(
 }
 
 /**
- * @brief Filter an arma::Row<size_t> by valid row indices
- *
- * Returns a new row containing only elements at the specified indices.
- */
-arma::Row<std::size_t> filterLabels(
-        arma::Row<std::size_t> const & labels,
-        std::vector<std::size_t> const & valid_indices) {
-    arma::Row<std::size_t> filtered(valid_indices.size());
-    for (std::size_t i = 0; i < valid_indices.size(); ++i) {
-        filtered[i] = labels[valid_indices[i]];
-    }
-    return filtered;
-}
-
-/**
  * @brief Split prediction segments at labeled-block boundaries
  *
  * When constrained Viterbi decoding is enabled, the initial state of each

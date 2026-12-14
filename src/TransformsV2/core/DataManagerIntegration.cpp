@@ -579,7 +579,6 @@ auto executeBinaryTransformImpl(
                 has_element_type_v<Container1> && has_element_type_v<Container2>,
                 std::optional<DataTypeVariant>> {
     auto & registry = ElementRegistry::instance();
-    auto const & step = steps[step_index];
 
     using Element1 = ElementForSafe_t<Container1>;
     using Element2 = ElementForSafe_t<Container2>;

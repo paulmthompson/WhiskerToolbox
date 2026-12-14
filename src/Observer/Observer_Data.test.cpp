@@ -126,7 +126,7 @@ TEST_CASE("ObserverData edge cases and error handling", "[ObserverData][observer
         };
 
         auto id1 = observer_data.addObserver(callback1);
-        auto id2 = observer_data.addObserver(callback2);
+        (void) observer_data.addObserver(callback2);
 
         // Remove first observer
         observer_data.removeObserver(id1);

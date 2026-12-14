@@ -216,7 +216,7 @@ TEST_CASE("EntityGroupManager - Cross-references", "[entity][group][manager][rev
 
     GroupId group1 = manager.createGroup("Group 1");
     GroupId group2 = manager.createGroup("Group 2");
-    GroupId group3 = manager.createGroup("Group 3");
+    (void) manager.createGroup("Group 3");
 
     EntityId entity1 = EntityId(100);
     EntityId entity2 = EntityId(200);

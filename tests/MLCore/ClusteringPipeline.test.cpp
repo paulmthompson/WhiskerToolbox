@@ -5,16 +5,16 @@
 #include "pipelines/ClusteringPipeline.hpp"
 
 #include "DataManager/DataManager.hpp"
-#include "Tensors/TensorData.hpp"
-#include "Tensors/RowDescriptor.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
+#include "Tensors/RowDescriptor.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
-#include "models/MLModelRegistry.hpp"
 #include "models/MLModelParameters.hpp"
+#include "models/MLModelRegistry.hpp"
 #include "models/MLTaskType.hpp"
 
 #include <algorithm>
@@ -63,11 +63,10 @@ std::shared_ptr<DataManager> makeDM(std::string const & time_key, int frame_coun
  * Cluster 1 (rows per_cluster..2*per_cluster-1): feature_0 in [10, 15), feature_1 ~ 10
  */
 void createClusterTensor(
-    DataManager & dm,
-    std::string const & key,
-    std::string const & time_key,
-    std::size_t per_cluster = 50)
-{
+        DataManager & dm,
+        std::string const & key,
+        std::string const & time_key,
+        std::size_t per_cluster = 50) {
     auto const total = per_cluster * 2;
     auto const cols = std::size_t{2};
     std::vector<float> data(total * cols);
@@ -87,7 +86,7 @@ void createClusterTensor(
 
     std::vector<std::string> names = {"feature_0", "feature_1"};
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(data, total, cols, ts, tf, names));
+            TensorData::createTimeSeries2D(data, total, cols, ts, tf, names));
 
     dm.setData<TensorData>(key, tensor, TimeKey(time_key));
 }
@@ -100,11 +99,10 @@ void createClusterTensor(
  * Cluster 2 (rows 2n..3n-1): near (10, 0)
  */
 void createThreeClusterTensor(
-    DataManager & dm,
-    std::string const & key,
-    std::string const & time_key,
-    std::size_t per_cluster = 30)
-{
+        DataManager & dm,
+        std::string const & key,
+        std::string const & time_key,
+        std::size_t per_cluster = 30) {
     auto const total = per_cluster * 3;
     auto const cols = std::size_t{2};
     std::vector<float> data(total * cols);
@@ -132,44 +130,12 @@ void createThreeClusterTensor(
 
     std::vector<std::string> names = {"feature_0", "feature_1"};
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(data, total, cols, ts, tf, names));
+            TensorData::createTimeSeries2D(data, total, cols, ts, tf, names));
 
     dm.setData<TensorData>(key, tensor, TimeKey(time_key));
 }
 
-/**
- * @brief Check cluster assignments are correct with permutation awareness
- *
- * Since cluster IDs are arbitrary, we check that points from the same
- * ground-truth cluster are assigned the same predicted label.
- */
-bool clustersAreConsistent(
-    arma::Row<std::size_t> const & assignments,
-    std::size_t per_cluster,
-    std::size_t num_clusters)
-{
-    // For each ground truth cluster k, check all points get the same assignment
-    for (std::size_t k = 0; k < num_clusters; ++k) {
-        std::size_t start = k * per_cluster;
-        std::size_t expected = assignments[start];
-        for (std::size_t i = start + 1; i < start + per_cluster; ++i) {
-            if (i < assignments.n_elem && assignments[i] != expected) {
-                return false;
-            }
-        }
-    }
-
-    // Also check that different ground-truth clusters get different assignments
-    std::vector<std::size_t> cluster_labels;
-    for (std::size_t k = 0; k < num_clusters; ++k) {
-        cluster_labels.push_back(assignments[k * per_cluster]);
-    }
-    std::sort(cluster_labels.begin(), cluster_labels.end());
-    auto last = std::unique(cluster_labels.begin(), cluster_labels.end());
-    return static_cast<std::size_t>(std::distance(cluster_labels.begin(), last)) == num_clusters;
-}
-
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // Stage toString
@@ -190,8 +156,7 @@ TEST_CASE("ClusteringPipeline: stage toString", "[ClusteringPipeline]") {
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: fails if feature tensor not found",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     auto dm = makeDM("cam", 200);
     MLCore::MLModelRegistry registry;
 
@@ -207,8 +172,7 @@ TEST_CASE("ClusteringPipeline: fails if feature tensor not found",
 }
 
 TEST_CASE("ClusteringPipeline: fails if model not in registry",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", 50);
     MLCore::MLModelRegistry registry;
@@ -225,8 +189,7 @@ TEST_CASE("ClusteringPipeline: fails if model not in registry",
 }
 
 TEST_CASE("ClusteringPipeline: fails if model is not a clustering model",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", 50);
     MLCore::MLModelRegistry registry;
@@ -244,8 +207,7 @@ TEST_CASE("ClusteringPipeline: fails if model is not a clustering model",
 }
 
 TEST_CASE("ClusteringPipeline: fails if assignment tensor not found",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", 50);
     MLCore::MLModelRegistry registry;
@@ -268,8 +230,7 @@ TEST_CASE("ClusteringPipeline: fails if assignment tensor not found",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: end-to-end with K-Means on 2 clusters",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -348,8 +309,7 @@ TEST_CASE("ClusteringPipeline: end-to-end with K-Means on 2 clusters",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: end-to-end with K-Means on 3 clusters",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 30;
     auto dm = makeDM("cam", 300);
     createThreeClusterTensor(*dm, "features", "cam", per_cluster);
@@ -378,13 +338,13 @@ TEST_CASE("ClusteringPipeline: end-to-end with K-Means on 3 clusters",
     CHECK(result.cluster_sizes.size() == 3);
 
     // All clusters should be non-empty for well-separated data
-    for (auto size : result.cluster_sizes) {
+    for (auto size: result.cluster_sizes) {
         CHECK(size > 0);
     }
 
     // Total assigned should equal total observations
     std::size_t total_assigned = 0;
-    for (auto size : result.cluster_sizes) {
+    for (auto size: result.cluster_sizes) {
         total_assigned += size;
     }
     CHECK(total_assigned == per_cluster * 3);
@@ -404,8 +364,7 @@ TEST_CASE("ClusteringPipeline: end-to-end with K-Means on 3 clusters",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: end-to-end with DBSCAN",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -434,7 +393,7 @@ TEST_CASE("ClusteringPipeline: end-to-end with DBSCAN",
     CHECK(result.assignment_observations == per_cluster * 2);
 
     // Cluster names use the configured prefix
-    for (auto const & name : result.cluster_names) {
+    for (auto const & name: result.cluster_names) {
         CHECK(name.find("DB:") == 0);
     }
 
@@ -447,8 +406,7 @@ TEST_CASE("ClusteringPipeline: end-to-end with DBSCAN",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: end-to-end with GMM",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -491,8 +449,7 @@ TEST_CASE("ClusteringPipeline: end-to-end with GMM",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: z-score normalization",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -526,8 +483,7 @@ TEST_CASE("ClusteringPipeline: z-score normalization",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: handles NaN rows in features",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     auto dm = makeDM("cam", 200);
 
     // Create tensor with some NaN rows
@@ -549,8 +505,8 @@ TEST_CASE("ClusteringPipeline: handles NaN rows in features",
     auto ts = makeDenseTimeStorage(total);
     auto tf = dm->getTime(TimeKey("cam"));
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(data, total, cols, ts, tf,
-                                        {"f0", "f1"}));
+            TensorData::createTimeSeries2D(data, total, cols, ts, tf,
+                                           {"f0", "f1"}));
     dm->setData<TensorData>("features", tensor, TimeKey("cam"));
 
     MLCore::MLModelRegistry registry;
@@ -581,8 +537,7 @@ TEST_CASE("ClusteringPipeline: handles NaN rows in features",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: fit only, no assignment",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -621,8 +576,7 @@ TEST_CASE("ClusteringPipeline: fit only, no assignment",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: assign on separate tensor",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 300);
     createClusterTensor(*dm, "fit_features", "cam", per_cluster);
@@ -633,10 +587,10 @@ TEST_CASE("ClusteringPipeline: assign on separate tensor",
     std::vector<float> assign_data(assign_rows * cols);
     for (std::size_t i = 0; i < assign_rows; ++i) {
         if (i % 2 == 0) {
-            assign_data[i * cols + 0] = 1.0f;   // near cluster 0
+            assign_data[i * cols + 0] = 1.0f;// near cluster 0
             assign_data[i * cols + 1] = 0.5f;
         } else {
-            assign_data[i * cols + 0] = 12.0f;  // near cluster 1
+            assign_data[i * cols + 0] = 12.0f;// near cluster 1
             assign_data[i * cols + 1] = 11.0f;
         }
     }
@@ -649,8 +603,8 @@ TEST_CASE("ClusteringPipeline: assign on separate tensor",
     auto assign_ts = TimeIndexStorageFactory::createFromTimeIndices(assign_times);
     auto tf = dm->getTime(TimeKey("cam"));
     auto assign_tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(assign_data, assign_rows, cols,
-                                        assign_ts, tf, {"feature_0", "feature_1"}));
+            TensorData::createTimeSeries2D(assign_data, assign_rows, cols,
+                                           assign_ts, tf, {"feature_0", "feature_1"}));
     dm->setData<TensorData>("assign_features", assign_tensor, TimeKey("cam"));
 
     MLCore::MLModelRegistry registry;
@@ -680,7 +634,7 @@ TEST_CASE("ClusteringPipeline: assign on separate tensor",
     CHECK(result.interval_keys.size() == 2);
 
     // Interval keys should use configured prefix
-    for (auto const & key : result.interval_keys) {
+    for (auto const & key: result.interval_keys) {
         CHECK(key.find("SepCluster:") == 0);
     }
 }
@@ -690,8 +644,7 @@ TEST_CASE("ClusteringPipeline: assign on separate tensor",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: returned model can re-assign clusters",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -740,8 +693,7 @@ TEST_CASE("ClusteringPipeline: returned model can re-assign clusters",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: progress callback receives all stages",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 30;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -782,7 +734,7 @@ TEST_CASE("ClusteringPipeline: progress callback receives all stages",
     CHECK(stages.back() == MLCore::ClusteringStage::Complete);
 
     // All messages should be non-empty
-    for (auto const & msg : messages) {
+    for (auto const & msg: messages) {
         CHECK_FALSE(msg.empty());
     }
 }
@@ -792,8 +744,7 @@ TEST_CASE("ClusteringPipeline: progress callback receives all stages",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: output uses configured prefix",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 30;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -818,12 +769,12 @@ TEST_CASE("ClusteringPipeline: output uses configured prefix",
     REQUIRE(result.success);
 
     // Interval keys should start with the configured prefix
-    for (auto const & key : result.interval_keys) {
+    for (auto const & key: result.interval_keys) {
         CHECK(key.find("MyCluster:") == 0);
     }
 
     // Cluster names should use the prefix
-    for (auto const & name : result.cluster_names) {
+    for (auto const & name: result.cluster_names) {
         CHECK(name.find("MyCluster:") == 0);
     }
 }
@@ -833,8 +784,7 @@ TEST_CASE("ClusteringPipeline: output uses configured prefix",
 // ============================================================================
 
 TEST_CASE("ClusteringPipeline: works with default parameters (nullptr)",
-          "[ClusteringPipeline]")
-{
+          "[ClusteringPipeline]") {
     constexpr std::size_t per_cluster = 50;
     auto dm = makeDM("cam", 200);
     createClusterTensor(*dm, "features", "cam", per_cluster);
@@ -843,7 +793,7 @@ TEST_CASE("ClusteringPipeline: works with default parameters (nullptr)",
 
     MLCore::ClusteringPipelineConfig config;
     config.model_name = "K-Means";
-    config.model_params = nullptr;  // use defaults
+    config.model_params = nullptr;// use defaults
     config.feature_tensor_key = "features";
     config.time_key_str = "cam";
     config.output_config.time_key_str = "cam";

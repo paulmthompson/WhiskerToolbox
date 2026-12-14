@@ -40,7 +40,7 @@ static void registerGroupActions(KeymapSystem::KeymapManager * keymap_manager) {
                                         .category = category,
                                         .scope = scope,
                                         .default_binding = QKeySequence(
-                                                static_cast<int>(Qt::ALT | keys[static_cast<size_t>(i)]))});
+                                                QKeyCombination(Qt::ALT, keys[static_cast<size_t>(i)]))});
     }
 }
 
@@ -92,7 +92,7 @@ static void registerToolActions(KeymapSystem::KeymapManager * keymap_manager) {
 }
 
 void registerTypes(EditorRegistry * registry,
-                   const std::shared_ptr<DataManager>& data_manager,
+                   std::shared_ptr<DataManager> const & data_manager,
                    GroupManager * group_manager,
                    KeymapSystem::KeymapManager * keymap_manager) {
 
