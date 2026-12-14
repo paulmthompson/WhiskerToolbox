@@ -329,6 +329,31 @@ copy_files(test_data_manager
 
 enable_whiskertoolbox_test_pch(test_data_manager)
 
+add_executable(test_cow_view_safety
+        cow_view_safety.test.cpp
+)
+
+target_link_libraries(test_cow_view_safety PRIVATE
+        Catch2::Catch2WithMain
+        AnalogTimeSeries
+        DigitalTimeSeries
+        TensorData
+        Entity
+        TimeFrame
+        GatherResult
+)
+
+if(ENABLE_DETAILED_TEST_DISCOVERY)
+    catch_discover_tests(test_cow_view_safety)
+else()
+    add_test(NAME test_cow_view_safety_all
+            COMMAND test_cow_view_safety
+    )
+endif()
+
+set_target_compiler_warnings(test_cow_view_safety)
+enable_whiskertoolbox_shared_test_pch(test_cow_view_safety)
+
 if(ENABLE_SPIKE2_SONPY)
     add_executable(test_spike2_python_loader
         IO/spike2_python_loader.test.cpp

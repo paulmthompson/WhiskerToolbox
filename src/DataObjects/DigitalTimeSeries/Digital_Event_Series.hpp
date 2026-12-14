@@ -474,6 +474,15 @@ public:
      */
     [[nodiscard]] DigitalEventStorageType getStorageType() const { return _storage.getStorageType(); }
 
+    /**
+     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 0. Unchanged by no-op mutations (e.g., adding a duplicate event, removing a
+     *       non-existent event, or deleting/moving zero matching EntityIds). Views do not inherit a
+     *       live version link; compare against a cached version to detect staleness in O(1).
+     */
+    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+
     // ========== View and Lazy Factory Methods ==========
 
     /**
@@ -490,12 +499,23 @@ public:
             std::vector<EntityId> entity_ids = {});
 
     /**
-     * @brief Create a view-based series filtering by time range
-     * 
-     * @param source Source series to create view from
-     * @param start Start time (inclusive)
-     * @param end End time (inclusive)
-     * @return New series backed by view storage
+     * @brief Create a zero-copy CoW snapshot view filtering by time range [start, end] inclusive.
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param start Start time (inclusive).
+     * @param end End time (inclusive).
+     * @return New read-only series backed by view storage.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
+     *       or invalidate live views.
+     * @post If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1 (O(1) for contiguous range views).
+     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     *       re-create views (or check @ref version()) when notified.
+     * @note Thread-safety: once createView() returns, the returned view may be read on another
+     *       thread concurrently with later mutations on @p source. Calling createView()
+     *       concurrently with a mutation on the same @p source is undefined behavior.
      * @perf_role DigitalEventSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
@@ -506,15 +526,37 @@ public:
             TimeFrameIndex end);
 
     /**
-     * @brief Create a view-based series filtering by EntityIds
-     * 
-     * @param source Source series to create view from
-     * @param entity_ids Set of EntityIds to include
-     * @return New series backed by view storage
+     * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param entity_ids Set of EntityIds to include.
+     * @return New read-only series backed by view storage.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       Subsequent mutations to @p source detach via Copy-on-Write and never alter or
+     *       invalidate live views.
+     * @post If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1.
+     * @note Thread-safety: same handoff guarantee as the time-range createView() overload.
      */
     static std::shared_ptr<DigitalEventSeries> createView(
             std::shared_ptr<DigitalEventSeries const> const & source,
             std::unordered_set<EntityId> const & entity_ids);
+
+    /**
+     * @brief Create an O(1) immutable CoW snapshot covering all events in @p source.
+     *
+     * - If @p source is null, returns nullptr.
+     * - If @p source is already a view, returns @p source directly (O(1), 0 allocations).
+     * - If @p source is owning, wraps its shared storage in a full-range contiguous view (~200 B, 0 copies).
+     * - If @p source is lazy or relative, materializes an independent snapshot preserving TimeFrame and EntityIds.
+     *
+     * @param source Source series to snapshot.
+     * @return Immutable CoW snapshot containing the same events, EntityIds, and TimeFrame as @p source.
+     * @post Subsequent mutations on @p source never modify, shift, or invalidate the returned snapshot.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalEventSeries const> createFullView(
+            std::shared_ptr<DigitalEventSeries const> const & source);
 
     /**
      * @brief Create a lazy-evaluated series from a transform view
@@ -572,6 +614,10 @@ private:
 
     // Cache management
     void _cacheOptimizationPointers();
+    void _assertCacheCoherent() const;
+
+    // Monotonic mutation counter
+    uint64_t _version{0};
 
     // Identity
     std::string _identity_data_key;

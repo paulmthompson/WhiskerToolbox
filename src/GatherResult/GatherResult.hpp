@@ -74,6 +74,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityTypes.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
@@ -81,9 +82,11 @@
 #include <algorithm>
 #include <cassert>
 #include <concepts>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
@@ -356,9 +359,19 @@ public:
 
         GatherResult result;
         result._views = std::move(rows);
-        result._windows = std::move(windows);
-        result._alignment_points = std::move(alignment_points);
+        if (windows) {
+            result._windows_source_ref = windows;
+            result._windows_version = windows->version();
+            result._windows = DigitalIntervalSeries::createFullView(windows);
+        }
+        if (alignment_points) {
+            result._alignment_source_ref = alignment_points;
+            result._alignment_version = alignment_points->version();
+            result._alignment_points = DigitalEventSeries::createFullView(alignment_points);
+        }
         result._query_intervals = _queryIntervalsFromWindows(result._windows);
+        assert(!result._windows || result._windows->size() == result._views.size());
+        assert(!result._alignment_points || result._alignment_points->size() == result._views.size());
         return result;
     }
 
@@ -469,30 +482,64 @@ public:
     [[nodiscard]] std::vector<TimeFrameInterval> const & intervals() const { return _query_intervals; }
 
     /**
-     * @brief Get the prepared gather-window series used to define rows.
+     * @brief Get the frozen prepared gather-window series used to define rows.
      *
-     * @return Shared pointer to the original prepared windows, or nullptr for
-     *         empty/default and legacy adapter-only results.
+     * @return Shared pointer to an immutable CoW snapshot of the prepared windows
+     *         (in original, unreordered row order), or nullptr for empty/default results.
      *
-     * @post Return value is shared with the GatherResult and is never modified by it.
+     * @post Return value is frozen at gather time and unaffected by subsequent mutations
+     *       to the original interval series.
      */
     [[nodiscard]] std::shared_ptr<DigitalIntervalSeries const> windows() const noexcept { return _windows; }
 
     /**
-     * @brief Get the companion alignment-point event series.
+     * @brief Get the frozen companion alignment-point event series.
      *
-     * @return Shared pointer to row-aligned alignment events, or nullptr when
-     *         the gather has no companion alignment metadata.
+     * @return Shared pointer to an immutable CoW snapshot of row-aligned alignment events
+     *         (in original, unreordered row order), or nullptr when no companion metadata exists.
      *
-     * @post If non-null, the series has the same row count as `windows()`.
+     * @post If non-null, the series stays frozen at `size() == _views.size()` even if the
+     *       original alignment event series is subsequently mutated.
      */
     [[nodiscard]] std::shared_ptr<DigitalEventSeries const> alignmentPoints() const noexcept { return _alignment_points; }
 
     /**
-     * @brief Get the interval at a specific index (O(1) access)
+     * @brief Check whether any backing source, windows, or alignment series has been mutated since gather().
      *
-     * @param i Index of the interval
-     * @return The Interval at index i
+     * Compares live `version()` counters against the versions recorded when this GatherResult
+     * was constructed. Safe to call even if the original alignment/windows series has been
+     * destroyed (weak references expire cleanly).
+     *
+     * @return true if source, windows, or alignment points have incremented their version()
+     *         since this GatherResult was created; false otherwise.
+     */
+    [[nodiscard]] bool isStale() const noexcept {
+        if (_source) {
+            if constexpr (requires { _source->version(); }) {
+                if (_source->version() != _source_version) {
+                    return true;
+                }
+            }
+        }
+        if (auto const win = _windows_source_ref.lock()) {
+            if (win->version() != _windows_version) {
+                return true;
+            }
+        }
+        if (auto const ap = _alignment_source_ref.lock()) {
+            if (ap->version() != _alignment_version) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @brief Get the interval at an original (unreordered) index (O(1) access)
+     *
+     * @param i Original row index in [0, size()). For reordered display positions,
+     *          use @ref intervalAtReordered().
+     * @return The Interval at original index i
      * @throws std::out_of_range if i >= size()
      */
     [[nodiscard]] TimeFrameInterval intervalAt(size_type i) const {
@@ -503,21 +550,21 @@ public:
     }
 
     /**
-     * @brief Get the alignment time for a specific trial (O(1) access)
+     * @brief Get the alignment time for a specific display-order trial (O(1) access)
      *
-     * Returns the time point used for alignment (t=0 reference) for the
-     * specified trial. This is the value that should be subtracted from
-     * event times to get trial-relative times.
+     * Returns the time point used for alignment (t=0 reference) for display trial @p i,
+     * automatically applying any logical reordering from @ref reorder().
      *
      * Prepared-window gathers with companion alignment points return the
      * companion event time. Gathers without companion alignment metadata return
      * the source-query interval start as a fallback.
      *
-     * @param i Index of the trial
+     * @param i Display-order trial index in [0, size())
      * @return Alignment time for trial i as ClockTicks
      * @throws std::out_of_range if i >= size()
      */
     [[nodiscard]] ClockTicks alignmentTimeAt(size_type i) const {
+        assert(!_alignment_points || _alignment_points->size() == _views.size());
         if (i >= size()) {
             throw std::out_of_range("GatherResult::alignmentTimeAt: index out of range");
         }
@@ -538,6 +585,40 @@ public:
             throw std::runtime_error("GatherResult::alignmentTimeAt: query interval time frame must be non-null");
         }
         return time_frame->getTimeAtIndex(_query_intervals[orig_idx].start);
+    }
+
+    /**
+     * @brief Get the EntityId of the alignment event or interval for display trial @p i (O(1) access).
+     *
+     * Automatically applies any logical reordering from @ref reorder(). Prefers the
+     * companion alignment event's stored EntityId (when non-zero), falling back to the
+     * prepared window interval's stored EntityId (when non-zero).
+     *
+     * @param i Display-order trial index in [0, size()).
+     * @return Real EntityId for trial @p i, or std::nullopt if no non-zero EntityId metadata exists.
+     * @throws std::out_of_range if i >= size().
+     */
+    [[nodiscard]] std::optional<EntityId> alignmentEntityIdAt(size_type i) const {
+        assert(!_alignment_points || _alignment_points->size() == _views.size());
+        assert(!_windows || _windows->size() == _views.size());
+        if (i >= size()) {
+            throw std::out_of_range("GatherResult::alignmentEntityIdAt: index out of range");
+        }
+        size_type const orig_idx = !_reorder_indices.empty() ? _reorder_indices[i] : i;
+
+        if (_alignment_points) {
+            EntityId const eid = _alignment_points->getStoredEntityId(orig_idx);
+            if (eid != EntityId{0}) {
+                return eid;
+            }
+        }
+        if (_windows) {
+            EntityId const eid = _windows->getStoredEntityId(orig_idx);
+            if (eid != EntityId{0}) {
+                return eid;
+            }
+        }
+        return std::nullopt;
     }
 
     // ========== Convenience Methods ==========
@@ -618,6 +699,11 @@ public:
         result._source = _source;
         result._windows = _windows;
         result._alignment_points = _alignment_points;
+        result._windows_source_ref = _windows_source_ref;
+        result._alignment_source_ref = _alignment_source_ref;
+        result._source_version = _source_version;
+        result._windows_version = _windows_version;
+        result._alignment_version = _alignment_version;
         result._query_intervals = _query_intervals;
         result._reorder_indices = _reorder_indices;
         result._views.reserve(_views.size());
@@ -665,6 +751,11 @@ public:
         // Note: We keep the original intervals - reordering is logical only
         result._windows = _windows;
         result._alignment_points = _alignment_points;
+        result._windows_source_ref = _windows_source_ref;
+        result._alignment_source_ref = _alignment_source_ref;
+        result._source_version = _source_version;
+        result._windows_version = _windows_version;
+        result._alignment_version = _alignment_version;
         result._query_intervals = _query_intervals;
         result._views.reserve(size());
         result._reorder_indices = indices;// Store the reorder mapping
@@ -859,8 +950,17 @@ private:
 
         GatherResult result;
         result._source = std::move(source);
-        result._windows = std::move(windows);
-        result._alignment_points = std::move(alignment_points);
+        if constexpr (requires { result._source->version(); }) {
+            result._source_version = result._source->version();
+        }
+        result._windows_source_ref = windows;
+        result._windows_version = windows->version();
+        result._windows = DigitalIntervalSeries::createFullView(windows);
+        if (alignment_points) {
+            result._alignment_source_ref = alignment_points;
+            result._alignment_version = alignment_points->version();
+            result._alignment_points = DigitalEventSeries::createFullView(alignment_points);
+        }
         result._views.reserve(result._windows->size());
         result._query_intervals.reserve(result._windows->size());
 
@@ -876,6 +976,9 @@ private:
             result._query_intervals.push_back(query_interval);
             result._views.push_back(_createRowForQueryInterval<U>(result._source, query_interval));
         }
+
+        assert(result._windows->size() == result._views.size());
+        assert(!result._alignment_points || result._alignment_points->size() == result._views.size());
 
         return result;
     }
@@ -898,6 +1001,11 @@ private:
     std::shared_ptr<T> _source;
     std::shared_ptr<DigitalIntervalSeries const> _windows;
     std::shared_ptr<DigitalEventSeries const> _alignment_points;
+    std::weak_ptr<DigitalIntervalSeries const> _windows_source_ref;
+    std::weak_ptr<DigitalEventSeries const> _alignment_source_ref;
+    std::uint64_t _source_version{0};
+    std::uint64_t _windows_version{0};
+    std::uint64_t _alignment_version{0};
     std::vector<TimeFrameInterval> _query_intervals;// Source-coordinate intervals used for row creation
     std::vector<value_type> _views;
     std::vector<size_type> _reorder_indices;// Maps reordered position → original index

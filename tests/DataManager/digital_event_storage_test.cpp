@@ -1446,3 +1446,67 @@ TEST_CASE("DigitalEventSeries legacy interface", "[DigitalEventSeries][interface
         REQUIRE(vec[0].time() == ClockTicks{10});
     }
 }
+
+TEST_CASE("DigitalEventSeries::createView view-of-a-view strictly intersects parent view",
+          "[DigitalEventSeries][interface][factory][view]") {
+    auto data_manager = std::make_unique<DataManager>();
+    std::vector<int> tf_times(100);
+    std::iota(tf_times.begin(), tf_times.end(), 0);
+    data_manager->setTime(TimeKey("test"), std::make_shared<TimeFrame>(tf_times));
+
+    data_manager->setData<DigitalEventSeries>("events", TimeKey("test"));
+    auto source = data_manager->getData<DigitalEventSeries>("events");
+    for (int t = 10; t <= 90; t += 10) {
+        source->addEvent(TimeFrameIndex{t});
+    }
+    REQUIRE(source->size() == 9);
+
+    SECTION("Time-range view of time-range view cannot widen beyond parent") {
+        auto view1 = DigitalEventSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{70});
+        REQUIRE(view1->size() == 5);// 30, 40, 50, 60, 70
+
+        // Query wider on the left [10, 50] -> must intersect with [30, 70] -> {30, 40, 50}
+        auto view2 = DigitalEventSeries::createView(view1, TimeFrameIndex{10}, TimeFrameIndex{50});
+        REQUIRE(view2->isView());
+        REQUIRE(view2->size() == 3);
+        CHECK(view2->view()[0].time() == ClockTicks{30});
+        CHECK(view2->view()[1].time() == ClockTicks{40});
+        CHECK(view2->view()[2].time() == ClockTicks{50});
+    }
+
+    SECTION("ViewDigitalEventStorage contiguous range findByEntityId and cache work without sparse indices") {
+        auto owning = std::make_shared<OwningDigitalEventStorage>();
+        for (int i = 0; i < 9; ++i) {
+            owning->addEvent(TimeFrameIndex{(i + 1) * 10}, EntityId{static_cast<uint64_t>(100 + i)});
+        }
+        ViewDigitalEventStorage view{owning};
+        view.filterByTimeRange(TimeFrameIndex{30}, TimeFrameIndex{50});
+        CHECK(view.isContiguousRange());
+        CHECK(view.size() == 3);
+        CHECK(view.tryGetCache().isValid());
+        CHECK(view.tryGetCache().cache_size == 3);
+        CHECK(view.findByEntityId(EntityId{102}) == std::optional<size_t>{0});
+        CHECK(view.findByEntityId(EntityId{104}) == std::optional<size_t>{2});
+        CHECK_FALSE(view.findByEntityId(EntityId{100}).has_value());
+        CHECK_FALSE(view.findByEntityId(EntityId{105}).has_value());
+    }
+
+    SECTION("Time-range view of EntityId view preserves EntityId filter") {
+        std::unordered_set<EntityId> filter{source->view()[1].id(), source->view()[3].id(), source->view()[6].id()};// 20, 40, 70
+        auto view1 = DigitalEventSeries::createView(source, filter);
+        REQUIRE(view1->size() == 3);
+
+        auto view2 = DigitalEventSeries::createView(view1, TimeFrameIndex{10}, TimeFrameIndex{50});
+        REQUIRE(view2->size() == 2);
+        CHECK(view2->view()[0].time() == ClockTicks{20});
+        CHECK(view2->view()[1].time() == ClockTicks{40});
+    }
+
+    SECTION("EntityId view of time-range view preserves time-range filter") {
+        auto view1 = DigitalEventSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{60});                // 30, 40, 50, 60
+        std::unordered_set<EntityId> filter{source->view()[0].id(), source->view()[3].id(), source->view()[7].id()};// 10, 40, 80
+        auto view2 = DigitalEventSeries::createView(view1, filter);
+        REQUIRE(view2->size() == 1);
+        CHECK(view2->view()[0].time() == ClockTicks{40});
+    }
+}

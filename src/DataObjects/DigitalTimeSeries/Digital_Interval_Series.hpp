@@ -222,6 +222,16 @@ public:
     }
 
     /**
+     * @brief Get the stored EntityId at a flat storage index.
+     *
+     * @param index Flat index in [0, size())
+     * @return EntityId from internal storage
+     */
+    [[nodiscard]] EntityId getStoredEntityId(size_t index) const {
+        return _storage.getEntityId(index);
+    }
+
+    /**
      * @brief Get intervals in a time range as a lazy view of IntervalWithId objects
      * 
      * This is the primary range query interface. It requires a source TimeFrame
@@ -323,8 +333,12 @@ public:
 
     template<typename T, typename B>
     void setEventsAtTimes(std::vector<T> times, std::vector<B> events) {
+        bool changed = false;
         for (size_t i = 0; i < times.size(); ++i) {
-            _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]);
+            changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
+        }
+        if (changed) {
+            ++_version;
         }
         _cacheOptimizationPointers();
         notifyObservers();
@@ -512,14 +526,28 @@ public:
             std::shared_ptr<TimeFrame> time_frame = nullptr);
 
     /**
-     * @brief Create a view of this series filtered by time range
-     * 
-     * Returns a new DigitalIntervalSeries that references this series' data
-     * without copying. The view includes intervals overlapping with [start, end].
-     * 
-     * @param start Start time (inclusive)
-     * @param end End time (inclusive)
-     * @return Shared pointer to new view-based series
+     * @brief Create a zero-copy CoW snapshot view filtering by overlapping time range [start, end].
+     *
+     * Returns a new DigitalIntervalSeries that references @p source's data without copying.
+     * The view includes intervals overlapping with [start, end].
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param start Start time (inclusive).
+     * @param end End time (inclusive).
+     * @return Shared pointer to new view-based series.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       Subsequent mutations to @p source detach via Copy-on-Write and never alter, shift,
+     *       or invalidate live views.
+     * @post If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1 (O(1) for disjoint contiguous range views).
+     * @note Views register zero ObserverData callbacks; widgets observe @p source once and
+     *       re-create views (or check @ref version()) when notified.
+     * @note Thread-safety: once createView() returns, the returned view may be read on another
+     *       thread concurrently with later mutations on @p source. Calling createView()
+     *       concurrently with a mutation on the same @p source is undefined behavior.
+     * @note Mutating a view-backed DigitalIntervalSeries directly via addEvent()/removeInterval()/
+     *       setEventAtTime() materializes it into an independent owning copy without modifying @p source.
      * @perf_role DigitalIntervalSeries::zero_copy_view
      * @perf_time (1)
      * @perf_alloc max_bytes=4096
@@ -530,15 +558,35 @@ public:
             TimeFrameIndex end);
 
     /**
-     * @brief Create a view of this series filtered by EntityIds
-     * 
-     * @param source Source series to create view from
-     * @param entity_ids Set of EntityIds to include in the view
-     * @return Shared pointer to new view-based series
+     * @brief Create a zero-copy CoW snapshot view filtering by EntityIds.
+     *
+     * @param source Source series to create view from (owning, view, or lazy).
+     * @param entity_ids Set of EntityIds to include in the view.
+     * @return Shared pointer to new view-based series.
+     *
+     * @post The returned view observes an immutable snapshot of @p source at creation time.
+     *       If @p source is already a view, the result strictly intersects with @p source's
+     *       active subset and flattens to depth 1.
+     * @note Thread-safety: same handoff guarantee as the time-range createView() overload.
      */
     [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries> createView(
             std::shared_ptr<DigitalIntervalSeries const> const & source,
             std::unordered_set<EntityId> const & entity_ids);
+
+    /**
+     * @brief Create an O(1) immutable CoW snapshot covering all intervals in @p source.
+     *
+     * - If @p source is null, returns nullptr.
+     * - If @p source is already a view, returns @p source directly (O(1), 0 allocations).
+     * - If @p source is owning, wraps its shared storage in a full-range contiguous view (~200 B, 0 copies).
+     * - If @p source is lazy, materializes an independent snapshot preserving layout, TimeFrame, and EntityIds.
+     *
+     * @param source Source series to snapshot.
+     * @return Immutable CoW snapshot containing the same intervals, EntityIds, and TimeFrame as @p source.
+     * @post Subsequent mutations on @p source never modify, shift, or invalidate the returned snapshot.
+     */
+    [[nodiscard]] static std::shared_ptr<DigitalIntervalSeries const> createFullView(
+            std::shared_ptr<DigitalIntervalSeries const> const & source);
 
     /**
      * @brief Materialize this series into a new owning series
@@ -601,14 +649,25 @@ public:
      */
     [[nodiscard]] DigitalIntervalStorageCache getStorageCache() const { return _storage.tryGetCache(); }
 
+    /**
+     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 0. Unchanged by no-op mutations (e.g., removing a non-existent interval or
+     *       adding an interval already contained in an existing disjoint interval). Views do not
+     *       inherit a live version link; compare against a cached version to detect staleness in O(1).
+     */
+    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+
 private:
     DigitalIntervalStorageWrapper _storage;
     DigitalIntervalStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     IntervalLayout _layout{IntervalLayout::Disjoint};
+    uint64_t _version{0};
 
     // Cache management
     void _cacheOptimizationPointers();
+    void _assertCacheCoherent() const;
 
     /**
      * @brief Sync owning storage disjoint-interval hint for range-query fast paths.
@@ -623,13 +682,18 @@ private:
     void _syncStorageDisjointHint();
 
     /**
+     * @brief Ensure this series has exclusive mutable owning storage (materializing views/lazy first).
+     */
+    OwningDigitalIntervalStorage * _ensureMutableOwning();
+
+    /**
      * @brief Core mutation logic for adding/merging intervals.
      * @return The merged interval if storage changed, std::nullopt if the new interval
      *         was fully contained in an existing interval (no-op).
      */
     std::optional<TimeFrameInterval> _addEventInternal(TimeFrameInterval new_interval);
-    void _setEventAtTimeInternal(TimeFrameIndex time, bool event);
-    void _removeEventAtTimeInternal(TimeFrameIndex time);
+    bool _setEventAtTimeInternal(TimeFrameIndex time, bool event);
+    bool _removeEventAtTimeInternal(TimeFrameIndex time);
 
     /**
      * @brief Lazy range of clock-tick intervals for CONTAINED or OVERLAPPING queries.

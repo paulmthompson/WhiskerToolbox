@@ -176,8 +176,12 @@ TEST_CASE("GatherResult - prepared windows use companion alignment events",
     auto result = gather(spikes, windows, alignment_events);
 
     REQUIRE(result.size() == 3);
-    REQUIRE(result.windows() == windows);
-    REQUIRE(result.alignmentPoints() == alignment_events);
+    REQUIRE(result.windows() != nullptr);
+    CHECK(result.windows()->isView());
+    CHECK(result.windows()->size() == windows->size());
+    REQUIRE(result.alignmentPoints() != nullptr);
+    CHECK(result.alignmentPoints()->isView());
+    CHECK(result.alignmentPoints()->size() == alignment_events->size());
 
     CHECK(result.intervalAt(0) == TimeFrameInterval{TimeFrameIndex(0), TimeFrameIndex(20)});
     CHECK(result.intervalAt(1) == TimeFrameInterval{TimeFrameIndex(5), TimeFrameIndex(25)});
@@ -199,8 +203,8 @@ TEST_CASE("GatherResult - prepared metadata survives reorder and materialize",
     auto reordered = gathered.reorder({2, 0, 1});
 
     REQUIRE(reordered.size() == gathered.size());
-    CHECK(reordered.windows() == windows);
-    CHECK(reordered.alignmentPoints() == alignment_events);
+    CHECK(reordered.windows() == gathered.windows());
+    CHECK(reordered.alignmentPoints() == gathered.alignmentPoints());
     CHECK(reordered.originalIndex(0) == 2);
     CHECK(reordered.originalIndex(1) == 0);
     CHECK(reordered.originalIndex(2) == 1);
@@ -213,8 +217,8 @@ TEST_CASE("GatherResult - prepared metadata survives reorder and materialize",
 
     auto materialized = reordered.materialize();
     REQUIRE(materialized.size() == reordered.size());
-    CHECK(materialized.windows() == windows);
-    CHECK(materialized.alignmentPoints() == alignment_events);
+    CHECK(materialized.windows() == reordered.windows());
+    CHECK(materialized.alignmentPoints() == reordered.alignmentPoints());
     CHECK(materialized.originalIndex(0) == 2);
     CHECK(materialized.intervalAtReordered(0) == gathered.intervalAt(2));
     CHECK(materialized.alignmentTimeAt(0) == ClockTicks(20));

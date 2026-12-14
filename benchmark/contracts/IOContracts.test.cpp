@@ -20,6 +20,8 @@
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "IO/formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp"
+#include "IO/formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp"
+#include "IO/formats/Binary/digitaltimeseries/Digital_Interval_Series_Binary.hpp"
 #include "IO/formats/CSV/CSVLoader.hpp"
 #include "IO/formats/CSV/analogtimeseries/Analog_Time_Series_CSV.hpp"
 #include "IO/formats/CSV/digitaltimeseries/Digital_Event_Series_CSV.hpp"
@@ -129,8 +131,7 @@ TEST_CASE("IO Binary AnalogTimeSeries::load allocates O(N) bytes",
 // =============================================================================
 
 // @covers IO::CSV::AnalogTimeSeries::save
-// @covers IO::CSV::AnalogTimeSeries::load
-TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
+TEST_CASE("IO CSV AnalogTimeSeries::save allocates O(N) bytes",
           "[contracts][IO][CSV]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
@@ -147,12 +148,46 @@ TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
 
     auto const ats_small = make_analog(500);
     auto const ats_large = make_analog(5000);
-    auto const path_small = tmp.file("analog_500.csv");
-    auto const path_large = tmp.file("analog_5000.csv");
+    auto const path_small = tmp.file("analog_save_500.csv");
+    auto const path_large = tmp.file("analog_save_5000.csv");
 
     CSVAnalogSaveFormat const save_fmt{};
     auto const save_small = measureAllocations([&] { return save(path_small, &ats_small, save_fmt); });
     auto const save_large = measureAllocations([&] { return save(path_large, &ats_large, save_fmt); });
+
+    double const save_ratio =
+            static_cast<double>(save_large.bytes_allocated) / static_cast<double>(save_small.bytes_allocated);
+
+    INFO("save: small=" << save_small.bytes_allocated << ", large=" << save_large.bytes_allocated
+                        << ", ratio=" << save_ratio);
+
+    CHECK(save_ratio <= pc::IO_CSV_AnalogTimeSeries_save::max_bytes_ratio);
+}
+
+// @covers IO::CSV::AnalogTimeSeries::load
+TEST_CASE("IO CSV AnalogTimeSeries::load allocates O(N) bytes",
+          "[contracts][IO][CSV]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    auto make_analog = [](std::size_t n) {
+        std::vector<float> values(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            values[i] = static_cast<float>(i) * 0.25f;
+        }
+        return AnalogTimeSeries(std::move(values), n);
+    };
+
+    auto const ats_small = make_analog(500);
+    auto const ats_large = make_analog(5000);
+    auto const path_small = tmp.file("analog_load_500.csv");
+    auto const path_large = tmp.file("analog_load_5000.csv");
+
+    CSVAnalogSaveFormat const save_fmt{};
+    REQUIRE(save(path_small, &ats_small, save_fmt));
+    REQUIRE(save(path_large, &ats_large, save_fmt));
 
     CSVAnalogLoadFormat load_fmt{};
     load_fmt.has_header = true;
@@ -160,20 +195,15 @@ TEST_CASE("IO CSV AnalogTimeSeries save and load allocate O(N) bytes",
     auto const load_small = measureAllocations([&] { return load(path_small, load_fmt); });
     auto const load_large = measureAllocations([&] { return load(path_large, load_fmt); });
 
-    double const save_ratio =
-            static_cast<double>(save_large.bytes_allocated) / static_cast<double>(save_small.bytes_allocated);
     double const load_ratio =
             static_cast<double>(load_large.bytes_allocated) / static_cast<double>(load_small.bytes_allocated);
 
-    INFO("save: small=" << save_small.bytes_allocated << ", large=" << save_large.bytes_allocated
-                        << ", ratio=" << save_ratio);
     INFO("load: small=" << load_small.bytes_allocated << ", large=" << load_large.bytes_allocated
                         << ", ratio=" << load_ratio
                         << ", large_allocs=" << load_large.alloc_count
                         << " (" << (static_cast<double>(load_large.alloc_count) / 5000.0) << " allocs/row, "
                         << (static_cast<double>(load_large.bytes_allocated) / 5000.0) << " bytes/row)");
 
-    CHECK(save_ratio <= pc::IO_CSV_AnalogTimeSeries_save::max_bytes_ratio);
     CHECK(load_ratio <= pc::IO_CSV_AnalogTimeSeries_load::max_bytes_ratio);
     // Tight constant-factor budget sourced directly from @perf_alloc on IO::CSV::AnalogTimeSeries::load:
     CHECK(load_large.alloc_count <= pc::IO_CSV_AnalogTimeSeries_load::max_allocs);
@@ -302,7 +332,7 @@ TEST_CASE("IO CSV MaskData RLE save and load allocate O(N) bytes",
             pts.reserve(20);
             for (uint32_t y = 0; y < 4; ++y) {
                 for (uint32_t x = 10; x < 15; ++x) {
-                    pts.push_back(Point2D<uint32_t>{x, y});
+                    pts.emplace_back(x, y);
                 }
             }
             masks.addAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, Mask2D(std::move(pts)), NotifyObservers::No);
@@ -457,4 +487,159 @@ TEST_CASE("End-to-end CSVLoader::load + DataManager::setData PointData allocatio
 
     // Ceiling sourced directly from @perf_alloc on IO::CSV::PointData::load.
     CHECK(allocs_per_point <= pc::IO_CSV_PointData_load::max_allocs_per_elem);
+}
+
+// =============================================================================
+// 7. CSV DigitalEventSeries & DigitalIntervalSeries Save
+// =============================================================================
+
+// @covers IO::CSV::DigitalEventSeries::save
+TEST_CASE("IO CSV DigitalEventSeries::save allocates O(N) bytes",
+          "[contracts][IO][CSV][DigitalEventSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    auto make_events = [](std::size_t n, EntityRegistry & registry) {
+        DigitalEventSeries events;
+        events.setIdentityContext("bench_events_save", &registry);
+        for (std::size_t i = 0; i < n; ++i) {
+            events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i * 10)});
+        }
+        return events;
+    };
+
+    EntityRegistry reg_s;
+    EntityRegistry reg_l;
+    auto const ev_s = make_events(500, reg_s);
+    auto const ev_l = make_events(5000, reg_l);
+    auto const path_s = tmp.file("events_save_500.csv");
+    auto const path_l = tmp.file("events_save_5000.csv");
+
+    auto const stats_s = measureAllocations([&] { return save(path_s, &ev_s, CSVEventSaveFormat{}); });
+    auto const stats_l = measureAllocations([&] { return save(path_l, &ev_l, CSVEventSaveFormat{}); });
+
+    double const ratio = (stats_s.bytes_allocated > 0)
+                                 ? static_cast<double>(stats_l.bytes_allocated) /
+                                           static_cast<double>(stats_s.bytes_allocated)
+                                 : 0.0;
+    INFO("small=" << stats_s.bytes_allocated << " B (" << stats_s.alloc_count << " allocs), "
+                  << "large=" << stats_l.bytes_allocated << " B (" << stats_l.alloc_count << " allocs), "
+                  << "ratio=" << ratio);
+    CHECK(ratio <= pc::IO_CSV_DigitalEventSeries_save::max_bytes_ratio);
+}
+
+// @covers IO::CSV::DigitalIntervalSeries::save
+TEST_CASE("IO CSV DigitalIntervalSeries::save allocates O(N) bytes",
+          "[contracts][IO][CSV][DigitalIntervalSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    auto make_intervals = [](std::size_t n, EntityRegistry & registry) {
+        std::vector<TimeFrameInterval> ivs;
+        ivs.reserve(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            auto const start = static_cast<std::int64_t>(i * 20);
+            ivs.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + 10});
+        }
+        DigitalIntervalSeries series(ivs);
+        series.setIdentityContext("bench_intervals_save", &registry);
+        return series;
+    };
+
+    EntityRegistry reg_s;
+    EntityRegistry reg_l;
+    auto const iv_s = make_intervals(500, reg_s);
+    auto const iv_l = make_intervals(5000, reg_l);
+    auto const path_s = tmp.file("intervals_save_500.csv");
+    auto const path_l = tmp.file("intervals_save_5000.csv");
+
+    auto const stats_s = measureAllocations([&] { return save(path_s, &iv_s, CSVIntervalSaveFormat{}); });
+    auto const stats_l = measureAllocations([&] { return save(path_l, &iv_l, CSVIntervalSaveFormat{}); });
+
+    double const ratio = (stats_s.bytes_allocated > 0)
+                                 ? static_cast<double>(stats_l.bytes_allocated) /
+                                           static_cast<double>(stats_s.bytes_allocated)
+                                 : 0.0;
+    INFO("small=" << stats_s.bytes_allocated << " B (" << stats_s.alloc_count << " allocs), "
+                  << "large=" << stats_l.bytes_allocated << " B (" << stats_l.alloc_count << " allocs), "
+                  << "ratio=" << ratio);
+    CHECK(ratio <= pc::IO_CSV_DigitalIntervalSeries_save::max_bytes_ratio);
+}
+
+// =============================================================================
+// 8. Binary DigitalEventSeries & DigitalIntervalSeries Load
+// =============================================================================
+
+// @covers IO::Binary::DigitalEventSeries::load
+TEST_CASE("IO Binary DigitalEventSeries::load allocates O(N) bytes",
+          "[contracts][IO][Binary][DigitalEventSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    auto write_packed_binary = [](std::string const & path, std::size_t n_samples) {
+        std::vector<std::uint16_t> words(n_samples, 0);
+        for (std::size_t i = 0; i < n_samples; ++i) {
+            words[i] = static_cast<std::uint16_t>((i / 2) % 2);
+        }
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<char const *>(words.data()),
+                  static_cast<std::streamsize>(words.size() * sizeof(std::uint16_t)));
+    };
+
+    auto const path_s = tmp.file("events_2000.bin");
+    auto const path_l = tmp.file("events_20000.bin");
+    write_packed_binary(path_s, 2000);
+    write_packed_binary(path_l, 20000);
+
+    BinaryDigitalLoadFormat fmt{};
+    auto const stats_s = measureAllocations([&] { return loadIntoDigitalEventSeries(path_s, fmt); });
+    auto const stats_l = measureAllocations([&] { return loadIntoDigitalEventSeries(path_l, fmt); });
+
+    double const ratio =
+            static_cast<double>(stats_l.bytes_allocated) / static_cast<double>(stats_s.bytes_allocated);
+    INFO("small=" << stats_s.bytes_allocated << " B (" << stats_s.alloc_count << " allocs), "
+                  << "large=" << stats_l.bytes_allocated << " B (" << stats_l.alloc_count << " allocs), "
+                  << "ratio=" << ratio);
+    CHECK(ratio <= pc::IO_Binary_DigitalEventSeries_load::max_bytes_ratio);
+}
+
+// @covers IO::Binary::DigitalIntervalSeries::load
+TEST_CASE("IO Binary DigitalIntervalSeries::load allocates O(N) bytes",
+          "[contracts][IO][Binary][DigitalIntervalSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    ScopedTempDir const tmp;
+    auto write_packed_binary = [](std::string const & path, std::size_t n_samples) {
+        std::vector<std::uint16_t> words(n_samples, 0);
+        for (std::size_t i = 0; i < n_samples; ++i) {
+            words[i] = static_cast<std::uint16_t>((i / 2) % 2);
+        }
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<char const *>(words.data()),
+                  static_cast<std::streamsize>(words.size() * sizeof(std::uint16_t)));
+    };
+
+    auto const path_s = tmp.file("intervals_2000.bin");
+    auto const path_l = tmp.file("intervals_20000.bin");
+    write_packed_binary(path_s, 2000);
+    write_packed_binary(path_l, 20000);
+
+    BinaryDigitalLoadFormat fmt{};
+    auto const stats_s = measureAllocations([&] { return loadIntoDigitalIntervalSeries(path_s, fmt); });
+    auto const stats_l = measureAllocations([&] { return loadIntoDigitalIntervalSeries(path_l, fmt); });
+
+    double const ratio =
+            static_cast<double>(stats_l.bytes_allocated) / static_cast<double>(stats_s.bytes_allocated);
+    INFO("small=" << stats_s.bytes_allocated << " B (" << stats_s.alloc_count << " allocs), "
+                  << "large=" << stats_l.bytes_allocated << " B (" << stats_l.alloc_count << " allocs), "
+                  << "ratio=" << ratio);
+    CHECK(ratio <= pc::IO_Binary_DigitalIntervalSeries_load::max_bytes_ratio);
 }

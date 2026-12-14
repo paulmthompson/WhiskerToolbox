@@ -6,9 +6,12 @@
 #include "VectorAnalogDataStorage.hpp"
 #include "ViewAnalogDataStorage.hpp"
 
+#include <cassert>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -19,8 +22,13 @@
  * while enabling compile-time optimizations through template instantiation.
  *
  * Uses shared_ptr internally to enable zero-copy view creation via aliasing constructor.
- * When creating a view from a VectorAnalogDataStorage, the view can share ownership
- * of the source data without copying.
+ * When creating a view from a contiguous backend, the view shares ownership of the
+ * backing storage without copying.
+ *
+ * @note AnalogDataStorageWrapper is currently read-only after construction (AnalogTimeSeries
+ *       exposes no public data mutators). If any future in-place mutator is added to this
+ *       wrapper, it MUST detach `_impl` via Copy-on-Write whenever `_impl.use_count() > 1`
+ *       so live ViewAnalogDataStorage snapshots cannot be mutated or invalidated.
  */
 class AnalogDataStorageWrapper {
 public:
@@ -77,16 +85,57 @@ public:
     }
 
     /**
+     * @brief Try to create a zero-copy view over a contiguous slice [start_index, end_index).
+     *
+     * Supports any contiguous storage backend (VectorAnalogDataStorage,
+     * TensorColumnAnalogStorage, contiguous MemoryMappedAnalogDataStorage, or an
+     * existing ViewAnalogDataStorage). When slicing an existing ViewAnalogDataStorage,
+     * the new view flattens directly to the root backing owner with the cumulative
+     * pointer offset, avoiding view-chain nesting and preserving exact element offsets.
+     *
+     * @param start_index Starting element index relative to this storage (inclusive).
+     * @param end_index Ending element index relative to this storage (exclusive).
+     * @return ViewAnalogDataStorage if this storage is contiguous, std::nullopt otherwise.
+     */
+    [[nodiscard]] std::optional<ViewAnalogDataStorage> tryCreateContiguousView(
+            std::size_t start_index,
+            std::size_t end_index) const {
+        if (!isContiguous()) {
+            return std::nullopt;
+        }
+        auto const span = getSpan();
+        assert(span.size() == size() &&
+               "AnalogDataStorageWrapper: contiguous storage must return a full-length span");
+        if (span.size() != size()) {
+            return std::nullopt;
+        }
+        if (start_index > end_index || end_index > span.size()) {
+            throw std::out_of_range("AnalogDataStorageWrapper::tryCreateContiguousView: invalid range");
+        }
+        if (start_index == end_index) {
+            return ViewAnalogDataStorage{std::shared_ptr<void const>{}, nullptr, 0};
+        }
+        std::shared_ptr<void const> owner;
+        if (auto const * view_model = dynamic_cast<StorageModel<ViewAnalogDataStorage> const *>(_impl.get())) {
+            owner = view_model->_storage.owner();
+        } else {
+            owner = _impl;
+        }
+        return ViewAnalogDataStorage{std::move(owner), span.data() + start_index, end_index - start_index};
+    }
+
+    /**
      * @brief Get shared pointer to vector storage for creating views.
      *
      * If this wrapper contains vector storage, uses aliasing constructor to share
-     * ownership. If this wrapper contains a view, returns the view's existing source.
-     * Returns nullptr for other storage types (mmap, lazy).
+     * ownership. If this wrapper contains a view backed by vector storage, returns
+     * the view's existing vector source. Returns nullptr for other storage types
+     * (mmap, lazy, tensor column).
      *
      * @return shared_ptr to VectorAnalogDataStorage, or nullptr if not available.
      */
     [[nodiscard]] std::shared_ptr<VectorAnalogDataStorage const> getSharedVectorStorage() const {
-        // Check if we have view storage - return its existing source
+        // Check if we have view storage - return its existing vector source (if any)
         if (auto const * view_model = dynamic_cast<StorageModel<ViewAnalogDataStorage> const *>(_impl.get())) {
             return view_model->_storage.source();
         }
@@ -97,7 +146,7 @@ public:
             return std::shared_ptr<VectorAnalogDataStorage const>(vector_model, &vector_model->_storage);
         }
 
-        // Other storage types (mmap, lazy) - no shared vector storage available
+        // Other storage types (mmap, lazy, custom) - no shared vector storage available
         return nullptr;
     }
 
@@ -157,4 +206,3 @@ private:
 };
 
 #endif// ANALOG_DATA_STORAGE_HPP
-

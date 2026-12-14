@@ -8,39 +8,54 @@
 #include "OwningDigitalEventStorage.hpp"
 
 #include <algorithm>
+#include <cassert>
+#include <cstddef>
 #include <numeric>
 
 ViewDigitalEventStorage::ViewDigitalEventStorage(std::shared_ptr<OwningDigitalEventStorage const> source)
     : _source(std::move(source)) {}
 
 void ViewDigitalEventStorage::setIndices(std::vector<size_t> indices) {
+    _is_contiguous_range = false;
+    _range_start = 0;
+    _range_end = 0;
     _indices = std::move(indices);
+    _indices_materialized = true;
     _local_indices_dirty = true;
-    _known_contiguous = false;
+}
+
+void ViewDigitalEventStorage::setContiguousRange(size_t start_index, size_t end_index) {
+    assert(start_index <= end_index && end_index <= _source->size() &&
+           "ViewDigitalEventStorage::setContiguousRange: invalid range");
+    _is_contiguous_range = true;
+    _range_start = start_index;
+    _range_end = end_index;
+    _indices.clear();
+    _indices_materialized = false;
+    _local_indices_dirty = true;
 }
 
 void ViewDigitalEventStorage::setAllIndices() {
-    _indices.resize(_source->size());
-    std::iota(_indices.begin(), _indices.end(), 0);
-    _local_indices_dirty = true;
-    _known_contiguous = true;
+    setContiguousRange(0, _source->size());
 }
 
 void ViewDigitalEventStorage::filterByTimeRange(TimeFrameIndex start, TimeFrameIndex end) {
-    auto [src_start, src_end] = _source->getTimeRange(start, end);
-
-    _indices.clear();
-    _indices.reserve(src_end - src_start);
-
-    for (size_t i = src_start; i < src_end; ++i) {
-        _indices.push_back(i);
+    if (start > end) {
+        setContiguousRange(0, 0);
+        return;
     }
-
-    _local_indices_dirty = true;
-    _known_contiguous = true;// Sequential fill from binary search bounds is always contiguous
+    auto const [src_start, src_end] = _source->getTimeRange(start, end);
+    if (src_start >= src_end) {
+        setContiguousRange(0, 0);
+        return;
+    }
+    setContiguousRange(src_start, src_end);
 }
 
 void ViewDigitalEventStorage::filterByEntityIds(std::unordered_set<EntityId> const & ids) {
+    _is_contiguous_range = false;
+    _range_start = 0;
+    _range_end = 0;
     _indices.clear();
 
     for (size_t i = 0; i < _source->size(); ++i) {
@@ -49,23 +64,45 @@ void ViewDigitalEventStorage::filterByEntityIds(std::unordered_set<EntityId> con
         }
     }
 
+    _indices_materialized = true;
     _local_indices_dirty = true;
-    _known_contiguous = false;
 }
 
 std::shared_ptr<OwningDigitalEventStorage const> ViewDigitalEventStorage::source() const {
     return _source;
 }
 
+std::vector<size_t> const & ViewDigitalEventStorage::indices() const {
+    if (_is_contiguous_range && !_indices_materialized) {
+        _indices.resize(_range_end - _range_start);
+        std::ranges::iota(_indices, _range_start);
+        _indices_materialized = true;
+    }
+    return _indices;
+}
+
 TimeFrameIndex ViewDigitalEventStorage::getEventImpl(size_t idx) const {
-    return _source->getEvent(_indices[idx]);
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
+    return _source->getEvent(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
 EntityId ViewDigitalEventStorage::getEntityIdImpl(size_t idx) const {
-    return _source->getEntityId(_indices[idx]);
+    assert(!_is_contiguous_range || (_range_start <= _range_end && _range_end <= _source->size()));
+    return _source->getEntityId(_is_contiguous_range ? (_range_start + idx) : _indices[idx]);
 }
 
 std::optional<size_t> ViewDigitalEventStorage::findByTimeImpl(TimeFrameIndex time) const {
+    if (_is_contiguous_range) {
+        auto const & events = _source->events();
+        auto const first = events.begin() + static_cast<std::ptrdiff_t>(_range_start);
+        auto const last = events.begin() + static_cast<std::ptrdiff_t>(_range_end);
+        auto const it = std::lower_bound(first, last, time);
+        if (it != last && *it == time) {
+            return static_cast<size_t>(std::distance(first, it));
+        }
+        return std::nullopt;
+    }
+
     auto it = std::ranges::lower_bound(_indices, time, {}, [this](size_t idx) { return _source->getEvent(idx); });
 
     if (it != _indices.end() && _source->getEvent(*it) == time) {
@@ -75,6 +112,14 @@ std::optional<size_t> ViewDigitalEventStorage::findByTimeImpl(TimeFrameIndex tim
 }
 
 std::optional<size_t> ViewDigitalEventStorage::findByEntityIdImpl(EntityId id) const {
+    if (_is_contiguous_range) {
+        auto const src_idx = _source->findByEntityId(id);
+        if (src_idx.has_value() && *src_idx >= _range_start && *src_idx < _range_end) {
+            return *src_idx - _range_start;
+        }
+        return std::nullopt;
+    }
+
     _ensureLocalIndices();
     auto it = _local_entity_id_to_index.find(id);
     return it != _local_entity_id_to_index.end() ? std::optional{it->second} : std::nullopt;
@@ -82,6 +127,19 @@ std::optional<size_t> ViewDigitalEventStorage::findByEntityIdImpl(EntityId id) c
 
 std::pair<size_t, size_t> ViewDigitalEventStorage::getTimeRangeImpl(TimeFrameIndex start,
                                                                     TimeFrameIndex end) const {
+    if (_is_contiguous_range) {
+        if (_range_start == _range_end || start > end) {
+            return {0, 0};
+        }
+        auto const [src_start, src_end] = _source->getTimeRange(start, end);
+        size_t const clamped_start = std::clamp(src_start, _range_start, _range_end);
+        size_t const clamped_end = std::clamp(src_end, _range_start, _range_end);
+        if (clamped_start >= clamped_end) {
+            return {0, 0};
+        }
+        return {clamped_start - _range_start, clamped_end - _range_start};
+    }
+
     auto it_start = std::ranges::lower_bound(_indices, start, {}, [this](size_t idx) {
         return _source->getEvent(idx);
     });
@@ -94,26 +152,34 @@ std::pair<size_t, size_t> ViewDigitalEventStorage::getTimeRangeImpl(TimeFrameInd
 }
 
 DigitalEventStorageCache ViewDigitalEventStorage::tryGetCacheImpl() const {
-    if (_indices.empty()) {
+    if (_is_contiguous_range) {
+        assert(_range_start <= _range_end && _range_end <= _source->size());
+        if (_range_start == _range_end) {
+            return DigitalEventStorageCache{
+                    .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
+                    .events_ptr = nullptr,
+                    .relative_events_ptr = nullptr,
+                    .entity_ids_ptr = nullptr,
+                    .cache_size = 0,
+                    .is_contiguous = true};
+        }
         return DigitalEventStorageCache{
-                DigitalEventTimeDomain::TimeFrameIndex,
-                nullptr,
-                nullptr,
-                nullptr,
-                0,
-                true};
+                .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
+                .events_ptr = _source->events().data() + _range_start,
+                .relative_events_ptr = nullptr,
+                .entity_ids_ptr = _source->entityIds().data() + _range_start,
+                .cache_size = _range_end - _range_start,
+                .is_contiguous = true};
     }
 
-    // Fast path: contiguity is already known from the operation that created the indices
-    if (_known_contiguous) {
-        size_t const start_idx = _indices[0];
+    if (_indices.empty()) {
         return DigitalEventStorageCache{
-                DigitalEventTimeDomain::TimeFrameIndex,
-                _source->events().data() + start_idx,
-                nullptr,
-                _source->entityIds().data() + start_idx,
-                _indices.size(),
-                true};
+                .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
+                .events_ptr = nullptr,
+                .relative_events_ptr = nullptr,
+                .entity_ids_ptr = nullptr,
+                .cache_size = 0,
+                .is_contiguous = true};
     }
 
     // Slow path: verify contiguity for arbitrary index sets
@@ -129,12 +195,12 @@ DigitalEventStorageCache ViewDigitalEventStorage::tryGetCacheImpl() const {
 
     if (is_contiguous) {
         return DigitalEventStorageCache{
-                DigitalEventTimeDomain::TimeFrameIndex,
-                _source->events().data() + start_idx,
-                nullptr,
-                _source->entityIds().data() + start_idx,
-                _indices.size(),
-                true};
+                .time_domain = DigitalEventTimeDomain::TimeFrameIndex,
+                .events_ptr = _source->events().data() + start_idx,
+                .relative_events_ptr = nullptr,
+                .entity_ids_ptr = _source->entityIds().data() + start_idx,
+                .cache_size = _indices.size(),
+                .is_contiguous = true};
     }
 
     return DigitalEventStorageCache{};

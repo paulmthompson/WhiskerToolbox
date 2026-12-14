@@ -16,6 +16,7 @@
 #include "DigitalTimeSeries/storage/DigitalIntervalStorage.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
 #include "DigitalTimeSeries/storage/ViewDigitalIntervalStorage.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "fixtures/UniformIntervalTestTimeFrame.hpp"
 
@@ -1423,5 +1424,69 @@ TEST_CASE("DigitalIntervalSeries TimeFrame conversion in viewInRange()", "[Digit
         CHECK(collected.size() >= 1);
         CHECK(collected[0].start == ClockTicks{20});
         CHECK(collected[0].end == ClockTicks{40});
+    }
+}
+
+TEST_CASE("DigitalIntervalSeries::createView view-of-a-view strictly intersects parent view",
+          "[DigitalIntervalSeries][interface][factory][view]") {
+    EntityRegistry registry;
+    auto source = std::make_shared<DigitalIntervalSeries>();
+    source->setTimeFrame(makeTestTimeFrame(120));
+    source->setIdentityContext("test_intervals_vov", &registry);
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{50}, TimeFrameIndex{60}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{70}, TimeFrameIndex{80}});
+    source->addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{100}});
+    REQUIRE(source->size() == 5);
+
+    SECTION("Time-range view of time-range view cannot widen beyond parent") {
+        auto view1 = DigitalIntervalSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{80});
+        REQUIRE(view1->size() == 3);// [30,40], [50,60], [70,80]
+
+        // Query wider on left [0, 55] -> must intersect with view1 -> [30,40], [50,60]
+        auto view2 = DigitalIntervalSeries::createView(view1, TimeFrameIndex{0}, TimeFrameIndex{55});
+        REQUIRE(view2->isView());
+        REQUIRE(view2->size() == 2);
+        CHECK(view2->view()[0].interval.start == ClockTicks{30});
+        CHECK(view2->view()[1].interval.start == ClockTicks{50});
+    }
+
+    SECTION("ViewDigitalIntervalStorage contiguous range findByEntityId and cache work without sparse indices") {
+        auto owning = std::make_shared<OwningDigitalIntervalStorage>();
+        for (int i = 0; i < 5; ++i) {
+            int const s = (i + 1) * 20 - 10;
+            owning->addInterval(TimeFrameInterval{TimeFrameIndex{s}, TimeFrameIndex{s + 10}},
+                                EntityId{static_cast<uint64_t>(200 + i)});
+        }
+        ViewDigitalIntervalStorage view{owning};
+        view.filterByOverlappingRange(TimeFrameIndex{30}, TimeFrameIndex{55});
+        CHECK(view.isContiguousRange());
+        CHECK(view.size() == 2);
+        CHECK(view.tryGetCache().isValid());
+        CHECK(view.tryGetCache().cache_size == 2);
+        CHECK(view.findByEntityId(EntityId{201}) == std::optional<size_t>{0});
+        CHECK(view.findByEntityId(EntityId{202}) == std::optional<size_t>{1});
+        CHECK_FALSE(view.findByEntityId(EntityId{200}).has_value());
+        CHECK_FALSE(view.findByEntityId(EntityId{203}).has_value());
+    }
+
+    SECTION("Time-range view of EntityId view preserves EntityId filter") {
+        std::unordered_set<EntityId> filter{source->view()[0].entity_id, source->view()[2].entity_id, source->view()[4].entity_id};
+        auto view1 = DigitalIntervalSeries::createView(source, filter);// [10,20], [50,60], [90,100]
+        REQUIRE(view1->size() == 3);
+
+        auto view2 = DigitalIntervalSeries::createView(view1, TimeFrameIndex{0}, TimeFrameIndex{75});
+        REQUIRE(view2->size() == 2);
+        CHECK(view2->view()[0].interval.start == ClockTicks{10});
+        CHECK(view2->view()[1].interval.start == ClockTicks{50});
+    }
+
+    SECTION("EntityId view of time-range view preserves time-range filter") {
+        auto view1 = DigitalIntervalSeries::createView(source, TimeFrameIndex{30}, TimeFrameIndex{80});// [30,40], [50,60], [70,80]
+        std::unordered_set<EntityId> filter{source->view()[0].entity_id, source->view()[2].entity_id, source->view()[4].entity_id};
+        auto view2 = DigitalIntervalSeries::createView(view1, filter);
+        REQUIRE(view2->size() == 1);
+        CHECK(view2->view()[0].interval.start == ClockTicks{50});
     }
 }

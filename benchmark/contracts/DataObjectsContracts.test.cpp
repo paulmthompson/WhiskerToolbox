@@ -14,10 +14,14 @@
 #include "common/AllocationCounter.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "AnalogTimeSeries/storage/RaggedAnalogStorage.hpp"
+#include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalEventStorage.hpp"
 #include "DigitalTimeSeries/storage/OwningDigitalIntervalStorage.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -26,7 +30,9 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "RaggedTimeSeries/RaggedStorage.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -275,7 +281,7 @@ TEST_CASE("AnalogTimeSeries move construction transfers vector without copying s
     float const * const original_data_ptr = samples.data();
 
     wt_benchmark::ScopedAllocationCounter counter;
-    AnalogTimeSeries ats(std::move(samples), kSamples);
+    AnalogTimeSeries const ats(std::move(samples), kSamples);
     auto const stats = counter.stop();
 
     // Pointer identity holds on every platform/sanitizer (including ASan).
@@ -512,23 +518,82 @@ TEST_CASE("LineData bulk move-construction moves Line2D payloads without deep-co
 }
 
 // @covers AnalogTimeSeries::zero_copy_view
-TEST_CASE("AnalogTimeSeries::createView allocates O(1) bytes without copying samples",
+TEST_CASE("AnalogTimeSeries::createView (vector-backed) allocates O(1) bytes without copying samples",
           "[contracts][DataObjects][view]") {
     if constexpr (!kAllocationCountingSupported) {
         SKIP("Allocation hooks disabled under AddressSanitizer");
     }
 
     constexpr std::size_t kSamples = 100'000;// 400 KB of float data
-    std::vector<float> samples(kSamples, 1.0f);
+    std::vector<float> samples(kSamples);
+    for (std::size_t i = 0; i < kSamples; ++i) {
+        samples[i] = static_cast<float>(i);
+    }
     auto source = std::make_shared<AnalogTimeSeries>(std::move(samples), kSamples);
 
+    std::shared_ptr<AnalogTimeSeries> view1;
     auto const stats = measureAllocations([&] {
-        return AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        return view1->getNumSamples();
     });
 
+    REQUIRE(view1->getAnalogTimeSeries()[0] == 10'000.0f);
     INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
                    << " (320 KB+ if slice is copied)");
     CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and preserve exact cumulative offset
+    std::shared_ptr<AnalogTimeSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        return view2->getNumSamples();
+    });
+    REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
+}
+
+// @covers AnalogTimeSeries::zero_copy_view
+TEST_CASE("AnalogTimeSeries::createView (TensorColumnAnalogStorage) allocates O(1) bytes without copying samples",
+          "[contracts][DataObjects][view]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kSamples = 100'000;// 400 KB per column
+    constexpr std::size_t kCols = 4;
+    std::vector<float> flat(kSamples * kCols, 0.0f);
+    for (std::size_t r = 0; r < kSamples; ++r) {
+        flat[r * kCols + 1] = static_cast<float>(r);
+    }
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kSamples);
+    auto tensor = std::make_shared<TensorData const>(
+            TensorData::createTimeSeries2D(flat, kSamples, kCols, time_storage, nullptr));
+
+    auto col_storage = TensorColumnAnalogStorage(tensor, 1);
+    auto source = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(col_storage), time_storage);
+
+    std::shared_ptr<AnalogTimeSeries> view1;
+    auto const stats = measureAllocations([&] {
+        view1 = AnalogTimeSeries::createView(source, TimeFrameIndex{10'000}, TimeFrameIndex{90'000});
+        return view1->getNumSamples();
+    });
+
+    REQUIRE(view1->getAnalogTimeSeries()[0] == 10'000.0f);
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (400 KB+ if TensorColumnAnalogStorage falls back to materialize())");
+    CHECK(stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view on tensor column: must stay O(1) and preserve exact cumulative offset
+    std::shared_ptr<AnalogTimeSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = AnalogTimeSeries::createView(view1, TimeFrameIndex{25'000}, TimeFrameIndex{75'000});
+        return view2->getNumSamples();
+    });
+    REQUIRE(view2->getAnalogTimeSeries()[0] == 25'000.0f);
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::AnalogTimeSeries_zero_copy_view::max_bytes);
 }
 
 // @covers RaggedTimeSeries::bulk_transfer
@@ -571,4 +636,526 @@ TEST_CASE("LineData::moveByEntityIds transfers Line2D payloads without deep-copy
                    << " (400-800 KB+ if Line2D payloads are deep-copied once or twice)");
     // Moving pointers + metadata should stay well under budget (double-copying 400 KB exceeds 800 KB).
     CHECK(stats.bytes_allocated <= kMoveCount * pc::RaggedTimeSeries_bulk_transfer::max_bytes_per_elem);
+}
+
+// @covers RaggedTimeSeries::rebuild_entity_ids
+TEST_CASE("LineData::rebuildAllEntityIds assigns EntityIds in place without deep-copying Line2D payloads",
+          "[contracts][DataObjects][entity]") {
+    // 500 lines * 100 points * 8 bytes = 400 KB of inner Point2D<float> buffers.
+    constexpr std::size_t kLines = 500;
+    constexpr std::size_t kPointsPerLine = 100;
+
+    std::vector<std::pair<TimeFrameIndex, Line2D>> raw_lines;
+    raw_lines.reserve(kLines);
+    for (std::size_t i = 0; i < kLines; ++i) {
+        std::vector<Point2D<float>> pts(kPointsPerLine, Point2D<float>{1.0f, 2.0f});
+        raw_lines.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i)}, Line2D(std::move(pts)));
+    }
+
+    LineData lines(std::move(raw_lines));
+    Line2D const * const data_buf_before = lines.getStorageCache().data_ptr;
+    Point2D<float> const * const first_pt_before = &*(*lines.elements().begin()).second.data.begin();
+
+    EntityRegistry registry;
+    lines.setIdentityContext("bench_rebuild_lines", &registry);
+
+    auto const stats = measureAllocations([&] {
+        lines.rebuildAllEntityIds();
+        return lines.getTotalEntryCount();
+    });
+
+    // Pointer identity guarantees neither _data nor Line2D buffers were reallocated/copied (works even under ASan).
+    CHECK(lines.getStorageCache().data_ptr == data_buf_before);
+    CHECK(&*(*lines.elements().begin()).second.data.begin() == first_pt_before);
+
+    if constexpr (kAllocationCountingSupported) {
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                       << " (400 KB+ extra if Line2D payloads are deep-copied)");
+        CHECK(stats.bytes_allocated <= kLines * pc::RaggedTimeSeries_rebuild_entity_ids::max_bytes_per_elem);
+    }
+}
+
+// @covers DigitalEventSeries::steady_query
+TEST_CASE("DigitalEventSeries::viewInRange steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][DataObjects][DigitalEventSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+    std::vector<int> times(kEntries + 32);
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        times[i] = static_cast<int>(i);
+    }
+    auto tf = std::make_shared<TimeFrame>(std::move(times));
+
+    EntityRegistry registry;
+    DigitalEventSeries events;
+    events.setTimeFrame(tf);
+    events.setIdentityContext("bench_events", &registry);
+    for (std::size_t i = 0; i < kEntries; ++i) {
+        events.addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+    }
+
+    auto const stats = measureAllocations([&] {
+        std::int64_t acc = 0;
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
+            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 10)};
+            for (auto const & ev: events.viewInRange(start, stop, *tf)) {
+                acc += ev.time().getValue();
+            }
+        }
+        return acc;
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+    CHECK(stats.alloc_count <= pc::DigitalEventSeries_steady_query::max_allocs);
+}
+
+// @covers DigitalEventSeries::zero_copy_view
+TEST_CASE("DigitalEventSeries::createView allocates O(1) bytes without copying events",
+          "[contracts][DataObjects][view][DigitalEventSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEvents = 50'000;
+    EntityRegistry registry;
+    auto source = std::make_shared<DigitalEventSeries>();
+    source->setIdentityContext("bench_events_view", &registry);
+    for (std::size_t i = 0; i < kEvents; ++i) {
+        source->addEvent(TimeFrameIndex{static_cast<std::int64_t>(i)});
+    }
+
+    std::shared_ptr<DigitalEventSeries> view1;
+    auto const stats = measureAllocations([&] {
+        view1 = DigitalEventSeries::createView(
+                source,
+                TimeFrameIndex{5'000},
+                TimeFrameIndex{45'000});
+        return view1->size();
+    });
+
+    REQUIRE(view1->size() == 40'001);
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (320 KB+ if events or index vector are copied)");
+    CHECK(stats.bytes_allocated <= pc::DigitalEventSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and intersect with parent view
+    std::shared_ptr<DigitalEventSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = DigitalEventSeries::createView(
+                view1,
+                TimeFrameIndex{0},
+                TimeFrameIndex{25'000});
+        return view2->size();
+    });
+    REQUIRE(view2->size() == 20'001);// [5000, 25000]
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::DigitalEventSeries_zero_copy_view::max_bytes);
+}
+
+// @covers DigitalIntervalSeries::steady_query
+TEST_CASE("DigitalIntervalSeries::viewInRange steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][DataObjects][DigitalIntervalSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+    std::vector<int> times(kEntries * 10 + 32);
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        times[i] = static_cast<int>(i);
+    }
+    auto tf = std::make_shared<TimeFrame>(std::move(times));
+
+    std::vector<TimeFrameInterval> ivs;
+    ivs.reserve(kEntries);
+    for (std::size_t i = 0; i < kEntries; ++i) {
+        auto const start = static_cast<std::int64_t>(i * 10);
+        ivs.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + 5});
+    }
+
+    EntityRegistry registry;
+    DigitalIntervalSeries intervals(ivs);
+    intervals.setTimeFrame(tf);
+    intervals.setIdentityContext("bench_intervals", &registry);
+
+    auto const stats = measureAllocations([&] {
+        std::int64_t acc = 0;
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 10)};
+            auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 10 + 15)};
+            for (auto const & iv: intervals.viewInRange(start, stop, *tf)) {
+                acc += iv.time().getValue();
+            }
+        }
+        return acc;
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+    CHECK(stats.alloc_count <= pc::DigitalIntervalSeries_steady_query::max_allocs);
+}
+
+// @covers DigitalIntervalSeries::zero_copy_view
+TEST_CASE("DigitalIntervalSeries::createView allocates O(1) bytes without copying intervals",
+          "[contracts][DataObjects][view][DigitalIntervalSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kIntervals = 50'000;
+    std::vector<TimeFrameInterval> ivs;
+    ivs.reserve(kIntervals);
+    for (std::size_t i = 0; i < kIntervals; ++i) {
+        auto const start = static_cast<std::int64_t>(i * 10);
+        ivs.emplace_back(TimeFrameIndex{start}, TimeFrameIndex{start + 5});
+    }
+
+    EntityRegistry registry;
+    auto source = std::make_shared<DigitalIntervalSeries>(ivs);
+    source->setIdentityContext("bench_intervals_view", &registry);
+
+    std::shared_ptr<DigitalIntervalSeries> view1;
+    auto const stats = measureAllocations([&] {
+        view1 = DigitalIntervalSeries::createView(
+                source,
+                TimeFrameIndex{50'000},
+                TimeFrameIndex{450'000});
+        return view1->size();
+    });
+
+    REQUIRE(view1->size() == 40'001);
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated
+                   << " (320 KB+ if intervals or index vector are copied)");
+    CHECK(stats.bytes_allocated <= pc::DigitalIntervalSeries_zero_copy_view::max_bytes);
+
+    // View-of-a-view: must stay O(1) and intersect with parent view
+    std::shared_ptr<DigitalIntervalSeries> view2;
+    auto const nested_stats = measureAllocations([&] {
+        view2 = DigitalIntervalSeries::createView(
+                view1,
+                TimeFrameIndex{0},
+                TimeFrameIndex{250'000});
+        return view2->size();
+    });
+    REQUIRE(view2->size() == 20'001);// [50000, 250000]
+    INFO("nested allocs=" << nested_stats.alloc_count << ", bytes=" << nested_stats.bytes_allocated);
+    CHECK(nested_stats.bytes_allocated <= pc::DigitalIntervalSeries_zero_copy_view::max_bytes);
+}
+
+// =============================================================================
+// 8. AnalogTimeSeries & RaggedAnalogTimeSeries / RaggedAnalogStorage Contracts
+// =============================================================================
+
+// @covers RaggedAnalogStorage::steady_query
+TEST_CASE("OwningRaggedAnalogStorage::getValuesAtTime steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][RaggedAnalogStorage]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+    OwningRaggedAnalogStorage storage;
+    for (std::size_t i = 0; i < kEntries; ++i) {
+        auto const t = TimeFrameIndex{static_cast<std::int64_t>(i)};
+        storage.append(t, static_cast<float>(i));
+        storage.append(t, static_cast<float>(i) + 0.5f);
+    }
+
+    auto const stats = measureAllocations([&] {
+        float acc = 0.0f;
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            for (float const v: storage.getValuesAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+                acc += v;
+            }
+        }
+        return acc;
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+    CHECK(stats.alloc_count <= pc::RaggedAnalogStorage_steady_query::max_allocs);
+}
+
+// @covers RaggedAnalogTimeSeries::monotonic_append
+TEST_CASE("RaggedAnalogTimeSeries::appendAtTime monotonic times allocates O(N) bytes",
+          "[contracts][RaggedAnalogTimeSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    // Reuse a pre-allocated batch vector so only RaggedAnalogTimeSeries's own storage growth is measured.
+    std::vector<float> const batch{1.0f, 2.0f};
+    auto run_append = [&](std::size_t n) {
+        RaggedAnalogTimeSeries ragged;
+        for (std::size_t i = 0; i < n; ++i) {
+            ragged.appendAtTime(
+                    TimeFrameIndex{static_cast<std::int64_t>(i)},
+                    batch,
+                    NotifyObservers::No);
+        }
+        return ragged;
+    };
+
+    auto const small = measureAllocations([&] { return run_append(kSmallN); });
+    auto const large = measureAllocations([&] { return run_append(kLargeN); });
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= pc::RaggedAnalogTimeSeries_monotonic_append::max_bytes_ratio);
+}
+
+// @covers RaggedAnalogTimeSeries::steady_query
+TEST_CASE("RaggedAnalogTimeSeries::getDataAtTime steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][RaggedAnalogTimeSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+    RaggedAnalogTimeSeries ragged;
+    std::vector<float> const batch{1.0f, 2.5f};
+    for (std::size_t i = 0; i < kEntries; ++i) {
+        ragged.appendAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)}, batch, NotifyObservers::No);
+    }
+
+    SECTION("getDataAtTime span lookup") {
+        auto const stats = measureAllocations([&] {
+            float acc = 0.0f;
+            for (std::size_t i = 0; i < kEntries; ++i) {
+                for (float const v: ragged.getDataAtTime(TimeFrameIndex{static_cast<std::int64_t>(i)})) {
+                    acc += v;
+                }
+            }
+            return acc;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count <= pc::RaggedAnalogTimeSeries_steady_query::max_allocs);
+    }
+
+    SECTION("elements() flat range traversal") {
+        auto const stats = measureAllocations([&] {
+            float acc = 0.0f;
+            for (auto const [t, v]: ragged.elements()) {
+                (void) t;
+                acc += v;
+            }
+            return acc;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count <= pc::RaggedAnalogTimeSeries_steady_query::max_allocs);
+    }
+}
+
+// @covers AnalogTimeSeries::range_query
+TEST_CASE("AnalogTimeSeries::getDataInTimeFrameIndexRange steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][AnalogTimeSeries]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+
+    SECTION("Dense regular sampling") {
+        std::vector<float> samples(kEntries, 1.25f);
+        AnalogTimeSeries const ats(std::move(samples), kEntries);
+
+        auto const stats = measureAllocations([&] {
+            float acc = 0.0f;
+            for (std::size_t i = 0; i < kEntries; ++i) {
+                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i)};
+                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i + 8)};
+                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                    acc += v;
+                }
+            }
+            return acc;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count <= pc::AnalogTimeSeries_range_query::max_allocs);
+    }
+
+    SECTION("Irregular timestamp vector") {
+        std::vector<float> samples(kEntries, 1.25f);
+        std::vector<TimeFrameIndex> times;
+        times.reserve(kEntries);
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            times.emplace_back(static_cast<std::int64_t>(i * 3 + (i % 2)));
+        }
+        AnalogTimeSeries const ats(std::move(samples), std::move(times));
+
+        auto const stats = measureAllocations([&] {
+            float acc = 0.0f;
+            for (std::size_t i = 0; i < kEntries; ++i) {
+                auto const start = TimeFrameIndex{static_cast<std::int64_t>(i * 3)};
+                auto const stop = TimeFrameIndex{static_cast<std::int64_t>(i * 3 + 12)};
+                for (float const v: ats.getDataInTimeFrameIndexRange(start, stop)) {
+                    acc += v;
+                }
+            }
+            return acc;
+        });
+
+        INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+        CHECK(stats.alloc_count <= pc::AnalogTimeSeries_range_query::max_allocs);
+    }
+}
+
+// =============================================================================
+// 9. TensorData & TimeFrame Contracts
+// =============================================================================
+
+// @covers TensorData::monotonic_append
+TEST_CASE("TensorData::upsertRows batch insert allocates O(N) bytes",
+          "[contracts][TensorData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kCols = 4;
+
+    auto measure_upsert = [](std::size_t n) {
+        std::vector<int> times(n);
+        std::vector<std::pair<int, std::vector<float>>> frame_rows;
+        frame_rows.reserve(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            times[i] = static_cast<int>(i);
+            frame_rows.emplace_back(
+                    static_cast<int>(i),
+                    std::vector<float>{
+                            static_cast<float>(i),
+                            static_cast<float>(i) + 1.0f,
+                            static_cast<float>(i) + 2.0f,
+                            static_cast<float>(i) + 3.0f});
+        }
+        auto tf = std::make_shared<TimeFrame>(times);
+
+        return measureAllocations([&] {
+            TensorData tensor;
+            tensor.upsertRows(frame_rows, tf);
+            return tensor;
+        });
+    };
+
+    auto const small = measure_upsert(kSmallN);
+    auto const large = measure_upsert(kLargeN);
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " (cols=" << kCols << ") -> allocs=" << small.alloc_count
+              << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " (cols=" << kCols << ") -> allocs=" << large.alloc_count
+              << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= pc::TensorData_monotonic_append::max_bytes_ratio);
+}
+
+// @covers TensorData::steady_query
+TEST_CASE("TensorData::getColumn allocates O(N) bytes",
+          "[contracts][TensorData]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kCols = 4;
+
+    auto measure_get_col = [](std::size_t n) {
+        std::vector<float> const flat(n * kCols, 1.25f);
+        auto time_storage = TimeIndexStorageFactory::createDenseFromZero(n);
+        auto const tensor = TensorData::createTimeSeries2D(flat, n, kCols, time_storage, nullptr);
+
+        return measureAllocations([&] { return tensor.getColumn(1); });
+    };
+
+    auto const small = measure_get_col(kSmallN);
+    auto const large = measure_get_col(kLargeN);
+
+    double const bytes_ratio =
+            static_cast<double>(large.bytes_allocated) / static_cast<double>(small.bytes_allocated);
+    INFO("N=" << kSmallN << " -> allocs=" << small.alloc_count << ", bytes=" << small.bytes_allocated);
+    INFO("N=" << kLargeN << " -> allocs=" << large.alloc_count << ", bytes=" << large.bytes_allocated);
+    INFO("bytes_ratio=" << bytes_ratio);
+
+    CHECK(bytes_ratio <= pc::TensorData_steady_query::max_bytes_ratio);
+}
+
+// @covers TensorData::zero_copy_view
+TEST_CASE("TensorColumnAnalogStorage creates zero-copy AnalogTimeSeries view over TensorData column",
+          "[contracts][TensorData][view]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kRows = 100'000;// 400 KB per column, 1.6 MB matrix
+    constexpr std::size_t kCols = 4;
+    std::vector<float> const flat(kRows * kCols, 2.5f);
+    auto time_storage = TimeIndexStorageFactory::createDenseFromZero(kRows);
+    auto tensor = std::make_shared<TensorData const>(
+            TensorData::createTimeSeries2D(flat, kRows, kCols, time_storage, nullptr));
+
+    auto const * arma_storage = tensor->storage().getAsChecked<ArmadilloTensorStorage>(
+            TensorStorageType::Armadillo);
+    REQUIRE(arma_storage != nullptr);
+    float const * const expected_col_ptr = arma_storage->matrix().colptr(2);
+
+    wt_benchmark::ScopedAllocationCounter counter;
+    auto col_storage = TensorColumnAnalogStorage(tensor, 2);
+    auto analog_view = AnalogTimeSeries::createFromStorage(
+            AnalogDataStorageWrapper(col_storage), time_storage);
+    auto const create_stats = counter.stop();
+
+    // Pointer identity guarantees zero-copy directly into the Armadillo column buffer.
+    CHECK(analog_view->getAnalogTimeSeries().data() == expected_col_ptr);
+
+    INFO("create: allocs=" << create_stats.alloc_count << ", bytes=" << create_stats.bytes_allocated
+                           << " (400 KB+ if column is copied)");
+    CHECK(create_stats.bytes_allocated <= pc::TensorData_zero_copy_view::max_bytes);
+
+    auto const read_stats = measureAllocations([&] {
+        float acc = 0.0f;
+        for (float const v: analog_view->getAnalogTimeSeries()) {
+            acc += v;
+        }
+        return acc;
+    });
+
+    INFO("read: allocs=" << read_stats.alloc_count << ", bytes=" << read_stats.bytes_allocated);
+    CHECK(read_stats.alloc_count == 0);
+}
+
+// @covers TimeFrame::steady_query
+TEST_CASE("TimeFrame::getIndexAtTime steady-state queries perform zero heap allocations",
+          "[contracts][zero-alloc][TimeFrame]") {
+    if constexpr (!kAllocationCountingSupported) {
+        SKIP("Allocation hooks disabled under AddressSanitizer");
+    }
+
+    constexpr std::size_t kEntries = 2000;
+    std::vector<int> times(kEntries);
+    for (std::size_t i = 0; i < kEntries; ++i) {
+        times[i] = static_cast<int>(i * 2);
+    }
+    TimeFrame const tf(times);
+
+    auto const stats = measureAllocations([&] {
+        std::int64_t acc = 0;
+        for (std::size_t i = 0; i < kEntries; ++i) {
+            auto const exact = tf.getIndexAtTime(ClockTicks{static_cast<int>(i * 2)});
+            auto const between = tf.getIndexAtTime(ClockTicks{static_cast<int>(i * 2 + 1)});
+            acc += exact.getValue() + between.getValue();
+        }
+        return acc;
+    });
+
+    INFO("allocs=" << stats.alloc_count << ", bytes=" << stats.bytes_allocated);
+    CHECK(stats.alloc_count <= pc::TimeFrame_steady_query::max_allocs);
 }

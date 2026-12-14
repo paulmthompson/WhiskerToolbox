@@ -37,6 +37,7 @@ if(TARGET Catch2::Catch2WithMain AND NOT APPLE AND NOT WIN32)
     add_executable(benchmark_contracts
         common/AllocationHooks.cpp
         contracts/DataObjectsContracts.test.cpp
+        contracts/CowViewContracts.test.cpp
         contracts/IOContracts.test.cpp
         contracts/PlottingContracts.test.cpp
     )
@@ -135,6 +136,40 @@ if(Python3_Interpreter_FOUND)
                 --scaling-json ${CMAKE_BINARY_DIR}/benchmark/scaling_results.json
             DEPENDS benchmark_contracts
             COMMENT "Generating live DataObjects & IO performance contract scorecard..."
+            USES_TERMINAL
+        )
+    endif()
+endif()
+
+# ============================================================================
+# Layer 3: Deterministic Callgrind Instruction & Call-Count Benchmarks (Linux)
+# ============================================================================
+
+if(UNIX AND NOT APPLE)
+    add_executable(benchmark_callgrind
+        callgrind/RaggedCallgrind.cpp
+    )
+
+    target_link_libraries(benchmark_callgrind PRIVATE
+        LineData
+        RaggedTimeSeries
+        TimeFrame
+        Entity
+        NEURALYZER_GEOMETRY
+    )
+
+    # Keep line/symbol info for callgrind_annotate even in Release (-O3) builds
+    target_compile_options(benchmark_callgrind PRIVATE -g1)
+
+    find_program(VALGRIND_EXECUTABLE valgrind)
+    if(VALGRIND_EXECUTABLE AND Python3_Interpreter_FOUND)
+        add_custom_target(run_callgrind_benchmarks
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/run_callgrind.py
+                $<TARGET_FILE:benchmark_callgrind>
+                --save ${CMAKE_BINARY_DIR}/benchmark/callgrind_results.json
+            DEPENDS benchmark_callgrind
+            COMMENT "Running Valgrind Callgrind instruction and call-count benchmarks..."
             USES_TERMINAL
         )
     endif()

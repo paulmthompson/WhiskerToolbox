@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -28,22 +29,64 @@ sys.path.insert(0, str(SCRIPT_DIR))
 import check_complexity  # noqa: E402
 import perf_contracts  # noqa: E402
 
-DEFAULT_CONTRACTS_XML = REPO_ROOT / "out/build/Clang/Release/benchmark/contracts_results.xml"
-DEFAULT_SCALING_JSON = REPO_ROOT / "out/build/Clang/Release/benchmark/scaling_results.json"
+
+def _default_artifact(filename: str) -> pathlib.Path:
+    """Pick the most recently updated benchmark output across common build dirs."""
+    candidates = [
+        REPO_ROOT / "out/build/Clang/TimeTrace/benchmark" / filename,
+        REPO_ROOT / "out/build/Clang/Release/benchmark" / filename,
+        REPO_ROOT / "out/build/GCC/Release/benchmark" / filename,
+    ]
+    existing = [p for p in candidates if p.exists()]
+    if existing:
+        return max(existing, key=lambda p: p.stat().st_mtime)
+    return candidates[0]
 
 
-def load_contract_results(xml_path: pathlib.Path | None) -> dict[str, bool]:
-    """Return map of Catch2 TEST_CASE name -> passed (True/False)."""
+DEFAULT_CONTRACTS_XML = _default_artifact("contracts_results.xml")
+DEFAULT_SCALING_JSON = _default_artifact("scaling_results.json")
+
+_HEX_PAREN_RE = re.compile(r"\s*\(0x[0-9a-fA-F]+\)")
+
+
+def _clean_expr(text: str) -> str:
+    return _HEX_PAREN_RE.sub("", " ".join(text.split()))
+
+
+def load_contract_results(
+    xml_path: pathlib.Path | None,
+) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Return (status_map, failure_details_map) keyed by Catch2 TEST_CASE name.
+
+    status_map values are 'PASS' | 'FAIL' | 'SKIP'.
+    failure_details_map lists human-readable failed assertion summaries.
+    """
     if not xml_path or not xml_path.exists():
-        return {}
+        return {}, {}
     tree = ET.parse(xml_path)
-    results: dict[str, bool] = {}
+    results: dict[str, str] = {}
+    details: dict[str, list[str]] = {}
     for tc in tree.findall(".//TestCase"):
         name = tc.attrib.get("name", "")
         overall = tc.find("OverallResult")
         if name and overall is not None:
-            results[name] = overall.attrib.get("success", "false").lower() == "true"
-    return results
+            if overall.attrib.get("success", "false").lower() != "true":
+                results[name] = "FAIL"
+                failures: list[str] = []
+                for expr in tc.findall(".//Expression"):
+                    if expr.attrib.get("success", "true").lower() == "false":
+                        orig = expr.findtext("Original", default="").strip()
+                        exp = expr.findtext("Expanded", default="").strip()
+                        if exp and orig:
+                            failures.append(f"{_clean_expr(exp)}  [{_clean_expr(orig)}]")
+                        elif exp or orig:
+                            failures.append(_clean_expr(exp or orig))
+                details[name] = failures
+            elif int(overall.attrib.get("skips", "0")) > 0:
+                results[name] = "SKIP"
+            else:
+                results[name] = "PASS"
+    return results, details
 
 
 def load_scaling_results(
@@ -69,7 +112,7 @@ def load_scaling_results(
 def format_alloc_status(
     rc: perf_contracts.RoleContract,
     info: perf_contracts.CoverageInfo | None,
-    contract_results: dict[str, bool],
+    contract_results: dict[str, str],
 ) -> str:
     if not rc.alloc_fields:
         return "—"
@@ -80,10 +123,15 @@ def format_alloc_status(
     statuses = [contract_results[t] for t in info.contract_tests if t in contract_results]
     if not statuses:
         return f"covered ({len(info.contract_tests)})"
-    if all(statuses):
-        return "PASS"
-    failed = sum(1 for s in statuses if not s)
-    return f"FAIL ({failed}/{len(statuses)})"
+    failed = sum(1 for s in statuses if s == "FAIL")
+    if failed:
+        return f"FAIL ({failed}/{len(statuses)})"
+    skipped = sum(1 for s in statuses if s == "SKIP")
+    if skipped == len(statuses):
+        return "SKIP (ASan)"
+    if skipped:
+        return f"PARTIAL ({len(statuses) - skipped}/{len(statuses)} ran)"
+    return "PASS"
 
 
 def format_scaling_status(
@@ -138,7 +186,7 @@ def main() -> int:
     roles = perf_contracts.scan_headers()
     cov, _ = perf_contracts.scan_benchmarks()
     ceilings = check_complexity.build_ceiling_table()
-    contract_results = load_contract_results(args.contracts_xml)
+    contract_results, failure_details = load_contract_results(args.contracts_xml)
     scaling_results = load_scaling_results(args.scaling_json, ceilings)
 
     do_rows: list[list[str]] = []
@@ -184,6 +232,56 @@ def main() -> int:
     print(f"Coverage: {covered}/{total} tagged @perf_role APIs covered ({total - covered} untested).")
     if not contract_results:
         print("Tip: run target `benchmark_report` (or pass --contracts-xml) to show live Alloc PASS/FAIL.")
+
+    # Print actionable punch-list of failing allocation & time-scaling contracts.
+    failing_allocs: list[tuple[str, str, list[str]]] = []
+    seen_tests: set[str] = set()
+    for rid in sorted(roles):
+        info = cov.get(rid)
+        if not info:
+            continue
+        for tc_name in info.contract_tests:
+            if contract_results.get(tc_name) == "FAIL" and tc_name not in seen_tests:
+                seen_tests.add(tc_name)
+                failing_allocs.append((rid, tc_name, failure_details.get(tc_name, [])))
+    # Also surface any failing Catch2 contract test not linked to a @perf_role.
+    for tc_name, status in contract_results.items():
+        if status == "FAIL" and tc_name not in seen_tests:
+            seen_tests.add(tc_name)
+            failing_allocs.append(("(untagged)", tc_name, failure_details.get(tc_name, [])))
+
+    if failing_allocs:
+        print()
+        print(f"=== Failing Allocation Contracts ({len(failing_allocs)}) ===")
+        for rid, tc_name, exprs in failing_allocs:
+            print(f"- {rid} | {tc_name}")
+            for expr in exprs:
+                print(f"    {expr}")
+
+    failing_scaling: list[tuple[str, str, str, str]] = []
+    seen_bms: set[str] = set()
+    for rid in sorted(roles):
+        info = cov.get(rid)
+        if not info:
+            continue
+        for bm_name in info.scaling_bms:
+            res = scaling_results.get(bm_name)
+            if res and not res[1] and bm_name not in seen_bms:
+                seen_bms.add(bm_name)
+                allowed, _ = ceilings.get(bm_name, (check_complexity.DEFAULT_MAX_BIG_O, "default"))
+                failing_scaling.append((rid, bm_name, res[0], allowed))
+    for bm_name, (fitted, ok) in sorted(scaling_results.items()):
+        if not ok and bm_name not in seen_bms:
+            seen_bms.add(bm_name)
+            allowed, _ = ceilings.get(bm_name, (check_complexity.DEFAULT_MAX_BIG_O, "default"))
+            failing_scaling.append(("(untagged)", bm_name, fitted, allowed))
+
+    if failing_scaling:
+        print()
+        print(f"=== Failing Time Scaling Contracts ({len(failing_scaling)}) ===")
+        for rid, bm_name, fitted, allowed in failing_scaling:
+            print(f"- {rid} | {bm_name}: fitted {fitted} (allowed <= {allowed})")
+
     return 0
 
 

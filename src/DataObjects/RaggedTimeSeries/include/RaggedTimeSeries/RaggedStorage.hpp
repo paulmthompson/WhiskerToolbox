@@ -32,6 +32,11 @@ enum class RaggedStorageType {
     Lazy   ///< Lazy-evaluated transform (future support)
 };
 
+/**
+ * @brief Sorted flat time-range entry mapping a TimeFrameIndex to its [start, end) slice.
+ */
+using RaggedTimeRangeEntry = std::pair<TimeFrameIndex, std::pair<size_t, size_t>>;
+
 // =============================================================================
 // Cache Optimization Structure
 // =============================================================================
@@ -275,6 +280,7 @@ public:
         _times.reserve(capacity);
         _data.reserve(capacity);
         _entity_ids.reserve(capacity);
+        _time_ranges.reserve(capacity);
     }
 
     /**
@@ -297,6 +303,9 @@ public:
      * consider collecting indices and using removeByIndices().
      */
     bool removeByEntityId(EntityId entity_id) {
+        if (entity_id == EntityId(0)) {
+            return false;
+        }
         auto it = _entity_to_index.find(entity_id);
         if (it == _entity_to_index.end()) {
             return false;
@@ -365,8 +374,8 @@ public:
      * @note More efficient than calling removeByEntityId multiple times
      */
     size_t removeAtTime(TimeFrameIndex time) {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
             return 0;
         }
 
@@ -399,6 +408,9 @@ public:
     [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const { return _entity_ids[idx]; }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _entity_to_index.find(id);
         if (it == _entity_to_index.end()) {
             return std::nullopt;
@@ -408,8 +420,8 @@ public:
     }
 
     [[nodiscard]] std::pair<size_t, size_t> getTimeRangeImpl(TimeFrameIndex time) const {
-        auto it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
             return {0, 0};
         }
         _assertValidRange(time, it->second);
@@ -455,9 +467,49 @@ public:
     [[nodiscard]] TData & getMutableData(size_t idx) { return _data[idx]; }
 
     /**
-     * @brief Get the time ranges map for iteration
+     * @brief Replace all EntityIds in place and rebuild only the EntityId lookup index.
+     *
+     * Leaves _times, _data, and _time_ranges completely untouched (zero payload copies,
+     * zero _time_ranges rebuild). Relies on the OwningRaggedStorage invariant that each
+     * distinct TimeFrameIndex occupies a single contiguous block in _times.
+     *
+     * @tparam IdGenerator Callable taking (size_t index, TimeFrameIndex time, int local_index) -> EntityId
+     * @param gen Generator invoked once per entry in storage order
      */
-    [[nodiscard]] std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const {
+    template<typename IdGenerator>
+    void rebuildEntityIdsInPlace(IdGenerator && gen) {
+        assert(_times.size() == _entity_ids.size());
+        _entity_to_index.clear();
+        _entity_to_index.reserve(_entity_ids.size());
+
+        int local_index = 0;
+        for (size_t i = 0; i < _times.size(); ++i) {
+            TimeFrameIndex const time = _times[i];
+            if (i > 0 && time == _times[i - 1]) {
+                ++local_index;
+            } else {
+                local_index = 0;
+            }
+            EntityId const eid = gen(i, time, local_index);
+            _entity_ids[i] = eid;
+            if (eid != EntityId(0)) {
+                _entity_to_index[eid] = i;
+            }
+        }
+    }
+
+    /**
+     * @brief Reset all EntityIds to EntityId(0) in place without copying data or rebuilding _time_ranges.
+     */
+    void clearEntityIdsInPlace() {
+        std::fill(_entity_ids.begin(), _entity_ids.end(), EntityId(0));
+        _entity_to_index.clear();
+    }
+
+    /**
+     * @brief Get the sorted flat time ranges span for iteration
+     */
+    [[nodiscard]] std::span<RaggedTimeRangeEntry const> timeRanges() const {
         return _time_ranges;
     }
 
@@ -470,65 +522,109 @@ private:
         assert(_times[range.second - 1] == time);
     }
 
-    /**
-     * @brief Resolve the flat index where a new entry for @p time should be inserted.
-     */
-    [[nodiscard]] size_t _resolveInsertIndex(TimeFrameIndex time) const {
-        auto const it = _time_ranges.find(time);
-        if (it == _time_ranges.end()) {
-            return _times.size();
-        }
-        _assertValidRange(time, it->second);
-        return it->second.second;
+    [[nodiscard]] auto _lowerBoundTimeRange(TimeFrameIndex time) const {
+        return std::lower_bound(
+                _time_ranges.begin(),
+                _time_ranges.end(),
+                time,
+                [](RaggedTimeRangeEntry const & entry, TimeFrameIndex t) { return entry.first < t; });
+    }
+
+    [[nodiscard]] auto _lowerBoundTimeRange(TimeFrameIndex time) {
+        return std::lower_bound(
+                _time_ranges.begin(),
+                _time_ranges.end(),
+                time,
+                [](RaggedTimeRangeEntry const & entry, TimeFrameIndex t) { return entry.first < t; });
     }
 
     /**
      * @brief Insert one entry, preserving one contiguous block per time.
      */
     void _insertEntry(TimeFrameIndex time, TData && data, EntityId entity_id) {
-        size_t const insert_idx = _resolveInsertIndex(time);
-
-        if (insert_idx == _times.size()) {
+        // Fast path 1: strictly monotonic new timestamp (O(1) amortized, zero binary search)
+        if (_time_ranges.empty() || time > _time_ranges.back().first) {
+            size_t const insert_idx = _times.size();
             _times.push_back(time);
             _data.push_back(std::move(data));
             _entity_ids.push_back(entity_id);
-            _entity_to_index[entity_id] = insert_idx;
-
-            auto it = _time_ranges.find(time);
-            if (it == _time_ranges.end()) {
-                _time_ranges[time] = {insert_idx, insert_idx + 1};
-            } else {
-                assert(it->second.first < it->second.second);
-                assert(insert_idx == it->second.second);
-                it->second.second = insert_idx + 1;
+            if (entity_id != EntityId(0)) {
+                _entity_to_index[entity_id] = insert_idx;
             }
+            _time_ranges.emplace_back(time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
+            assert(_times[insert_idx] == time);
+            assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
+            return;
+        }
+
+        // Fast path 2: same timestamp as the last entry when its block ends at _times.size()
+        if (time == _time_ranges.back().first && _time_ranges.back().second.second == _times.size()) {
+            size_t const insert_idx = _times.size();
+            _times.push_back(time);
+            _data.push_back(std::move(data));
+            _entity_ids.push_back(entity_id);
+            if (entity_id != EntityId(0)) {
+                _entity_to_index[entity_id] = insert_idx;
+            }
+            _time_ranges.back().second.second = insert_idx + 1;
+            assert(_times[insert_idx] == time);
+            assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
+            return;
+        }
+
+        // General path: out-of-order new timestamp or revisiting an earlier timestamp
+        auto const it = _lowerBoundTimeRange(time);
+        if (it == _time_ranges.end() || it->first != time) {
+            size_t const insert_idx = _times.size();
+            _times.push_back(time);
+            _data.push_back(std::move(data));
+            _entity_ids.push_back(entity_id);
+            if (entity_id != EntityId(0)) {
+                _entity_to_index[entity_id] = insert_idx;
+            }
+            _time_ranges.emplace(it, time, std::pair<size_t, size_t>{insert_idx, insert_idx + 1});
             assert(_times[insert_idx] == time);
         } else {
-            auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
-            _times.insert(times_it, time);
-            auto const data_it = _data.begin() + static_cast<std::ptrdiff_t>(insert_idx);
-            _data.insert(data_it, std::move(data));
-            auto const entity_it = _entity_ids.begin() + static_cast<std::ptrdiff_t>(insert_idx);
-            _entity_ids.insert(entity_it, entity_id);
+            _assertValidRange(time, it->second);
+            size_t const insert_idx = it->second.second;
+            if (insert_idx == _times.size()) {
+                _times.push_back(time);
+                _data.push_back(std::move(data));
+                _entity_ids.push_back(entity_id);
+                if (entity_id != EntityId(0)) {
+                    _entity_to_index[entity_id] = insert_idx;
+                }
+                it->second.second = insert_idx + 1;
+                assert(_times[insert_idx] == time);
+            } else {
+                auto const times_it = _times.begin() + static_cast<std::ptrdiff_t>(insert_idx);
+                _times.insert(times_it, time);
+                auto const data_it = _data.begin() + static_cast<std::ptrdiff_t>(insert_idx);
+                _data.insert(data_it, std::move(data));
+                auto const entity_it = _entity_ids.begin() + static_cast<std::ptrdiff_t>(insert_idx);
+                _entity_ids.insert(entity_it, entity_id);
 
-            for (auto & [eid, idx]: _entity_to_index) {
-                if (idx >= insert_idx) {
-                    ++idx;
+                for (auto & [eid, idx]: _entity_to_index) {
+                    if (idx >= insert_idx) {
+                        ++idx;
+                    }
                 }
-            }
-            _entity_to_index[entity_id] = insert_idx;
+                if (entity_id != EntityId(0)) {
+                    _entity_to_index[entity_id] = insert_idx;
+                }
 
-            for (auto & [unused_time, range]: _time_ranges) {
-                (void) unused_time;
-                if (range.first >= insert_idx) {
-                    ++range.first;
+                for (auto & [unused_time, range]: _time_ranges) {
+                    (void) unused_time;
+                    if (range.first >= insert_idx) {
+                        ++range.first;
+                    }
+                    if (range.second >= insert_idx) {
+                        ++range.second;
+                    }
                 }
-                if (range.second >= insert_idx) {
-                    ++range.second;
-                }
+                assert(insert_idx > 0 && _times[insert_idx - 1] == time);
+                assert(_times[insert_idx] == time);
             }
-            assert(insert_idx > 0 && _times[insert_idx - 1] == time);
-            assert(_times[insert_idx] == time);
         }
         assert(_times.size() == _data.size() && _times.size() == _entity_ids.size());
     }
@@ -539,19 +635,51 @@ private:
         _entity_to_index.clear();
         _time_ranges.clear();
 
+        bool entity_map_reserved = false;
+        auto index_entity = [this, &entity_map_reserved](size_t idx) {
+            EntityId const eid = _entity_ids[idx];
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    if (_entity_to_index.bucket_count() < _times.size()) {
+                        _entity_to_index.reserve(_times.size());
+                    }
+                    entity_map_reserved = true;
+                }
+                _entity_to_index[eid] = idx;
+            }
+        };
+
+        bool is_sorted = true;
         size_t i = 0;
         while (i < _times.size()) {
             TimeFrameIndex const time = _times[i];
             size_t const start = i;
-            _entity_to_index[_entity_ids[i]] = i;
+            index_entity(i);
             ++i;
             while (i < _times.size() && _times[i] == time) {
-                _entity_to_index[_entity_ids[i]] = i;
+                index_entity(i);
                 ++i;
             }
-            [[maybe_unused]] auto const [it, inserted] =
-                    _time_ranges.emplace(time, std::pair<size_t, size_t>{start, i});
-            assert(inserted && "Time blocks in OwningRaggedStorage must be contiguous");
+            if (!_time_ranges.empty() && time <= _time_ranges.back().first) {
+                is_sorted = false;
+            }
+            _time_ranges.emplace_back(time, std::pair<size_t, size_t>{start, i});
+        }
+
+        if (!is_sorted) {
+            std::sort(
+                    _time_ranges.begin(),
+                    _time_ranges.end(),
+                    [](RaggedTimeRangeEntry const & a, RaggedTimeRangeEntry const & b) {
+                        return a.first < b.first;
+                    });
+            assert(std::adjacent_find(
+                           _time_ranges.begin(),
+                           _time_ranges.end(),
+                           [](RaggedTimeRangeEntry const & a, RaggedTimeRangeEntry const & b) {
+                               return a.first == b.first;
+                           }) == _time_ranges.end() &&
+                   "Time blocks in OwningRaggedStorage must be contiguous");
         }
     }
 
@@ -559,7 +687,7 @@ private:
     std::vector<TData> _data;
     std::vector<EntityId> _entity_ids;
     std::unordered_map<EntityId, size_t> _entity_to_index;
-    std::map<TimeFrameIndex, std::pair<size_t, size_t>> _time_ranges;
+    std::vector<RaggedTimeRangeEntry> _time_ranges;
 };
 
 // =============================================================================
@@ -644,6 +772,9 @@ public:
     }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _entity_to_index.find(id);
         return it != _entity_to_index.end() ? std::optional{it->second} : std::nullopt;
     }
@@ -685,12 +816,19 @@ private:
         _entity_to_index.clear();
         _time_ranges.clear();
 
+        bool entity_map_reserved = false;
         for (size_t i = 0; i < _num_elements; ++i) {
             auto element = _view[i];
-            TimeFrameIndex time = std::get<0>(element);
-            EntityId eid = std::get<1>(element);
+            TimeFrameIndex const time = std::get<0>(element);
+            EntityId const eid = std::get<1>(element);
 
-            _entity_to_index[eid] = i;
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    _entity_to_index.reserve(_num_elements);
+                    entity_map_reserved = true;
+                }
+                _entity_to_index[eid] = i;
+            }
 
             auto it = _time_ranges.find(time);
             if (it == _time_ranges.end()) {
@@ -838,6 +976,9 @@ public:
     }
 
     [[nodiscard]] std::optional<size_t> findByEntityIdImpl(EntityId id) const {
+        if (id == EntityId(0)) {
+            return std::nullopt;
+        }
         auto it = _local_entity_to_index.find(id);
         return it != _local_entity_to_index.end() ? std::optional{it->second} : std::nullopt;
     }
@@ -907,9 +1048,17 @@ private:
         _local_entity_to_index.clear();
         _local_time_ranges.clear();
 
+        bool entity_map_reserved = false;
         for (size_t i = 0; i < _indices.size(); ++i) {
             size_t const src_idx = _indices[i];
-            _local_entity_to_index[_source->getEntityId(src_idx)] = i;
+            EntityId const eid = _source->getEntityId(src_idx);
+            if (eid != EntityId(0)) {
+                if (!entity_map_reserved) {
+                    _local_entity_to_index.reserve(_indices.size());
+                    entity_map_reserved = true;
+                }
+                _local_entity_to_index[eid] = i;
+            }
 
             TimeFrameIndex const time = _source->getTime(src_idx);
             auto it = _local_time_ranges.find(time);
@@ -1274,11 +1423,11 @@ public:
     }
 
     /**
-     * @brief Get the time ranges map for iteration (owning storage only)
-     * 
-     * @return Const reference to time ranges map, or throws if not owning
+     * @brief Get the sorted flat time ranges span for iteration (owning storage only)
+     *
+     * @return Span of sorted (TimeFrameIndex, [start, end)) entries, or empty span for non-owning storage
      */
-    [[nodiscard]] std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const {
+    [[nodiscard]] std::span<RaggedTimeRangeEntry const> timeRanges() const {
         return _impl->timeRanges();
     }
 
@@ -1340,7 +1489,7 @@ private:
         virtual size_t removeByEntityIds(std::unordered_set<EntityId> const & entity_ids) = 0;
         virtual size_t removeAtTime(TimeFrameIndex time) = 0;
         virtual TData & getMutableData(size_t idx) = 0;
-        virtual std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const = 0;
+        virtual std::span<RaggedTimeRangeEntry const> timeRanges() const = 0;
     };
 
     /**
@@ -1461,13 +1610,11 @@ private:
             }
         }
 
-        std::map<TimeFrameIndex, std::pair<size_t, size_t>> const & timeRanges() const override {
+        std::span<RaggedTimeRangeEntry const> timeRanges() const override {
             if constexpr (requires { _storage.timeRanges(); }) {
                 return _storage.timeRanges();
             } else {
-                // Return empty map for non-owning storage - this should rarely be called
-                static std::map<TimeFrameIndex, std::pair<size_t, size_t>> const empty_map{};
-                return empty_map;
+                return {};
             }
         }
     };
