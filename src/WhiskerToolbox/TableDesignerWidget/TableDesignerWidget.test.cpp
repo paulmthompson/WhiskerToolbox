@@ -1087,7 +1087,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Table cr
 
         // Verify column infos are generated
         auto column_infos = widget.getEnabledColumnInfos();
-        REQUIRE(column_infos.size() == enabled_computers);
+        REQUIRE(column_infos.size() == static_cast<size_t>(enabled_computers));
 
         // Build the table
         bool const build_success = widget.buildTableFromTree();

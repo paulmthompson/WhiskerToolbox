@@ -75,7 +75,7 @@ std::vector<T> load_array(HDF5LoadOptions const & opts) {
     auto c_str = opts.filepath.c_str();
     H5::H5File file(c_str, H5F_ACC_RDONLY);
 
-    for (int i = 0; i < file.getNumObjs(); i++) {
+    for (hsize_t i = 0; i < file.getNumObjs(); ++i) {
         std::cout << file.getObjnameByIdx(i) << std::endl;
     }
 
@@ -93,7 +93,7 @@ std::vector<std::vector<T>> load_ragged_array(HDF5LoadOptions const & opts) {
     auto c_str = opts.filepath.c_str();
     H5::H5File file(c_str, H5F_ACC_RDONLY);
 
-    for (int i = 0; i < file.getNumObjs(); i++) {
+    for (hsize_t i = 0; i < file.getNumObjs(); ++i) {
         std::cout << file.getObjnameByIdx(i) << std::endl;
     }
 
@@ -106,6 +106,6 @@ std::vector<std::vector<T>> load_ragged_array(HDF5LoadOptions const & opts) {
     return data;
 }
 
-} // hdf5
+}// namespace hdf5
 
 #endif// HDF5_UTILITIES_IMPL_HPP

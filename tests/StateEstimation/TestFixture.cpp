@@ -1,17 +1,18 @@
 #include "TestFixture.hpp"
 
 TestFixture::TestFixture(double area_width, double area_height)
-    : area_width(area_width), area_height(area_height) {}
+    : area_width(area_width),
+      area_height(area_height) {}
 
-void TestFixture::add_point(const Point& p, const Velocity& v) {
+void TestFixture::add_point(Point const & p, Velocity const & v) {
     ground_truth.emplace_back();
     ground_truth.back().push_back({p, v});
     modifiers.emplace_back(nullptr);
 }
 
 void TestFixture::add_modifier(int point_index, std::unique_ptr<MovementModifier> modifier) {
-    if (point_index >= 0 && point_index < modifiers.size()) {
-        modifiers[point_index] = std::move(modifier);
+    if (point_index >= 0 && static_cast<size_t>(point_index) < modifiers.size()) {
+        modifiers[static_cast<size_t>(point_index)] = std::move(modifier);
     }
 }
 
@@ -25,11 +26,11 @@ void TestFixture::step(double dt) {
     }
 }
 
-const std::vector<PointState>& TestFixture::get_ground_truth(int point_index) const {
+std::vector<PointState> const & TestFixture::get_ground_truth(int point_index) const {
     return ground_truth[point_index];
 }
 
-void TestFixture::update_point_state(size_t point_index, PointState& state, double dt) {
+void TestFixture::update_point_state(size_t point_index, PointState & state, double dt) {
     // Apply velocity
     state.p.x += state.v.vx * dt;
     state.p.y += state.v.vy * dt;

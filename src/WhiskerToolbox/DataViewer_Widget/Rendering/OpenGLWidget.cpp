@@ -689,7 +689,8 @@ void OpenGLWidget::addAnalogTimeSeries(
         // Configure gap detection based on data density (from the added series)
         auto const & analog_entry = _data_store->analogSeries().at(key);
         auto const & added_series = analog_entry.series;
-        if (added_series->getTimeFrame()->getTotalFrameCount() / 5 > added_series->getNumSamples()) {
+        auto const total_frames = added_series->getTimeFrame()->getTotalFrameCount();
+        if (total_frames > 0 && static_cast<std::size_t>(total_frames / 5) > added_series->getNumSamples()) {
             opts.gap_handling = AnalogGapHandlingMode::AlwaysConnect;
         } else {
             opts.gap_handling = AnalogGapHandlingMode::DetectGaps;

@@ -916,9 +916,9 @@ QImage Media_Window::_combineMultipleMedia() {
                         QRgb const current_pixel = combined_image.pixel(x, y);
 
                         // Additive blending (common for multi-channel microscopy)
-                        uint8_t const new_r = std::min(255, qRed(current_pixel) + r);
-                        uint8_t const new_g = std::min(255, qGreen(current_pixel) + g);
-                        uint8_t const new_b = std::min(255, qBlue(current_pixel) + b);
+                        int const new_r = std::min(255, qRed(current_pixel) + r);
+                        int const new_g = std::min(255, qGreen(current_pixel) + g);
+                        int const new_b = std::min(255, qBlue(current_pixel) + b);
 
                         combined_image.setPixel(x, y, qRgba(new_r, new_g, new_b, 255));
                     }
@@ -934,9 +934,9 @@ QImage Media_Window::_combineMultipleMedia() {
                         QRgb const current_pixel = combined_image.pixel(x, y);
 
                         // Additive blending
-                        uint8_t const new_r = std::min(255, qRed(current_pixel) + gray_value);
-                        uint8_t const new_g = std::min(255, qGreen(current_pixel) + gray_value);
-                        uint8_t const new_b = std::min(255, qBlue(current_pixel) + gray_value);
+                        int const new_r = std::min(255, qRed(current_pixel) + gray_value);
+                        int const new_g = std::min(255, qGreen(current_pixel) + gray_value);
+                        int const new_b = std::min(255, qBlue(current_pixel) + gray_value);
 
                         combined_image.setPixel(x, y, qRgba(new_r, new_g, new_b, 255));
                     }
@@ -974,9 +974,9 @@ QImage Media_Window::_combineMultipleMedia() {
                         QRgb const current_pixel = combined_image.pixel(x, y);
 
                         // Additive blending
-                        uint8_t const new_r = std::min(255, qRed(current_pixel) + r);
-                        uint8_t const new_g = std::min(255, qGreen(current_pixel) + g);
-                        uint8_t const new_b = std::min(255, qBlue(current_pixel) + b);
+                        int const new_r = std::min(255, qRed(current_pixel) + r);
+                        int const new_g = std::min(255, qGreen(current_pixel) + g);
+                        int const new_b = std::min(255, qBlue(current_pixel) + b);
 
                         combined_image.setPixel(x, y, qRgba(new_r, new_g, new_b, 255));
                     }
@@ -993,9 +993,9 @@ QImage Media_Window::_combineMultipleMedia() {
                         QRgb const current_pixel = combined_image.pixel(x, y);
 
                         // Additive blending
-                        uint8_t const new_r = std::min(255, qRed(current_pixel) + gray_value);
-                        uint8_t const new_g = std::min(255, qGreen(current_pixel) + gray_value);
-                        uint8_t const new_b = std::min(255, qBlue(current_pixel) + gray_value);
+                        int const new_r = std::min(255, qRed(current_pixel) + gray_value);
+                        int const new_g = std::min(255, qGreen(current_pixel) + gray_value);
+                        int const new_b = std::min(255, qBlue(current_pixel) + gray_value);
 
                         combined_image.setPixel(x, y, qRgba(new_r, new_g, new_b, 255));
                     }

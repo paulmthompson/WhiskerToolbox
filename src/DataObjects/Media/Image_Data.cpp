@@ -35,30 +35,30 @@ void ImageData::doLoadMedia(std::string const & dir_name) {
     setTotalFrameCount(static_cast<int>(_image_paths.size()));
 }
 
-cv::Mat convert_to_display_format(cv::Mat & image, ImageData::DisplayFormat format, ImageData::BitDepth& detected_depth) {
+cv::Mat convert_to_display_format(cv::Mat & image, ImageData::DisplayFormat format, ImageData::BitDepth & detected_depth) {
     cv::Mat converted_image;
-    
+
     // Detect bit depth from input image
     if (image.depth() == CV_16U || image.depth() == CV_32F) {
         detected_depth = ImageData::BitDepth::Bit32;
     } else {
         detected_depth = ImageData::BitDepth::Bit8;
     }
-    
+
     if (format == ImageData::DisplayFormat::Gray) {
         if (image.channels() > 1) {
             cv::cvtColor(image, converted_image, cv::COLOR_BGR2GRAY);
         } else {
             converted_image = image.clone();
         }
-        
+
         // Normalize to 0-255 range based on bit depth
         if (detected_depth == ImageData::BitDepth::Bit32) {
             // Convert to float and normalize
             if (converted_image.depth() == CV_16U) {
                 // Properly scale 16-bit to 0-255 range using temporary variable
                 cv::Mat temp_float;
-                converted_image.convertTo(temp_float, CV_32F, 255.0/65535.0);
+                converted_image.convertTo(temp_float, CV_32F, 255.0 / 65535.0);
                 converted_image = temp_float;
             } else if (converted_image.depth() != CV_32F) {
                 cv::Mat temp_float;
@@ -85,7 +85,7 @@ cv::Mat convert_to_display_format(cv::Mat & image, ImageData::DisplayFormat form
         } else {
             cv::cvtColor(image, converted_image, cv::COLOR_BGR2BGRA);
         }
-        
+
         // Color images are typically kept as 8-bit for now
         if (converted_image.depth() != CV_8U) {
             converted_image.convertTo(converted_image, CV_8U);
@@ -97,31 +97,31 @@ cv::Mat convert_to_display_format(cv::Mat & image, ImageData::DisplayFormat form
 
 void ImageData::doLoadFrame(int frame_id) {
 
-    if (frame_id > _image_paths.size()) {
-        std::cout << "Error: Requested frame ID is larger than the number of frames in Media Data" << std::endl;
+    if (frame_id < 0 || static_cast<size_t>(frame_id) >= _image_paths.size()) {
+        std::cout << "Error: Requested frame ID is out of bounds for Media Data" << std::endl;
         return;
     }
 
     // Load image with unchanged depth to detect bit depth
-    auto loaded_image = cv::imread(_image_paths[frame_id].string(), cv::IMREAD_UNCHANGED);
+    auto loaded_image = cv::imread(_image_paths[static_cast<size_t>(frame_id)].string(), cv::IMREAD_UNCHANGED);
 
     updateHeight(loaded_image.rows);
     updateWidth(loaded_image.cols);
 
     BitDepth detected_depth;
     auto converted_image = convert_to_display_format(loaded_image, this->getFormat(), detected_depth);
-    
+
     setBitDepth(detected_depth);
 
     size_t const num_bytes = converted_image.total() * converted_image.elemSize();
-    
+
     if (detected_depth == BitDepth::Bit32) {
         // Data is float, use 32-bit setRawData
-        auto* float_ptr = reinterpret_cast<float*>(converted_image.data);
+        auto * float_ptr = reinterpret_cast<float *>(converted_image.data);
         this->setRawData(MediaStorage::ImageData32(float_ptr, float_ptr + converted_image.total()));
     } else {
         // Data is uint8_t, use 8-bit setRawData
-        auto* uint8_ptr = static_cast<uint8_t*>(converted_image.data);
+        auto * uint8_ptr = static_cast<uint8_t *>(converted_image.data);
         this->setRawData(MediaStorage::ImageData8(uint8_ptr, uint8_ptr + num_bytes));
     }
 }

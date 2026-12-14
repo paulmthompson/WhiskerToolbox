@@ -114,7 +114,7 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
 
         auto const & phase_values = result_phase->getAnalogTimeSeries();
         auto times = ats->getTimeSeries();
-        REQUIRE(phase_values.size() == times.back().getValue() + 1);
+        REQUIRE(phase_values.size() == static_cast<size_t>(times.back().getValue() + 1));
 
         // Verify phase continuity (no large jumps except at wrap-around)
         for (size_t i = 1; i < phase_values.size(); ++i) {
@@ -139,7 +139,7 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
 
         auto const & phase_values = result_phase->getAnalogTimeSeries();
         auto times = ats->getTimeSeries();
-        REQUIRE(phase_values.size() == times.back().getValue() + 1);
+        REQUIRE(phase_values.size() == static_cast<size_t>(times.back().getValue() + 1));
 
         // Check that phase values are in the expected range
         for (auto const & phase: phase_values) {
@@ -164,7 +164,7 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
 
         auto const & phase_values = result_phase->getAnalogTimeSeries();
         auto times = ats->getTimeSeries();
-        REQUIRE(phase_values.size() == times.back().getValue() + 1);
+        REQUIRE(phase_values.size() == static_cast<size_t>(times.back().getValue() + 1));
 
         // Check that phase values are in the expected range
         for (auto const & phase: phase_values) {

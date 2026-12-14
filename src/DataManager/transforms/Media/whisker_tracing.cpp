@@ -1,9 +1,9 @@
 #include "whisker_tracing.hpp"
 
 #include "Masks/Mask_Data.hpp"
-#include "whiskertracker.hpp"
 #include "producer_consumer_pipeline.hpp"
 #include "transforms/utils/variant_type_check.hpp"
+#include "whiskertracker.hpp"
 
 #include <omp.h>
 
@@ -33,8 +33,8 @@ Line2D WhiskerTracingOperation::convert_to_Line2D(whisker::Line2D const & whiske
 
 // Convert mask data to binary mask format for whisker tracker
 std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
-                                                                     int time_index,
-                                                                     ImageSize const & image_size) {
+                                            int time_index,
+                                            ImageSize const & image_size) {
     std::vector<uint8_t> binary_mask(static_cast<size_t>(image_size.width * image_size.height), 0);
 
     if (!mask_data) {
@@ -52,11 +52,15 @@ std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
 
     // Fast path: identical sizes, just map points directly
     if (src_size.width == image_size.width && src_size.height == image_size.height) {
+        if (image_size.width <= 0 || image_size.height <= 0) {
+            return binary_mask;
+        }
+        auto const img_w = static_cast<uint32_t>(image_size.width);
+        auto const img_h = static_cast<uint32_t>(image_size.height);
         for (auto const & mask: masks_at_time) {
             for (auto const & point: mask) {
-                if (point.x < image_size.width && point.y < image_size.height) {
-                    auto const index = static_cast<size_t>(point.y) * static_cast<size_t>(image_size.width)
-                                     + static_cast<size_t>(point.x);
+                if (point.x < img_w && point.y < img_h) {
+                    auto const index = static_cast<size_t>(point.y) * static_cast<size_t>(image_size.width) + static_cast<size_t>(point.x);
                     if (index < binary_mask.size()) {
                         binary_mask[index] = MASK_TRUE_VALUE;// Set to 255 for true pixels
                     }
@@ -66,13 +70,18 @@ std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
         return binary_mask;
     }
 
+    if (src_size.width <= 0 || src_size.height <= 0) {
+        return binary_mask;
+    }
+
     // Build a source binary mask for nearest-neighbor scaling when sizes differ
     std::vector<uint8_t> src_binary(static_cast<size_t>(src_size.width * src_size.height), 0);
+    auto const src_w_u = static_cast<uint32_t>(src_size.width);
+    auto const src_h_u = static_cast<uint32_t>(src_size.height);
     for (auto const & mask: masks_at_time) {
         for (auto const & point: mask) {
-            if (point.x < src_size.width && point.y < src_size.height) {
-                auto const src_index = static_cast<size_t>(point.y) * static_cast<size_t>(src_size.width)
-                                     + static_cast<size_t>(point.x);
+            if (point.x < src_w_u && point.y < src_h_u) {
+                auto const src_index = static_cast<size_t>(point.y) * static_cast<size_t>(src_size.width) + static_cast<size_t>(point.x);
                 if (src_index < src_binary.size()) {
                     src_binary[src_index] = MASK_TRUE_VALUE;
                 }
@@ -103,10 +112,8 @@ std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
                                    ? static_cast<int>(std::round(static_cast<double>(x) * rx))
                                    : 0;
 
-            auto const src_index = static_cast<size_t>(ys) * static_cast<size_t>(src_w)
-                                 + static_cast<size_t>(xs);
-            auto const dst_index = static_cast<size_t>(y) * static_cast<size_t>(dst_w)
-                                 + static_cast<size_t>(x);
+            auto const src_index = static_cast<size_t>(ys) * static_cast<size_t>(src_w) + static_cast<size_t>(xs);
+            auto const dst_index = static_cast<size_t>(y) * static_cast<size_t>(dst_w) + static_cast<size_t>(x);
 
             if (src_index < src_binary.size() && dst_index < binary_mask.size()) {
                 binary_mask[dst_index] = src_binary[src_index] ? MASK_TRUE_VALUE : 0;
@@ -263,10 +270,10 @@ struct MediaFrame {
 };
 
 
-DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVariant,
-                                                 TransformParametersBase const* transformParameters,
+DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVariant,
+                                                 TransformParametersBase const * transformParameters,
                                                  ProgressCallback progressCallback) {
-    auto const* ptr_ptr = std::get_if<std::shared_ptr<MediaData>>(&dataVariant);
+    auto const * ptr_ptr = std::get_if<std::shared_ptr<MediaData>>(&dataVariant);
     if (!ptr_ptr || !(*ptr_ptr)) {
         std::cerr << "WhiskerTracingOperation::execute: Incompatible variant type or null data." << std::endl;
         if (progressCallback) progressCallback(100);
@@ -274,7 +281,7 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVari
     }
 
     auto media_data = *ptr_ptr;
-    auto const* params = dynamic_cast<WhiskerTracingParameters const*>(transformParameters);
+    auto const * params = dynamic_cast<WhiskerTracingParameters const *>(transformParameters);
 
     if (!params) {
         std::cerr << "WhiskerTracingOperation::execute: Invalid parameters." << std::endl;
@@ -322,13 +329,13 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVari
                 } else {
                     image_data = media_data->getRawData8(frame_idx);
                 }
-            } catch (const std::exception& e) {
+            } catch (std::exception const & e) {
                 std::cerr << "Error producing frame " << frame_idx << ": " << e.what() << std::endl;
-                return std::nullopt; // Signal failure for this item
+                return std::nullopt;// Signal failure for this item
             }
 
             if (image_data.empty()) {
-                return std::nullopt; // Can happen if a frame is invalid
+                return std::nullopt;// Can happen if a frame is invalid
             }
             return MediaFrame{std::move(image_data), static_cast<int>(frame_idx)};
         };
@@ -340,7 +347,7 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVari
             batch_images.reserve(batch.size());
             batch_times.reserve(batch.size());
 
-            for (auto& frame : batch) {
+            for (auto & frame: batch) {
                 batch_images.push_back(std::move(frame.image_data));
                 batch_times.push_back(frame.time_index);
             }
@@ -351,11 +358,11 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVari
                                                        params->clip_length,
                                                        params->use_mask_data ? params->mask_data.get() : nullptr,
                                                        batch_times);
-            
+
             // Lock the mutex to safely update the shared results container
             std::lock_guard<std::mutex> lock(results_mutex);
             for (size_t j = 0; j < batch_results.size(); ++j) {
-                for (auto const& line : batch_results[j]) {
+                for (auto const & line: batch_results[j]) {
                     traced_whiskers->addAtTime(TimeFrameIndex(batch_times[j]), line, NotifyObservers::No);
                 }
             }
@@ -364,35 +371,35 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const& dataVari
         // Set OpenMP threads. For an application-wide effect, this is okay.
         // For library code, using the 'num_threads' clause on the pragma is safer.
         int max_threads = omp_get_max_threads();
-        int omp_threads = std::max(1, max_threads - 1); // Reserve 1 core for producer
+        int omp_threads = std::max(1, max_threads - 1);// Reserve 1 core for producer
         omp_set_num_threads(omp_threads);
         std::cout << "Using " << omp_threads << " OpenMP threads for processing." << std::endl;
 
         // Execute the pipeline
         run_pipeline<MediaFrame>(
-            params->queue_size,
-            total_frame_count,
-            producer,
-            consumer,
-            params->batch_size,
-            progressCallback);
+                params->queue_size,
+                total_frame_count,
+                producer,
+                consumer,
+                params->batch_size,
+                progressCallback);
 
     } else {
         // Process frames one by one (original sequential approach)
-        for (size_t time = 0; time < total_frame_count; ++time) {
+        for (int time = 0; time < total_frame_count; ++time) {
             std::vector<uint8_t> image_data;
 
             if (params->use_processed_data) {
-                image_data = media_data->getProcessedData8(static_cast<int>(time));
+                image_data = media_data->getProcessedData8(time);
             } else {
-                image_data = media_data->getRawData8(static_cast<int>(time));
+                image_data = media_data->getRawData8(time);
             }
 
             if (!image_data.empty()) {
                 auto whisker_lines = trace_single_image(*tracker, image_data, media_data->getImageSize(),
                                                         params->clip_length,
                                                         params->use_mask_data ? params->mask_data.get() : nullptr,
-                                                        static_cast<int>(time));
+                                                        time);
 
                 for (auto const & line: whisker_lines) {
                     traced_whiskers->addAtTime(TimeFrameIndex(static_cast<int64_t>(time)), line, NotifyObservers::No);

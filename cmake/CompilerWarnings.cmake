@@ -74,6 +74,10 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=shadow
             # Wave 3b: unused lambda captures (Clang-only; GCC has no -Wunused-lambda-capture)
             -Werror=unused-lambda-capture
+            # Wave 3c: signed/unsigned comparisons and narrow integer truncation
+            -Werror=sign-compare
+            -Werror=implicit-int-conversion
+            -Wno-error=shorten-64-to-32 # sub-warning kept advisory until 64->32 sites (80) are cleaned up
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -193,6 +197,9 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              # harmless constructor member-initializer patterns like Foo(int dt) : dt(dt) {}
              # and locals matching member function names)
              -Werror=old-style-cast
+             # Wave 3c: signed/unsigned comparisons
+             # (GCC has no separate -Wimplicit-int-conversion; integer narrowing is bundled under -Wconversion)
+             -Werror=sign-compare
          )
      else()
          set(GCC_WARNING_FLOOR "")

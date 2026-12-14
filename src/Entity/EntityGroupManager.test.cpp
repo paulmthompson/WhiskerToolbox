@@ -382,7 +382,7 @@ TEST_CASE("EntityGroupManager - Performance Scenarios", "[entity][group][manager
         }
 
         // Add entities to multiple groups (each entity in ~10 groups on average)
-        for (int entity = 1; entity <= num_entities; ++entity) {
+        for (size_t entity = 1; entity <= num_entities; ++entity) {
             for (size_t group_idx = 0; group_idx < num_groups; group_idx += 10) {
                 if (group_idx + (entity % 10) < num_groups) {
                     manager.addEntityToGroup(groups[group_idx + (entity % 10)], EntityId(entity));

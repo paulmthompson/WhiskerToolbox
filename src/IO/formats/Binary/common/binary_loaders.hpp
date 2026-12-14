@@ -9,6 +9,7 @@
 #ifdef BINARY_LOADERS_ENABLE_PROFILING
 #include <chrono>
 #endif
+#include <cassert>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -156,13 +157,16 @@ inline std::vector<std::vector<T>> readBinaryFileMultiChannel(BinaryAnalogOption
  * the data for a specific channel (1 or 0)
  *
  * @param data Vector of data
- * @param channel Channel to extract
+ * @param channel Zero-based bit index of the channel to extract
+ * @pre channel >= 0 && channel < static_cast<int>(sizeof(T) * 8)
  * @return std::vector<int> Vector of digital data
  */
 template<typename T, typename std::enable_if<std::is_integral<T>::value && std::is_unsigned<T>::value, int>::type = 0>
 std::vector<int> extractDigitalData(std::vector<T> const & data, int channel) {
+    assert(channel >= 0 && channel < static_cast<int>(sizeof(T) * 8) &&
+           "extractDigitalData: channel bit index out of range for type T (0-based)");
 
-    T const ttl_mask = static_cast<T>(1) << channel;
+    auto const ttl_mask = static_cast<T>(static_cast<T>(1) << channel);
 
     std::cout << "Extracting digital data from " << data.size() << " samples" << std::endl;
 

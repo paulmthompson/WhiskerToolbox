@@ -27,15 +27,16 @@ TerminalStreambuf::~TerminalStreambuf() {
 
 std::streambuf::int_type TerminalStreambuf::overflow(int_type ch) {
     if (ch != EOF) {
-        m_buffer += static_cast<char>(ch);
+        auto const c = traits_type::to_char_type(ch);
+        m_buffer += c;
 
         // Forward to original buffer if available (for Qt Creator output)
         if (m_originalBuffer) {
-            m_originalBuffer->sputc(ch);
+            m_originalBuffer->sputc(c);
         }
 
         // If we hit a newline, flush the buffer
-        if (ch == '\n') {
+        if (c == '\n') {
             flushBuffer();
         }
     }

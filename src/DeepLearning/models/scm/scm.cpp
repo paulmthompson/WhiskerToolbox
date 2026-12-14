@@ -79,7 +79,7 @@ void SCM::_create_memory_tensors() {
     }
 
     auto const dev = DeviceManager::instance().device();
-    for (auto i = 0; i < mask_vector.size(); i++) {
+    for (std::size_t i = 0; i < mask_vector.size(); ++i) {
         if (mask_vector[i] == 0.0) {
             memory_frame_tensor_list[i] = torch::zeros({1, 3, 256, 256}, torch::kFloat32).to(dev);
             memory_label_tensor_list[i] = torch::zeros({1, 1, 256, 256}, torch::kFloat32).to(dev);

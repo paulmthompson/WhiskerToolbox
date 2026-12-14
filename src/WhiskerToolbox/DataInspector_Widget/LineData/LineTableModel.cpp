@@ -84,11 +84,11 @@ QVariant LineTableModel::data(QModelIndex const & index, int role) const {
         return QVariant{};
     }
 
-    if (index.row() >= _display_data.size()) {
+    if (index.row() < 0 || static_cast<std::size_t>(index.row()) >= _display_data.size()) {
         return QVariant{};
     }
 
-    LineTableRow const & rowData = _display_data.at(index.row());
+    LineTableRow const & rowData = _display_data.at(static_cast<std::size_t>(index.row()));
 
     switch (index.column()) {
         case 0:
@@ -127,8 +127,8 @@ QVariant LineTableModel::headerData(int section, Qt::Orientation orientation, in
 }
 
 LineTableRow LineTableModel::getRowData(int row) const {
-    if (row >= 0 && row < _display_data.size()) {
-        return _display_data[row];
+    if (row >= 0 && static_cast<std::size_t>(row) < _display_data.size()) {
+        return _display_data[static_cast<std::size_t>(row)];
     }
     // Return a default/invalid LineTableRow or throw an exception
     // For simplicity, returning a default-constructed one here, but error handling might be better.
