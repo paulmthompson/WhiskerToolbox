@@ -1,0 +1,153 @@
+{
+  "variables": {
+    "config_dir": "@TEST_CONFIG_DIR@",
+    "output_dir": "@TEST_MULTIPHASE_OUTPUT_DIR@",
+    "whisker_id": "0"
+  },
+  "data": [
+    {
+      "filepath": "${config_dir}/whisker_kinematics_time.csv",
+      "data_type": "time",
+      "name": "time",
+      "format": "csv_binary_state",
+      "header_lines_to_skip": 0,
+      "time_column": 0,
+      "delimiter": ",",
+      "sampling_rate": 1.0
+    },
+    {
+      "filepath": "${config_dir}/whisker_${whisker_id}.csv",
+      "data_type": "line",
+      "format": "csv",
+      "name": "whisker_${whisker_id}",
+      "clock": "time"
+    }
+  ],
+  "transformations": {
+    "metadata": {
+      "name": "Whisker kinematics multiphase CLI test",
+      "version": "1.0"
+    },
+    "steps": [
+      {
+        "step_id": "whisker_0_base_angle",
+        "transform_name": "Calculate Line Angle",
+        "phase": 0,
+        "input_key": "whisker_0",
+        "output_key": "whisker_0_base_angle",
+        "parameters": {
+          "position": 0.0,
+          "window": 0.2,
+          "method": "Direct Points",
+          "polynomial_order": 3,
+          "axis_x_x": 0.0,
+          "axis_x_y": -1.0,
+          "axis_y_x": 1.0,
+          "axis_y_y": 0.0
+        }
+      },
+      {
+        "step_id": "whisker_0_follicle_xy",
+        "transform_name": "Extract Point from Line",
+        "phase": 0,
+        "input_key": "whisker_0",
+        "output_key": "whisker_0_follicle_xy",
+        "parameters": {
+          "method": "Direct",
+          "position": 0.0,
+          "polynomial_order": 3,
+          "use_interpolation": false
+        }
+      }
+    ]
+  },
+  "commands": [
+    {
+      "command_name": "UpsampleTimeFrame",
+      "parameters": {
+        "source_time_key": "time",
+        "output_time_key": "time_4x",
+        "upsampling_factor": 4,
+        "overwrite": true
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}",
+        "output_key": "whisker_${whisker_id}_curvature",
+        "pipeline_path": "${config_dir}/curvature_pipeline.json"
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}_base_angle",
+        "output_key": "whisker_${whisker_id}_base_angle_4x",
+        "output_time_key": "time_4x",
+        "pipeline_path": "${config_dir}/sinc_upsample_pipeline.json"
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}_curvature",
+        "output_key": "whisker_${whisker_id}_curvature_4x",
+        "output_time_key": "time_4x",
+        "pipeline_path": "${config_dir}/sinc_upsample_pipeline.json"
+      }
+    }
+  ],
+  "saves": [
+    {
+      "data_key": "whisker_${whisker_id}_base_angle",
+      "format": "csv",
+      "path": "${output_dir}/base_angle.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": 2
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_follicle_xy",
+      "format": "csv",
+      "path": "${output_dir}/follicle_xy.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,X,Y",
+        "precision": 2
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_curvature",
+      "format": "csv",
+      "path": "${output_dir}/curvature.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": 6
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_base_angle_4x",
+      "format": "csv",
+      "path": "${output_dir}/base_angle_4x.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": 2
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_curvature_4x",
+      "format": "csv",
+      "path": "${output_dir}/curvature_4x.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": 6
+      }
+    }
+  ]
+}
