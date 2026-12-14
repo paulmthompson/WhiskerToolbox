@@ -25,6 +25,7 @@ if(ENABLE_ORTOOLS)
             GIT_REPOSITORY https://github.com/google/or-tools.git
             GIT_TAG         v9.14
             GIT_SHALLOW 1
+            SYSTEM
         )
         set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
         set(BUILD_DEPS OFF)
@@ -64,6 +65,7 @@ if(ENABLE_ORTOOLS)
             GIT_REPOSITORY https://github.com/google/or-tools.git
             GIT_TAG         v9.14
             GIT_SHALLOW 1
+            SYSTEM
         )
         set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
         set(BUILD_DEPS OFF)
@@ -102,6 +104,7 @@ if(ENABLE_ORTOOLS)
           GIT_REPOSITORY https://github.com/google/or-tools.git
           GIT_TAG         v9.14
           GIT_SHALLOW 1
+          SYSTEM
         )
       set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
       set(BUILD_DEPS OFF)
@@ -136,7 +139,7 @@ FetchContent_Declare(
   GIT_REPOSITORY https://github.com/paulmthompson/Whisker-Analysis.git
   GIT_TAG 06b5ef03a2e79c85e6ccb4c786091058eafadae2
   CMAKE_ARGS -DBUILD_WHISKERTRACKER=OFF -BUILD_TESTING=OFF
-
+  SYSTEM
 )
 
 #add_subdirectory(Whisker-Analysis)
@@ -146,6 +149,7 @@ if (ENABLE_UI)
     qt6advanceddocking
     GIT_REPOSITORY https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System
     GIT_TAG 4.3.1
+    SYSTEM
     )
     set(BUILD_EXAMPLES OFF CACHE BOOL "Disable Qt Advanced Docking examples" FORCE)
 endif()
@@ -154,6 +158,7 @@ FetchContent_Declare(
   npy
   GIT_REPOSITORY https://github.com/llohse/libnpy.git
   GIT_TAG v1.0.1
+  SYSTEM
 )
 
 option(ENABLE_EXECUTORCH "Build with ExecuTorch support for .pte models" OFF)
@@ -162,6 +167,7 @@ FetchContent_Declare(
     iir 
     GIT_REPOSITORY https://github.com/berndporr/iir1/
     GIT_TAG 1.9.5
+    SYSTEM
 )
 
 include(pytorch_stack.cmake)

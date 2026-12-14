@@ -1313,8 +1313,8 @@ std::optional<EntityId> MediaLine_Widget::_findNearestLine(float x, float y) {
 
         // Calculate distance to each line segment
         float min_segment_distance = std::numeric_limits<float>::max();
-        for (size_t i = 0; i < line.size() - 1; ++i) {
-            float const segment_distance = _calculateDistanceToLineSegment(click_point, line[i], line[i + 1]);
+        for (size_t seg_idx = 0; seg_idx < line.size() - 1; ++seg_idx) {
+            float const segment_distance = _calculateDistanceToLineSegment(click_point, line[seg_idx], line[seg_idx + 1]);
             if (segment_distance < min_segment_distance) {
                 min_segment_distance = segment_distance;
             }

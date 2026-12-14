@@ -279,46 +279,46 @@ int BooleanOpImp::possibleIntersection (SweepEvent* le1, SweepEvent* le2)
 		return 1;
 	}
 	// The line segments associated to le1 and le2 overlap
-	std::vector<SweepEvent*> sortedEvents;
+	std::vector<SweepEvent*> overlapEvents;
 	if (le1->point == le2->point) {
-		sortedEvents.push_back (0);
+		overlapEvents.push_back (0);
 	} else if (sec (le1, le2)) {
-		sortedEvents.push_back (le2);
-		sortedEvents.push_back (le1);
+		overlapEvents.push_back (le2);
+		overlapEvents.push_back (le1);
 	} else {
-		sortedEvents.push_back (le1);
-		sortedEvents.push_back (le2);
+		overlapEvents.push_back (le1);
+		overlapEvents.push_back (le2);
 	}
 	if (le1->otherEvent->point == le2->otherEvent->point) {
-		sortedEvents.push_back (0);
+		overlapEvents.push_back (0);
 	} else if (sec (le1->otherEvent, le2->otherEvent)) {
-		sortedEvents.push_back (le2->otherEvent);
-		sortedEvents.push_back (le1->otherEvent);
+		overlapEvents.push_back (le2->otherEvent);
+		overlapEvents.push_back (le1->otherEvent);
 	} else {
-		sortedEvents.push_back (le1->otherEvent);
-		sortedEvents.push_back (le2->otherEvent);
+		overlapEvents.push_back (le1->otherEvent);
+		overlapEvents.push_back (le2->otherEvent);
 	}
 
-	if ((sortedEvents.size () == 2) || (sortedEvents.size () == 3 && sortedEvents[2])) { 
+	if ((overlapEvents.size () == 2) || (overlapEvents.size () == 3 && overlapEvents[2])) { 
 		// both line segments are equal or share the left endpoint
 		le1->type = NON_CONTRIBUTING;
 		le2->type = (le1->inOut == le2->inOut) ? SAME_TRANSITION : DIFFERENT_TRANSITION;
-		if (sortedEvents.size () == 3)
-			divideSegment (sortedEvents[2]->otherEvent, sortedEvents[1]->point);
+		if (overlapEvents.size () == 3)
+			divideSegment (overlapEvents[2]->otherEvent, overlapEvents[1]->point);
 		return 2;
 	}
-	if (sortedEvents.size () == 3) { // the line segments share the right endpoint
-		divideSegment (sortedEvents[0], sortedEvents[1]->point);
+	if (overlapEvents.size () == 3) { // the line segments share the right endpoint
+		divideSegment (overlapEvents[0], overlapEvents[1]->point);
 		return 3;
 	}
-	if (sortedEvents[0] != sortedEvents[3]->otherEvent) { // no line segment includes totally the other one
-		divideSegment (sortedEvents[0], sortedEvents[1]->point);
-		divideSegment (sortedEvents[1], sortedEvents[2]->point);
+	if (overlapEvents[0] != overlapEvents[3]->otherEvent) { // no line segment includes totally the other one
+		divideSegment (overlapEvents[0], overlapEvents[1]->point);
+		divideSegment (overlapEvents[1], overlapEvents[2]->point);
 		return 3;
 	}
 	 // one line segment includes the other one
-	divideSegment (sortedEvents[0], sortedEvents[1]->point);
-	divideSegment (sortedEvents[3]->otherEvent, sortedEvents[2]->point);
+	divideSegment (overlapEvents[0], overlapEvents[1]->point);
+	divideSegment (overlapEvents[3]->otherEvent, overlapEvents[2]->point);
 	return 3;
 }
 

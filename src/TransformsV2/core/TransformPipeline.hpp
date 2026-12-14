@@ -811,14 +811,16 @@ public:
                            if constexpr (std::is_convertible_v<decltype(val.data), InputElement const &>) {
                                return val.data;
                            } else {
-                               // If .data exists but isn't convertible, we can't do much.
-                               // This might happen if InputElement is wrong.
-                               // Return val and let compiler error on mismatch.
-                               return (InputElement const &) val;
+                               static_assert(
+                                       std::is_convertible_v<decltype(val.data), InputElement const &>,
+                                       "TransformPipeline: DataEntry::data type is not convertible to InputElement");
+                               return static_cast<InputElement const &>(val.data);
                            }
                        } else {
-                           // Fallback: force cast/conversion and let compiler error if invalid
-                           return (InputElement const &) val;
+                           static_assert(
+                                   std::is_convertible_v<decltype(val), InputElement const &>,
+                                   "TransformPipeline: view element type is not convertible to InputElement");
+                           return static_cast<InputElement const &>(val);
                        }
                    };
 

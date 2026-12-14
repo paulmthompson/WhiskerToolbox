@@ -136,9 +136,9 @@ bool supportsMergeOverwrite(DataTypeVariant const & source) {
                     return false;
                 }
                 using DataT = std::decay_t<decltype(*src_ptr)>;
-                return requires(DataT const & source, DataT & target) {
+                return requires(DataT const & src, DataT & target) {
                     {
-                        source.mergeOverwriteTo(target, NotifyObservers::Yes)
+                        src.mergeOverwriteTo(target, NotifyObservers::Yes)
                     } -> std::same_as<std::optional<std::size_t>>;
                 };
             },

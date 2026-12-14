@@ -298,9 +298,9 @@ namespace rosl
     }
 
     template <typename Arg, typename... Args>
-    void printFixed(std::ostream &out, const uint32_t precision, Arg &&arg, Args &&... args)
+    void printFixed(std::ostream &out, const uint32_t prec, Arg &&arg, Args &&... args)
     {
-      print(out, std::fixed, std::setprecision(precision), arg, args...);
+      print(out, std::fixed, std::setprecision(prec), arg, args...);
     }
   };
 

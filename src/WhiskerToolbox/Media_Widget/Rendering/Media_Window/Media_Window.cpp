@@ -1409,13 +1409,13 @@ void Media_Window::_plotLineData() {
 
                 // Start from the second point (first one is already shown as filled)
                 for (size_t i = 1; i < line_to_plot.size(); i++) {
-                    auto ellipse = addEllipse(
+                    auto point_ellipse = addEllipse(
                             static_cast<float>(line_to_plot[i].x) * xAspect - 2.5,
                             static_cast<float>(line_to_plot[i].y) * yAspect - 2.5,
                             5.0, 5.0,
                             pointPen,
                             emptyBrush);
-                    _points.append(ellipse);
+                    _points.append(point_ellipse);
                 }
             }
 

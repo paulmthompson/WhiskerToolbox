@@ -69,6 +69,9 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=unused-function
             -Werror=unused-variable
             -Werror=unused-local-typedef
+            # Wave 3a: C-style casts and variable shadowing
+            -Werror=old-style-cast
+            -Werror=shadow
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -183,6 +186,11 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              -Werror=unused-function
              -Werror=unused-variable
              -Werror=unused-local-typedefs
+             # Wave 3a: C-style casts
+             # (-Werror=shadow intentionally held on Clang-only: GCC's -Wshadow flags
+             # harmless constructor member-initializer patterns like Foo(int dt) : dt(dt) {}
+             # and locals matching member function names)
+             -Werror=old-style-cast
          )
      else()
          set(GCC_WARNING_FLOOR "")

@@ -69,7 +69,7 @@ public:
     /**
   * Initialize the filter with a guess for initial states.
   */
-    void init(double t0, Eigen::VectorXd const & x0);
+    void init(double t0_init, Eigen::VectorXd const & x0);
 
     /**
   * Update the estimated state based on measured values. The
@@ -81,7 +81,7 @@ public:
   * Update the estimated state based on measured values,
   * using the given time step and dynamics matrix.
   */
-    void update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const & A);
+    void update(Eigen::VectorXd const & y, double dt_step, Eigen::MatrixXd const & A_mat);
 
     /**
   * Return the current state and time.

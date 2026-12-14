@@ -3,6 +3,7 @@
 
 #include "CoreGeometry/masks.hpp"
 
+#include "device/DeviceManager.hpp"
 #include "torch_helpers.hpp"
 #include <torch/torch.h>
 
@@ -16,14 +17,13 @@ struct memory_encoder_tensors {
     torch::Tensor memory_label_tensor;
     torch::Tensor mask_tensor;
 
-    memory_encoder_tensors() :
-        memory_frame_tensor{torch::zeros({0})},
-        memory_label_tensor{torch::zeros({0})},
-        mask_tensor{torch::zeros({0})} {}
+    memory_encoder_tensors()
+        : memory_frame_tensor{torch::zeros({0})},
+          memory_label_tensor{torch::zeros({0})},
+          mask_tensor{torch::zeros({0})} {}
 };
 
-SCM::SCM()
-{
+SCM::SCM() {
     //module_path = "resources/efficientvit_pytorch_cuda2.pt";
     module_path = "resources/efficientvit_pytorch_cuda.pt";
 
@@ -35,83 +35,73 @@ SCM::SCM()
 // using forward declared unique pointer to memory_encoder_tensors. I need destructor in cpp file.
 SCM::~SCM() = default;
 
-void SCM::load_model()
-{
+void SCM::load_model() {
     if (!module) {
-        module = dl::load_torchscript_model(module_path, device);
+        module = dl::load_torchscript_model(module_path, DeviceManager::instance().device());
     }
 }
 
-torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> const & image, ImageSize image_size, int channels=3, bool smooth=false)
-{
+torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> const & image, ImageSize image_size, int channels = 3, bool smooth = false) {
     auto image_tensor = dl::create_tensor_from_gray8(image, image_size);
     if (channels > 1) {
         image_tensor = image_tensor.repeat({1, channels, 1, 1});
     }
-    if (smooth)
-    {
+    if (smooth) {
         auto filter_size = 5;
         auto filter = torch::ones({filter_size, filter_size}, torch::kFloat32);
         image_tensor = image_tensor.to(torch::kFloat32).div(255);
-        image_tensor = torch::conv2d(image_tensor, filter.unsqueeze(0).unsqueeze(0), {}, 1, filter_size / 2 );
+        image_tensor = torch::conv2d(image_tensor, filter.unsqueeze(0).unsqueeze(0), {}, 1, filter_size / 2);
         image_tensor = image_tensor.mul(255).to(torch::kByte);
     }
 
     auto data_input = torch::nn::functional::interpolate(
-        image_tensor,
-        torch::nn::functional::InterpolateFuncOptions().size(std::vector<int64_t>({256,256}))
-            .mode(torch::kBilinear)
-            .antialias(true)
-            .align_corners(false));
+            image_tensor,
+            torch::nn::functional::InterpolateFuncOptions().size(std::vector<int64_t>({256, 256})).mode(torch::kBilinear).antialias(true).align_corners(false));
 
-    data_input = data_input.to(torch::kFloat32).div(255).contiguous().to(device);
+    data_input = data_input.to(torch::kFloat32).div(255).contiguous().to(DeviceManager::instance().device());
 
     return data_input;
 }
 
-void SCM::_create_memory_tensors()
-{
-    auto const image_size = ImageSize{.width=_width, .height=_height};
+void SCM::_create_memory_tensors() {
+    auto const image_size = ImageSize{.width = _width, .height = _height};
 
     auto memory_frame_tensor_list = std::vector<torch::Tensor>(memory_frames + 1);
     auto memory_label_tensor_list = std::vector<torch::Tensor>(memory_frames + 1);
     auto mask_vector = std::vector<float>(memory_frames + 1);
-    for (auto & memory_pair : _memory) {
+    for (auto & memory_pair: _memory) {
         memory_frame_tensor_list[memory_pair.first] = convert_image_vec_to_tensor(memory_pair.second.memory_frame, image_size);
 
         auto memory_label = convert_image_vec_to_tensor(memory_pair.second.memory_label, image_size, 1, true);
         memory_label = (memory_label > 0.0).to(torch::kFloat32);
-            memory_label_tensor_list[memory_pair.first] = memory_label;
+        memory_label_tensor_list[memory_pair.first] = memory_label;
         mask_vector[memory_pair.first] = 1.0;
-
     }
 
-    for (auto i = 0; i < mask_vector.size(); i ++)
-    {
+    auto const dev = DeviceManager::instance().device();
+    for (auto i = 0; i < mask_vector.size(); i++) {
         if (mask_vector[i] == 0.0) {
-            memory_frame_tensor_list[i] = torch::zeros({1, 3, 256, 256},torch::kFloat32).to(device);
-            memory_label_tensor_list[i] = torch::zeros({1, 1, 256, 256}, torch::kFloat32).to(device);
+            memory_frame_tensor_list[i] = torch::zeros({1, 3, 256, 256}, torch::kFloat32).to(dev);
+            memory_label_tensor_list[i] = torch::zeros({1, 1, 256, 256}, torch::kFloat32).to(dev);
         }
     }
 
-    _memory_tensors->memory_frame_tensor = torch::stack(memory_frame_tensor_list,1);
-    _memory_tensors->memory_label_tensor = torch::stack(memory_label_tensor_list,1);
-    _memory_tensors->mask_tensor = torch::tensor(mask_vector).unsqueeze(0).to(device);
-
+    _memory_tensors->memory_frame_tensor = torch::stack(memory_frame_tensor_list, 1);
+    _memory_tensors->memory_label_tensor = torch::stack(memory_label_tensor_list, 1);
+    _memory_tensors->mask_tensor = torch::tensor(mask_vector).unsqueeze(0).to(dev);
 }
 
-Mask2D SCM::process_frame(std::vector<uint8_t>& image, ImageSize const image_size) {
+Mask2D SCM::process_frame(std::vector<uint8_t> & image, ImageSize const image_size) {
 
-    device = dl::get_device();
+    auto const dev = DeviceManager::instance().device();
 
     if (!module) {
-        module = dl::load_torchscript_model("/home/wanglab/Desktop/efficientvit_pytorch_cuda3.pt", device);
+        module = dl::load_torchscript_model("/home/wanglab/Desktop/efficientvit_pytorch_cuda3.pt", dev);
     }
 
-    module->to(device);
+    module->to(dev);
 
-    if (_memory.empty())
-    {
+    if (_memory.empty()) {
         std::cout << "Currently no frames in memory. Please select some" << std::endl;
         return Mask2D{};
     }
@@ -124,30 +114,27 @@ Mask2D SCM::process_frame(std::vector<uint8_t>& image, ImageSize const image_siz
 
     //torch::jit::setGraphExecutorOptimize(false);
     auto output = module->forward(
-                            {image_tensor,
-                             _memory_tensors->memory_frame_tensor.to(device),
-                             _memory_tensors->memory_label_tensor.to(device),
-                             _memory_tensors->mask_tensor.to(device)}).toTensor();
+                                {image_tensor,
+                                 _memory_tensors->memory_frame_tensor.to(dev),
+                                 _memory_tensors->memory_label_tensor.to(dev),
+                                 _memory_tensors->mask_tensor.to(dev)})
+                          .toTensor();
 
-    output = output.mul(255).clamp(0,255).to(torch::kU8).detach().to(torch::kCPU);
+    output = output.mul(255).clamp(0, 255).to(torch::kU8).detach().to(torch::kCPU);
     std::vector<uint8_t> const vec(output.data_ptr<uint8_t>(), output.data_ptr<uint8_t>() + output.numel());
 
-    auto mask = extract_line_pixels(vec, {.width=256, .height=256});
+    auto mask = extract_line_pixels(vec, {.width = 256, .height = 256});
     //auto output_line = convert_mask_to_line(vec, {_x, _y});
 
     return Mask2D(std::move(mask));
-
 }
 
-void SCM::add_memory_frame(std::vector<uint8_t> memory_frame, std::vector<uint8_t> memory_label)
-{
+void SCM::add_memory_frame(std::vector<uint8_t> memory_frame, std::vector<uint8_t> memory_label) {
     int key_index;
 
-    if (_memory.empty())
-    {
+    if (_memory.empty()) {
         key_index = 0;
-    } else if (_memory.rbegin()->first >= memory_frames)
-    {
+    } else if (_memory.rbegin()->first >= memory_frames) {
         key_index = _memory.rbegin()->first;
     } else {
         key_index = _memory.rbegin()->first + 1;
@@ -167,4 +154,4 @@ void SCM::add_memory_frame(std::vector<uint8_t> memory_frame, std::vector<uint8_
 }
 
 
-}
+}// namespace dl

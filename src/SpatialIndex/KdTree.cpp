@@ -45,7 +45,7 @@ class kdtree_node {
  public:
   kdtree_node() {
     dataindex = cutdim = 0;
-    loson = hison = (kdtree_node<T>*)NULL;
+    loson = hison = nullptr;
   }
   kdtree_node(const kdtree_node&) = delete;
   kdtree_node& operator=(const kdtree_node&) = delete;
@@ -87,7 +87,7 @@ class DistanceL0 : virtual public DistanceMeasure<T> {
     if (weights)
       w = new WeightVector(*weights);
     else
-      w = (WeightVector*)NULL;
+      w = nullptr;
   }
   DistanceL0(const DistanceL0&) = delete;
   DistanceL0& operator=(const DistanceL0&) = delete;
@@ -124,7 +124,7 @@ class DistanceL1 : virtual public DistanceMeasure<T> {
     if (weights)
       w = new WeightVector(*weights);
     else
-      w = (WeightVector*)NULL;
+      w = nullptr;
   }
   DistanceL1(const DistanceL1&) = delete;
   DistanceL1& operator=(const DistanceL1&) = delete;
@@ -159,7 +159,7 @@ class DistanceL2 : virtual public DistanceMeasure<T> {
     if (weights)
       w = new WeightVector(*weights);
     else
-      w = (WeightVector*)NULL;
+      w = nullptr;
   }
   DistanceL2(const DistanceL2&) = delete;
   DistanceL2& operator=(const DistanceL2&) = delete;
@@ -222,16 +222,16 @@ KdTree<T>::KdTree(const KdNodeVector<T>* nodes, int distance_type /*=2*/) {
 
 // distance_type can be 0 (Maximum), 1 (Manhatten), or 2 (Euklidean [squared])
 template<typename T>
-void KdTree<T>::set_distance(int distance_type,
+void KdTree<T>::set_distance(int new_distance_type,
                           const WeightVector* weights /*=NULL*/) {
   if (distance) delete distance;
-  this->distance_type = distance_type;
-  if (distance_type == 0) {
-    distance = (DistanceMeasure<T>*)new DistanceL0<T>(weights);
-  } else if (distance_type == 1) {
-    distance = (DistanceMeasure<T>*)new DistanceL1<T>(weights);
+  this->distance_type = new_distance_type;
+  if (new_distance_type == 0) {
+    distance = new DistanceL0<T>(weights);
+  } else if (new_distance_type == 1) {
+    distance = new DistanceL1<T>(weights);
   } else {
-    distance = (DistanceMeasure<T>*)new DistanceL2<T>(weights);
+    distance = new DistanceL2<T>(weights);
   }
 }
 

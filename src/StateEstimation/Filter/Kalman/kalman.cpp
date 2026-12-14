@@ -60,11 +60,11 @@ KalmanFilter::KalmanFilter(
 
 KalmanFilter::KalmanFilter() {}
 
-void KalmanFilter::init(double t0, Eigen::VectorXd const & x0) {
+void KalmanFilter::init(double t0_init, Eigen::VectorXd const & x0) {
     x_hat = x0;
     P = P0;
-    this->t0 = t0;
-    t = t0;
+    this->t0 = t0_init;
+    t = t0_init;
     initialized = true;
 }
 
@@ -91,9 +91,9 @@ void KalmanFilter::update(Eigen::VectorXd const & y) {
     t += dt;
 }
 
-void KalmanFilter::update(Eigen::VectorXd const & y, double dt, Eigen::MatrixXd const & A) {
+void KalmanFilter::update(Eigen::VectorXd const & y, double dt_step, Eigen::MatrixXd const & A_mat) {
 
-    this->A = A;
-    this->dt = dt;
+    this->A = A_mat;
+    this->dt = dt_step;
     update(y);
 }

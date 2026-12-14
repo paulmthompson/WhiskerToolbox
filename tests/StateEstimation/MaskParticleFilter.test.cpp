@@ -68,9 +68,9 @@ Mask2D generateLineMask(Point2D<uint32_t> start, Point2D<uint32_t> end, uint32_t
                 static_cast<uint32_t>(std::round(y))};
 
         // Add thickness around the line
-        for (uint32_t dx = 0; dx < thickness; ++dx) {
-            for (uint32_t dy = 0; dy < thickness; ++dy) {
-                mask.push_back({center.x + dx, center.y + dy});
+        for (uint32_t ox = 0; ox < thickness; ++ox) {
+            for (uint32_t oy = 0; oy < thickness; ++oy) {
+                mask.push_back({center.x + ox, center.y + oy});
             }
         }
 

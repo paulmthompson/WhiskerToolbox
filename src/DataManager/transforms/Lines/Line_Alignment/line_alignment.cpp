@@ -1,9 +1,9 @@
 #include "line_alignment.hpp"
 
+#include "CoreGeometry/Image.hpp"
+#include "CoreGeometry/line_geometry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
-#include "CoreGeometry/line_geometry.hpp"
-#include "CoreGeometry/Image.hpp"
 #include "transforms/utils/variant_type_check.hpp"
 
 #include <algorithm>
@@ -30,8 +30,8 @@ Point2D<float> calculate_fwhm_center(Point2D<float> const & vertex,
 
     std::vector<Point2D<float>> center_points;
     std::vector<float> intensities;
-    std::vector<T> profile = std::vector<T>(perpendicular_range+1, 0);
-    std::vector<float> distances = std::vector<float>(perpendicular_range+1, 0);
+    std::vector<T> profile = std::vector<T>(perpendicular_range + 1, 0);
+    std::vector<float> distances = std::vector<float>(perpendicular_range + 1, 0);
 
     // Sample multiple points along the width of the analysis strip
     for (int w = -width / 2; w <= width / 2; ++w) {
@@ -43,8 +43,8 @@ Point2D<float> calculate_fwhm_center(Point2D<float> const & vertex,
                 vertex.y + width_dir.y * static_cast<float>(w)};
 
         // Sample intensity profile along the perpendicular direction
-        profile.assign(perpendicular_range+1, 0);
-        distances.assign(perpendicular_range+1, 0);
+        profile.assign(perpendicular_range + 1, 0);
+        distances.assign(perpendicular_range + 1, 0);
 
         // Sample up to perpendicular_range pixels in each direction along the perpendicular
         int index = 0;
@@ -80,8 +80,8 @@ Point2D<float> calculate_fwhm_center(Point2D<float> const & vertex,
 
         // Calculate the average position of all maximum points
         float avg_max_index = 0.0f;
-        for (int index: max_indices) {
-            avg_max_index += static_cast<float>(index);
+        for (int max_idx: max_indices) {
+            avg_max_index += static_cast<float>(max_idx);
         }
         avg_max_index /= static_cast<float>(max_indices.size());
 
@@ -173,8 +173,8 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
     std::vector<Point2D<float>> max_points;
     std::vector<float> intensities;
 
-    std::vector<T> profile = std::vector<T>(perpendicular_range+1, 0);
-    std::vector<float> distances = std::vector<float>(perpendicular_range+1, 0);
+    std::vector<T> profile = std::vector<T>(perpendicular_range + 1, 0);
+    std::vector<float> distances = std::vector<float>(perpendicular_range + 1, 0);
 
     // Sample multiple points along the width of the analysis strip
     for (int w = -width / 2; w <= width / 2; ++w) {
@@ -186,8 +186,8 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
                 vertex.y + width_dir.y * static_cast<float>(w)};
 
         // Sample intensity profile along the perpendicular direction
-        profile.assign(perpendicular_range+1, 0);
-        distances.assign(perpendicular_range+1, 0);
+        profile.assign(perpendicular_range + 1, 0);
+        distances.assign(perpendicular_range + 1, 0);
 
         // Sample up to perpendicular_range pixels in each direction along the perpendicular
         int index = 0;
@@ -223,8 +223,8 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
 
         // Calculate the average position of all maximum points
         float avg_max_index = 0.0f;
-        for (int index: max_indices) {
-            avg_max_index += static_cast<float>(index);
+        for (int max_idx: max_indices) {
+            avg_max_index += static_cast<float>(max_idx);
         }
         avg_max_index /= static_cast<float>(max_indices.size());
 
@@ -331,15 +331,15 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
 // Helper function to process lines with image data of any type
 template<typename T>
 std::vector<Line2D> processLinesWithImageData(std::ranges::range auto const & lines,
-                                               std::vector<T> const & image_data,
-                                               ImageSize const & image_size,
-                                               int width,
-                                               int perpendicular_range,
-                                               FWHMApproach approach,
-                                               LineAlignmentOutputMode output_mode) {
+                                              std::vector<T> const & image_data,
+                                              ImageSize const & image_size,
+                                              int width,
+                                              int perpendicular_range,
+                                              FWHMApproach approach,
+                                              LineAlignmentOutputMode output_mode) {
     std::vector<Line2D> aligned_lines;
-    
-    for (auto const & line : lines) {
+
+    for (auto const & line: lines) {
         if (line.size() < 3) {
             // Skip lines with fewer than 3 vertices
             aligned_lines.push_back(line);
@@ -410,7 +410,7 @@ std::vector<Line2D> processLinesWithImageData(std::ranges::range auto const & li
             aligned_lines.push_back(aligned_line);
         }
     }
-    
+
     return aligned_lines;
 }
 
@@ -552,7 +552,7 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
 
         // Process each line based on the media data type
         std::vector<Line2D> aligned_lines;
-        
+
         // Check if media data is 8-bit or 32-bit and process accordingly
         if (media_data->is8Bit()) {
             // Get 8-bit image data
@@ -568,8 +568,8 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
             }
 
             // Process lines with 8-bit data
-            aligned_lines = processLinesWithImageData(lines, image_data, image_size, 
-                                                    width, perpendicular_range, approach, output_mode);
+            aligned_lines = processLinesWithImageData(lines, image_data, image_size,
+                                                      width, perpendicular_range, approach, output_mode);
         } else {
             // Get 32-bit image data
             std::vector<float> image_data;
@@ -584,8 +584,8 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
             }
 
             // Process lines with 32-bit data
-            aligned_lines = processLinesWithImageData(lines, image_data, image_size, 
-                                                    width, perpendicular_range, approach, output_mode);
+            aligned_lines = processLinesWithImageData(lines, image_data, image_size,
+                                                      width, perpendicular_range, approach, output_mode);
         }
 
         // Add the aligned lines to the new LineData

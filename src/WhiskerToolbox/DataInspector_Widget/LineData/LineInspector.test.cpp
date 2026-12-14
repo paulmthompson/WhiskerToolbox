@@ -178,8 +178,8 @@ TEST_CASE("LineInspector saves data from DataManager", "[LineInspector][save]") 
         CSVSingleFileLineLoadFormat const load_fmt;
         auto loaded = load(filepath.string(), load_fmt);
         std::map<TimeFrameIndex, std::vector<Line2D>> loaded_map;
-        for (auto const & [t, l]: loaded) {
-            loaded_map[t].push_back(l);
+        for (auto const & [frame_time, line]: loaded) {
+            loaded_map[frame_time].push_back(line);
         }
 
         REQUIRE(loaded_map.size() == 3);// 3 frames with data

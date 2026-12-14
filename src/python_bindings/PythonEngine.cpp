@@ -581,8 +581,8 @@ std::string PythonEngine::activateVenv(std::filesystem::path const & venv_path) 
         auto const bin_dir = venv_path / "bin";
         if (std::filesystem::is_directory(bin_dir)) {
             try {
-                auto const current_path = os.attr("environ")["PATH"].cast<std::string>();
-                os.attr("environ")["PATH"] = bin_dir.string() + ":" + current_path;
+                auto const env_path = os.attr("environ")["PATH"].cast<std::string>();
+                os.attr("environ")["PATH"] = bin_dir.string() + ":" + env_path;
             } catch (...) {
                 os.attr("environ")["PATH"] = bin_dir.string();
             }

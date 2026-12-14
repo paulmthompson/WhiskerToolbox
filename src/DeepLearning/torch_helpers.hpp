@@ -3,12 +3,12 @@
 
 #include "CoreGeometry/ImageSize.hpp"
 
-#include <ATen/core/Tensor.h>// at::Tensor
-#include <ATen/Functions.h> // at::empty
-#include <torch/cuda.h>  // torch::cuda::is_available
-#include <c10/core/DeviceType.h> // at::kCPU, at::kCUDA
-#include <c10/core/Device.h> // at::Device
-#include <ATen/Parallel.h> // at::init_num_threads, at::get_num_threads
+#include <ATen/Functions.h>     // at::empty
+#include <ATen/Parallel.h>      // at::init_num_threads, at::get_num_threads
+#include <ATen/core/Tensor.h>   // at::Tensor
+#include <c10/core/Device.h>    // at::Device
+#include <c10/core/DeviceType.h>// at::kCPU, at::kCUDA
+#include <torch/cuda.h>         // torch::cuda::is_available
 #include <torch/script.h>
 
 #include <memory>
@@ -16,9 +16,7 @@
 
 namespace dl {
 
-static at::Device device(at::kCPU);
-
-inline at::Device get_device(){
+inline at::Device get_device() {
     auto device = at::Device(at::kCPU);
     if (torch::cuda::is_available()) {
         std::cout << "CUDA is available! Using the GPU." << std::endl;
@@ -29,8 +27,7 @@ inline at::Device get_device(){
     return device;
 }
 
-inline std::shared_ptr<torch::jit::Module> load_torchscript_model(std::string const & model_file_path, at::Device device)
-{
+inline std::shared_ptr<torch::jit::Module> load_torchscript_model(std::string const & model_file_path, at::Device device) {
     try {
         // Deserialize the ScriptModule from a file using torch::jit::load().
         auto module = std::make_shared<torch::jit::Module>(torch::jit::load(model_file_path));
@@ -50,30 +47,25 @@ inline std::shared_ptr<torch::jit::Module> load_torchscript_model(std::string co
         std::cout << "Number of threads is " << at::get_num_threads() << std::endl;
 
         return module;
-    }
-    catch (const c10::Error& e) {
+    } catch (c10::Error const & e) {
         std::cerr << "error loading the model\n";
         return std::shared_ptr<torch::jit::Module>{nullptr};
     }
 }
 
-inline at::Tensor create_tensor_from_gray8(std::vector<uint8_t> const & image, ImageSize const image_size)
-{
+inline at::Tensor create_tensor_from_gray8(std::vector<uint8_t> const & image, ImageSize const image_size) {
     auto tensor = at::empty(
-        { image_size.height, image_size.width, 1},
-        at::TensorOptions()
-            .dtype(at::kByte)
-            .device(at::kCPU));
+            {image_size.height, image_size.width, 1},
+            at::TensorOptions()
+                    .dtype(at::kByte)
+                    .device(at::kCPU));
 
     std::memcpy(tensor.data_ptr(), image.data(), tensor.numel() * sizeof(at::kByte));
-    tensor = tensor.permute({2,0,1});
+    tensor = tensor.permute({2, 0, 1});
     tensor = tensor.unsqueeze(0);
     return tensor;
 }
 
 
-
-
-
-}
-#endif // TORCH_HELPERS_HPP
+}// namespace dl
+#endif// TORCH_HELPERS_HPP

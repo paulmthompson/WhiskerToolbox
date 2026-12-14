@@ -895,14 +895,14 @@ TEST_CASE("SincInterpolation output aligns with createUpsampledTimeFrame",
         dm->setTime(TimeKey("upsampled"), upsampled_tf);
 
         // Execute sinc interpolation via DataManagerPipelineExecutor
-        SincInterpolationParams params;
-        params.upsampling_factor = factor;
+        SincInterpolationParams pipeline_params;
+        pipeline_params.upsampling_factor = factor;
 
         auto const pipeline = makeSingleStepPipeline(
                 "SincInterpolation",
                 "signal",
                 "signal_upsampled",
-                params,
+                pipeline_params,
                 "upsample_signal",
                 std::nullopt,
                 "upsampled");
