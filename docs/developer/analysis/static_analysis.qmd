@@ -88,6 +88,37 @@ Override defaults with environment variables if needed (for example, `BUILD_DIR=
 - **Test files and `bugprone-unchecked-optional-access`:** Catch2's `REQUIRE(opt.has_value())` does not expand to a `[[noreturn]]` path, so Clang's dataflow engine treats subsequent `*opt` / `opt->` accesses in tests as unchecked. Production code is checked strictly via `skipfile_prod.txt`.
 - **Memory usage on 16 GiB hosts:** `JOBS=4` is the default to avoid excessive RAM usage on heavy Qt/libtorch/mlpack translation units.
 
+### MSVC Static Code Analysis (`/analyze` + C++ Core Check)
+
+On Windows, deep static analysis is configured via the dedicated `windows-msvc-analyze` CMake preset (or your local `my-msvc-analyze` user preset), building into `out/build/MSVC/Analyze` so the primary Qt Creator build directory (`out/build/MSVC/Release`) stays untouched.
+
+#### What it runs
+
+When `ENABLE_MSVC_ANALYZE=ON`, [CompilerWarnings.cmake](../../../cmake/CompilerWarnings.cmake) applies the following flags `PRIVATE` to all project targets (and matching shared PCH host targets in [EnablePCH.cmake](../../../cmake/EnablePCH.cmake)), while skipping third-party FetchContent builds under `external/`:
+
+- `/analyze` with `/analyze:plugin EspXEngine.dll` (PREfast dataflow engine + C++ Core Check Lifetime, Smart Pointer, STL, Arithmetic, Bounds, and Concurrency checkers).
+- `/analyze:ruleset tools/static_analysis/msvc/deep.ruleset` — portable, repo-owned ruleset enabling high-signal bug checks (`C6xxx`, `C261xx`, `C268xx`, `C264xx` bug rules, `C28xxx`, `C33xxx`) while omitting noisy GSL style rules.
+- `/analyze:max_paths1024` (configurable via `-DMSVC_ANALYZE_MAX_PATHS=<N>`, default 4× MSVC's `256` path budget).
+- `/analyze:external-` paired with `/external:I <build>/_deps` and `/external:W0` to suppress warnings from Qt, vcpkg, and FetchContent headers.
+- `/analyze:log:format:sarif` and `/analyze:autolog:ext.sarif` to emit per-TU SARIF 2.1.0 logs alongside `.obj` files (safe for parallel Ninja builds).
+
+The `windows-msvc-analyze` preset compiles in **Release (`/O2 /Ob2`) with `assert()` enabled** (omitting `/DNDEBUG` so MSVC's analyzer honors runtime precondition assertions while linking against Release `/MD` libraries), with `ENABLE_NEURALYZER_CUDA=OFF` and `BUILD_TESTING=OFF`.
+
+#### Running locally
+
+In Antigravity / VS Code with the CMake Tools extension, select the **`my-msvc-analyze`** configure and build preset (or **`windows-msvc-analyze`** in CI / Developer PowerShell):
+
+```powershell
+# Configure and build a single target or the whole project:
+cmake --preset my-msvc-analyze
+cmake --build --preset my-msvc-analyze --target DataManager
+
+# Summarize and deduplicate SARIF findings across src/:
+python tools/static_analysis/msvc/summarize_sarif.py
+python tools/static_analysis/msvc/summarize_sarif.py --module DataManager --list
+python tools/static_analysis/msvc/summarize_sarif.py --merge-out out/build/MSVC/Analyze/merged.sarif
+```
+
 ### Include What you Use (IWYU)
 
 ### Optview2

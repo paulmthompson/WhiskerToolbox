@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RuleSet Name="WhiskerToolbox Deep Native Analysis"
+         Description="Portable, high-signal deep static analysis ruleset for MSVC (/analyze + EspXEngine.dll). Combines Microsoft Native Recommended/Minimum rules with C++ Core Check Lifetime, Smart Pointer, STL, Arithmetic, Bounds (bug-only), and Concurrency rules while excluding noisy stylistic GSL rules."
+         ToolsVersion="15.0">
+  <Rules AnalyzerId="Microsoft.Analyzers.NativeCodeAnalysis" RuleNamespace="Microsoft.Rules.Native">
+
+    <!-- ================================================================== -->
+    <!-- 1. Core PREfast Memory, Null, Bounds, Uninitialized, Format (C6xxx) -->
+    <!--    (NativeMinimumRules + NativeRecommendedRules)                    -->
+    <!-- ================================================================== -->
+    <Rule Id="C6001" Action="Warning" /> <!-- Using uninitialized memory -->
+    <Rule Id="C6011" Action="Warning" /> <!-- Dereferencing NULL pointer -->
+    <Rule Id="C6029" Action="Warning" /> <!-- Possible buffer overrun in call -->
+    <Rule Id="C6031" Action="Warning" /> <!-- Return value ignored -->
+    <Rule Id="C6053" Action="Warning" /> <!-- String may not be zero-terminated -->
+    <Rule Id="C6054" Action="Warning" /> <!-- String may not be zero-terminated -->
+    <Rule Id="C6059" Action="Warning" /> <!-- Incorrect length parameter -->
+    <Rule Id="C6063" Action="Warning" /> <!-- Missing string argument to format function -->
+    <Rule Id="C6064" Action="Warning" /> <!-- Missing integer argument to format function -->
+    <Rule Id="C6066" Action="Warning" /> <!-- Non-pointer passed when pointer required -->
+    <Rule Id="C6067" Action="Warning" /> <!-- Parameter must be address of string -->
+    <Rule Id="C6101" Action="Warning" /> <!-- Returning uninitialized memory -->
+    <Rule Id="C6200" Action="Warning" /> <!-- Index out of valid range for non-stack buffer -->
+    <Rule Id="C6201" Action="Warning" /> <!-- Index out of valid range for stack buffer -->
+    <Rule Id="C6214" Action="Warning" /> <!-- Cast between semantically different integer types -->
+    <Rule Id="C6215" Action="Warning" /> <!-- Cast between semantically different integer types -->
+    <Rule Id="C6216" Action="Warning" /> <!-- Compiler-inserted cast between integer types -->
+    <Rule Id="C6217" Action="Warning" /> <!-- Implicit cast between semantically different integer types -->
+    <Rule Id="C6220" Action="Warning" /> <!-- Implicit cast between semantically different integer types -->
+    <Rule Id="C6226" Action="Warning" /> <!-- Implicit cast between semantically different integer types -->
+    <Rule Id="C6230" Action="Warning" /> <!-- Implicit cast between semantically different integer types -->
+    <Rule Id="C6235" Action="Warning" /> <!-- Non-zero constant || non-zero constant -->
+    <Rule Id="C6236" Action="Warning" /> <!-- Expression || non-zero constant -->
+    <Rule Id="C6237" Action="Warning" /> <!-- Zero && expression -->
+    <Rule Id="C6242" Action="Warning" /> <!-- Jump out of try-block forces local unwind -->
+    <Rule Id="C6248" Action="Warning" /> <!-- Setting SECURITY_DESCRIPTOR DACL to NULL -->
+    <Rule Id="C6250" Action="Warning" /> <!-- Calling VirtualFree without MEM_RELEASE -->
+    <Rule Id="C6255" Action="Warning" /> <!-- _alloca indicates failure by raising stack overflow -->
+    <Rule Id="C6258" Action="Warning" /> <!-- Using TerminateThread does not allow proper thread clean up -->
+    <Rule Id="C6259" Action="Warning" /> <!-- Labeled code is unreachable -->
+    <Rule Id="C6260" Action="Warning" /> <!-- sizeof * sizeof is usually wrong -->
+    <Rule Id="C6262" Action="Warning" /> <!-- Excessive stack usage -->
+    <Rule Id="C6263" Action="Warning" /> <!-- Using _alloca in a loop -->
+    <Rule Id="C6268" Action="Warning" /> <!-- Incorrect order of operations -->
+    <Rule Id="C6269" Action="Warning" /> <!-- Possibly incorrect order of operations: dereference ignored -->
+    <Rule Id="C6270" Action="Warning" /> <!-- Missing float argument to format function -->
+    <Rule Id="C6271" Action="Warning" /> <!-- Extra argument passed to format function -->
+    <Rule Id="C6272" Action="Warning" /> <!-- Non-float passed where float required -->
+    <Rule Id="C6273" Action="Warning" /> <!-- Non-integer passed where integer required -->
+    <Rule Id="C6274" Action="Warning" /> <!-- Non-character passed where character required -->
+    <Rule Id="C6276" Action="Warning" /> <!-- Cast between semantically different string types -->
+    <Rule Id="C6277" Action="Warning" /> <!-- NULL application name with unquoted path -->
+    <Rule Id="C6278" Action="Warning" /> <!-- Allocated with array new[], deleted with scalar delete -->
+    <Rule Id="C6279" Action="Warning" /> <!-- Allocated with scalar new, deleted with array delete[] -->
+    <Rule Id="C6280" Action="Warning" /> <!-- Allocated with one family, freed with another -->
+    <Rule Id="C6281" Action="Warning" /> <!-- Incorrect order of operations: relational vs bitwise -->
+    <Rule Id="C6282" Action="Warning" /> <!-- Incorrect operator: assignment of constant in Boolean context -->
+    <Rule Id="C6283" Action="Warning" /> <!-- Allocated with array new[], deleted with scalar delete -->
+    <Rule Id="C6284" Action="Warning" /> <!-- Object passed where string required -->
+    <Rule Id="C6285" Action="Warning" /> <!-- Logical-or of constants is always non-zero -->
+    <Rule Id="C6286" Action="Warning" /> <!-- Non-zero constant || expression is always non-zero -->
+    <Rule Id="C6287" Action="Warning" /> <!-- Redundant code: identical left and right sub-expressions -->
+    <Rule Id="C6288" Action="Warning" /> <!-- Mutual inclusion over && is always zero -->
+    <Rule Id="C6289" Action="Warning" /> <!-- Mutual exclusion over || is always non-zero -->
+    <Rule Id="C6290" Action="Warning" /> <!-- Bitwise operation on logical result -->
+    <Rule Id="C6291" Action="Warning" /> <!-- Bitwise operation on logical result -->
+    <Rule Id="C6292" Action="Warning" /> <!-- Ill-defined for-loop: counts up from maximum -->
+    <Rule Id="C6293" Action="Warning" /> <!-- Ill-defined for-loop: counts down from minimum -->
+    <Rule Id="C6294" Action="Warning" /> <!-- Ill-defined for-loop: loop body not executed -->
+    <Rule Id="C6295" Action="Warning" /> <!-- Ill-defined for-loop: infinite loop -->
+    <Rule Id="C6296" Action="Warning" /> <!-- Ill-defined for-loop: loop body executed only once -->
+    <Rule Id="C6297" Action="Warning" /> <!-- Arithmetic overflow: 32-bit value shifted then cast to 64-bit -->
+    <Rule Id="C6299" Action="Warning" /> <!-- Comparing bit field to Boolean type -->
+    <Rule Id="C6302" Action="Warning" /> <!-- Format string mismatch -->
+    <Rule Id="C6303" Action="Warning" /> <!-- Format string mismatch -->
+    <Rule Id="C6305" Action="Warning" /> <!-- Potential mismatch between sizeof and countof quantities -->
+    <Rule Id="C6306" Action="Warning" /> <!-- Incorrect call to printf-family with va_list -->
+    <Rule Id="C6308" Action="Warning" /> <!-- realloc might return null pointer, leaking original -->
+    <Rule Id="C6310" Action="Warning" /> <!-- Illegal constant in exception filter -->
+    <Rule Id="C6312" Action="Warning" /> <!-- Possible infinite loop: EXCEPTION_CONTINUE_EXECUTION -->
+    <Rule Id="C6314" Action="Warning" /> <!-- Incorrect order of operations: bitwise-or vs ?: -->
+    <Rule Id="C6317" Action="Warning" /> <!-- Incorrect operator: logical-not vs one's complement -->
+    <Rule Id="C6318" Action="Warning" /> <!-- Ill-defined __try/__except -->
+    <Rule Id="C6319" Action="Warning" /> <!-- Use of comma-operator in tested expression -->
+    <Rule Id="C6324" Action="Warning" /> <!-- Potential incorrect use of strcpy vs strcmp -->
+    <Rule Id="C6328" Action="Warning" /> <!-- Size mismatch in format call -->
+    <Rule Id="C6331" Action="Warning" /> <!-- Invalid parameter to VirtualFree -->
+    <Rule Id="C6332" Action="Warning" /> <!-- Invalid parameter to VirtualFree -->
+    <Rule Id="C6333" Action="Warning" /> <!-- Invalid parameter to VirtualFree -->
+    <Rule Id="C6335" Action="Warning" /> <!-- Leaking process information handle -->
+    <Rule Id="C6381" Action="Warning" /> <!-- Shutdown API requires valid reason -->
+    <Rule Id="C6383" Action="Warning" /> <!-- Buffer overrun due to conversion of element count to byte count -->
+    <Rule Id="C6384" Action="Warning" /> <!-- Dividing sizeof a pointer by another value -->
+    <Rule Id="C6385" Action="Warning" /> <!-- Reading invalid data from buffer -->
+    <Rule Id="C6386" Action="Warning" /> <!-- Buffer overrun while writing -->
+    <Rule Id="C6387" Action="Warning" /> <!-- Parameter could be 0: violates SAL specification -->
+    <Rule Id="C6388" Action="Warning" /> <!-- Parameter might not match SAL specification -->
+    <Rule Id="C6392" Action="Warning" /> <!-- sizeof on expression always evaluates to pointer size -->
+    <Rule Id="C6397" Action="Warning" /> <!-- Address-of operator cannot return null pointer -->
+    <Rule Id="C6398" Action="Warning" /> <!-- Address of field cannot be null -->
+    <Rule Id="C6500" Action="Warning" /> <!-- Invalid SAL annotation -->
+    <Rule Id="C6501" Action="Warning" />
+    <Rule Id="C6503" Action="Warning" />
+    <Rule Id="C6504" Action="Warning" />
+    <Rule Id="C6505" Action="Warning" />
+    <Rule Id="C6506" Action="Warning" />
+    <Rule Id="C6508" Action="Warning" />
+    <Rule Id="C6509" Action="Warning" />
+    <Rule Id="C6510" Action="Warning" />
+    <Rule Id="C6511" Action="Warning" />
+    <Rule Id="C6513" Action="Warning" />
+    <Rule Id="C6514" Action="Warning" />
+    <Rule Id="C6515" Action="Warning" />
+    <Rule Id="C6516" Action="Warning" />
+    <Rule Id="C6517" Action="Warning" />
+    <Rule Id="C6518" Action="Warning" />
+    <Rule Id="C6522" Action="Warning" />
+    <Rule Id="C6525" Action="Warning" />
+    <Rule Id="C6527" Action="Warning" />
+    <Rule Id="C6530" Action="Warning" />
+    <Rule Id="C6540" Action="Warning" />
+    <Rule Id="C6551" Action="Warning" />
+    <Rule Id="C6552" Action="Warning" />
+    <Rule Id="C6701" Action="Warning" />
+    <Rule Id="C6702" Action="Warning" />
+    <Rule Id="C6703" Action="Warning" />
+    <Rule Id="C6704" Action="Warning" />
+    <Rule Id="C6705" Action="Warning" />
+    <Rule Id="C6706" Action="Warning" />
+    <Rule Id="C6993" Action="Warning" /> <!-- OpenMP ignored during analysis -->
+    <Rule Id="C6995" Action="Warning" />
+    <Rule Id="C6997" Action="Warning" />
+
+    <!-- ================================================================== -->
+    <!-- 2. Concurrency & Locking (ConcurrencyCheck.dll, C261xx)            -->
+    <!-- ================================================================== -->
+    <Rule Id="C26100" Action="Warning" /> <!-- Race condition -->
+    <Rule Id="C26101" Action="Warning" /> <!-- Failing to use interlocked operation properly -->
+    <Rule Id="C26102" Action="Warning" />
+    <Rule Id="C26105" Action="Warning" /> <!-- Lock order violation -->
+    <Rule Id="C26106" Action="Warning" />
+    <Rule Id="C26110" Action="Warning" /> <!-- Caller failing to hold lock before calling function -->
+    <Rule Id="C26111" Action="Warning" /> <!-- Caller failing to release lock before calling function -->
+    <Rule Id="C26112" Action="Warning" /> <!-- Caller cannot hold any lock before calling function -->
+    <Rule Id="C26115" Action="Warning" /> <!-- Failing to release lock in function -->
+    <Rule Id="C26116" Action="Warning" /> <!-- Failing to acquire or hold lock in function -->
+    <Rule Id="C26117" Action="Warning" /> <!-- Releasing unheld lock in function -->
+    <Rule Id="C26130" Action="Warning" /> <!-- Missing annotation on guarded variable -->
+    <Rule Id="C26135" Action="Warning" /> <!-- Missing locking annotation at function -->
+    <Rule Id="C26136" Action="Warning" />
+    <Rule Id="C26137" Action="Warning" />
+    <Rule Id="C26138" Action="Warning" />
+    <Rule Id="C26140" Action="Warning" /> <!-- Undefined lock kind -->
+    <Rule Id="C26160" Action="Warning" /> <!-- Caller possibly failing to hold lock -->
+    <Rule Id="C26165" Action="Warning" /> <!-- Possibly failing to release lock -->
+    <Rule Id="C26166" Action="Warning" /> <!-- Possibly failing to acquire or hold lock -->
+    <Rule Id="C26167" Action="Warning" /> <!-- Possibly releasing unheld lock -->
+
+    <!-- ================================================================== -->
+    <!-- 3. C++ Core Check: Lifetime, Dangling, Null, Optional (C268xx)     -->
+    <!-- ================================================================== -->
+    <Rule Id="C26800" Action="Warning" /> <!-- Use of a moved-from object -->
+    <Rule Id="C26810" Action="Warning" /> <!-- Lifetime of variable captured by coroutine -->
+    <Rule Id="C26811" Action="Warning" /> <!-- Lifetime of memory referenced by coroutine parameter -->
+    <Rule Id="C26815" Action="Warning" /> <!-- Pointer is dangling because it points at a destroyed temporary -->
+    <Rule Id="C26816" Action="Warning" /> <!-- Pointer points to memory allocated on the stack -->
+    <Rule Id="C26822" Action="Warning" /> <!-- Dereferencing a null pointer (lifetime engine) -->
+    <Rule Id="C26823" Action="Warning" /> <!-- Dereferencing a possibly null pointer (lifetime engine) -->
+    <Rule Id="C26824" Action="Warning" /> <!-- Postcondition for null pointer requires it to be non-null -->
+    <Rule Id="C26825" Action="Warning" /> <!-- Postcondition for possibly null pointer requires it to be non-null -->
+    <Rule Id="C26829" Action="Warning" /> <!-- Empty optional is unwrapped -->
+    <Rule Id="C26830" Action="Warning" /> <!-- Potentially empty optional is unwrapped -->
+    <Rule Id="C26846" Action="Warning" /> <!-- High-confidence lifetime: passing invalid pointer -->
+    <Rule Id="C26847" Action="Warning" /> <!-- High-confidence lifetime: returning invalid pointer -->
+    <Rule Id="C26848" Action="Warning" /> <!-- High-confidence lifetime: dereferencing invalid pointer -->
+    <Rule Id="C26849" Action="Warning" /> <!-- High-confidence lifetime: dereferencing invalidated pointer -->
+    <Rule Id="C26859" Action="Warning" /> <!-- Empty optional is unwrapped and will throw -->
+    <Rule Id="C26860" Action="Warning" /> <!-- Potentially empty optional is unwrapped and may throw -->
+
+    <!-- ================================================================== -->
+    <!-- 4. C++ Core Check: Allocation Overflow, STL, Smart Pointers, Bugs  -->
+    <!-- ================================================================== -->
+    <!-- Allocation size overflow / negative allocation -->
+    <Rule Id="C26831" Action="Warning" /> <!-- Allocation size might be result of numerical overflow -->
+    <Rule Id="C26832" Action="Warning" /> <!-- Allocation size is result of narrowing conversion -->
+    <Rule Id="C26833" Action="Warning" /> <!-- Allocation size might be result of overflow before check -->
+    <Rule Id="C26838" Action="Warning" /> <!-- Allocation size is result of signed-to-unsigned narrowing (possibly negative) -->
+    <Rule Id="C26839" Action="Warning" /> <!-- Array new allocation size is result of signed-to-unsigned narrowing -->
+
+    <!-- Smart pointer semantics (unique_ptr / shared_ptr) -->
+    <Rule Id="C26410" Action="Warning" /> <!-- Parameter is a reference to const unique pointer, use const T* or const T& -->
+    <Rule Id="C26411" Action="Warning" /> <!-- Parameter is a reference to unique pointer and is never reassigned or reset -->
+    <Rule Id="C26414" Action="Warning" /> <!-- Move, copy, reassign or reset a local smart pointer -->
+    <Rule Id="C26415" Action="Warning" /> <!-- Smart pointer parameter used only to access contained pointer -->
+    <Rule Id="C26416" Action="Warning" /> <!-- Shared pointer parameter passed by rvalue reference -->
+    <Rule Id="C26417" Action="Warning" /> <!-- Shared pointer parameter passed by reference and not reset or reassigned -->
+    <Rule Id="C26418" Action="Warning" /> <!-- Shared pointer parameter not copied or moved -->
+
+    <!-- Correctness, RAII, Slicing, Uninitialized members, Arithmetic, STL, Enums -->
+    <Rule Id="C26437" Action="Warning" /> <!-- Do not slice -->
+    <Rule Id="C26439" Action="Warning" /> <!-- Special member function may not throw (declare noexcept) -->
+    <Rule Id="C26441" Action="Warning" /> <!-- Guard objects must be named -->
+    <Rule Id="C26444" Action="Warning" /> <!-- Avoid unnamed objects with custom construction and destruction -->
+    <Rule Id="C26449" Action="Warning" /> <!-- gsl::span or std::string_view created from a temporary will be invalid -->
+    <Rule Id="C26450" Action="Warning" /> <!-- Arithmetic overflow: operation causes overflow at compile time -->
+    <Rule Id="C26451" Action="Warning" /> <!-- Arithmetic overflow: using operator on 4-byte value then casting to 8-byte -->
+    <Rule Id="C26452" Action="Warning" /> <!-- Arithmetic overflow: left shift count is negative or >= operand size -->
+    <Rule Id="C26453" Action="Warning" /> <!-- Arithmetic overflow: left shift of negative signed number is UB -->
+    <Rule Id="C26454" Action="Warning" /> <!-- Arithmetic overflow: operation produces negative unsigned result at compile time -->
+    <Rule Id="C26459" Action="Warning" /> <!-- Calling an STL function with a raw pointer range that may be unsafe -->
+    <Rule Id="C26478" Action="Warning" /> <!-- Do not use std::move on constant variables -->
+    <Rule Id="C26479" Action="Warning" /> <!-- Do not use std::move to return a local variable -->
+    <Rule Id="C26483" Action="Warning" /> <!-- Value is outside the bounds of static array -->
+    <Rule Id="C26495" Action="Warning" /> <!-- Variable is uninitialized; always initialize a member variable -->
+    <Rule Id="C26813" Action="Warning" /> <!-- Use 'bitwise and' to check if a flag is set -->
+    <Rule Id="C26817" Action="Warning" /> <!-- Potentially expensive copy of variable in range-for -->
+    <Rule Id="C26819" Action="Warning" /> <!-- Unannotated fallthrough between switch labels -->
+    <Rule Id="C26820" Action="Warning" /> <!-- Potentially expensive copy operation in variable initialization -->
+    <Rule Id="C26827" Action="Warning" /> <!-- Did you forget to initialize an enum, or intend to use another type? -->
+    <Rule Id="C26828" Action="Warning" /> <!-- Different enum types have overlapping values -->
+
+    <!-- ================================================================== -->
+    <!-- 5. Windows / SAL / Variant / Enum-Index Correctness (C28xxx, C33xxx)-->
+    <!-- ================================================================== -->
+    <Rule Id="C28020" Action="Warning" />
+    <Rule Id="C28021" Action="Warning" />
+    <Rule Id="C28022" Action="Warning" />
+    <Rule Id="C28023" Action="Warning" />
+    <Rule Id="C28024" Action="Warning" />
+    <Rule Id="C28039" Action="Warning" />
+    <Rule Id="C28112" Action="Warning" />
+    <Rule Id="C28113" Action="Warning" />
+    <Rule Id="C28125" Action="Warning" />
+    <Rule Id="C28137" Action="Warning" />
+    <Rule Id="C28138" Action="Warning" />
+    <Rule Id="C28159" Action="Warning" />
+    <Rule Id="C28160" Action="Warning" />
+    <Rule Id="C28163" Action="Warning" />
+    <Rule Id="C28164" Action="Warning" />
+    <Rule Id="C28182" Action="Warning" /> <!-- Dereferencing NULL pointer -->
+    <Rule Id="C28183" Action="Warning" /> <!-- Argument could be 0 -->
+    <Rule Id="C28193" Action="Warning" /> <!-- Value must be examined -->
+    <Rule Id="C28196" Action="Warning" />
+    <Rule Id="C28202" Action="Warning" />
+    <Rule Id="C28203" Action="Warning" />
+    <Rule Id="C28205" Action="Warning" />
+    <Rule Id="C28206" Action="Warning" />
+    <Rule Id="C28207" Action="Warning" />
+    <Rule Id="C28209" Action="Warning" />
+    <Rule Id="C28210" Action="Warning" />
+    <Rule Id="C28211" Action="Warning" />
+    <Rule Id="C28212" Action="Warning" />
+    <Rule Id="C28213" Action="Warning" />
+    <Rule Id="C28214" Action="Warning" />
+    <Rule Id="C28215" Action="Warning" />
+    <Rule Id="C28216" Action="Warning" />
+    <Rule Id="C28217" Action="Warning" />
+    <Rule Id="C28218" Action="Warning" />
+    <Rule Id="C28219" Action="Warning" />
+    <Rule Id="C28220" Action="Warning" />
+    <Rule Id="C28221" Action="Warning" />
+    <Rule Id="C28222" Action="Warning" />
+    <Rule Id="C28223" Action="Warning" />
+    <Rule Id="C28224" Action="Warning" />
+    <Rule Id="C28225" Action="Warning" />
+    <Rule Id="C28226" Action="Warning" />
+    <Rule Id="C28227" Action="Warning" />
+    <Rule Id="C28228" Action="Warning" />
+    <Rule Id="C28229" Action="Warning" />
+    <Rule Id="C28230" Action="Warning" />
+    <Rule Id="C28231" Action="Warning" />
+    <Rule Id="C28232" Action="Warning" />
+    <Rule Id="C28233" Action="Warning" />
+    <Rule Id="C28234" Action="Warning" />
+    <Rule Id="C28235" Action="Warning" />
+    <Rule Id="C28236" Action="Warning" />
+    <Rule Id="C28237" Action="Warning" />
+    <Rule Id="C28238" Action="Warning" />
+    <Rule Id="C28239" Action="Warning" />
+    <Rule Id="C28240" Action="Warning" />
+    <Rule Id="C28241" Action="Warning" />
+    <Rule Id="C28243" Action="Warning" />
+    <Rule Id="C28244" Action="Warning" />
+    <Rule Id="C28245" Action="Warning" />
+    <Rule Id="C28246" Action="Warning" />
+    <Rule Id="C28250" Action="Warning" />
+    <Rule Id="C28251" Action="Warning" />
+    <Rule Id="C28252" Action="Warning" />
+    <Rule Id="C28253" Action="Warning" />
+    <Rule Id="C28254" Action="Warning" />
+    <Rule Id="C28262" Action="Warning" />
+    <Rule Id="C28263" Action="Warning" />
+    <Rule Id="C28267" Action="Warning" />
+    <Rule Id="C28272" Action="Warning" />
+    <Rule Id="C28273" Action="Warning" />
+    <Rule Id="C28275" Action="Warning" />
+    <Rule Id="C28279" Action="Warning" />
+    <Rule Id="C28280" Action="Warning" />
+    <Rule Id="C28282" Action="Warning" />
+    <Rule Id="C28285" Action="Warning" />
+    <Rule Id="C28286" Action="Warning" />
+    <Rule Id="C28287" Action="Warning" />
+    <Rule Id="C28288" Action="Warning" />
+    <Rule Id="C28289" Action="Warning" />
+    <Rule Id="C28290" Action="Warning" />
+    <Rule Id="C28291" Action="Warning" />
+    <Rule Id="C28300" Action="Warning" />
+    <Rule Id="C28301" Action="Warning" />
+    <Rule Id="C28302" Action="Warning" />
+    <Rule Id="C28303" Action="Warning" />
+    <Rule Id="C28304" Action="Warning" />
+    <Rule Id="C28305" Action="Warning" />
+    <Rule Id="C28306" Action="Warning" />
+    <Rule Id="C28307" Action="Warning" />
+    <Rule Id="C28308" Action="Warning" />
+    <Rule Id="C28309" Action="Warning" />
+    <Rule Id="C28350" Action="Warning" />
+    <Rule Id="C28351" Action="Warning" />
+    <Rule Id="C33001" Action="Warning" />
+    <Rule Id="C33004" Action="Warning" />
+    <Rule Id="C33005" Action="Warning" />
+    <Rule Id="C33010" Action="Warning" /> <!-- Unchecked lower bound for enum used as index -->
+    <Rule Id="C33011" Action="Warning" /> <!-- Unchecked upper bound for enum used as index -->
+    <Rule Id="C33020" Action="Warning" />
+  </Rules>
+</RuleSet>
