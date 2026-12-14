@@ -82,12 +82,12 @@ Export_Video_Widget::Export_Video_Widget(
     _updateMediaWidgetComboBox();
 
     // Connect to editor registry signals for state changes
-    connect(_editor_registry, &EditorRegistry::stateRegistered, this, [this](EditorInstanceId const & instance_id, EditorTypeId const & type_id) {
+    connect(_editor_registry, &EditorRegistry::stateRegistered, this, [this](EditorInstanceId const & /*instance_id*/, EditorTypeId const & type_id) {
         if (type_id.toString() == QStringLiteral("MediaWidget")) {
             _updateMediaWidgetComboBox();
         }
     });
-    connect(_editor_registry, &EditorRegistry::stateUnregistered, this, [this](EditorInstanceId const & instance_id) {
+    connect(_editor_registry, &EditorRegistry::stateUnregistered, this, [this](EditorInstanceId const & /*instance_id*/) {
         // Check if we need to update - the unregistered state might have been a MediaWidget
         _updateMediaWidgetComboBox();
     });

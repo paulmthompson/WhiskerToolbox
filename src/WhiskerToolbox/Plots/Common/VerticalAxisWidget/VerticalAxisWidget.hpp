@@ -199,7 +199,7 @@ private:
      * @param is_major Whether this is a major tick
      * @return Pen color for the tick/label
      */
-    [[nodiscard]] QColor _tickColor(double value, double tick_interval, bool is_zero, bool is_major) const;
+    [[nodiscard]] QColor _tickColor(double value, bool is_zero, bool is_major) const;
 };
 
 #endif// VERTICAL_AXIS_WIDGET_HPP

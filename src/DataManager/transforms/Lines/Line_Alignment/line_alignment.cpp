@@ -516,7 +516,7 @@ std::shared_ptr<LineData> line_alignment(LineData const * line_data,
                                          bool use_processed_data,
                                          FWHMApproach approach,
                                          LineAlignmentOutputMode output_mode,
-                                         LineAlignmentParameters const * params,
+                                         LineAlignmentParameters const * /*params*/,
                                          ProgressCallback progressCallback) {
     if (!line_data || !media_data) {
         std::cerr << "LineAlignment: Null LineData or MediaData provided." << std::endl;

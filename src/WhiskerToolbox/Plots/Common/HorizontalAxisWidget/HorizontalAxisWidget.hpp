@@ -10,8 +10,8 @@
  * in various plot widgets and as a top ruler in the Media Viewer.
  */
 
-#include "CorePlotting/CoordinateTransform/AxisMapping.hpp"
 #include "Common/AxisTickLayout.hpp"
+#include "CorePlotting/CoordinateTransform/AxisMapping.hpp"
 
 #include <QColor>
 #include <QWidget>
@@ -122,9 +122,8 @@ public:
      * @param sender Object that emits the signal
      * @param signal Pointer to the signal member function
      */
-    template <typename SenderType>
-    void connectToRangeChanged(SenderType * sender, void (SenderType::*signal)())
-    {
+    template<typename SenderType>
+    void connectToRangeChanged(SenderType * sender, void (SenderType::*signal)()) {
         if (sender) {
             connect(sender, signal, this, [this]() { update(); });
         }
@@ -178,7 +177,7 @@ private:
      * @param is_major Whether this is a major tick
      * @return Pen color for the tick/label
      */
-    [[nodiscard]] QColor _tickColor(double value, double tick_interval, bool is_zero, bool is_major) const;
+    [[nodiscard]] QColor _tickColor(double value, bool is_zero, bool is_major) const;
 };
 
 #endif// HORIZONTAL_AXIS_WIDGET_HPP

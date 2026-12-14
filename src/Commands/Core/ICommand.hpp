@@ -66,7 +66,7 @@ public:
      * @return Success or failure result. Default implementation returns an error
      *         indicating undo is not supported.
      */
-    virtual CommandResult undo(CommandContext const & ctx) {
+    virtual CommandResult undo([[maybe_unused]] CommandContext const & ctx) {
         return CommandResult::error("Command does not support undo");
     }
 
@@ -89,7 +89,7 @@ public:
      * @param other The subsequent command candidate for merging.
      * @return True if @p other was absorbed into this command; false by default.
      */
-    virtual bool mergeWith(ICommand const & other) { return false; }
+    virtual bool mergeWith([[maybe_unused]] ICommand const & other) { return false; }
 };
 
 }// namespace commands

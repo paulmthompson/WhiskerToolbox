@@ -78,6 +78,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=sign-compare
             -Werror=implicit-int-conversion
             -Wno-error=shorten-64-to-32 # sub-warning kept advisory until 64->32 sites (80) are cleaned up
+            # Wave 3d: unused parameters
+            -Werror=unused-parameter
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -200,6 +202,8 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              # Wave 3c: signed/unsigned comparisons
              # (GCC has no separate -Wimplicit-int-conversion; integer narrowing is bundled under -Wconversion)
              -Werror=sign-compare
+             # Wave 3d: unused parameters
+             -Werror=unused-parameter
          )
      else()
          set(GCC_WARNING_FLOOR "")

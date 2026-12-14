@@ -105,7 +105,7 @@ std::vector<EntityId> LineageResolver::resolveToRoot(
                     // Subset - resolve through source, filtered
                     auto ids = resolveToRoot(lineage.source_key, time, local_index);
                     std::vector<EntityId> result;
-                    for (auto const & id : ids) {
+                    for (auto const & id: ids) {
                         if (lineage.included_entities.count(id) > 0) {
                             result.push_back(id);
                         }
@@ -114,7 +114,7 @@ std::vector<EntityId> LineageResolver::resolveToRoot(
                 } else if constexpr (std::is_same_v<T, MultiSourceLineage>) {
                     // Multi-source - resolve through all sources
                     std::vector<EntityId> result;
-                    for (auto const & source_key : lineage.source_keys) {
+                    for (auto const & source_key: lineage.source_keys) {
                         auto ids = resolveToRoot(source_key, time, local_index);
                         result.insert(result.end(), ids.begin(), ids.end());
                     }
@@ -196,7 +196,7 @@ std::unordered_set<EntityId> LineageResolver::getAllSourceEntities(
     auto source_keys = getSourceKeys(lineage_opt.value());
     std::unordered_set<EntityId> result;
 
-    for (auto const & source_key : source_keys) {
+    for (auto const & source_key: source_keys) {
         if (_data_source) {
             auto source_entities = _data_source->getAllEntityIds(source_key);
             result.insert(source_entities.begin(), source_entities.end());
@@ -247,7 +247,7 @@ std::vector<EntityId> LineageResolver::resolveSubset(
 
     // Filter by included set
     std::vector<EntityId> result;
-    for (auto const & id : ids) {
+    for (auto const & id: ids) {
         if (lineage.included_entities.count(id) > 0) {
             result.push_back(id);
         }
@@ -259,13 +259,13 @@ std::vector<EntityId> LineageResolver::resolveSubset(
 std::vector<EntityId> LineageResolver::resolveMultiSource(
         MultiSourceLineage const & lineage,
         TimeFrameIndex time,
-        std::size_t local_index) const {
+        std::size_t /*local_index*/) const {
     std::vector<EntityId> result;
 
     switch (lineage.strategy) {
         case MultiSourceLineage::CombineStrategy::ZipByTime:
             // Collect EntityIds from all sources at this time
-            for (auto const & source_key : lineage.source_keys) {
+            for (auto const & source_key: lineage.source_keys) {
                 auto ids = _data_source->getAllEntityIdsAtTime(source_key, time);
                 result.insert(result.end(), ids.begin(), ids.end());
             }
@@ -274,7 +274,7 @@ std::vector<EntityId> LineageResolver::resolveMultiSource(
         case MultiSourceLineage::CombineStrategy::Cartesian:
         case MultiSourceLineage::CombineStrategy::Custom:
             // For these strategies, fall back to collecting all
-            for (auto const & source_key : lineage.source_keys) {
+            for (auto const & source_key: lineage.source_keys) {
                 auto ids = _data_source->getAllEntityIdsAtTime(source_key, time);
                 result.insert(result.end(), ids.begin(), ids.end());
             }

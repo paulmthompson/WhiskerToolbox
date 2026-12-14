@@ -24,7 +24,7 @@ TimeSeriesDataStore::TimeSeriesDataStore(QObject * parent)
 
 void TimeSeriesDataStore::addAnalogSeries(std::string const & key,
                                           std::shared_ptr<AnalogTimeSeries> series,
-                                          std::string const & color) {
+                                          std::string const & /*color*/) {
     AnalogSeriesEntry entry;
     entry.series = std::move(series);
 
@@ -46,7 +46,7 @@ void TimeSeriesDataStore::addAnalogSeries(std::string const & key,
 
 void TimeSeriesDataStore::addEventSeries(std::string const & key,
                                          std::shared_ptr<DigitalEventSeries> series,
-                                         std::string const & color) {
+                                         std::string const & /*color*/) {
     DigitalEventSeriesEntry entry;
     entry.series = std::move(series);
 
@@ -61,7 +61,7 @@ void TimeSeriesDataStore::addEventSeries(std::string const & key,
 
 void TimeSeriesDataStore::addIntervalSeries(std::string const & key,
                                             std::shared_ptr<DigitalIntervalSeries> series,
-                                            std::string const & color) {
+                                            std::string const & /*color*/) {
     DigitalIntervalSeriesEntry entry;
     entry.series = std::move(series);
 

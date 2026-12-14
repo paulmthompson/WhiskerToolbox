@@ -535,6 +535,12 @@ hungarian_with_assignment(Container<Container<T, Args...>> const & original,
                           bool allow_negatives) {
     Container<Container<T, Args...>> matrix(original);
 
+    // handle negative values -> pass true if allowed or false otherwise
+    // if it is an unsigned type just skip this step
+    if constexpr (!std::is_unsigned_v<T>) {
+        handle_negatives(matrix, allow_negatives);
+    }
+
     /* If the problem is an odd sized matrix then we adjust to an even size by padding with zeroes  */
     pad_matrix(matrix);
     std::size_t sz = matrix.size();

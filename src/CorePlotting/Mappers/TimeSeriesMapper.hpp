@@ -191,7 +191,7 @@ namespace {
 [[nodiscard]] inline auto mapIntervals(
         DigitalIntervalSeries const & series,
         SeriesLayout const & layout,
-        TimeFrame const & time_frame) {
+        [[maybe_unused]] TimeFrame const & time_frame) {
     float const y_center = layout.y_transform.offset;
     float const height = layout.y_transform.gain * 2.0f;// gain is half-height
     float const y_bottom = y_center - height / 2.0f;

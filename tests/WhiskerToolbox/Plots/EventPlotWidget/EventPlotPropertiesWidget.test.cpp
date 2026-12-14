@@ -14,13 +14,13 @@
 #include "DataManager/DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
 
-#include <catch2/catch_test_macros.hpp>
 #include <QApplication>
 #include <QComboBox>
+#include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -32,8 +32,7 @@
 /**
  * @brief Create a test TimeFrame
  */
-static std::shared_ptr<TimeFrame> createTestTimeFrame()
-{
+static std::shared_ptr<TimeFrame> createTestTimeFrame() {
     std::vector<int> times;
     times.reserve(1000);
     for (int i = 0; i < 1000; ++i) {
@@ -45,75 +44,70 @@ static std::shared_ptr<TimeFrame> createTestTimeFrame()
 /**
  * @brief Create a test DigitalEventSeries with some events
  */
-std::shared_ptr<DigitalEventSeries> createTestEventSeries(std::string const & key)
-{
+std::shared_ptr<DigitalEventSeries> createTestEventSeries(std::string const & /*key*/) {
     std::vector<TimeFrameIndex> events = {
-        TimeFrameIndex(100),
-        TimeFrameIndex(200),
-        TimeFrameIndex(300),
-        TimeFrameIndex(400),
-        TimeFrameIndex(500)
-    };
+            TimeFrameIndex(100),
+            TimeFrameIndex(200),
+            TimeFrameIndex(300),
+            TimeFrameIndex(400),
+            TimeFrameIndex(500)};
     return std::make_shared<DigitalEventSeries>(events);
 }
 
 /**
  * @brief Create a test DigitalIntervalSeries with some intervals
  */
-std::shared_ptr<DigitalIntervalSeries> createTestIntervalSeries(std::string const & key)
-{
+std::shared_ptr<DigitalIntervalSeries> createTestIntervalSeries(std::string const & /*key*/) {
     std::vector<TimeFrameInterval> intervals = {
-        TimeFrameInterval(TimeFrameIndex(100), TimeFrameIndex(200)),
-        TimeFrameInterval(TimeFrameIndex(300), TimeFrameIndex(400)),
-        TimeFrameInterval(TimeFrameIndex(500), TimeFrameIndex(600))
-    };
+            TimeFrameInterval(TimeFrameIndex(100), TimeFrameIndex(200)),
+            TimeFrameInterval(TimeFrameIndex(300), TimeFrameIndex(400)),
+            TimeFrameInterval(TimeFrameIndex(500), TimeFrameIndex(600))};
     return std::make_shared<DigitalIntervalSeries>(intervals);
 }
 
 // ==================== Combo Box Population Tests ====================
 
-TEST_CASE("EventPlotPropertiesWidget combo box population", "[EventPlotPropertiesWidget]")
-{
+TEST_CASE("EventPlotPropertiesWidget combo box population", "[EventPlotPropertiesWidget]") {
     // Create QApplication if it doesn't exist (required for Qt widgets)
     int argc = 0;
     QApplication app(argc, nullptr);
-    
+
     SECTION("empty combo box when no data available") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         auto * combo = widget.findChild<QComboBox *>("add_event_combo");
         REQUIRE(combo != nullptr);
-        REQUIRE(combo->count() == 0);  // Empty when no data available
+        REQUIRE(combo->count() == 0);// Empty when no data available
     }
-    
+
     SECTION("combo box populated with DigitalEventSeries keys") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         // Create and set TimeFrame (remove existing if present)
         auto time_frame = createTestTimeFrame();
         data_manager->setTime(TimeKey("time"), time_frame, true);
-        
+
         // Add some event series
         auto event_series_1 = createTestEventSeries("events_1");
         auto event_series_2 = createTestEventSeries("events_2");
         event_series_1->setTimeFrame(time_frame);
         event_series_2->setTimeFrame(time_frame);
-        
+
         data_manager->setData<DigitalEventSeries>("events_1", event_series_1, TimeKey("time"));
         data_manager->setData<DigitalEventSeries>("events_2", event_series_2, TimeKey("time"));
-        
+
         // Process events to allow observer callback to run
         QApplication::processEvents();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
-        
+
         auto * combo = widget.findChild<QComboBox *>("add_event_combo");
         REQUIRE(combo != nullptr);
         REQUIRE(combo->isEnabled());
@@ -121,36 +115,36 @@ TEST_CASE("EventPlotPropertiesWidget combo box population", "[EventPlotPropertie
         REQUIRE(combo->itemText(0).toStdString() == "events_1");
         REQUIRE(combo->itemText(1).toStdString() == "events_2");
     }
-    
+
     SECTION("alignment combo box populated with DigitalIntervalSeries keys") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         // Create and set TimeFrame (remove existing if present)
         auto time_frame = createTestTimeFrame();
         data_manager->setTime(TimeKey("time"), time_frame, true);
-        
+
         // Add some interval series
         auto interval_series_1 = createTestIntervalSeries("intervals_1");
         auto interval_series_2 = createTestIntervalSeries("intervals_2");
         interval_series_1->setTimeFrame(time_frame);
         interval_series_2->setTimeFrame(time_frame);
-        
+
         data_manager->setData<DigitalIntervalSeries>("intervals_1", interval_series_1, TimeKey("time"));
         data_manager->setData<DigitalIntervalSeries>("intervals_2", interval_series_2, TimeKey("time"));
-        
+
         // Process events to allow observer callback to run
         QApplication::processEvents();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
-        
+
         // Check alignment_event_combo (shows both events and intervals)
         auto * combo = widget.findChild<QComboBox *>("alignment_event_combo");
         REQUIRE(combo != nullptr);
-        REQUIRE(combo->count() >= 2);  // At least 2 (plus "(None)" item)
+        REQUIRE(combo->count() >= 2);// At least 2 (plus "(None)" item)
         // Find the intervals in the combo (may have "(None)" as first item)
         bool found1 = false, found2 = false;
         for (int i = 0; i < combo->count(); ++i) {
@@ -161,36 +155,36 @@ TEST_CASE("EventPlotPropertiesWidget combo box population", "[EventPlotPropertie
         REQUIRE(found1);
         REQUIRE(found2);
     }
-    
+
     SECTION("alignment combo box populated with both event and interval series") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         // Create and set TimeFrame (remove existing if present)
         auto time_frame = createTestTimeFrame();
         data_manager->setTime(TimeKey("time"), time_frame, true);
-        
+
         // Add both types
         auto event_series = createTestEventSeries("events_1");
         auto interval_series = createTestIntervalSeries("intervals_1");
         event_series->setTimeFrame(time_frame);
         interval_series->setTimeFrame(time_frame);
-        
+
         data_manager->setData<DigitalEventSeries>("events_1", event_series, TimeKey("time"));
         data_manager->setData<DigitalIntervalSeries>("intervals_1", interval_series, TimeKey("time"));
-        
+
         // Process events to allow observer callback to run
         QApplication::processEvents();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
-        
+
         // Check alignment_event_combo (shows both events and intervals)
         auto * combo = widget.findChild<QComboBox *>("alignment_event_combo");
         REQUIRE(combo != nullptr);
-        REQUIRE(combo->count() >= 2);  // At least 2 (plus "(None)" item)
+        REQUIRE(combo->count() >= 2);// At least 2 (plus "(None)" item)
         // Find both items in the combo (may have "(None)" as first item)
         bool found_event = false, found_interval = false;
         for (int i = 0; i < combo->count(); ++i) {
@@ -205,36 +199,35 @@ TEST_CASE("EventPlotPropertiesWidget combo box population", "[EventPlotPropertie
 
 // ==================== Observer Callback Tests ====================
 
-TEST_CASE("EventPlotPropertiesWidget observer callback", "[EventPlotPropertiesWidget]")
-{
+TEST_CASE("EventPlotPropertiesWidget observer callback", "[EventPlotPropertiesWidget]") {
     // Create QApplication if it doesn't exist (required for Qt widgets)
     int argc = 0;
     QApplication app(argc, nullptr);
-    
+
     SECTION("combo box refreshes when data is added") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         auto * combo = widget.findChild<QComboBox *>("add_event_combo");
         REQUIRE(combo != nullptr);
-        
+
         // Initially empty
-        REQUIRE(combo->count() == 0);  // Empty when no data available
-        
+        REQUIRE(combo->count() == 0);// Empty when no data available
+
         // Create and set TimeFrame (remove existing if present)
         auto time_frame = createTestTimeFrame();
         data_manager->setTime(TimeKey("time"), time_frame, true);
-        
+
         // Add an event series
         auto event_series = createTestEventSeries("new_events");
         event_series->setTimeFrame(time_frame);
         data_manager->setData<DigitalEventSeries>("new_events", event_series, TimeKey("time"));
-        
+
         // Process events to allow Qt signals/slots to process
         QApplication::processEvents();
-        
+
         // Combo box should now be populated
         REQUIRE(combo->isEnabled());
         REQUIRE(combo->count() >= 1);
@@ -247,36 +240,36 @@ TEST_CASE("EventPlotPropertiesWidget observer callback", "[EventPlotPropertiesWi
         }
         REQUIRE(found);
     }
-    
+
     SECTION("combo box refreshes when multiple series are added") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         EventPlotPropertiesWidget widget(state, data_manager);
-        
+
         auto * combo = widget.findChild<QComboBox *>("add_event_combo");
         REQUIRE(combo != nullptr);
-        
+
         // Create and set TimeFrame (remove existing if present)
         auto time_frame = createTestTimeFrame();
         data_manager->setTime(TimeKey("time"), time_frame, true);
-        
+
         // Add multiple event series (add_event_combo only shows events, not intervals)
         auto event_series_1 = createTestEventSeries("events_1");
         auto event_series_2 = createTestEventSeries("events_2");
         event_series_1->setTimeFrame(time_frame);
         event_series_2->setTimeFrame(time_frame);
-        
+
         data_manager->setData<DigitalEventSeries>("events_1", event_series_1, TimeKey("time"));
         QApplication::processEvents();
-        
+
         data_manager->setData<DigitalEventSeries>("events_2", event_series_2, TimeKey("time"));
         QApplication::processEvents();
-        
+
         // Combo box should contain both events
         REQUIRE(combo->isEnabled());
         REQUIRE(combo->count() == 2);
-        
+
         // Verify all keys are present
         std::vector<std::string> items;
         for (int i = 0; i < combo->count(); ++i) {
@@ -289,30 +282,29 @@ TEST_CASE("EventPlotPropertiesWidget observer callback", "[EventPlotPropertiesWi
 
 // ==================== Widget Destruction Tests ====================
 
-TEST_CASE("EventPlotPropertiesWidget cleanup", "[EventPlotPropertiesWidget]")
-{
+TEST_CASE("EventPlotPropertiesWidget cleanup", "[EventPlotPropertiesWidget]") {
     // Create QApplication if it doesn't exist (required for Qt widgets)
     int argc = 0;
     QApplication app(argc, nullptr);
-    
+
     SECTION("observer callback removed on destruction") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<EventPlotState>();
-        
+
         {
             // Create and set TimeFrame (remove existing if present)
             auto time_frame = createTestTimeFrame();
             data_manager->setTime(TimeKey("time"), time_frame, true);
-            
+
             EventPlotPropertiesWidget widget(state, data_manager);
-            
+
             // Add some data to trigger observer
             auto event_series = createTestEventSeries("test_events");
             event_series->setTimeFrame(time_frame);
             data_manager->setData<DigitalEventSeries>("test_events", event_series, TimeKey("time"));
             QApplication::processEvents();
         }
-        
+
         // Widget is destroyed, observer should be removed
         // Add more data - should not crash (observer was properly removed)
         auto time_frame = createTestTimeFrame();
@@ -321,7 +313,7 @@ TEST_CASE("EventPlotPropertiesWidget cleanup", "[EventPlotPropertiesWidget]")
         event_series_2->setTimeFrame(time_frame);
         data_manager->setData<DigitalEventSeries>("test_events_2", event_series_2, TimeKey("time"));
         QApplication::processEvents();
-        
+
         // Test passes if no crash occurs
         REQUIRE(true);
     }

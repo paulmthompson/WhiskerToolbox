@@ -238,8 +238,8 @@ public:
                                           TimeFrameIndex end_frame,
                                           ProgressCallback progress,
                                           std::map<GroupId, GroupId> const * output_group_ids = nullptr,
-                                          std::unordered_set<EntityId> const * excluded_entities = nullptr,
-                                          std::unordered_set<EntityId> const * include_entities = nullptr) {
+                                          [[maybe_unused]] std::unordered_set<EntityId> const * excluded_entities = nullptr,
+                                          [[maybe_unused]] std::unordered_set<EntityId> const * include_entities = nullptr) {
         if (_logger) {
             _logger->debug("MCF process: start={} end={}", start_frame.getValue(), end_frame.getValue());
         }
@@ -294,7 +294,7 @@ public:
 
         // 3. --- Final Forward/Backward Smoothing Pass ---
         // Now that we have the globally optimal assignments, run a final KF pass to get the smoothed states.
-        return generate_smoothed_results(solved_paths, frame_lookup, start_frame, end_frame);
+        return generate_smoothed_results(solved_paths, frame_lookup);
     }
 
     void enableDebugLogging(std::string const & file_path) {
@@ -1336,7 +1336,6 @@ private:
      * @param hypotheses Current hypotheses for a chain
      * @param candidates Available observations at next frame
      * @param next_frame Frame index of candidates
-     * @param frame_lookup Frame data lookup
      * @param scoring_fn Function to compute total cost from frame costs
      * @return Updated hypotheses (terminated branches are marked)
      */
@@ -1344,7 +1343,6 @@ private:
             std::vector<Hypothesis> && hypotheses,
             std::vector<std::pair<EntityId, DataType const *>> const & candidates,
             TimeFrameIndex next_frame,
-            std::map<TimeFrameIndex, FrameBucket<DataType>> const & frame_lookup,
             HypothesisScoringFunction const & scoring_fn) {
 
         std::vector<Hypothesis> expanded;
@@ -1503,7 +1501,7 @@ private:
 
             // Expand all hypotheses
             hypotheses = expand_hypotheses(std::move(hypotheses), scan_candidates, scan_frame,
-                                           frame_lookup, score_hypothesis_simple_sum);
+                                           score_hypothesis_simple_sum);
 
             // Check for early termination
             int viable_count = 0;
@@ -1550,9 +1548,7 @@ private:
     // --- Final Smoothing Step ---
     SmoothedResults generate_smoothed_results(
             std::map<GroupId, Path> const & solved_paths,
-            std::map<TimeFrameIndex, FrameBucket<DataType>> const & frame_lookup,
-            TimeFrameIndex start_frame,
-            TimeFrameIndex end_frame) {
+            std::map<TimeFrameIndex, FrameBucket<DataType>> const & frame_lookup) {
 
         SmoothedResults final_results;
 

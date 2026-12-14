@@ -143,7 +143,7 @@ void HorizontalAxisWidget::paintEvent(QPaintEvent * /* event */) {
         int const px = _valueToPixelX(v, min_val, max_val);
         int const tick_h = is_major ? kMajorTickHeight : kTickHeight;
 
-        QColor const tick_color = _tickColor(v, tick_interval, is_zero, is_major);
+        QColor const tick_color = _tickColor(v, is_zero, is_major);
         int const pen_width = is_zero ? 2 : 1;
         painter.setPen(QPen(tick_color, pen_width));
         painter.drawLine(px, 0, px, tick_h);
@@ -164,7 +164,7 @@ void HorizontalAxisWidget::paintEvent(QPaintEvent * /* event */) {
                 }
             }
 
-            painter.setPen(_tickColor(v, tick_interval, is_zero, is_major));
+            painter.setPen(_tickColor(v, is_zero, is_major));
 
             int const label_y = std::max(0, tick_h / 2 - 7);
             QRect const label_rect(px + kLabelOffset, label_y, width() - px - kLabelOffset, 14);
@@ -199,7 +199,7 @@ int HorizontalAxisWidget::_valueToPixelX(double value, double min, double max) c
     return static_cast<int>(normalized * width());
 }
 
-QColor HorizontalAxisWidget::_tickColor(double value, double tick_interval, bool is_zero, bool is_major) const {
+QColor HorizontalAxisWidget::_tickColor(double value, bool is_zero, bool is_major) const {
     if (is_zero) {
         return {255, 100, 100};
     }

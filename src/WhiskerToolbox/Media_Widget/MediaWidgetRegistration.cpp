@@ -164,10 +164,10 @@ void registerTypes(EditorRegistry * registry,
 
                             // Custom editor creation for complex view/properties coupling
                             // The custom factory ensures properties gets a reference to Media_Window
-                            .create_editor_custom = [dm, gm, km, registry](EditorRegistry * reg)
+                            .create_editor_custom = [dm, gm, km](EditorRegistry * reg)
                                     -> EditorRegistry::EditorInstance {
                                 // Create the view widget first - it creates its own internal state
-                                auto * view = new Media_Widget(registry);
+                                auto * view = new Media_Widget(reg);
                                 view->setDataManager(dm);
 
                                 // Get the state from the view widget - this ensures all components

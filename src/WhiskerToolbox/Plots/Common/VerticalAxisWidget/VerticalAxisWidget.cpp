@@ -158,7 +158,7 @@ void VerticalAxisWidget::paintEvent(QPaintEvent * /* event */) {
         int const py = _valueToPixelY(v, min_val, max_val);
         int const tick_w = is_major ? kMajorTickWidth : kTickWidth;
 
-        QColor const tick_color = _tickColor(v, tick_interval, is_zero, is_major);
+        QColor const tick_color = _tickColor(v, is_zero, is_major);
         int const pen_width = is_zero ? 2 : 1;
         painter.setPen(QPen(tick_color, pen_width));
 
@@ -184,7 +184,7 @@ void VerticalAxisWidget::paintEvent(QPaintEvent * /* event */) {
                 }
             }
 
-            painter.setPen(_tickColor(v, tick_interval, is_zero, is_major));
+            painter.setPen(_tickColor(v, is_zero, is_major));
 
             QFontMetrics const fm(painter.font());
             int const text_width = fm.horizontalAdvance(label);
@@ -240,7 +240,7 @@ int VerticalAxisWidget::_valueToPixelY(double value, double min, double max) con
     return static_cast<int>(height() - normalized * height());
 }
 
-QColor VerticalAxisWidget::_tickColor(double value, double tick_interval, bool is_zero, bool is_major) const {
+QColor VerticalAxisWidget::_tickColor(double value, bool is_zero, bool is_major) const {
     if (is_zero) {
         return {255, 100, 100};
     }

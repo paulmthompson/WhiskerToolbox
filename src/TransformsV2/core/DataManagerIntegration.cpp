@@ -234,7 +234,7 @@ V2PipelineResult DataManagerPipelineExecutor::execute(V2PipelineProgressCallback
 
 V2StepResult DataManagerPipelineExecutor::executeStep(
         size_t step_index,
-        std::function<void(int)> const & progress_callback) {
+        std::function<void(int)> const & /*progress_callback*/) {
     auto start_time = std::chrono::high_resolution_clock::now();
 
     V2StepResult result;
@@ -1121,7 +1121,7 @@ std::vector<DataInfo> load_data_from_json_config_v2(
 std::vector<DataInfo> load_data_from_json_config_v2(
         DataManager * dm,
         nlohmann::json const & j,
-        std::string const & base_path) {
+        std::string const & /*base_path*/) {
     std::vector<DataInfo> data_info_list;
 
     // Process transformation objects in the JSON array

@@ -486,7 +486,7 @@ void EditorRegistry::onStateChanged() {
     emit workspaceChanged();
 }
 
-void EditorRegistry::onStateDirtyChanged(bool is_dirty) {
+void EditorRegistry::onStateDirtyChanged(bool /*is_dirty*/) {
     emit unsavedChangesChanged(hasUnsavedChanges());
 }
 
