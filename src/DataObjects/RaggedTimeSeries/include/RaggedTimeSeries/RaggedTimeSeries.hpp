@@ -449,8 +449,8 @@ public:
         if (auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
             if (_identity_registry) {
                 owning->rebuildEntityIdsInPlace(
-                        [this, kind](size_t /*i*/, TimeFrameIndex time, int local_index) {
-                            return _identity_registry->ensureId(_identity_data_key, kind, time, local_index);
+                        [this](size_t /*i*/, TimeFrameIndex time, int local_index) {
+                            return _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
                         });
             } else {
                 owning->clearEntityIdsInPlace();

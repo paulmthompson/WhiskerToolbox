@@ -33,7 +33,6 @@
 #include "CommandLog_Widget/CommandLogWidgetRegistration.hpp"
 #include "DataImport_Widget/DataImportWidgetRegistration.hpp"
 #include "DataImport_Widget/ExportLoadConfigDialog.hpp"
-#include "ImportPreview/ImportPreviewRegistration.hpp"
 #include "DataInspector_Widget/DataInspectorWidgetRegistration.hpp"
 #include "DataManager_Widget/DataManagerWidgetRegistration.hpp"
 #include "DataSynthesizer_Widget/DataSynthesizerWidgetRegistration.hpp"
@@ -212,7 +211,7 @@ MainWindow::MainWindow(QWidget * parent)
 
     // Connect split button signals (split implementation will be added later)
     connect(_split_button_handler.get(), &SplitButtonHandler::splitDockWidgetRequested,
-            this, [this](ads::CDockWidget * dock_widget, SplitButtonHandler::SplitDirection direction) {
+            this, [](ads::CDockWidget * dock_widget, SplitButtonHandler::SplitDirection direction) {
                 // TODO: Implement split functionality
                 // For now, just log the request
                 std::cout << "Split requested for dock widget: "

@@ -22,8 +22,7 @@ void registerTypes(EditorRegistry * registry,
     }
 
     // Capture dependencies for lambdas
-    const auto& dm = std::move(data_manager);
-    auto reg = registry;
+    auto const & dm = std::move(data_manager);
 
     registry->registerType({.type_id = QStringLiteral("EventPlotWidget"),
                             .display_name = QStringLiteral("Event Plot"),
@@ -40,7 +39,7 @@ void registerTypes(EditorRegistry * registry,
                             .create_state = []() { return std::make_shared<EventPlotState>(); },
 
                             // View factory - creates EventPlotWidget (the view component)
-                            .create_view = [dm, reg](const std::shared_ptr<EditorState>& state) -> QWidget * {
+                            .create_view = [dm](std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto plot_state = std::dynamic_pointer_cast<EventPlotState>(state);
                                 if (!plot_state) {
                                     std::cerr << "EventPlotWidgetModule: Failed to cast state to EventPlotState" << std::endl;
@@ -54,7 +53,7 @@ void registerTypes(EditorRegistry * registry,
                             },
 
                             // Properties factory - creates EventPlotPropertiesWidget
-                            .create_properties = [dm](const std::shared_ptr<EditorState>& state) -> QWidget * {
+                            .create_properties = [dm](std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto plot_state = std::dynamic_pointer_cast<EventPlotState>(state);
                                 if (!plot_state) {
                                     std::cerr << "EventPlotWidgetModule: Failed to cast state to EventPlotState for properties" << std::endl;
@@ -92,7 +91,7 @@ void registerTypes(EditorRegistry * registry,
                                 // This allows the event plot to navigate to a specific time position
                                 if (reg) {
                                     QObject::connect(view, &EventPlotWidget::timePositionSelected,
-                                                     reg, [reg](const TimePosition& position) {
+                                                     reg, [reg](TimePosition const & position) {
                                                          // Update EditorRegistry time (triggers timeChanged signal for other widgets)
                                                          reg->setCurrentTime(position);
                                                      });

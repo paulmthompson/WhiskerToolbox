@@ -1,9 +1,9 @@
 #include "GroupManager.hpp"
 
-#include "Entity/EntityGroupManager.hpp"
 #include "DataManager/DataManager.hpp"
-#include "Points/Point_Data.hpp"
+#include "Entity/EntityGroupManager.hpp"
 #include "Lines/Line_Data.hpp"
+#include "Points/Point_Data.hpp"
 
 #include <QDebug>
 
@@ -33,7 +33,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
 
     // Initialize known groups set
     auto ids = m_entity_group_manager->getAllGroupIds();
-    for (auto gid : ids) m_known_group_ids.insert(static_cast<int>(gid));
+    for (auto gid: ids) m_known_group_ids.insert(static_cast<int>(gid));
 
     // Subscribe to bulk group change notifications
     m_groupObserverId = m_entity_group_manager->getGroupObservers().addObserver([this]() {
@@ -64,8 +64,7 @@ GroupManager::GroupManager(EntityGroupManager * entity_group_manager, std::share
                 }
             }
             // Update known set after emitting create/remove
-            m_known_group_ids = current_set;
-        }, Qt::QueuedConnection);
+            m_known_group_ids = current_set; }, Qt::QueuedConnection);
     });
 }
 
@@ -87,7 +86,7 @@ int GroupManager::createGroup(QString const & name, QColor const & color) {
 
     auto const group_id = static_cast<int>(entity_group_id);
     m_group_colors[group_id] = color;
-    m_group_visibility[group_id] = true; // Groups are visible by default
+    m_group_visibility[group_id] = true;// Groups are visible by default
     // Track as known to avoid duplicate create on next observer notification
     m_known_group_ids.insert(group_id);
 
@@ -288,7 +287,7 @@ QColor GroupManager::getEntityColor(EntityId id, QColor const & default_color) c
 bool GroupManager::isEntityGroupVisible(EntityId id) const {
     int const group_id = getEntityGroup(id);
     if (group_id == -1) {
-        return true; // Entities not in a group are always visible
+        return true;// Entities not in a group are always visible
     }
 
     return m_group_visibility.value(group_id, true);
@@ -338,22 +337,22 @@ int GroupManager::createGroupWithEntities(std::unordered_set<EntityId> const & e
 
     QString group_name = QString("Group %1").arg(m_entity_group_manager->getAllGroupIds().size() + 1);
     int group_id = createGroup(group_name);
-    
+
     if (group_id != -1) {
         assignEntitiesToGroup(group_id, entity_ids);
     }
-    
+
     return group_id;
 }
 
 std::vector<std::pair<int, QString>> GroupManager::getGroupsForContextMenu() const {
     std::vector<std::pair<int, QString>> result;
-    
+
     auto groups = getGroups();
     for (auto it = groups.begin(); it != groups.end(); ++it) {
         result.emplace_back(it.key(), it.value().name);
     }
-    
+
     return result;
 }
 
@@ -366,12 +365,12 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
     }
 
     // Validate source groups exist and are different from target
-    for (int source_group_id : source_group_ids) {
+    for (int source_group_id: source_group_ids) {
         if (source_group_id == target_group_id) {
             qDebug() << "GroupManager: Cannot merge group into itself:" << source_group_id;
             return false;
         }
-        
+
         auto source_entity_group_id = static_cast<GroupId>(source_group_id);
         if (!m_entity_group_manager->hasGroup(source_entity_group_id)) {
             qDebug() << "GroupManager: Source group" << source_group_id << "does not exist";
@@ -381,11 +380,11 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
 
     // Collect all entities from source groups
     std::unordered_set<EntityId> entities_to_merge;
-    for (int source_group_id : source_group_ids) {
+    for (int source_group_id: source_group_ids) {
         auto source_entity_group_id = static_cast<GroupId>(source_group_id);
         auto entities_in_group = m_entity_group_manager->getEntitiesInGroup(source_entity_group_id);
-        
-        for (EntityId entity_id : entities_in_group) {
+
+        for (EntityId entity_id: entities_in_group) {
             entities_to_merge.insert(entity_id);
         }
     }
@@ -397,30 +396,30 @@ bool GroupManager::mergeGroups(int target_group_id, std::vector<int> const & sou
     }
 
     // Remove source groups
-    for (int source_group_id : source_group_ids) {
+    for (int source_group_id: source_group_ids) {
         auto source_entity_group_id = static_cast<GroupId>(source_group_id);
-        
+
         // Remove all entities from source group first
         auto entities_in_group = m_entity_group_manager->getEntitiesInGroup(source_entity_group_id);
         if (!entities_in_group.empty()) {
             std::vector<EntityId> entities_vector(entities_in_group.begin(), entities_in_group.end());
             m_entity_group_manager->removeEntitiesFromGroup(source_entity_group_id, entities_vector);
         }
-        
+
         // Delete the source group
         static_cast<void>(m_entity_group_manager->deleteGroup(source_entity_group_id));
-        
+
         // Clean up our mappings
         m_group_colors.remove(source_group_id);
         m_group_visibility.remove(source_group_id);
-        
+
         qDebug() << "GroupManager: Removed source group" << source_group_id;
         emit groupRemoved(source_group_id);
     }
 
     qDebug() << "GroupManager: Merged" << source_group_ids.size() << "groups into group" << target_group_id;
     emit groupModified(target_group_id);
-    
+
     return true;
 }
 
@@ -441,7 +440,7 @@ bool GroupManager::deleteGroupAndEntities(int group_id) {
     qDebug() << "GroupManager: Deleting group" << group_id << "with" << entities.size() << "entities";
 
     // Remove entities from their respective data objects
-    for (EntityId const entity_id : entities) {
+    for (EntityId const entity_id: entities) {
         removeEntityFromDataObjects(entity_id);
     }
 
@@ -458,15 +457,15 @@ bool GroupManager::deleteGroupAndEntities(int group_id) {
 void GroupManager::removeEntityFromDataObjects(EntityId entity_id) {
     // Get all data keys from the DataManager
     auto const data_keys = m_data_manager->getAllKeys();
-    
-    for (std::string const & key : data_keys) {
+
+    for (std::string const & key: data_keys) {
         auto data_variant = m_data_manager->getDataVariant(key);
         if (!data_variant.has_value()) {
             continue;
         }
 
         // Handle different data types
-        std::visit([this, &key, entity_id](auto & data_ptr) {
+        std::visit([this, entity_id](auto & data_ptr) {
             if constexpr (std::is_same_v<std::decay_t<decltype(data_ptr)>, std::shared_ptr<PointData>>) {
                 if (data_ptr) {
                     removeEntityFromPointData(data_ptr.get(), entity_id);
@@ -478,7 +477,8 @@ void GroupManager::removeEntityFromDataObjects(EntityId entity_id) {
             }
             // Note: DigitalEventSeries and DigitalIntervalSeries don't have entity lookup methods
             // so we skip them for now
-        }, data_variant.value());
+        },
+                   data_variant.value());
     }
 }
 
@@ -493,4 +493,3 @@ void GroupManager::removeEntityFromLineData(LineData * line_data, EntityId entit
 
     line_data->clearByEntityId(entity_id, NotifyObservers::Yes);
 }
-

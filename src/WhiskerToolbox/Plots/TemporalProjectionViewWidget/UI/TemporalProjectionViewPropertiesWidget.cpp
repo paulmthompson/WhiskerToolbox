@@ -5,8 +5,8 @@
 #include "DataManager/DataManager.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Plots/Common/GlyphStyleWidget/GlyphStyleControls.hpp"
-#include "Plots/Common/LineStyleControls/LineStyleControls.hpp"
 #include "Plots/Common/HorizontalAxisWidget/HorizontalAxisWithRangeControls.hpp"
+#include "Plots/Common/LineStyleControls/LineStyleControls.hpp"
 #include "Plots/Common/SelectionInstructions.hpp"
 #include "Plots/Common/VerticalAxisWidget/VerticalAxisWithRangeControls.hpp"
 #include "Points/Point_Data.hpp"
@@ -22,9 +22,9 @@
 #include <algorithm>
 
 TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
-    std::shared_ptr<TemporalProjectionViewState> state,
-    std::shared_ptr<DataManager> data_manager,
-    QWidget * parent)
+        std::shared_ptr<TemporalProjectionViewState> state,
+        std::shared_ptr<DataManager> data_manager,
+        QWidget * parent)
     : QWidget(parent),
       ui(new Ui::TemporalProjectionViewPropertiesWidget),
       _state(state),
@@ -36,8 +36,7 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
       _vertical_range_controls_section(nullptr),
       _glyph_style_controls(nullptr),
       _line_style_controls(nullptr),
-      _dm_observer_id(-1)
-{
+      _dm_observer_id(-1) {
     ui->setupUi(this);
 
     // Set up point data table
@@ -107,7 +106,8 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
         _dm_observer_id = _data_manager->addObserver([this]() {
             _populatePointComboBox();
             _populateLineComboBox();
-        }, "TemporalProjectionViewPropertiesWidget");
+        },
+                                                     "TemporalProjectionViewPropertiesWidget");
     }
 
     // Connect state signals
@@ -125,11 +125,11 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
         connect(_state.get(), &TemporalProjectionViewState::lineDataKeysCleared,
                 this, [this]() { _updateLineDataTable(); });
         connect(_state.get(), &TemporalProjectionViewState::glyphStyleChanged,
-                this, [this]() {
+                this, []() {
                     // GlyphStyleControls self-updates via GlyphStyleState signals
                 });
         connect(_state.get(), &TemporalProjectionViewState::lineStyleChanged,
-                this, [this]() {
+                this, []() {
                     // LineStyleControls self-updates via LineStyleState signals
                 });
         connect(_state.get(), &TemporalProjectionViewState::selectionModeChanged,
@@ -159,7 +159,7 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
         // Create GlyphStyleControls and insert into layout
         if (!_glyph_style_controls) {
             _glyph_style_controls = new GlyphStyleControls(
-                _state->glyphStyleState(), this);
+                    _state->glyphStyleState(), this);
             // Insert before the line width controls in the rendering section
             auto * rendering_layout = ui->point_size_spinbox->parentWidget()->layout();
             if (rendering_layout) {
@@ -170,7 +170,7 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
         // Create LineStyleControls and insert into layout
         if (!_line_style_controls) {
             _line_style_controls = new LineStyleControls(
-                _state->lineStyleState(), this);
+                    _state->lineStyleState(), this);
             auto * rendering_layout = ui->line_width_spinbox->parentWidget()->layout();
             if (rendering_layout) {
                 rendering_layout->addWidget(_line_style_controls);
@@ -179,16 +179,14 @@ TemporalProjectionViewPropertiesWidget::TemporalProjectionViewPropertiesWidget(
     }
 }
 
-TemporalProjectionViewPropertiesWidget::~TemporalProjectionViewPropertiesWidget()
-{
+TemporalProjectionViewPropertiesWidget::~TemporalProjectionViewPropertiesWidget() {
     if (_data_manager && _dm_observer_id != -1) {
         _data_manager->removeObserver(_dm_observer_id);
     }
     delete ui;
 }
 
-void TemporalProjectionViewPropertiesWidget::setPlotWidget(TemporalProjectionViewWidget * plot_widget)
-{
+void TemporalProjectionViewPropertiesWidget::setPlotWidget(TemporalProjectionViewWidget * plot_widget) {
     _plot_widget = plot_widget;
     if (!_plot_widget || !_state) {
         return;
@@ -198,7 +196,7 @@ void TemporalProjectionViewPropertiesWidget::setPlotWidget(TemporalProjectionVie
     if (horizontal_axis_state) {
         _horizontal_range_controls_section = new Section(this, "X-Axis Range Controls");
         _horizontal_range_controls =
-            new HorizontalAxisRangeControls(horizontal_axis_state, _horizontal_range_controls_section);
+                new HorizontalAxisRangeControls(horizontal_axis_state, _horizontal_range_controls_section);
         _horizontal_range_controls_section->autoSetContentLayout();
         ui->main_layout->insertWidget(0, _horizontal_range_controls_section);
     }
@@ -207,11 +205,11 @@ void TemporalProjectionViewPropertiesWidget::setPlotWidget(TemporalProjectionVie
     if (vertical_axis_state) {
         _vertical_range_controls_section = new Section(this, "Y-Axis Range Controls");
         _vertical_range_controls =
-            new VerticalAxisRangeControls(vertical_axis_state, _vertical_range_controls_section);
+                new VerticalAxisRangeControls(vertical_axis_state, _vertical_range_controls_section);
         _vertical_range_controls_section->autoSetContentLayout();
         int insert_index = _horizontal_range_controls_section
-                               ? ui->main_layout->indexOf(_horizontal_range_controls_section) + 1
-                               : 0;
+                                   ? ui->main_layout->indexOf(_horizontal_range_controls_section) + 1
+                                   : 0;
         ui->main_layout->insertWidget(insert_index, _vertical_range_controls_section);
     }
 }
@@ -220,8 +218,7 @@ void TemporalProjectionViewPropertiesWidget::setPlotWidget(TemporalProjectionVie
 // Point Data Key Management
 // =============================================================================
 
-void TemporalProjectionViewPropertiesWidget::_populatePointComboBox()
-{
+void TemporalProjectionViewPropertiesWidget::_populatePointComboBox() {
     ui->add_point_combo->clear();
     if (!_data_manager) {
         return;
@@ -229,13 +226,12 @@ void TemporalProjectionViewPropertiesWidget::_populatePointComboBox()
 
     auto keys = _data_manager->getKeys<PointData>();
     std::sort(keys.begin(), keys.end());
-    for (auto const & key : keys) {
+    for (auto const & key: keys) {
         ui->add_point_combo->addItem(QString::fromStdString(key));
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onAddPointClicked()
-{
+void TemporalProjectionViewPropertiesWidget::_onAddPointClicked() {
     if (!_state) {
         return;
     }
@@ -245,8 +241,7 @@ void TemporalProjectionViewPropertiesWidget::_onAddPointClicked()
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onRemovePointClicked()
-{
+void TemporalProjectionViewPropertiesWidget::_onRemovePointClicked() {
     if (!_state) {
         return;
     }
@@ -261,33 +256,29 @@ void TemporalProjectionViewPropertiesWidget::_onRemovePointClicked()
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onPointTableSelectionChanged()
-{
+void TemporalProjectionViewPropertiesWidget::_onPointTableSelectionChanged() {
     bool has_selection = !ui->point_data_table->selectedItems().isEmpty();
     ui->remove_point_button->setEnabled(has_selection);
 }
 
-void TemporalProjectionViewPropertiesWidget::_onStatePointKeyAdded(QString const & /*key*/)
-{
+void TemporalProjectionViewPropertiesWidget::_onStatePointKeyAdded(QString const & /*key*/) {
     _updatePointDataTable();
 }
 
-void TemporalProjectionViewPropertiesWidget::_onStatePointKeyRemoved(QString const & /*key*/)
-{
+void TemporalProjectionViewPropertiesWidget::_onStatePointKeyRemoved(QString const & /*key*/) {
     _updatePointDataTable();
     ui->point_data_table->clearSelection();
     ui->remove_point_button->setEnabled(false);
 }
 
-void TemporalProjectionViewPropertiesWidget::_updatePointDataTable()
-{
+void TemporalProjectionViewPropertiesWidget::_updatePointDataTable() {
     if (!_state) {
         return;
     }
 
     ui->point_data_table->setRowCount(0);
     auto keys = _state->getPointDataKeys();
-    for (auto const & key : keys) {
+    for (auto const & key: keys) {
         int row = ui->point_data_table->rowCount();
         ui->point_data_table->insertRow(row);
         auto * item = new QTableWidgetItem(key);
@@ -314,8 +305,7 @@ void TemporalProjectionViewPropertiesWidget::_updatePointDataTable()
 // Line Data Key Management
 // =============================================================================
 
-void TemporalProjectionViewPropertiesWidget::_populateLineComboBox()
-{
+void TemporalProjectionViewPropertiesWidget::_populateLineComboBox() {
     ui->add_line_combo->clear();
     if (!_data_manager) {
         return;
@@ -323,13 +313,12 @@ void TemporalProjectionViewPropertiesWidget::_populateLineComboBox()
 
     auto keys = _data_manager->getKeys<LineData>();
     std::sort(keys.begin(), keys.end());
-    for (auto const & key : keys) {
+    for (auto const & key: keys) {
         ui->add_line_combo->addItem(QString::fromStdString(key));
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onAddLineClicked()
-{
+void TemporalProjectionViewPropertiesWidget::_onAddLineClicked() {
     if (!_state) {
         return;
     }
@@ -339,8 +328,7 @@ void TemporalProjectionViewPropertiesWidget::_onAddLineClicked()
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onRemoveLineClicked()
-{
+void TemporalProjectionViewPropertiesWidget::_onRemoveLineClicked() {
     if (!_state) {
         return;
     }
@@ -355,33 +343,29 @@ void TemporalProjectionViewPropertiesWidget::_onRemoveLineClicked()
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onLineTableSelectionChanged()
-{
+void TemporalProjectionViewPropertiesWidget::_onLineTableSelectionChanged() {
     bool has_selection = !ui->line_data_table->selectedItems().isEmpty();
     ui->remove_line_button->setEnabled(has_selection);
 }
 
-void TemporalProjectionViewPropertiesWidget::_onStateLineKeyAdded(QString const & /*key*/)
-{
+void TemporalProjectionViewPropertiesWidget::_onStateLineKeyAdded(QString const & /*key*/) {
     _updateLineDataTable();
 }
 
-void TemporalProjectionViewPropertiesWidget::_onStateLineKeyRemoved(QString const & /*key*/)
-{
+void TemporalProjectionViewPropertiesWidget::_onStateLineKeyRemoved(QString const & /*key*/) {
     _updateLineDataTable();
     ui->line_data_table->clearSelection();
     ui->remove_line_button->setEnabled(false);
 }
 
-void TemporalProjectionViewPropertiesWidget::_updateLineDataTable()
-{
+void TemporalProjectionViewPropertiesWidget::_updateLineDataTable() {
     if (!_state) {
         return;
     }
 
     ui->line_data_table->setRowCount(0);
     auto keys = _state->getLineDataKeys();
-    for (auto const & key : keys) {
+    for (auto const & key: keys) {
         int row = ui->line_data_table->rowCount();
         ui->line_data_table->insertRow(row);
         auto * item = new QTableWidgetItem(key);
@@ -408,67 +392,63 @@ void TemporalProjectionViewPropertiesWidget::_updateLineDataTable()
 // Selection Mode
 // =============================================================================
 
-void TemporalProjectionViewPropertiesWidget::_onSelectionModeChanged(int index)
-{
+void TemporalProjectionViewPropertiesWidget::_onSelectionModeChanged(int index) {
     if (!_state) {
         return;
     }
     switch (index) {
-    case 0:
-        _state->setSelectionMode(QStringLiteral("none"));
-        break;
-    case 1:
-        _state->setSelectionMode(QStringLiteral("point"));
-        break;
-    case 2:
-        _state->setSelectionMode(QStringLiteral("line"));
-        break;
-    case 3:
-        _state->setSelectionMode(QStringLiteral("polygon"));
-        break;
-    default:
-        _state->setSelectionMode(QStringLiteral("none"));
-        break;
+        case 0:
+            _state->setSelectionMode(QStringLiteral("none"));
+            break;
+        case 1:
+            _state->setSelectionMode(QStringLiteral("point"));
+            break;
+        case 2:
+            _state->setSelectionMode(QStringLiteral("line"));
+            break;
+        case 3:
+            _state->setSelectionMode(QStringLiteral("polygon"));
+            break;
+        default:
+            _state->setSelectionMode(QStringLiteral("none"));
+            break;
     }
     _updateSelectionInstructions();
 }
 
-void TemporalProjectionViewPropertiesWidget::_onClearSelectionClicked()
-{
+void TemporalProjectionViewPropertiesWidget::_onClearSelectionClicked() {
     if (_plot_widget) {
         _plot_widget->clearSelection();
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_updateSelectionInstructions()
-{
+void TemporalProjectionViewPropertiesWidget::_updateSelectionInstructions() {
     if (!ui->selection_instructions_label) {
         return;
     }
 
     int const idx = ui->selection_mode_combo->currentIndex();
     switch (idx) {
-    case 1:  // Point
-        ui->selection_instructions_label->setText(
-            Neuralyzer::Plots::SelectionInstructions::singlePoint());
-        break;
-    case 2:  // Line
-        ui->selection_instructions_label->setText(
-            Neuralyzer::Plots::SelectionInstructions::lineCrossing());
-        break;
-    case 3:  // Polygon
-        ui->selection_instructions_label->setText(
-            Neuralyzer::Plots::SelectionInstructions::polygon());
-        break;
-    default:  // None
-        ui->selection_instructions_label->setText(
-            Neuralyzer::Plots::SelectionInstructions::none());
-        break;
+        case 1:// Point
+            ui->selection_instructions_label->setText(
+                    Neuralyzer::Plots::SelectionInstructions::singlePoint());
+            break;
+        case 2:// Line
+            ui->selection_instructions_label->setText(
+                    Neuralyzer::Plots::SelectionInstructions::lineCrossing());
+            break;
+        case 3:// Polygon
+            ui->selection_instructions_label->setText(
+                    Neuralyzer::Plots::SelectionInstructions::polygon());
+            break;
+        default:// None
+            ui->selection_instructions_label->setText(
+                    Neuralyzer::Plots::SelectionInstructions::none());
+            break;
     }
 }
 
-void TemporalProjectionViewPropertiesWidget::_onColorByGroupToggled(bool checked)
-{
+void TemporalProjectionViewPropertiesWidget::_onColorByGroupToggled(bool checked) {
     if (_state) {
         _state->setColorByGroup(checked);
     }
@@ -478,8 +458,7 @@ void TemporalProjectionViewPropertiesWidget::_onColorByGroupToggled(bool checked
 // Internal Helpers
 // =============================================================================
 
-void TemporalProjectionViewPropertiesWidget::_updateUIFromState()
-{
+void TemporalProjectionViewPropertiesWidget::_updateUIFromState() {
     if (!_state) {
         return;
     }

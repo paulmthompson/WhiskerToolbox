@@ -122,10 +122,10 @@ namespace {
 [[nodiscard]] inline auto mapEvents(
         DigitalEventSeries const & series,
         SeriesLayout const & layout,
-        TimeFrame const & time_frame) {
+        [[maybe_unused]] TimeFrame const & time_frame) {
     float const y_center = layout.y_transform.offset;
 
-    return series.view() | std::views::transform([&time_frame, y_center](auto const & event_with_id) {
+    return series.view() | std::views::transform([y_center](auto const & event_with_id) {
                float x = static_cast<float>(event_with_id.event_time.getValue());
                return MappedElement{x, y_center, event_with_id.entity_id};
            });

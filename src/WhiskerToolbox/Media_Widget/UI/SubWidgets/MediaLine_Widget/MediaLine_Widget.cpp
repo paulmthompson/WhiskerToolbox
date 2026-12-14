@@ -212,11 +212,11 @@ void MediaLine_Widget::_setupSelectionModePages() {
     ui->mode_stacked_widget->addWidget(_drawAllFramesSelectionWidget);
 
     connect(_drawAllFramesSelectionWidget, &line_widget::LineDrawAllFramesSelectionWidget::lineDrawingStarted,
-            this, [this]() {
+            this, []() {
                 spdlog::debug("Line drawing started for all frames mode");
             });
     connect(_drawAllFramesSelectionWidget, &line_widget::LineDrawAllFramesSelectionWidget::lineDrawingCompleted,
-            this, [this]() {
+            this, []() {
                 spdlog::debug("Line drawing completed for all frames mode");
             });
     connect(_drawAllFramesSelectionWidget, &line_widget::LineDrawAllFramesSelectionWidget::applyToAllFrames,

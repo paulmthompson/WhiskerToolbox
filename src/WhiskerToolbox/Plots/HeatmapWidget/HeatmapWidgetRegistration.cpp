@@ -120,7 +120,6 @@ void registerTypes(EditorRegistry * registry,
 
     // Capture dependencies for lambdas
     auto const & dm = data_manager;
-    auto reg = registry;
 
     registry->registerType({.type_id = QStringLiteral("HeatmapWidget"),
                             .display_name = QStringLiteral("Heatmap Plot"),
@@ -137,7 +136,7 @@ void registerTypes(EditorRegistry * registry,
                             .create_state = []() { return std::make_shared<HeatmapState>(); },
 
                             // View factory - creates HeatmapWidget (the view component)
-                            .create_view = [dm, reg](std::shared_ptr<EditorState> const & state) -> QWidget * {
+                            .create_view = [dm](std::shared_ptr<EditorState> const & state) -> QWidget * {
                                 auto plot_state = std::dynamic_pointer_cast<HeatmapState>(state);
                                 if (!plot_state) {
                                     std::cerr << "HeatmapWidgetModule: Failed to cast state to HeatmapState" << std::endl;

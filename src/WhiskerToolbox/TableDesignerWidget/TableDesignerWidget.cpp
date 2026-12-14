@@ -99,7 +99,7 @@ TableDesignerWidget::TableDesignerWidget(std::shared_ptr<DataManager> data_manag
     connect(_table_info_widget, &TableInfoWidget::saveClicked, this, &TableDesignerWidget::onSaveTableInfo);
 
     // Connect table viewer signals for better integration
-    connect(_table_viewer, &TableViewerWidget::rowScrolled, this, [this](size_t row_index) {
+    connect(_table_viewer, &TableViewerWidget::rowScrolled, this, [](size_t row_index) {
         // Optional: Could emit a signal or update status when user scrolls preview
         // For now, just ensure the table viewer is working as expected
         Q_UNUSED(row_index)

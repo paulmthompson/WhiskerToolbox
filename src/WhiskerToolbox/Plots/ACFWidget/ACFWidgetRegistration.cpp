@@ -22,7 +22,6 @@ void registerTypes(EditorRegistry * registry,
 
     // Capture dependencies for lambdas
     auto const & dm = data_manager;
-    auto reg = registry;
 
     registry->registerType({.type_id = QStringLiteral("ACFWidget"),
                             .display_name = QStringLiteral("Autocorrelation Function"),
@@ -39,7 +38,7 @@ void registerTypes(EditorRegistry * registry,
                             .create_state = []() { return std::make_shared<ACFState>(); },
 
                             // View factory - creates ACFWidget (the view component)
-                            .create_view = [dm, reg](std::shared_ptr<EditorState> state) -> QWidget * {
+                            .create_view = [dm](std::shared_ptr<EditorState> state) -> QWidget * {
                                 auto acf_state = std::dynamic_pointer_cast<ACFState>(state);
                                 if (!acf_state) {
                                     std::cerr << "ACFWidgetModule: Failed to cast state to ACFState" << std::endl;

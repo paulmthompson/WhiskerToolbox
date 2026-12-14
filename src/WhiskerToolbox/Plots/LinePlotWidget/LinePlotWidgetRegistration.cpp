@@ -23,7 +23,6 @@ void registerTypes(EditorRegistry * registry,
 
     // Capture dependencies for lambdas
     auto const & dm = data_manager;
-    auto reg = registry;
     auto gm = group_manager;
 
     registry->registerType({.type_id = QStringLiteral("LinePlotWidget"),
@@ -41,7 +40,7 @@ void registerTypes(EditorRegistry * registry,
                             .create_state = []() { return std::make_shared<LinePlotState>(); },
 
                             // View factory - creates LinePlotWidget (the view component)
-                            .create_view = [dm, reg, gm](std::shared_ptr<EditorState> state) -> QWidget * {
+                            .create_view = [dm, gm](std::shared_ptr<EditorState> state) -> QWidget * {
                                 auto plot_state = std::dynamic_pointer_cast<LinePlotState>(state);
                                 if (!plot_state) {
                                     std::cerr << "LinePlotWidgetModule: Failed to cast state to LinePlotState" << std::endl;

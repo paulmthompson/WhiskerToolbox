@@ -72,6 +72,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             # Wave 3a: C-style casts and variable shadowing
             -Werror=old-style-cast
             -Werror=shadow
+            # Wave 3b: unused lambda captures (Clang-only; GCC has no -Wunused-lambda-capture)
+            -Werror=unused-lambda-capture
         )
     else()
         set(CLANG_WARNING_FLOOR "")
