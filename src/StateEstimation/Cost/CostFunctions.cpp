@@ -42,13 +42,11 @@ CostFunction createMahalanobisCostFunction(Eigen::MatrixXd const & H,
 
         double tolerance = kSvdTolScale * svd.singularValues()(0);
         Eigen::VectorXd inv_singular_values = svd.singularValues();
-        int num_zero_singular_values = 0;
         for (int i = 0; i < inv_singular_values.size(); ++i) {
             if (inv_singular_values(i) > tolerance) {
                 inv_singular_values(i) = 1.0 / inv_singular_values(i);
             } else {
                 inv_singular_values(i) = 0.0;
-                num_zero_singular_values++;
             }
         }
 

@@ -32,8 +32,8 @@ class MockState : public EditorState {
 
 public:
     explicit MockState(QString type_name = "MockState", QObject * parent = nullptr)
-        : EditorState(parent)
-        , _type_name(std::move(type_name)) {}
+        : EditorState(parent),
+          _type_name(std::move(type_name)) {}
 
     [[nodiscard]] QString getTypeName() const override { return _type_name; }
 
@@ -89,25 +89,23 @@ protected:
     std::unique_ptr<EditorRegistry> _registry;
 
     void registerMockType(QString type_id = "MockState") {
-        _registry->registerType({
-            .type_id = type_id,
-            .display_name = "Mock Editor",
-            .preferred_zone = Zone::Center,
-            .properties_zone = Zone::Right,
-            .create_state = [type_id]() { return std::make_shared<MockState>(type_id); },
-            .create_view = [](auto) { return new QLabel("View"); },
-            .create_properties = nullptr});
+        _registry->registerType({.type_id = type_id,
+                                 .display_name = "Mock Editor",
+                                 .preferred_zone = Zone::Center,
+                                 .properties_zone = Zone::Right,
+                                 .create_state = [type_id]() { return std::make_shared<MockState>(type_id); },
+                                 .create_view = [](auto) { return new QLabel("View"); },
+                                 .create_properties = nullptr});
     }
 
     void registerMockTypeWithProperties(QString type_id = "MockWithProps") {
-        _registry->registerType({
-            .type_id = type_id,
-            .display_name = "Mock With Properties",
-            .preferred_zone = Zone::Center,
-            .properties_zone = Zone::Right,
-            .create_state = [type_id]() { return std::make_shared<MockState>(type_id); },
-            .create_view = [](auto s) { return new QLabel("View:" + s->getInstanceId()); },
-            .create_properties = [](auto s) { return new QLabel("Props:" + s->getInstanceId()); }});
+        _registry->registerType({.type_id = type_id,
+                                 .display_name = "Mock With Properties",
+                                 .preferred_zone = Zone::Center,
+                                 .properties_zone = Zone::Right,
+                                 .create_state = [type_id]() { return std::make_shared<MockState>(type_id); },
+                                 .create_view = [](auto s) { return new QLabel("View:" + s->getInstanceId()); },
+                                 .create_properties = [](auto s) { return new QLabel("Props:" + s->getInstanceId()); }});
     }
 };
 
@@ -118,60 +116,54 @@ TEST_CASE_METHOD(RegistryTestFixture,
                  "[EditorRegistry][registration]") {
 
     SECTION("can register type") {
-        bool result = _registry->registerType({
-            .type_id = "TestType",
-            .display_name = "Test",
-            .create_state = []() { return std::make_shared<MockState>(); },
-            .create_view = [](auto) { return new QLabel(); }});
+        bool result = _registry->registerType({.type_id = "TestType",
+                                               .display_name = "Test",
+                                               .create_state = []() { return std::make_shared<MockState>(); },
+                                               .create_view = [](auto) { return new QLabel(); }});
 
         REQUIRE(result == true);
         REQUIRE(_registry->hasType(EditorTypeId("TestType")) == true);
     }
 
     SECTION("cannot register with empty type_id") {
-        bool result = _registry->registerType({
-            .type_id = "",
-            .create_state = []() { return std::make_shared<MockState>(); },
-            .create_view = [](auto) { return new QLabel(); }});
+        bool result = _registry->registerType({.type_id = "",
+                                               .create_state = []() { return std::make_shared<MockState>(); },
+                                               .create_view = [](auto) { return new QLabel(); }});
 
         REQUIRE(result == false);
     }
 
     SECTION("cannot register same type twice") {
         registerMockType("Duplicate");
-        bool result = _registry->registerType({
-            .type_id = "Duplicate",
-            .create_state = []() { return std::make_shared<MockState>(); },
-            .create_view = [](auto) { return new QLabel(); }});
+        bool result = _registry->registerType({.type_id = "Duplicate",
+                                               .create_state = []() { return std::make_shared<MockState>(); },
+                                               .create_view = [](auto) { return new QLabel(); }});
 
         REQUIRE(result == false);
     }
 
     SECTION("cannot register with null create_state") {
-        bool result = _registry->registerType({
-            .type_id = "NullState",
-            .create_state = nullptr,
-            .create_view = [](auto) { return new QLabel(); }});
+        bool result = _registry->registerType({.type_id = "NullState",
+                                               .create_state = nullptr,
+                                               .create_view = [](auto) { return new QLabel(); }});
 
         REQUIRE(result == false);
     }
 
     SECTION("can register with null create_view (state-only types)") {
-        bool result = _registry->registerType({
-            .type_id = "NullView",
-            .create_state = []() { return std::make_shared<MockState>(); },
-            .create_view = nullptr});
+        bool result = _registry->registerType({.type_id = "NullView",
+                                               .create_state = []() { return std::make_shared<MockState>(); },
+                                               .create_view = nullptr});
 
         // State-only types are allowed (for testing and state-only workflows)
         REQUIRE(result == true);
     }
 
     SECTION("can register without create_properties") {
-        bool result = _registry->registerType({
-            .type_id = "NoProps",
-            .create_state = []() { return std::make_shared<MockState>(); },
-            .create_view = [](auto) { return new QLabel(); },
-            .create_properties = nullptr});
+        bool result = _registry->registerType({.type_id = "NoProps",
+                                               .create_state = []() { return std::make_shared<MockState>(); },
+                                               .create_view = [](auto) { return new QLabel(); },
+                                               .create_properties = nullptr});
 
         REQUIRE(result == true);
     }
@@ -206,32 +198,29 @@ TEST_CASE_METHOD(RegistryTestFixture,
                  "EditorRegistry type queries",
                  "[EditorRegistry][queries]") {
 
-    _registry->registerType({
-        .type_id = "Type1",
-        .display_name = "Type One",
-        .menu_path = "View/Group1",
-        .preferred_zone = Zone::Center,
-        .properties_zone = Zone::Right,
-        .create_state = []() { return std::make_shared<MockState>("Type1"); },
-        .create_view = [](auto) { return new QLabel(); }});
+    _registry->registerType({.type_id = "Type1",
+                             .display_name = "Type One",
+                             .menu_path = "View/Group1",
+                             .preferred_zone = Zone::Center,
+                             .properties_zone = Zone::Right,
+                             .create_state = []() { return std::make_shared<MockState>("Type1"); },
+                             .create_view = [](auto) { return new QLabel(); }});
 
-    _registry->registerType({
-        .type_id = "Type2",
-        .display_name = "Type Two",
-        .menu_path = "View/Group1",
-        .preferred_zone = Zone::Right,
-        .properties_zone = Zone::Right,
-        .create_state = []() { return std::make_shared<MockState>("Type2"); },
-        .create_view = [](auto) { return new QLabel(); }});
+    _registry->registerType({.type_id = "Type2",
+                             .display_name = "Type Two",
+                             .menu_path = "View/Group1",
+                             .preferred_zone = Zone::Right,
+                             .properties_zone = Zone::Right,
+                             .create_state = []() { return std::make_shared<MockState>("Type2"); },
+                             .create_view = [](auto) { return new QLabel(); }});
 
-    _registry->registerType({
-        .type_id = "Type3",
-        .display_name = "Type Three",
-        .menu_path = "View/Group2",
-        .preferred_zone = Zone::Center,
-        .properties_zone = Zone::Right,
-        .create_state = []() { return std::make_shared<MockState>("Type3"); },
-        .create_view = [](auto) { return new QLabel(); }});
+    _registry->registerType({.type_id = "Type3",
+                             .display_name = "Type Three",
+                             .menu_path = "View/Group2",
+                             .preferred_zone = Zone::Center,
+                             .properties_zone = Zone::Right,
+                             .create_state = []() { return std::make_shared<MockState>("Type3"); },
+                             .create_view = [](auto) { return new QLabel(); }});
 
     SECTION("typeInfo returns correct info") {
         auto info = _registry->typeInfo(EditorTypeId("Type1"));
@@ -335,7 +324,7 @@ TEST_CASE_METHOD(RegistryTestFixture,
         auto state = _registry->createState(EditorTypeId("MockState"));
 
         REQUIRE(state != nullptr);
-        REQUIRE(_registry->stateCount() == 0);  // Not auto-registered
+        REQUIRE(_registry->stateCount() == 0);// Not auto-registered
     }
 
     SECTION("returns nullptr for unknown type") {
@@ -405,7 +394,7 @@ TEST_CASE_METHOD(RegistryTestFixture,
     SECTION("registerState is idempotent") {
         auto state = std::make_shared<MockState>();
         _registry->registerState(state);
-        _registry->registerState(state);  // Second call
+        _registry->registerState(state);// Second call
 
         REQUIRE(_registry->stateCount() == 1);
     }
@@ -429,9 +418,9 @@ TEST_CASE_METHOD(RegistryTestFixture,
         registerMockType("TypeA");
         registerMockType("TypeB");
 
-        _registry->createEditor(EditorTypeId("TypeA"));
-        _registry->createEditor(EditorTypeId("TypeA"));
-        _registry->createEditor(EditorTypeId("TypeB"));
+        (void) _registry->createEditor(EditorTypeId("TypeA"));
+        (void) _registry->createEditor(EditorTypeId("TypeA"));
+        (void) _registry->createEditor(EditorTypeId("TypeB"));
 
         auto typeA = _registry->statesByType(EditorTypeId("TypeA"));
         REQUIRE(typeA.size() == 2);
@@ -442,8 +431,8 @@ TEST_CASE_METHOD(RegistryTestFixture,
 
     SECTION("allStates returns all") {
         registerMockType();
-        _registry->createEditor(EditorTypeId("MockState"));
-        _registry->createEditor(EditorTypeId("MockState"));
+        (void) _registry->createEditor(EditorTypeId("MockState"));
+        (void) _registry->createEditor(EditorTypeId("MockState"));
 
         auto all = _registry->allStates();
         REQUIRE(all.size() == 2);
@@ -561,10 +550,9 @@ TEST_CASE_METHOD(RegistryTestFixture,
 
         // Create new registry and restore
         EditorRegistry restored(nullptr);
-        restored.registerType({
-            .type_id = "MockState",
-            .create_state = []() { return std::make_shared<MockState>("MockState"); },
-            .create_view = [](auto) { return new QLabel(); }});
+        restored.registerType({.type_id = "MockState",
+                               .create_state = []() { return std::make_shared<MockState>("MockState"); },
+                               .create_view = [](auto) { return new QLabel(); }});
 
         REQUIRE(restored.fromJson(json));
         REQUIRE(restored.stateCount() == 1);
@@ -581,16 +569,15 @@ TEST_CASE_METHOD(RegistryTestFixture,
     }
 
     SECTION("fromJson clears existing states") {
-        _registry->createEditor(EditorTypeId("MockState"));
-        _registry->createEditor(EditorTypeId("MockState"));
+        (void) _registry->createEditor(EditorTypeId("MockState"));
+        (void) _registry->createEditor(EditorTypeId("MockState"));
         REQUIRE(_registry->stateCount() == 2);
 
         EditorRegistry other(nullptr);
-        other.registerType({
-            .type_id = "MockState",
-            .create_state = []() { return std::make_shared<MockState>("MockState"); },
-            .create_view = [](auto) { return new QLabel(); }});
-        other.createEditor(EditorTypeId("MockState"));
+        other.registerType({.type_id = "MockState",
+                            .create_state = []() { return std::make_shared<MockState>("MockState"); },
+                            .create_view = [](auto) { return new QLabel(); }});
+        (void) other.createEditor(EditorTypeId("MockState"));
         auto json = other.toJson();
 
         _registry->fromJson(json);
@@ -599,16 +586,15 @@ TEST_CASE_METHOD(RegistryTestFixture,
 
     SECTION("fromJson skips unknown types") {
         EditorRegistry other(nullptr);
-        other.registerType({
-            .type_id = "UnknownType",
-            .create_state = []() { return std::make_shared<MockState>("UnknownType"); },
-            .create_view = [](auto) { return new QLabel(); }});
-        other.createEditor(EditorTypeId("UnknownType"));
+        other.registerType({.type_id = "UnknownType",
+                            .create_state = []() { return std::make_shared<MockState>("UnknownType"); },
+                            .create_view = [](auto) { return new QLabel(); }});
+        (void) other.createEditor(EditorTypeId("UnknownType"));
         auto json = other.toJson();
 
         // _registry doesn't have "UnknownType" registered
         REQUIRE(_registry->fromJson(json));
-        REQUIRE(_registry->stateCount() == 0);  // Skipped unknown type
+        REQUIRE(_registry->stateCount() == 0);// Skipped unknown type
     }
 }
 
@@ -620,19 +606,18 @@ TEST_CASE_METHOD(RegistryTestFixture,
 
     SECTION("complete editor lifecycle") {
         // Register type
-        _registry->registerType({
-            .type_id = "WorkflowTest",
-            .display_name = "Workflow Test",
-            .menu_path = "View/Test",
-            .preferred_zone = Zone::Center,
-            .properties_zone = Zone::Right,
-            .prefers_split = false,
-            .properties_as_tab = true,
-            .auto_raise_properties = false,
-            .allow_multiple = true,
-            .create_state = []() { return std::make_shared<MockState>("WorkflowTest"); },
-            .create_view = [](auto s) { return new QLabel("View:" + s->getInstanceId()); },
-            .create_properties = [](auto s) { return new QLabel("Props:" + s->getInstanceId()); }});
+        _registry->registerType({.type_id = "WorkflowTest",
+                                 .display_name = "Workflow Test",
+                                 .menu_path = "View/Test",
+                                 .preferred_zone = Zone::Center,
+                                 .properties_zone = Zone::Right,
+                                 .prefers_split = false,
+                                 .properties_as_tab = true,
+                                 .auto_raise_properties = false,
+                                 .allow_multiple = true,
+                                 .create_state = []() { return std::make_shared<MockState>("WorkflowTest"); },
+                                 .create_view = [](auto s) { return new QLabel("View:" + s->getInstanceId()); },
+                                 .create_properties = [](auto s) { return new QLabel("Props:" + s->getInstanceId()); }});
 
         // Create editor
         auto inst1 = _registry->createEditor(EditorTypeId("WorkflowTest"));

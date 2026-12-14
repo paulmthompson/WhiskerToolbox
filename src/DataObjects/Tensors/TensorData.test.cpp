@@ -315,7 +315,7 @@ TEST_CASE("TensorData createND error: empty axes", "[TensorData]") {
 
 TEST_CASE("TensorData createFromArmadillo matrix", "[TensorData]") {
     arma::fmat const m = {{1.0f, 2.0f, 3.0f},
-                    {4.0f, 5.0f, 6.0f}};
+                          {4.0f, 5.0f, 6.0f}};
 
     auto tensor = TensorData::createFromArmadillo(m, {"x", "y", "z"});
 
@@ -465,7 +465,7 @@ TEST_CASE("TensorData setData notifies observers", "[TensorData]") {
     auto tensor = TensorData::createOrdinal2D({1.0f, 2.0f}, 1, 2);
 
     bool notified = false;
-    tensor.addObserver([&notified]() { notified = true; });
+    (void) tensor.addObserver([&notified]() { notified = true; });
 
     tensor.setData({10.0f, 20.0f, 30.0f}, {3});
     CHECK(notified);
@@ -876,7 +876,7 @@ TEST_CASE("TensorData appendRow notifies observers", "[TensorData]") {
             {1.0f, 2.0f, 3.0f, 4.0f}, 2, 2);
 
     int call_count = 0;
-    tensor.addObserver([&call_count]() { ++call_count; });
+    (void) tensor.addObserver([&call_count]() { ++call_count; });
 
     std::vector<float> new_row = {5.0f, 6.0f};
     tensor.appendRow(new_row);
@@ -1057,7 +1057,7 @@ TEST_CASE("TensorData setRow overwrites existing row", "[TensorData]") {
 TEST_CASE("TensorData setRow notifies observers", "[TensorData]") {
     auto tensor = TensorData::createOrdinal2D({1.0f, 2.0f}, 1, 2);
     int count = 0;
-    tensor.addObserver([&count]() { ++count; });
+    (void) tensor.addObserver([&count]() { ++count; });
     std::vector<float> row = {10.0f, 20.0f};
     tensor.setRow(0, row);
     CHECK(count == 1);
@@ -1239,7 +1239,7 @@ TEST_CASE("TensorData upsertRows notifies observers", "[TensorData]") {
     auto tf = makeTimeFrame(100);
 
     int count = 0;
-    tensor.addObserver([&count]() { ++count; });
+    (void) tensor.addObserver([&count]() { ++count; });
 
     std::vector<std::pair<int, std::vector<float>>> const rows = {
             {0, {1.0f, 2.0f}}};

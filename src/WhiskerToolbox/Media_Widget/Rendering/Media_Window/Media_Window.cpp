@@ -1626,9 +1626,6 @@ QImage Media_Window::_applyTransparencyMasks(QImage const & media_image) {
 
     QImage final_image = media_image;
 
-    int transparency_mask_count = 0;
-    int const total_mask_points = 0;
-
     // Process all transparency masks from state registry
     auto const mask_keys = _media_widget_state->displayOptions().keys<MaskDisplayOptions>();
     for (auto const & mask_key_q: mask_keys) {
@@ -1638,7 +1635,6 @@ QImage Media_Window::_applyTransparencyMasks(QImage const & media_image) {
         }
 
         std::string const mask_key = mask_key_q.toStdString();
-        transparency_mask_count++;
         std::cout << "Processing transparency mask: " << mask_key << std::endl;
 
         auto mask_data = _data_manager->getData<MaskData>(mask_key);

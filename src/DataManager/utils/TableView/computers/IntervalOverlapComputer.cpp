@@ -69,7 +69,6 @@ std::pair<std::vector<size_t>, ColumnEntityIds> IntervalOverlapComputer<size_t>:
     return {results, entity_ids};
 }
 
-// Template specializations for different data types
+// Explicit instantiations for non-specialized data types (size_t is explicitly specialized above)
 template std::pair<std::vector<int64_t>, ColumnEntityIds> IntervalOverlapComputer<int64_t>::compute(ExecutionPlan const & plan) const;
-template std::pair<std::vector<size_t>, ColumnEntityIds> IntervalOverlapComputer<size_t>::compute(ExecutionPlan const & plan) const;
 template std::pair<std::vector<double>, ColumnEntityIds> IntervalOverlapComputer<double>::compute(ExecutionPlan const & plan) const;

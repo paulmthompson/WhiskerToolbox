@@ -1064,7 +1064,7 @@ std::pair<float, float> MediaLine_Widget::_findNearestEdge(float x, float y) {
 
 void MediaLine_Widget::_setEraserRadius(int radius) {
     if (_selection_mode == Selection_Mode::Erase) {
-        _scene->setHoverCircleRadius(static_cast<double>(radius));
+        _scene->setHoverCircleRadius(radius);
     }
     spdlog::debug("MediaLine_Widget: eraser radius set to {}", radius);
 }
@@ -1568,10 +1568,8 @@ void MediaLine_Widget::_applyLineToAllFrames() {
     }
 
     // Apply the line to all frames
-    int frames_processed = 0;
     for (auto const & frame_time: frame_times) {
         line_data->addAtTime(frame_time, line_to_apply, NotifyObservers::No);// Don't notify for each frame
-        frames_processed++;
     }
 
     // Notify observers once at the end

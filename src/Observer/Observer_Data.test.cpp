@@ -58,7 +58,7 @@ TEST_CASE("ObserverData happy path functionality", "[ObserverData][observer_patt
             callback_count++;
         };
 
-        observer_data.addObserver(callback);
+        (void) observer_data.addObserver(callback);
 
         observer_data.notifyObservers();
         observer_data.notifyObservers();
@@ -82,7 +82,7 @@ TEST_CASE("ObserverData edge cases and error handling", "[ObserverData][observer
             callback_called = true;
         };
 
-        observer_data.addObserver(callback);
+        (void) observer_data.addObserver(callback);
         observer_data.notifyObservers();
         REQUIRE(callback_called);
     }
@@ -97,7 +97,7 @@ TEST_CASE("ObserverData edge cases and error handling", "[ObserverData][observer
             callback_called = true;
         };
 
-        observer_data.addObserver(callback);
+        (void) observer_data.addObserver(callback);
         observer_data.notifyObservers();
         REQUIRE(callback_called);
     }
@@ -161,10 +161,10 @@ TEST_CASE("ObserverData supports re-entrant modification during notification", "
     SECTION("Adding observer from inside callback does not crash") {
         int outer_count = 0;
         int inner_count = 0;
-        observer_data.addObserver([&]() {
+        (void) observer_data.addObserver([&]() {
             outer_count++;
             // Add a new observer from within the notification
-            observer_data.addObserver([&]() { inner_count++; });
+            (void) observer_data.addObserver([&]() { inner_count++; });
         });
 
         observer_data.notifyObservers();

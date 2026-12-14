@@ -7,9 +7,9 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
-#include "fixtures/entity_id.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
+#include "fixtures/entity_id.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -354,7 +354,7 @@ TEST_CASE_METHOD(LineKalmanGroupingTestFixture, "LineKalmanGrouping - Full Algor
             auto descriptors2 = group_manager->getAllGroupDescriptors();
             for (auto const & d: descriptors2) {
                 if (d.name.rfind("Putative:", 0) == 0) {
-                    group_manager->deleteGroup(d.id);
+                    (void) group_manager->deleteGroup(d.id);
                 }
             }
         }
@@ -590,16 +590,16 @@ TEST_CASE("LineKalmanGrouping - Transform Operation Interface", "[LineKalmanGrou
         // Test getDefaultParameters (should return actual parameters with null group manager)
         auto default_params = operation.getDefaultParameters();
         REQUIRE(default_params != nullptr);
-        
+
         // Cast to the specific parameter type to verify it's the right type
-        auto kalman_params = dynamic_cast<LineKalmanGroupingParameters*>(default_params.get());
+        auto kalman_params = dynamic_cast<LineKalmanGroupingParameters *>(default_params.get());
         REQUIRE(kalman_params != nullptr);
-        REQUIRE(!kalman_params->hasValidGroupManager()); // Should have null group manager initially
-        
+        REQUIRE(!kalman_params->hasValidGroupManager());// Should have null group manager initially
+
         // Test that we can set the group manager
-        kalman_params->setGroupManager(nullptr); // Test with null first
+        kalman_params->setGroupManager(nullptr);// Test with null first
         REQUIRE(!kalman_params->hasValidGroupManager());
-        
+
         // Test with actual group manager (using a mock one)
         auto mock_group_manager = std::make_unique<EntityGroupManager>();
         kalman_params->setGroupManager(mock_group_manager.get());
@@ -616,11 +616,11 @@ TEST_CASE("LineKalmanGrouping - Transform Operation Interface", "[LineKalmanGrou
         test_line_data->addAtTime(TimeFrameIndex(0), test_line, NotifyObservers::No);
 
         // Create parameters without group manager
-        LineKalmanGroupingParameters params; // No group manager set (defaults to nullptr)
+        LineKalmanGroupingParameters params;// No group manager set (defaults to nullptr)
         REQUIRE(!params.hasValidGroupManager());
 
         // Execution should fail gracefully
         auto result = lineKalmanGrouping(test_line_data, &params);
-        REQUIRE(result == test_line_data); // Should return original data unchanged
+        REQUIRE(result == test_line_data);// Should return original data unchanged
     }
 }

@@ -96,8 +96,8 @@ Media_Widget::~Media_Widget() {
     }
 
     if (_data_manager) {
-        for (auto const & [key, ids] : _callback_ids) {
-            for (auto id : ids) {
+        for (auto const & [key, ids]: _callback_ids) {
+            for (auto id: ids) {
                 _data_manager->removeCallbackFromData(key, id);
             }
         }
@@ -126,8 +126,8 @@ void Media_Widget::updateMedia() {
 
 void Media_Widget::setDataManager(std::shared_ptr<DataManager> data_manager) {
     if (_data_manager) {
-        for (auto const & [key, ids] : _callback_ids) {
-            for (auto id : ids) {
+        for (auto const & [key, ids]: _callback_ids) {
+            for (auto id: ids) {
                 _data_manager->removeCallbackFromData(key, id);
             }
         }
@@ -613,6 +613,9 @@ bool Media_Widget::eventFilter(QObject * watched, QEvent * event) {
 
 void Media_Widget::_createMediaWindow() {
     if (_data_manager) {
+        if (_select_controller) {
+            _select_controller->setMediaWindow(nullptr);
+        }
         _scene = std::make_unique<Media_Window>(_data_manager, this);
 
         // Set parent widget reference for accessing enabled media keys

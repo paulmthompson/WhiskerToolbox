@@ -387,7 +387,6 @@ private:
         arcs.push_back({end_meta_index, sink_node, 1, 0});
 
         // Build transition arcs (forward in time only)
-        int num_transition_arcs = 0;
         constexpr int64_t kMaxHorizon = 50;
         for (int i = 0; i < num_meta; ++i) {
             MetaNode const & from = meta_nodes_trimmed[static_cast<size_t>(i)];
@@ -435,7 +434,6 @@ private:
                 double const dist = _transition_cost_function(predicted_state, obs, steps);
                 int64_t const arc_cost = static_cast<int64_t>(dist * _cost_scale_factor);
                 arcs.push_back({i, j, 1, arc_cost});
-                num_transition_arcs++;
             }
         }
 
@@ -851,8 +849,8 @@ private:
                             for (auto const & [obs_key, claiming_chains]: obs_to_chains) {
                                 if (claiming_chains.size() > 1) {
                                     _logger->debug("  Frame {}, entity {}: {} chains want it",
-                                                   obs_key.first, 
-                                                   obs_key.second.id, 
+                                                   obs_key.first,
+                                                   obs_key.second.id,
                                                    claiming_chains.size());
                                 }
                             }
@@ -865,8 +863,8 @@ private:
                                 // Conflict! Keep chain with lowest cost, reject others
                                 if (_logger) {
                                     _logger->debug("N-scan conflict at frame {}, entity {}: {} chains competing",
-                                                   obs_key.first, 
-                                                   obs_key.second.id, 
+                                                   obs_key.first,
+                                                   obs_key.second.id,
                                                    claiming_chains.size());
                                     for (size_t chain_idx: claiming_chains) {
                                         _logger->debug("  Chain {} has cost {:.2f}", chain_idx, n_scan_results[chain_idx].second);

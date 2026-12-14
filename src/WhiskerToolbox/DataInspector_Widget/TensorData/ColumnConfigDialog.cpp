@@ -313,7 +313,7 @@ void ColumnConfigDialog::_onRowModifierChanged(int index) {
             _row_modifier_params->setSchema(filtered_schema);
             if (_data_manager) {
                 auto const keys = _data_manager->getAllKeys();
-                for (auto const & field : filtered_schema.fields) {
+                for (auto const & field: filtered_schema.fields) {
                     if (field.type_name == "data_key") {
                         _row_modifier_params->updateAllowedValues(field.name, keys);
                     } else if (field.dynamic_combo) {
@@ -337,7 +337,7 @@ void ColumnConfigDialog::_onAggregatorChanged(int index) {
             _aggregator_params->setSchema(filtered_schema);
             if (_data_manager) {
                 auto const keys = _data_manager->getAllKeys();
-                for (auto const & field : filtered_schema.fields) {
+                for (auto const & field: filtered_schema.fields) {
                     if (field.type_name == "data_key") {
                         _aggregator_params->updateAllowedValues(field.name, keys);
                     } else if (field.dynamic_combo) {
@@ -681,7 +681,7 @@ void ColumnConfigDialog::_onValidateClicked() {
 
     // Check if it's valid JSON
     try {
-        nlohmann::json::parse(json_text);
+        [[maybe_unused]] auto const parsed = nlohmann::json::parse(json_text);
     } catch (nlohmann::json::parse_error const & e) {
         _validation_label->setStyleSheet(QStringLiteral("color: red;"));
         _validation_label->setText(

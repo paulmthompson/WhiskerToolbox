@@ -198,49 +198,14 @@ void DataManager_Widget::_handleFeatureSelected(QString const & feature) {
     // Update the feature label to show the selected feature name
     ui->selected_feature_label->setText(feature);
 
-    auto key = feature.toStdString();
-
-    auto feature_type = _data_manager->getType(feature.toStdString());
-
-    switch (feature_type) {
-        case DM_DataType::Points: {
-            break;
-        }
-        case DM_DataType::Images: {
-
-            break;
-        }
-        case DM_DataType::Mask: {
-
-            break;
-        }
-        case DM_DataType::Line: {
-        }
-        case DM_DataType::Analog: {
-        }
-        case DM_DataType::DigitalInterval: {
-            break;
-        }
-        case DM_DataType::DigitalEvent: {
-
-            break;
-        }
-        case DM_DataType::Tensor: {
-            break;
-        }
-        case DM_DataType::Unknown: {
-            std::cout << "Unsupported feature type" << std::endl;
-            break;
-        }
-        default: {
-            std::cout << "You shouldn't be here" << std::endl;
-        }
+    if (_data_manager->getType(feature.toStdString()) == DM_DataType::Unknown) {
+        std::cout << "Unsupported feature type" << std::endl;
     }
 }
 
 void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
 
-    auto key = feature.toStdString();
+    auto const key = feature.toStdString();
 
     for (auto callback: _current_data_callbacks) {
         _data_manager->removeCallbackFromData(key, callback);
@@ -248,41 +213,8 @@ void DataManager_Widget::_disablePreviousFeature(QString const & feature) {
 
     _current_data_callbacks.clear();
 
-    auto feature_type = _data_manager->getType(feature.toStdString());
-
-    switch (feature_type) {
-        case DM_DataType::Points: {
-
-            break;
-        }
-        case DM_DataType::Images: {
-
-            break;
-        }
-        case DM_DataType::Mask: {
-
-            break;
-        }
-        case DM_DataType::Line: {
-            break;
-        }
-        case DM_DataType::Analog: {
-            break;
-        }
-        case DM_DataType::DigitalInterval: {
-            break;
-        }
-        case DM_DataType::DigitalEvent: {
-
-            break;
-        }
-        case DM_DataType::Tensor: {
-            break;
-        }
-        case DM_DataType::Unknown: {
-            std::cout << "Unsupported feature type" << std::endl;
-            break;
-        }
+    if (_data_manager->getType(key) == DM_DataType::Unknown) {
+        std::cout << "Unsupported feature type" << std::endl;
     }
 }
 

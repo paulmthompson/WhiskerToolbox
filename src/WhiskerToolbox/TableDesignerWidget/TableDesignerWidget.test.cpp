@@ -1,35 +1,35 @@
-#include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 #include "TableDesignerWidget.hpp"
 #include "TableJSONWidget.hpp"
 // DataManager and related includes
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
-#include "DataManager/utils/TableView/adapters/DataManagerExtension.h"
-#include "DataManager/utils/TableView/TableRegistry.hpp"
 #include "DataManager/utils/TableView/ComputerRegistry.hpp"
-#include "DataManager/utils/TableView/computers/EventInIntervalComputer.h"
+#include "DataManager/utils/TableView/TableRegistry.hpp"
+#include "DataManager/utils/TableView/adapters/DataManagerExtension.h"
 #include "DataManager/utils/TableView/computers/AnalogSliceGathererComputer.h"
+#include "DataManager/utils/TableView/computers/EventInIntervalComputer.h"
 #include "DataManager/utils/TableView/core/TableView.h"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "Lines/Line_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 // Qt includes for widget testing
 #include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QHeaderView>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QTableView>
+#include <QTemporaryFile>
+#include <QTextEdit>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
-#include <QComboBox>
-#include <QTableView>
-#include <QHeaderView>
-#include <QTextEdit>
-#include <QPushButton>
-#include <QTemporaryFile>
-#include <QDir>
-#include <QMessageBox>
-#include <QRadioButton>
 
 #include <algorithm>
 #include <iostream>
@@ -52,16 +52,16 @@ protected:
         // Initialize Qt application if not already done
         if (!QApplication::instance()) {
             int argc = 0;
-            char** argv = nullptr;
+            char ** argv = nullptr;
             app = std::make_unique<QApplication>(argc, argv);
         }
-        
+
         // Initialize the DataManager
         m_data_manager = std::make_unique<DataManager>();
-        
+
         // Populate with test data
         populateWithTestData();
-        
+
         // Register computers in the registry
         registerTestComputers();
     }
@@ -72,8 +72,8 @@ protected:
      * @brief Get the DataManager instance
      */
     DataManager & getDataManager() { return *m_data_manager; }
-    std::shared_ptr<DataManager> getDataManagerPtr() { 
-        return std::shared_ptr<DataManager>(m_data_manager.get(), [](DataManager*){}); 
+    std::shared_ptr<DataManager> getDataManagerPtr() {
+        return std::shared_ptr<DataManager>(m_data_manager.get(), [](DataManager *) {});
     }
 
     /**
@@ -127,12 +127,12 @@ private:
      */
     void createBehaviorIntervals() {
         auto behavior_intervals = std::make_shared<DigitalIntervalSeries>();
-        
+
         // Create 4 behavior periods for testing
-        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));  // Exploration 1
-        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));  // Rest
-        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));  // Exploration 2
-        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));  // Social
+        behavior_intervals->addEvent(TimeFrameIndex(10), TimeFrameIndex(25));// Exploration 1
+        behavior_intervals->addEvent(TimeFrameIndex(30), TimeFrameIndex(40));// Rest
+        behavior_intervals->addEvent(TimeFrameIndex(50), TimeFrameIndex(70));// Exploration 2
+        behavior_intervals->addEvent(TimeFrameIndex(80), TimeFrameIndex(95));// Social
 
         m_data_manager->setData<DigitalIntervalSeries>("BehaviorPeriods", behavior_intervals, TimeKey("behavior_time"));
     }
@@ -154,7 +154,7 @@ private:
                                                       TimeFrameIndex(45)};
         auto neuron1_series = std::make_shared<DigitalEventSeries>(neuron1_spikes);
         m_data_manager->setData<DigitalEventSeries>("Neuron1Spikes", neuron1_series, TimeKey("spike_time"));
-        
+
         // Create spike train for Neuron2
         std::vector<TimeFrameIndex> neuron2_spikes = {TimeFrameIndex(0),
                                                       TimeFrameIndex(1),
@@ -190,13 +190,13 @@ private:
         std::vector<TimeFrameIndex> lfp_indices;
         lfp_values.reserve(201);
         lfp_indices.reserve(201);
-        
+
         for (int i = 0; i < 201; ++i) {
-            float value = std::sin(2.0f * M_PI * i / 50.0f); // 4 cycles over 200 points
+            float value = std::sin(2.0f * M_PI * i / 50.0f);// 4 cycles over 200 points
             lfp_values.push_back(value);
             lfp_indices.emplace_back(i);
         }
-        
+
         auto lfp_series = std::make_shared<AnalogTimeSeries>(lfp_values, lfp_indices);
         m_data_manager->setData<AnalogTimeSeries>("LFP", lfp_series, TimeKey("analog_time"));
 
@@ -205,14 +205,14 @@ private:
         std::vector<TimeFrameIndex> emg_indices;
         emg_values.reserve(201);
         emg_indices.reserve(201);
-        
-        std::srand(12345); // Deterministic random for testing
+
+        std::srand(12345);// Deterministic random for testing
         for (int i = 0; i < 201; ++i) {
-            float value = static_cast<float>(std::rand()) / RAND_MAX - 0.5f; // [-0.5, 0.5]
+            float value = static_cast<float>(std::rand()) / RAND_MAX - 0.5f;// [-0.5, 0.5]
             emg_values.push_back(value);
             emg_indices.emplace_back(i);
         }
-        
+
         auto emg_series = std::make_shared<AnalogTimeSeries>(emg_values, emg_indices);
         m_data_manager->setData<AnalogTimeSeries>("EMG", emg_series, TimeKey("analog_time"));
     }
@@ -223,26 +223,26 @@ private:
     void createLineData() {
         // Create line data with simple geometric shapes
         auto line_data = std::make_shared<LineData>();
-        
+
         // Create a simple line at t=0
         std::vector<float> xs1 = {0.0f, 10.0f, 20.0f, 30.0f};
         std::vector<float> ys1 = {0.0f, 5.0f, 10.0f, 15.0f};
         line_data->emplaceAtTime(TimeFrameIndex(0), xs1, ys1);
-        
+
         // Create another line at t=10
         std::vector<float> xs2 = {5.0f, 15.0f, 25.0f};
         std::vector<float> ys2 = {2.0f, 8.0f, 12.0f};
         line_data->emplaceAtTime(TimeFrameIndex(10), xs2, ys2);
-        
+
         // Create a third line at t=20
         std::vector<float> xs3 = {10.0f, 20.0f, 30.0f, 40.0f};
         std::vector<float> ys3 = {1.0f, 6.0f, 11.0f, 16.0f};
         line_data->emplaceAtTime(TimeFrameIndex(20), xs3, ys3);
-        
+
         // Set identity context and rebuild entity IDs
         line_data->setIdentityContext("TestLines", m_data_manager->getEntityRegistry());
         line_data->rebuildAllEntityIds();
-        
+
         m_data_manager->setData<LineData>("TestLines", line_data, TimeKey("behavior_time"));
     }
 
@@ -250,189 +250,201 @@ private:
      * @brief Register test computers in the computer registry
      */
     void registerTestComputers() {
-        auto& registry = getTableRegistry();
-        auto& computer_registry = registry.getComputerRegistry();
+        auto & registry = getTableRegistry();
+        auto & computer_registry = registry.getComputerRegistry();
     }
 };
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Basic tree functionality", "[TableDesignerWidget][Tree]") {
-    
+
     SECTION("Create widget and verify tree is populated") {
         TableDesignerWidget widget(getDataManagerPtr());
 
         // Select an interval-based row source so relevant computers are visible
-        auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
-            if (row_combo->itemText(i).startsWith("Intervals: ")) { intervals_index = i; break; }
+            if (row_combo->itemText(i).startsWith("Intervals: ")) {
+                intervals_index = i;
+                break;
+            }
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
-        
+
         // Get the computers tree
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Verify tree has been populated with data sources
         REQUIRE(tree->topLevelItemCount() > 0);
-        
+
         // Check for expected data source categories
         QStringList found_sources;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            auto* item = tree->topLevelItem(i);
+            auto * item = tree->topLevelItem(i);
             found_sources << item->text(0);
         }
-        
+
         // Should have event sources and analog, under interval-based selection
         bool has_neuron1_events = false;
         bool has_neuron2_events = false;
         bool has_behavior_intervals = false;
         bool has_analog_sources = false;
-        
-        for (const QString& source : found_sources) {
+
+        for (QString const & source: found_sources) {
             if (source.contains("Neuron1Spikes")) has_neuron1_events = true;
             if (source.contains("Neuron2Spikes")) has_neuron2_events = true;
             if (source.contains("BehaviorPeriods")) has_behavior_intervals = true;
             if (source.contains("LFP") || source.contains("EMG")) has_analog_sources = true;
         }
-        
+
         REQUIRE(has_neuron1_events);
         REQUIRE(has_neuron2_events);
         REQUIRE(has_behavior_intervals);
         REQUIRE(has_analog_sources);
     }
-    
+
     SECTION("Verify tree structure - data sources have computer children") {
         TableDesignerWidget widget(getDataManagerPtr());
 
         // Select an interval-based row source so event computers are visible
-        auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
-            if (row_combo->itemText(i).startsWith("Intervals: ")) { intervals_index = i; break; }
+            if (row_combo->itemText(i).startsWith("Intervals: ")) {
+                intervals_index = i;
+                break;
+            }
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
 
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find an event source and verify it has event computers
-        QTreeWidgetItem* event_source_item = nullptr;
+        QTreeWidgetItem * event_source_item = nullptr;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            auto* item = tree->topLevelItem(i);
+            auto * item = tree->topLevelItem(i);
             if (item->text(0).contains("Events: Neuron1Spikes")) {
                 event_source_item = item;
                 break;
             }
         }
-        
+
         REQUIRE(event_source_item != nullptr);
         REQUIRE(event_source_item->childCount() > 0);
-        
+
         // Check that children are computers with checkboxes
         bool has_presence_computer = false;
         bool has_count_computer = false;
-        
+
         for (int j = 0; j < event_source_item->childCount(); ++j) {
-            auto* computer_item = event_source_item->child(j);
-            
+            auto * computer_item = event_source_item->child(j);
+
             // Verify computer items have checkboxes in column 1
             REQUIRE((computer_item->flags() & Qt::ItemIsUserCheckable) != 0);
-            REQUIRE(computer_item->checkState(1) == Qt::Unchecked); // Initially unchecked
-            
+            REQUIRE(computer_item->checkState(1) == Qt::Unchecked);// Initially unchecked
+
             // Check for expected computers
             QString computer_name = computer_item->text(0);
             if (computer_name.contains("Event Presence")) has_presence_computer = true;
             if (computer_name.contains("Event Count")) has_count_computer = true;
-            
+
             // Verify column name is editable and has default value
             REQUIRE((computer_item->flags() & Qt::ItemIsEditable) != 0);
-            REQUIRE(!computer_item->text(2).isEmpty()); // Should have default column name
+            REQUIRE(!computer_item->text(2).isEmpty());// Should have default column name
         }
-        
+
         REQUIRE(has_presence_computer);
         REQUIRE(has_count_computer);
     }
-    
+
     SECTION("Verify analog sources have analog computers") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Select an interval-based row source so interval analog computers appear
-        auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
-            if (row_combo->itemText(i).startsWith("Intervals: ")) { intervals_index = i; break; }
+            if (row_combo->itemText(i).startsWith("Intervals: ")) {
+                intervals_index = i;
+                break;
+            }
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
-        
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find an analog source
-        QTreeWidgetItem* analog_source_item = nullptr;
+        QTreeWidgetItem * analog_source_item = nullptr;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            auto* item = tree->topLevelItem(i);
+            auto * item = tree->topLevelItem(i);
             if (item->text(0).contains("analog:LFP")) {
                 analog_source_item = item;
                 break;
             }
         }
-        
+
         REQUIRE(analog_source_item != nullptr);
         REQUIRE(analog_source_item->childCount() > 0);
-        
+
         // Check for analog computers
         bool has_slice_gatherer = false;
         bool has_mean_computer = false;
-        
+
         for (int j = 0; j < analog_source_item->childCount(); ++j) {
-            auto* computer_item = analog_source_item->child(j);
+            auto * computer_item = analog_source_item->child(j);
             QString computer_name = computer_item->text(0);
-            
+
             if (computer_name.contains("Analog Slice Gatherer")) has_slice_gatherer = true;
             if (computer_name.contains("Analog Mean")) has_mean_computer = true;
         }
-        
+
         // Should have at least some analog computers
         REQUIRE((has_slice_gatherer || has_mean_computer));
     }
 }
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Computer enabling and column generation", "[TableDesignerWidget][Computers]") {
-    
+
     SECTION("Enable computers and verify column info generation") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Select an interval-based row source so event computers are available
-        auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
-            if (row_combo->itemText(i).startsWith("Intervals: ")) { intervals_index = i; break; }
+            if (row_combo->itemText(i).startsWith("Intervals: ")) {
+                intervals_index = i;
+                break;
+            }
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
-        
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find and enable some computers
-        QTreeWidgetItem* presence_computer = nullptr;
-        QTreeWidgetItem* count_computer = nullptr;
-        
+        QTreeWidgetItem * presence_computer = nullptr;
+        QTreeWidgetItem * count_computer = nullptr;
+
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            auto* data_source_item = tree->topLevelItem(i);
+            auto * data_source_item = tree->topLevelItem(i);
             if (!data_source_item->text(0).contains("Events: Neuron1Spikes")) continue;
-            
+
             for (int j = 0; j < data_source_item->childCount(); ++j) {
-                auto* computer_item = data_source_item->child(j);
+                auto * computer_item = data_source_item->child(j);
                 QString computer_name = computer_item->text(0);
-                
+
                 if (computer_name.contains("Event Presence")) {
                     presence_computer = computer_item;
                 }
@@ -441,24 +453,24 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Computer
                 }
             }
         }
-        
+
         REQUIRE(presence_computer != nullptr);
         REQUIRE(count_computer != nullptr);
-        
+
         // Enable the computers
         presence_computer->setCheckState(1, Qt::Checked);
         count_computer->setCheckState(1, Qt::Checked);
-        
+
         // Get enabled column infos
         auto column_infos = widget.getEnabledColumnInfos();
-        
+
         REQUIRE(column_infos.size() == 2);
-        
+
         // Verify column infos have correct properties
         bool has_presence_column = false;
         bool has_count_column = false;
-        
-        for (const auto& info : column_infos) {
+
+        for (auto const & info: column_infos) {
             if (info.computerName.find("Event Presence") != std::string::npos) {
                 has_presence_column = true;
                 REQUIRE(info.outputTypeName == "bool");
@@ -470,36 +482,36 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Computer
                 REQUIRE(!info.isVectorType);
             }
         }
-        
+
         REQUIRE(has_presence_column);
         REQUIRE(has_count_column);
     }
-    
+
     SECTION("Custom column names are preserved") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find a computer item
-        QTreeWidgetItem* computer_item = nullptr;
+        QTreeWidgetItem * computer_item = nullptr;
         for (int i = 0; i < tree->topLevelItemCount() && !computer_item; ++i) {
-            auto* data_source_item = tree->topLevelItem(i);
+            auto * data_source_item = tree->topLevelItem(i);
             if (data_source_item->childCount() > 0) {
                 computer_item = data_source_item->child(0);
             }
         }
-        
+
         REQUIRE(computer_item != nullptr);
-        
+
         // Set custom column name
         QString custom_name = "MyCustomColumnName";
         computer_item->setText(2, custom_name);
         computer_item->setCheckState(1, Qt::Checked);
-        
+
         // Get enabled column infos
         auto column_infos = widget.getEnabledColumnInfos();
-        
+
         REQUIRE(column_infos.size() == 1);
         REQUIRE(QString::fromStdString(column_infos[0].name) == custom_name);
     }
@@ -511,35 +523,47 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("JsonTable");
     REQUIRE(registry.createTable(table_id, "JSON Table"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Select intervals row source
-    auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     int interval_index = -1;
     for (int i = 0; i < row_combo->count(); ++i) {
-        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) { interval_index = i; break; }
+        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) {
+            interval_index = i;
+            break;
+        }
     }
     REQUIRE(interval_index >= 0);
     row_combo->setCurrentIndex(interval_index);
 
     // Enable one event computer under Neuron1Spikes
-    auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
     QTreeWidgetItem * event_source_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { event_source_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            event_source_item = item;
+            break;
+        }
     }
     REQUIRE(event_source_item != nullptr);
     QTreeWidgetItem * presence = nullptr;
     for (int j = 0; j < event_source_item->childCount(); ++j) {
         auto * c = event_source_item->child(j);
-        if (c->text(0).contains("Event Presence")) { presence = c; break; }
+        if (c->text(0).contains("Event Presence")) {
+            presence = c;
+            break;
+        }
     }
     REQUIRE(presence != nullptr);
     presence->setCheckState(1, Qt::Checked);
@@ -548,7 +572,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     REQUIRE(widget.buildTableFromTree());
 
     // Find JSON widget's editor by object name from ui
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     auto text = json_text->toPlainText();
     REQUIRE(text.contains("\"columns\""));
@@ -560,21 +584,24 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     REQUIRE(registry.createTable(table_id2, "JSON Table 2"));
 
     // Select the new table
-    table_combo = widget.findChild<QComboBox*>("table_combo");
+    table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id2)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id2)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Ensure row/computers cleared for new table
-    auto * row_combo2 = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo2 = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo2 != nullptr);
-    auto * tree2 = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree2 = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree2 != nullptr);
 
     // Apply previously captured JSON to new table
     json_text->setPlainText(text);
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
     apply_btn->click();
 
@@ -585,7 +612,10 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     QTreeWidgetItem * n1_item = nullptr;
     for (int i = 0; i < tree2->topLevelItemCount(); ++i) {
         auto * item = tree2->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { n1_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            n1_item = item;
+            break;
+        }
     }
     REQUIRE(n1_item != nullptr);
     bool presence_enabled = false;
@@ -602,7 +632,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     auto column_infos2 = widget.getEnabledColumnInfos();
     REQUIRE(column_infos2.size() >= 1);
     bool found_presence = false;
-    for (auto const & ci : column_infos2) {
+    for (auto const & ci: column_infos2) {
         if (ci.computerName.find("Event Presence") != std::string::npos && ci.dataSourceName.find("Neuron1Spikes") != std::string::npos) {
             found_presence = true;
             break;
@@ -624,13 +654,16 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     auto table_id3 = registry.generateUniqueTableId("JsonTable3");
     REQUIRE(registry.createTable(table_id3, "JSON Table 3"));
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id3)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id3)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Find the JSON widget's load button and force path
-    auto * json_widget_load_btn = widget.findChild<QPushButton*>("load_json_btn");
+    auto * json_widget_load_btn = widget.findChild<QPushButton *>("load_json_btn");
     REQUIRE(json_widget_load_btn != nullptr);
-    auto * json_widget = widget.findChild<TableJSONWidget*>();
+    auto * json_widget = widget.findChild<TableJSONWidget *>();
     REQUIRE(json_widget != nullptr);
     json_widget->setForcedLoadPathForTests(tmpFile.fileName());
 
@@ -645,13 +678,19 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - JSON wid
     n1_item = nullptr;
     for (int i = 0; i < tree2->topLevelItemCount(); ++i) {
         auto * item = tree2->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { n1_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            n1_item = item;
+            break;
+        }
     }
     REQUIRE(n1_item != nullptr);
     presence_enabled = false;
     for (int j = 0; j < n1_item->childCount(); ++j) {
         auto * c = n1_item->child(j);
-        if (c->text(0).contains("Event Presence")) { presence_enabled = (c->checkState(1) == Qt::Checked); break; }
+        if (c->text(0).contains("Event Presence")) {
+            presence_enabled = (c->checkState(1) == Qt::Checked);
+            break;
+        }
     }
     REQUIRE(presence_enabled);
 }
@@ -663,10 +702,13 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Invalid 
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("InvalidJson");
     REQUIRE(registry.createTable(table_id, "Invalid JSON Test"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Provide invalid JSON with a known error position (missing comma)
@@ -682,25 +724,25 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Invalid 
 })";
 
     // Put into editor
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     json_text->setPlainText(bad_json);
 
     // Click Update Table to trigger parsing
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
 
     // Intercept message boxes by tracking active widgets before/after
-    QList<QWidget*> before = QApplication::topLevelWidgets();
+    QList<QWidget *> before = QApplication::topLevelWidgets();
     apply_btn->click();
     QApplication::processEvents();
-    QList<QWidget*> after = QApplication::topLevelWidgets();
+    QList<QWidget *> after = QApplication::topLevelWidgets();
 
     // Find a newly created QMessageBox with expected title/text
     QMessageBox * found = nullptr;
-    for (QWidget * w : after) {
+    for (QWidget * w: after) {
         if (!before.contains(w)) {
-            auto * box = qobject_cast<QMessageBox*>(w);
+            auto * box = qobject_cast<QMessageBox *>(w);
             if (box && box->windowTitle() == "Invalid JSON") {
                 found = box;
                 break;
@@ -719,28 +761,32 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Valid JS
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("BadKeys");
     REQUIRE(registry.createTable(table_id, "Bad Keys"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
     // Missing row_selector entirely
     QString json1 = R"({ "tables": [ { "columns": [ { "name": "c1", "data_source": "Neuron1Spikes", "computer": "Event Presence" } ] } ] })";
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     json_text->setPlainText(json1);
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
-    QList<QWidget*> before = QApplication::topLevelWidgets();
+    QList<QWidget *> before = QApplication::topLevelWidgets();
     apply_btn->click();
     QApplication::processEvents();
-    QList<QWidget*> after = QApplication::topLevelWidgets();
+    QList<QWidget *> after = QApplication::topLevelWidgets();
     bool saw_error = false;
-    for (QWidget * w : after) {
+    for (QWidget * w: after) {
         if (!before.contains(w)) {
-            if (auto * box = qobject_cast<QMessageBox*>(w)) {
+            if (auto * box = qobject_cast<QMessageBox *>(w)) {
                 if (box->windowTitle() == "Invalid Table JSON" && box->text().contains("Missing required key: row_selector")) {
-                    saw_error = true; break;
+                    saw_error = true;
+                    break;
                 }
             }
         }
@@ -753,10 +799,13 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Unknown 
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("BadComputer");
     REQUIRE(registry.createTable(table_id, "Bad Computer"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
     QString json = R"({
       "tables": [
@@ -766,20 +815,23 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Unknown 
         }
       ]
     })";
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     json_text->setPlainText(json);
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
-    QList<QWidget*> before = QApplication::topLevelWidgets();
+    QList<QWidget *> before = QApplication::topLevelWidgets();
     apply_btn->click();
     QApplication::processEvents();
-    QList<QWidget*> after = QApplication::topLevelWidgets();
+    QList<QWidget *> after = QApplication::topLevelWidgets();
     bool saw_error = false;
-    for (QWidget * w : after) {
+    for (QWidget * w: after) {
         if (!before.contains(w)) {
-            if (auto * box = qobject_cast<QMessageBox*>(w)) {
-                if (box->windowTitle() == "Invalid Table JSON" && box->text().contains("requested computer does not exist", Qt::CaseInsensitive)) { saw_error = true; break; }
+            if (auto * box = qobject_cast<QMessageBox *>(w)) {
+                if (box->windowTitle() == "Invalid Table JSON" && box->text().contains("requested computer does not exist", Qt::CaseInsensitive)) {
+                    saw_error = true;
+                    break;
+                }
             }
         }
     }
@@ -791,10 +843,13 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Computer
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("BadCompat");
     REQUIRE(registry.createTable(table_id, "Bad Compat"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
     // Use an analog-only computer on an Events source
     QString json = R"({
@@ -805,20 +860,23 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Computer
         }
       ]
     })";
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     json_text->setPlainText(json);
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
-    QList<QWidget*> before = QApplication::topLevelWidgets();
+    QList<QWidget *> before = QApplication::topLevelWidgets();
     apply_btn->click();
     QApplication::processEvents();
-    QList<QWidget*> after = QApplication::topLevelWidgets();
+    QList<QWidget *> after = QApplication::topLevelWidgets();
     bool saw_error = false;
-    for (QWidget * w : after) {
+    for (QWidget * w: after) {
         if (!before.contains(w)) {
-            if (auto * box = qobject_cast<QMessageBox*>(w)) {
-                if (box->windowTitle() == "Invalid Table JSON" && box->text().contains("not valid for data source type", Qt::CaseInsensitive)) { saw_error = true; break; }
+            if (auto * box = qobject_cast<QMessageBox *>(w)) {
+                if (box->windowTitle() == "Invalid Table JSON" && box->text().contains("not valid for data source type", Qt::CaseInsensitive)) {
+                    saw_error = true;
+                    break;
+                }
             }
         }
     }
@@ -830,10 +888,13 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Data key
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("BadDataKey");
     REQUIRE(registry.createTable(table_id, "Bad Data Key"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
     QString json = R"({
       "tables": [
@@ -843,21 +904,22 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Data key
         }
       ]
     })";
-    auto * json_text = widget.findChild<QTextEdit*>("json_text_edit");
+    auto * json_text = widget.findChild<QTextEdit *>("json_text_edit");
     REQUIRE(json_text != nullptr);
     json_text->setPlainText(json);
-    auto * apply_btn = widget.findChild<QPushButton*>("apply_json_btn");
+    auto * apply_btn = widget.findChild<QPushButton *>("apply_json_btn");
     REQUIRE(apply_btn != nullptr);
-    QList<QWidget*> before = QApplication::topLevelWidgets();
+    QList<QWidget *> before = QApplication::topLevelWidgets();
     apply_btn->click();
     QApplication::processEvents();
-    QList<QWidget*> after = QApplication::topLevelWidgets();
+    QList<QWidget *> after = QApplication::topLevelWidgets();
     bool saw_error = false;
-    for (QWidget * w : after) {
+    for (QWidget * w: after) {
         if (!before.contains(w)) {
-            if (auto * box = qobject_cast<QMessageBox*>(w)) {
+            if (auto * box = qobject_cast<QMessageBox *>(w)) {
                 if (box->windowTitle() == "Invalid Table JSON" && (box->text().contains("not found in DataManager", Qt::CaseInsensitive) || box->text().contains("Row selector data key not found", Qt::CaseInsensitive))) {
-                    saw_error = true; break;
+                    saw_error = true;
+                    break;
                 }
             }
         }
@@ -896,46 +958,58 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Interval
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("OverlapTest");
     REQUIRE(registry.createTable(table_id, "Overlap Preview Test"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Select row selector: Intervals: RowIntervals
-    auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     int row_idx = -1;
     for (int i = 0; i < row_combo->count(); ++i) {
-        if (row_combo->itemText(i).contains("Intervals: RowIntervals")) { row_idx = i; break; }
+        if (row_combo->itemText(i).contains("Intervals: RowIntervals")) {
+            row_idx = i;
+            break;
+        }
     }
     REQUIRE(row_idx >= 0);
     row_combo->setCurrentIndex(row_idx);
 
     // Use the intervals themselves (no capture range expansion)
-    auto * interval_itself = widget.findChild<QRadioButton*>("interval_itself_radio");
+    auto * interval_itself = widget.findChild<QRadioButton *>("interval_itself_radio");
     REQUIRE(interval_itself != nullptr);
     interval_itself->setChecked(true);
 
     // Enable Interval Overlap Assign ID under Intervals: ColumnIntervals
-    auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
     QTreeWidgetItem * col_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Intervals: ColumnIntervals")) { col_item = item; break; }
+        if (item->text(0).contains("Intervals: ColumnIntervals")) {
+            col_item = item;
+            break;
+        }
     }
     REQUIRE(col_item != nullptr);
     QTreeWidgetItem * assign_id = nullptr;
     for (int j = 0; j < col_item->childCount(); ++j) {
         auto * c = col_item->child(j);
-        if (c->text(0) == "Interval Overlap Assign ID") { assign_id = c; break; }
+        if (c->text(0) == "Interval Overlap Assign ID") {
+            assign_id = c;
+            break;
+        }
     }
     REQUIRE(assign_id != nullptr);
     assign_id->setCheckState(1, Qt::Checked);
 
     // Find preview table
-    auto * table_view_widget = widget.findChild<QTableView*>();
+    auto * table_view_widget = widget.findChild<QTableView *>();
     REQUIRE(table_view_widget != nullptr);
     QApplication::processEvents();
     auto * model = table_view_widget->model();
@@ -952,26 +1026,28 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Interval
     std::cout << "v0: " << v0.toString().toStdString() << std::endl;
     std::cout << "v1: " << v1.toString().toStdString() << std::endl;
     std::cout << "v2: " << v2.toString().toStdString() << std::endl;
-    REQUIRE(v0.isValid()); REQUIRE(v1.isValid()); REQUIRE(v2.isValid());
+    REQUIRE(v0.isValid());
+    REQUIRE(v1.isValid());
+    REQUIRE(v2.isValid());
     REQUIRE(v0.toLongLong() == 0);
     REQUIRE(v1.toLongLong() == 0);
     REQUIRE(v2.toLongLong() == 1);
 }
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Table creation workflow", "[TableDesignerWidget][Workflow]") {
-    
+
     SECTION("Complete workflow - create table, enable computers, build table") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a new table first
-        auto& registry = getTableRegistry();
+        auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("TestTable");
         REQUIRE(registry.createTable(table_id, "Test Table for Workflow"));
-        
+
         // Set the table in the widget (simulate user selection)
-        auto* table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
-        
+
         // Find the table in the combo and select it
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
@@ -979,11 +1055,11 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Table cr
                 break;
             }
         }
-        
+
         // Set row data source (simulate user selection)
-        auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
-        
+
         // Find and select an interval source for rows
         for (int i = 0; i < row_combo->count(); ++i) {
             if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) {
@@ -991,31 +1067,31 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Table cr
                 break;
             }
         }
-        
+
         // Enable some computers in the tree
-        auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         int enabled_computers = 0;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-            auto* data_source_item = tree->topLevelItem(i);
-            
+            auto * data_source_item = tree->topLevelItem(i);
+
             for (int j = 0; j < data_source_item->childCount() && enabled_computers < 3; ++j) {
-                auto* computer_item = data_source_item->child(j);
+                auto * computer_item = data_source_item->child(j);
                 computer_item->setCheckState(1, Qt::Checked);
                 enabled_computers++;
             }
         }
-        
+
         REQUIRE(enabled_computers > 0);
-        
+
         // Verify column infos are generated
         auto column_infos = widget.getEnabledColumnInfos();
         REQUIRE(column_infos.size() == enabled_computers);
-        
+
         // Build the table
         bool build_success = widget.buildTableFromTree();
-        
+
         // Verify the table was built and stored
         auto built_table = registry.getBuiltTable(table_id);
         REQUIRE(built_table != nullptr);
@@ -1031,7 +1107,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Preview 
     auto table_id = registry.generateUniqueTableId("PreviewTable");
     REQUIRE(registry.createTable(table_id, "Preview Table"));
 
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
         if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
@@ -1041,23 +1117,29 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Preview 
     }
 
     // Select intervals row source
-    auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     int interval_index = -1;
     for (int i = 0; i < row_combo->count(); ++i) {
-        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) { interval_index = i; break; }
+        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) {
+            interval_index = i;
+            break;
+        }
     }
     REQUIRE(interval_index >= 0);
     row_combo->setCurrentIndex(interval_index);
 
     // Enable two event computers under Neuron1Spikes
-    auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
 
     QTreeWidgetItem * event_source_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { event_source_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            event_source_item = item;
+            break;
+        }
     }
     REQUIRE(event_source_item != nullptr);
     REQUIRE(event_source_item->childCount() > 0);
@@ -1077,7 +1159,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Preview 
     count_computer->setCheckState(1, Qt::Checked);
 
     // Find the embedded TableView and its model
-    auto * table_view_widget = widget.findChild<QTableView*>();
+    auto * table_view_widget = widget.findChild<QTableView *>();
     REQUIRE(table_view_widget != nullptr);
     auto * model = table_view_widget->model();
     REQUIRE(model != nullptr);
@@ -1091,7 +1173,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
     TableDesignerWidget widget(getDataManagerPtr());
 
     // Select an interval-based row source so event sources/computers are visible
-    auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     int intervals_index = -1;
     for (int i = 0; i < row_combo->count(); ++i) {
@@ -1104,13 +1186,16 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
     row_combo->setCurrentIndex(intervals_index);
     QApplication::processEvents();
 
-    auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
 
     // Initially, no "Events: NewSpikes" source
     bool found_new = false;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) { found_new = true; break; }
+        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) {
+            found_new = true;
+            break;
+        }
     }
     REQUIRE(!found_new);
 
@@ -1118,13 +1203,19 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
     QTreeWidgetItem * n1_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { n1_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            n1_item = item;
+            break;
+        }
     }
     REQUIRE(n1_item != nullptr);
     QTreeWidgetItem * presence = nullptr;
     for (int j = 0; j < n1_item->childCount(); ++j) {
         auto * c = n1_item->child(j);
-        if (c->text(0).contains("Event Presence")) { presence = c; break; }
+        if (c->text(0).contains("Event Presence")) {
+            presence = c;
+            break;
+        }
     }
     REQUIRE(presence != nullptr);
     presence->setCheckState(1, Qt::Checked);
@@ -1140,11 +1231,14 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
 
     // Tree should now include the new source
     // Refresh pointer (not strictly necessary but clearer)
-    tree = widget.findChild<QTreeWidget*>("computers_tree");
+    tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
     bool found_after = false;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) { found_after = true; break; }
+        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) {
+            found_after = true;
+            break;
+        }
     }
     REQUIRE(found_after);
 
@@ -1153,13 +1247,19 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
     n1_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Events: Neuron1Spikes")) { n1_item = item; break; }
+        if (item->text(0).contains("Events: Neuron1Spikes")) {
+            n1_item = item;
+            break;
+        }
     }
     REQUIRE(n1_item != nullptr);
     bool still_checked = false;
     for (int j = 0; j < n1_item->childCount(); ++j) {
         auto * c = n1_item->child(j);
-        if (c->text(0).contains("Event Presence")) { still_checked = (c->checkState(1) == Qt::Checked); break; }
+        if (c->text(0).contains("Event Presence")) {
+            still_checked = (c->checkState(1) == Qt::Checked);
+            break;
+        }
     }
     REQUIRE(still_checked);
 
@@ -1167,7 +1267,10 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
     QTreeWidgetItem * new_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
         auto * item = tree->topLevelItem(i);
-        if (item->text(0).contains("Events: NewSpikes")) { new_item = item; break; }
+        if (item->text(0).contains("Events: NewSpikes")) {
+            new_item = item;
+            break;
+        }
     }
     REQUIRE(new_item != nullptr);
     int new_checked_before = 0;
@@ -1176,7 +1279,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
         if (c->text(0).contains("Event Presence") || c->text(0).contains("Event Count")) {
             c->setCheckState(1, Qt::Checked);
             ++new_checked_before;
-            break; // enable one
+            break;// enable one
         }
     }
     REQUIRE(new_checked_before >= 1);
@@ -1187,13 +1290,16 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Observes
 
     bool removed = true;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) { removed = false; break; }
+        if (tree->topLevelItem(i)->text(0).contains("Events: NewSpikes")) {
+            removed = false;
+            break;
+        }
     }
     REQUIRE(removed);
 
     // Also verify enabled columns no longer include NewSpikes
     auto enabled_columns = widget.getEnabledColumnInfos();
-    for (auto const & info : enabled_columns) {
+    for (auto const & info: enabled_columns) {
         REQUIRE(std::string(info.dataSourceName).find("NewSpikes") == std::string::npos);
     }
 }
@@ -1205,26 +1311,36 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Drag-reo
     auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("Reorder");
     REQUIRE(registry.createTable(table_id, "Reorder Table"));
-    auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
-        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) { table_combo->setCurrentIndex(i); break; }
+        if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
+            table_combo->setCurrentIndex(i);
+            break;
+        }
     }
 
     // Select intervals as rows and enable two computers under Neuron1Spikes
-    auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     for (int i = 0; i < row_combo->count(); ++i) {
-        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) { row_combo->setCurrentIndex(i); break; }
+        if (row_combo->itemText(i).contains("Intervals: BehaviorPeriods")) {
+            row_combo->setCurrentIndex(i);
+            break;
+        }
     }
-    auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
     QTreeWidgetItem * n1 = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        if (tree->topLevelItem(i)->text(0).contains("Events: Neuron1Spikes")) { n1 = tree->topLevelItem(i); break; }
+        if (tree->topLevelItem(i)->text(0).contains("Events: Neuron1Spikes")) {
+            n1 = tree->topLevelItem(i);
+            break;
+        }
     }
     REQUIRE(n1 != nullptr);
-    QTreeWidgetItem * presence = nullptr; QTreeWidgetItem * count = nullptr;
+    QTreeWidgetItem * presence = nullptr;
+    QTreeWidgetItem * count = nullptr;
     for (int j = 0; j < n1->childCount(); ++j) {
         auto * c = n1->child(j);
         if (c->text(0).contains("Event Presence")) presence = c;
@@ -1236,7 +1352,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Drag-reo
     count->setCheckState(1, Qt::Checked);
 
     // Get the embedded preview table and reorder columns visually
-    auto * tv = widget.findChild<QTableView*>();
+    auto * tv = widget.findChild<QTableView *>();
     REQUIRE(tv != nullptr);
     auto * header = tv->horizontalHeader();
     REQUIRE(header != nullptr);
@@ -1306,58 +1422,58 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Data sou
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - LineData with timestamp row selector shows LineSamplingMultiComputer", "[TableDesignerWidget][LineData][Timestamp]") {
     TableDesignerWidget widget(getDataManagerPtr());
-    
+
     // Get the computers tree
-    auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
-    
+
     // Find the LineData source in the tree
-    QTreeWidgetItem* line_source_item = nullptr;
+    QTreeWidgetItem * line_source_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        auto* item = tree->topLevelItem(i);
+        auto * item = tree->topLevelItem(i);
         if (item->text(0).contains("lines:TestLines")) {
             line_source_item = item;
             break;
         }
     }
-    
+
     REQUIRE(line_source_item != nullptr);
     REQUIRE(line_source_item->childCount() > 0);
-    
+
     // Check for LineSamplingMultiComputer (registered as "Line Sample XY")
     bool has_line_sampling_computer = false;
     for (int j = 0; j < line_source_item->childCount(); ++j) {
-        auto* computer_item = line_source_item->child(j);
+        auto * computer_item = line_source_item->child(j);
         QString computer_name = computer_item->text(0);
-        
+
         if (computer_name.contains("Line Sample XY")) {
             has_line_sampling_computer = true;
-            
+
             // Verify it's a multi-output computer with parameters
             REQUIRE((computer_item->flags() & Qt::ItemIsUserCheckable) != 0);
             REQUIRE((computer_item->flags() & Qt::ItemIsEditable) != 0);
-            REQUIRE(!computer_item->text(2).isEmpty()); // Should have default column name
-            
+            REQUIRE(!computer_item->text(2).isEmpty());// Should have default column name
+
             // Check that it has parameter widgets (segments parameter)
-            auto* param_widget = tree->itemWidget(computer_item, 3);
+            auto * param_widget = tree->itemWidget(computer_item, 3);
             REQUIRE(param_widget != nullptr);
-            
+
             break;
         }
     }
-    
+
     REQUIRE(has_line_sampling_computer);
 }
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - LineData computers work with timestamp row selector", "[TableDesignerWidget][LineData][Workflow]") {
     TableDesignerWidget widget(getDataManagerPtr());
-    
+
     // Create a new table and select it
-    auto& registry = getTableRegistry();
+    auto & registry = getTableRegistry();
     auto table_id = registry.generateUniqueTableId("LineDataTest");
     REQUIRE(registry.createTable(table_id, "Line Data Test Table"));
-    
-    auto* table_combo = widget.findChild<QComboBox*>("table_combo");
+
+    auto * table_combo = widget.findChild<QComboBox *>("table_combo");
     REQUIRE(table_combo != nullptr);
     for (int i = 0; i < table_combo->count(); ++i) {
         if (table_combo->itemData(i).toString() == QString::fromStdString(table_id)) {
@@ -1365,9 +1481,9 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - LineData
             break;
         }
     }
-    
+
     // Select TimeFrame as row source (timestamp-based)
-    auto* row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+    auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
     REQUIRE(row_combo != nullptr);
     int timeframe_index = -1;
     for (int i = 0; i < row_combo->count(); ++i) {
@@ -1378,54 +1494,54 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - LineData
     }
     REQUIRE(timeframe_index >= 0);
     row_combo->setCurrentIndex(timeframe_index);
-    
+
     // Enable LineSamplingMultiComputer under TestLines
-    auto* tree = widget.findChild<QTreeWidget*>("computers_tree");
+    auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
     REQUIRE(tree != nullptr);
-    
-    QTreeWidgetItem* line_source_item = nullptr;
+
+    QTreeWidgetItem * line_source_item = nullptr;
     for (int i = 0; i < tree->topLevelItemCount(); ++i) {
-        auto* item = tree->topLevelItem(i);
+        auto * item = tree->topLevelItem(i);
         if (item->text(0).contains("lines:TestLines")) {
             line_source_item = item;
             break;
         }
     }
     REQUIRE(line_source_item != nullptr);
-    
-    QTreeWidgetItem* line_sampling_computer = nullptr;
+
+    QTreeWidgetItem * line_sampling_computer = nullptr;
     for (int j = 0; j < line_source_item->childCount(); ++j) {
-        auto* computer_item = line_source_item->child(j);
+        auto * computer_item = line_source_item->child(j);
         if (computer_item->text(0).contains("Line Sample XY")) {
             line_sampling_computer = computer_item;
             break;
         }
     }
     REQUIRE(line_sampling_computer != nullptr);
-    
+
     // Enable the computer
     line_sampling_computer->setCheckState(1, Qt::Checked);
-    
+
     // Get enabled column infos
     auto column_infos = widget.getEnabledColumnInfos();
     REQUIRE(column_infos.size() > 0);
-    
+
     // Verify that we have LineSamplingMultiComputer columns
     bool has_line_sampling_columns = false;
-    for (const auto& info : column_infos) {
+    for (auto const & info: column_infos) {
         if (info.computerName.find("Line Sample XY") != std::string::npos) {
             has_line_sampling_columns = true;
             REQUIRE(info.dataSourceName.find("lines:TestLines") != std::string::npos);
-            REQUIRE(info.isVectorType); // LineSamplingMultiComputer is a multi-output computer
+            REQUIRE(info.isVectorType);// LineSamplingMultiComputer is a multi-output computer
             break;
         }
     }
     REQUIRE(has_line_sampling_columns);
-    
+
     // Build the table to verify it works end-to-end
     bool build_success = widget.buildTableFromTree();
     REQUIRE(build_success);
-    
+
     // Verify the table was built and stored
     auto built_table = registry.getBuiltTable(table_id);
     REQUIRE(built_table != nullptr);
@@ -1433,17 +1549,17 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - LineData
 }
 
 TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row selector type determines available computers", "[TableDesignerWidget][RowSelector][Compatibility]") {
-    
+
     SECTION("TimeFrame row selector shows only timestamp-compatible computers for analog sources") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a table
         auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("TimestampTest");
         REQUIRE(registry.createTable(table_id, "Timestamp Compatibility Test"));
-        
+
         // Select table
-        auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemText(i).contains(QString::fromStdString(table_id))) {
@@ -1451,9 +1567,9 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
+
         // Select TimeFrame as row source
-        auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int timeframe_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1464,11 +1580,11 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(timeframe_index >= 0);
         row_combo->setCurrentIndex(timeframe_index);
-        
+
         // Get the computers tree
-        auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find analog data source items
         QTreeWidgetItem * analog_source_item = nullptr;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
@@ -1479,25 +1595,23 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
             }
         }
         REQUIRE(analog_source_item != nullptr);
-        
+
         // Verify only timestamp-compatible computers are shown
         bool has_timestamp_value = false;
-        bool has_timestamp_offsets = false;
         bool has_interval_mean = false;
         bool has_interval_max = false;
         bool has_slice_gatherer = false;
-        
+
         for (int j = 0; j < analog_source_item->childCount(); ++j) {
             auto * computer_item = analog_source_item->child(j);
             QString computer_name = computer_item->text(0);
-            
+
             if (computer_name.contains("Timestamp Value")) has_timestamp_value = true;
-            if (computer_name.contains("Timestamp Offsets")) has_timestamp_offsets = true;
             if (computer_name.contains("Interval Mean")) has_interval_mean = true;
             if (computer_name.contains("Interval Max")) has_interval_max = true;
             if (computer_name.contains("Slice Gatherer")) has_slice_gatherer = true;
         }
-        
+
         // Should have timestamp computers
         REQUIRE(has_timestamp_value);
         // Should NOT have interval-based computers
@@ -1505,17 +1619,17 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         REQUIRE_FALSE(has_interval_max);
         REQUIRE_FALSE(has_slice_gatherer);
     }
-    
+
     SECTION("Intervals row selector shows only interval-compatible computers for analog sources") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a table
         auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("IntervalTest");
         REQUIRE(registry.createTable(table_id, "Interval Compatibility Test"));
-        
+
         // Select table
-        auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemText(i).contains(QString::fromStdString(table_id))) {
@@ -1523,9 +1637,9 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
+
         // Select Intervals as row source
-        auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1536,11 +1650,11 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
-        
+
         // Get the computers tree
-        auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Find analog data source items
         QTreeWidgetItem * analog_source_item = nullptr;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
@@ -1551,25 +1665,25 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
             }
         }
         REQUIRE(analog_source_item != nullptr);
-        
+
         // Verify only interval-compatible computers are shown
         bool has_timestamp_value = false;
         bool has_interval_mean = false;
         bool has_interval_max = false;
         bool has_interval_min = false;
         bool has_slice_gatherer = false;
-        
+
         for (int j = 0; j < analog_source_item->childCount(); ++j) {
             auto * computer_item = analog_source_item->child(j);
             QString computer_name = computer_item->text(0);
-            
+
             if (computer_name.contains("Timestamp Value")) has_timestamp_value = true;
             if (computer_name.contains("Interval Mean")) has_interval_mean = true;
             if (computer_name.contains("Interval Max")) has_interval_max = true;
             if (computer_name.contains("Interval Min")) has_interval_min = true;
             if (computer_name.contains("Slice Gatherer")) has_slice_gatherer = true;
         }
-        
+
         // Should have interval computers
         REQUIRE(has_interval_mean);
         REQUIRE(has_interval_max);
@@ -1578,17 +1692,17 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         // Should NOT have timestamp-based computers
         REQUIRE_FALSE(has_timestamp_value);
     }
-    
+
     SECTION("Events row selector shows timestamp-compatible computers") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a table
         auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("EventsTest");
         REQUIRE(registry.createTable(table_id, "Events Compatibility Test"));
-        
+
         // Select table
-        auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemText(i).contains(QString::fromStdString(table_id))) {
@@ -1596,9 +1710,9 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
+
         // Select Events as row source
-        auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int events_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1609,25 +1723,25 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(events_index >= 0);
         row_combo->setCurrentIndex(events_index);
-        
+
         // Get the computers tree
-        auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Verify that the tree is populated (not empty when row selector is chosen)
         REQUIRE(tree->topLevelItemCount() > 0);
     }
-    
+
     SECTION("Changing row selector type updates available computers") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a table
         auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("ChangeTest");
         REQUIRE(registry.createTable(table_id, "Change Row Selector Test"));
-        
+
         // Select table
-        auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemText(i).contains(QString::fromStdString(table_id))) {
@@ -1635,12 +1749,12 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
-        auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
-        auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // First select TimeFrame
         int timeframe_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1651,7 +1765,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(timeframe_index >= 0);
         row_combo->setCurrentIndex(timeframe_index);
-        
+
         // Count computers for analog source with TimeFrame
         int timestamp_computer_count = 0;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
@@ -1662,7 +1776,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
             }
         }
         REQUIRE(timestamp_computer_count > 0);
-        
+
         // Now change to Intervals
         int intervals_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1673,7 +1787,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(intervals_index >= 0);
         row_combo->setCurrentIndex(intervals_index);
-        
+
         // Count computers for analog source with Intervals
         int interval_computer_count = 0;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
@@ -1684,21 +1798,21 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
             }
         }
         REQUIRE(interval_computer_count > 0);
-        
+
         // The counts should be different (different computers for different row selector types)
         REQUIRE(timestamp_computer_count != interval_computer_count);
     }
-    
+
     SECTION("Data sources without compatible computers are not displayed") {
         TableDesignerWidget widget(getDataManagerPtr());
-        
+
         // Create a table
         auto & registry = getTableRegistry();
         auto table_id = registry.generateUniqueTableId("EmptySourceTest");
         REQUIRE(registry.createTable(table_id, "Empty Source Test"));
-        
+
         // Select table
-        auto * table_combo = widget.findChild<QComboBox*>("table_combo");
+        auto * table_combo = widget.findChild<QComboBox *>("table_combo");
         REQUIRE(table_combo != nullptr);
         for (int i = 0; i < table_combo->count(); ++i) {
             if (table_combo->itemText(i).contains(QString::fromStdString(table_id))) {
@@ -1706,9 +1820,9 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
+
         // Select TimeFrame as row source
-        auto * row_combo = widget.findChild<QComboBox*>("row_data_source_combo");
+        auto * row_combo = widget.findChild<QComboBox *>("row_data_source_combo");
         REQUIRE(row_combo != nullptr);
         int timeframe_index = -1;
         for (int i = 0; i < row_combo->count(); ++i) {
@@ -1719,11 +1833,11 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
         }
         REQUIRE(timeframe_index >= 0);
         row_combo->setCurrentIndex(timeframe_index);
-        
+
         // Get the computers tree
-        auto * tree = widget.findChild<QTreeWidget*>("computers_tree");
+        auto * tree = widget.findChild<QTreeWidget *>("computers_tree");
         REQUIRE(tree != nullptr);
-        
+
         // Verify that event sources are NOT displayed (no timestamp-compatible computers for events)
         bool has_event_source = false;
         for (int i = 0; i < tree->topLevelItemCount(); ++i) {
@@ -1733,7 +1847,7 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - Row sele
                 break;
             }
         }
-        
+
         // Event sources should not appear when TimeFrame is selected as row source
         // because event computers require IntervalBased row selectors
         REQUIRE_FALSE(has_event_source);
@@ -1754,4 +1868,3 @@ TEST_CASE_METHOD(TableDesignerWidgetTestFixture, "TableDesignerWidget - unregist
         REQUIRE_NOTHROW(reg->removeTable("probe_table"));
     }
 }
-

@@ -53,6 +53,14 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=redundant-move
             -Werror=self-assign
             -Werror=self-move
+            # Wave 1: sparse high-SNR correctness & dead-code checks
+            -Werror=switch
+            -Werror=implicit-fallthrough
+            -Werror=unused-result
+            -Werror=float-conversion
+            -Werror=instantiation-after-specialization
+            -Werror=unused-but-set-variable
+            -Werror=misleading-indentation
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -154,6 +162,13 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              -Werror=pessimizing-move
              -Werror=redundant-move
              -Werror=self-move
+             # Wave 1: sparse high-SNR correctness & dead-code checks
+             # (float-conversion held on GCC because GCC includes double->float narrowing under it)
+             -Werror=switch
+             -Werror=implicit-fallthrough
+             -Werror=unused-result
+             -Werror=unused-but-set-variable
+             -Werror=misleading-indentation
          )
      else()
          set(GCC_WARNING_FLOOR "")

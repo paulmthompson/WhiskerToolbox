@@ -7,6 +7,7 @@
  */
 
 #include <QObject>
+#include <QPointer>
 
 class Media_Window;
 class MediaWidgetState;
@@ -53,7 +54,7 @@ private slots:
     void _onCanvasSelectionChanged();
 
 private:
-    Media_Window * _window{nullptr};
+    QPointer<Media_Window> _window;
     MediaWidgetState * _state{nullptr};
     bool _active{false};
 };

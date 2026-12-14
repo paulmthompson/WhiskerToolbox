@@ -28,6 +28,8 @@
 #include <QShowEvent>
 #include <QWheelEvent>
 
+#include <spdlog/spdlog.h>
+
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -115,7 +117,9 @@ void TemporalProjectionOpenGLWidget::initializeGL() {
     if (!_scene_renderer.initialize()) {
         qWarning() << "TemporalProjectionOpenGLWidget: Failed to initialize SceneRenderer";
     }
-    _preview_renderer.initialize();
+    if (!_preview_renderer.initialize()) {
+        spdlog::warn("TemporalProjectionOpenGLWidget: Failed to initialize PreviewRenderer");
+    }
     // Initialize line batch store and renderer for selectable lines
     if (!_line_store.initialize()) {
         qWarning() << "TemporalProjectionOpenGLWidget: Failed to initialize BatchLineStore";
@@ -185,7 +189,7 @@ void TemporalProjectionOpenGLWidget::paintGL() {
     }
 
     // Render polygon preview if building polygon
-    if (_polygon_controller.isActive()) {
+    if (_polygon_controller.isActive() && _preview_renderer.isInitialized()) {
         glDisable(GL_DEPTH_TEST);
         auto polygon_preview = _polygon_controller.getPreview();
         _preview_renderer.render(polygon_preview, _widget_width, _widget_height);

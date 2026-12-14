@@ -49,8 +49,8 @@ TEST_CASE("PCATransform preserves EntityIds with IndexSelector rows sized to kep
     builder.addColumns<double>("Line", std::move(lsmc));
     auto base_table = builder.build();
 
-    for (auto const & column_name : base_table.getColumnNames()) {
-        base_table.getColumnValues<double>(column_name);
+    for (auto const & column_name: base_table.getColumnNames()) {
+        (void) base_table.getColumnValues<double>(column_name);
     }
 
     REQUIRE(base_table.getRowCount() == 5);// entity expansion: 2 + 2 + 1

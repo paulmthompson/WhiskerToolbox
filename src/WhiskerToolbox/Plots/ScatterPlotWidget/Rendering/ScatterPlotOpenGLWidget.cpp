@@ -33,8 +33,10 @@
 #include "Plots/Common/TooltipManager/PlotTooltipManager.hpp"
 #include "PlottingOpenGL/Renderers/PreviewRenderer.hpp"
 #include "PlottingOpenGL/SceneRenderer.hpp"
+
 #include "PlottingSVG/SVGSceneRenderer.hpp"
 #include "Tensors/TensorData.hpp"
+#include <spdlog/spdlog.h>
 
 #include <QContextMenuEvent>
 #include <QKeyEvent>
@@ -222,7 +224,9 @@ void ScatterPlotOpenGLWidget::initializeGL() {
     if (!_scene_renderer->initialize()) {
         return;
     }
-    _preview_renderer->initialize();
+    if (!_preview_renderer->initialize()) {
+        spdlog::warn("ScatterPlotOpenGLWidget: Failed to initialize PreviewRenderer");
+    }
     _opengl_initialized = true;
     updateMatrices();
 }

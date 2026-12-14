@@ -18,8 +18,8 @@
  * Some tests create temporary fake venv directory structures on disk.
  */
 
-#include "PythonEngine.hpp"
 #include "PythonBridge.hpp"
+#include "PythonEngine.hpp"
 #include "PythonResult.hpp"
 
 #include "DataManager/DataManager.hpp"
@@ -42,9 +42,9 @@ PythonEngine & engine() {
 /// Create a fake venv structure at the given path.
 /// Returns the path to site-packages.
 std::filesystem::path createFakeVenv(
-    std::filesystem::path const & root,
-    int major = 3, int minor = 0,
-    bool create_pyvenv_cfg = true) {
+        std::filesystem::path const & root,
+        int major = 3, int minor = 0,
+        bool create_pyvenv_cfg = true) {
 
     std::filesystem::create_directories(root / "bin");
 
@@ -58,7 +58,7 @@ std::filesystem::path createFakeVenv(
     if (create_pyvenv_cfg) {
         // Auto-detect version if minor == 0
         if (minor == 0) {
-            minor = 12;  // default for test purposes
+            minor = 12;// default for test purposes
         }
         std::ofstream f(root / "pyvenv.cfg");
         f << "home = /usr/bin\n";
@@ -67,9 +67,7 @@ std::filesystem::path createFakeVenv(
     }
 
     // Create site-packages
-    auto const sp = root / "lib"
-                    / ("python" + std::to_string(major) + "." + std::to_string(minor))
-                    / "site-packages";
+    auto const sp = root / "lib" / ("python" + std::to_string(major) + "." + std::to_string(minor)) / "site-packages";
     std::filesystem::create_directories(sp);
 
     return sp;
@@ -81,7 +79,7 @@ void cleanupDir(std::filesystem::path const & dir) {
     std::filesystem::remove_all(dir, ec);
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ===========================================================================
 // pythonVersionTuple
@@ -91,7 +89,7 @@ TEST_CASE("Phase6: pythonVersionTuple returns valid version", "[python][phase6]"
     auto & eng = engine();
     auto const [major, minor] = eng.pythonVersionTuple();
     REQUIRE(major == 3);
-    REQUIRE(minor >= 8);  // We require Python 3.8+
+    REQUIRE(minor >= 8);// We require Python 3.8+
 }
 
 // ===========================================================================
@@ -125,7 +123,7 @@ TEST_CASE("Phase6: discoverVenvs finds venvs in extra paths", "[python][phase6]"
 
     // Should find at least our two fake venvs
     int found = 0;
-    for (auto const & v : venvs) {
+    for (auto const & v: venvs) {
         auto const name = v.filename().string();
         if (name == "my_venv1" || name == "my_venv2") {
             ++found;
@@ -176,7 +174,7 @@ TEST_CASE("Phase6: validateVenv with version mismatch", "[python][phase6]") {
     cleanupDir(tmp_dir);
 
     // Create a venv with a mismatched version
-    createFakeVenv(tmp_dir, 3, 7);  // Python 3.7 when embedded is 3.12+
+    createFakeVenv(tmp_dir, 3, 7);// Python 3.7 when embedded is 3.12+
 
     auto error = eng.validateVenv(tmp_dir);
     // If the embedded Python is not 3.7, this should fail with version mismatch
@@ -211,7 +209,7 @@ TEST_CASE("Phase6: validateVenv with matching version succeeds", "[python][phase
 TEST_CASE("Phase6: initially no venv is active", "[python][phase6]") {
     auto & eng = engine();
     eng.resetNamespace();
-    eng.deactivateVenv();  // ensure clean state
+    eng.deactivateVenv();// ensure clean state
 
     REQUIRE(!eng.isVenvActive());
     REQUIRE(eng.activeVenvPath().empty());
@@ -318,7 +316,7 @@ TEST_CASE("Phase6: listInstalledPackages returns packages", "[python][phase6]") 
     REQUIRE(packages.size() >= 0);
 
     // If we got any packages, verify they have non-empty names and versions
-    for (auto const & [name, version] : packages) {
+    for (auto const & [name, version]: packages) {
         REQUIRE(!name.empty());
         // Version can technically be empty, but usually isn't
     }
@@ -379,11 +377,11 @@ TEST_CASE("Phase6: activate venv + bridge + execute", "[python][phase6]") {
 
     // Execute code that uses both dm and checks venv
     auto result = eng.execute(
-        "import sys\n"
-        "assert dm is not None\n"
-        "assert sys.prefix == '" + tmp_dir.string() + "'\n"
-        "print('integration_ok', end='')"
-    );
+            "import sys\n"
+            "assert dm is not None\n"
+            "assert sys.prefix == '" +
+            tmp_dir.string() + "'\n"
+                               "print('integration_ok', end='')");
     REQUIRE(result.success);
     REQUIRE(result.stdout_text == "integration_ok");
 
@@ -407,7 +405,7 @@ TEST_CASE("Phase6: deactivateVenv restores original sys.path", "[python][phase6]
     auto const [major, minor] = eng.pythonVersionTuple();
     createFakeVenv(tmp_dir, major, minor);
 
-    eng.activateVenv(tmp_dir);
+    (void) eng.activateVenv(tmp_dir);
     eng.deactivateVenv();
 
     // sys.path length should be restored

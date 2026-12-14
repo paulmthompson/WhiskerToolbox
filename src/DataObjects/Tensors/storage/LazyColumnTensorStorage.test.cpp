@@ -63,7 +63,7 @@ ColumnProviderFn makeSequentialProvider(std::size_t count, float start = 0.0f) {
 
 /// Create a provider that counts how many times it's been called
 ColumnProviderFn makeCountingProvider(std::size_t count, float value,
-                                       std::shared_ptr<std::atomic<int>> call_count) {
+                                      std::shared_ptr<std::atomic<int>> call_count) {
     return [count, value, call_count]() -> std::vector<float> {
         (*call_count)++;
         return std::vector<float>(count, value);
@@ -91,7 +91,7 @@ std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // =============================================================================
 // Construction Tests
@@ -100,9 +100,8 @@ std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
 TEST_CASE("LazyColumnTensorStorage construction", "[LazyColumnTensorStorage]") {
     SECTION("valid construction") {
         std::vector<ColumnSource> cols = {
-            {"col_a", makeSequentialProvider(5), {}},
-            {"col_b", makeSequentialProvider(5, 10.0f), {}}
-        };
+                {"col_a", makeSequentialProvider(5), {}},
+                {"col_b", makeSequentialProvider(5, 10.0f), {}}};
         LazyColumnTensorStorage storage(5, std::move(cols));
 
         CHECK(storage.numRows() == 5);
@@ -113,26 +112,24 @@ TEST_CASE("LazyColumnTensorStorage construction", "[LazyColumnTensorStorage]") {
 
     SECTION("rejects zero rows") {
         std::vector<ColumnSource> cols = {
-            {"col", makeSequentialProvider(0), {}}
-        };
+                {"col", makeSequentialProvider(0), {}}};
         CHECK_THROWS_AS(
-            LazyColumnTensorStorage(0, std::move(cols)),
-            std::invalid_argument);
+                LazyColumnTensorStorage(0, std::move(cols)),
+                std::invalid_argument);
     }
 
     SECTION("rejects empty columns") {
         CHECK_THROWS_AS(
-            LazyColumnTensorStorage(5, {}),
-            std::invalid_argument);
+                LazyColumnTensorStorage(5, {}),
+                std::invalid_argument);
     }
 
     SECTION("rejects null provider") {
         std::vector<ColumnSource> cols = {
-            {"col", nullptr, {}}
-        };
+                {"col", nullptr, {}}};
         CHECK_THROWS_AS(
-            LazyColumnTensorStorage(5, std::move(cols)),
-            std::invalid_argument);
+                LazyColumnTensorStorage(5, std::move(cols)),
+                std::invalid_argument);
     }
 }
 
@@ -142,10 +139,9 @@ TEST_CASE("LazyColumnTensorStorage construction", "[LazyColumnTensorStorage]") {
 
 TEST_CASE("LazyColumnTensorStorage shape and metadata", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"x", makeSequentialProvider(4), {}},
-        {"y", makeSequentialProvider(4, 10.0f), {}},
-        {"z", makeSequentialProvider(4, 20.0f), {}}
-    };
+            {"x", makeSequentialProvider(4), {}},
+            {"y", makeSequentialProvider(4, 10.0f), {}},
+            {"z", makeSequentialProvider(4, 20.0f), {}}};
     LazyColumnTensorStorage storage(4, std::move(cols));
 
     SECTION("shape") {
@@ -190,9 +186,8 @@ TEST_CASE("LazyColumnTensorStorage lazy materialization", "[LazyColumnTensorStor
     auto call_count_b = std::make_shared<std::atomic<int>>(0);
 
     std::vector<ColumnSource> cols = {
-        {"a", makeCountingProvider(3, 1.0f, call_count_a), {}},
-        {"b", makeCountingProvider(3, 2.0f, call_count_b), {}}
-    };
+            {"a", makeCountingProvider(3, 1.0f, call_count_a), {}},
+            {"b", makeCountingProvider(3, 2.0f, call_count_b), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     SECTION("providers not called on construction") {
@@ -209,14 +204,14 @@ TEST_CASE("LazyColumnTensorStorage lazy materialization", "[LazyColumnTensorStor
     }
 
     SECTION("provider called only once (cached)") {
-        storage.getColumn(0);
+        (void) storage.getColumn(0);
         CHECK(*call_count_a == 1);
-        storage.getColumn(0);
-        CHECK(*call_count_a == 1); // Still 1, cached
+        (void) storage.getColumn(0);
+        CHECK(*call_count_a == 1);// Still 1, cached
     }
 
     SECTION("each column is independent") {
-        storage.getColumn(1);
+        (void) storage.getColumn(1);
         CHECK(*call_count_a == 0);
         CHECK(*call_count_b == 1);
     }
@@ -242,17 +237,16 @@ TEST_CASE("LazyColumnTensorStorage invalidation", "[LazyColumnTensorStorage]") {
     auto call_count = std::make_shared<std::atomic<int>>(0);
 
     std::vector<ColumnSource> cols = {
-        {"a", makeCountingProvider(3, 1.0f, call_count), {}},
-        {"b", makeSequentialProvider(3, 10.0f), {}}
-    };
+            {"a", makeCountingProvider(3, 1.0f, call_count), {}},
+            {"b", makeSequentialProvider(3, 10.0f), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     SECTION("invalidateColumn triggers recomputation") {
-        storage.getColumn(0);
+        (void) storage.getColumn(0);
         CHECK(*call_count == 1);
 
         storage.invalidateColumn(0);
-        storage.getColumn(0);
+        (void) storage.getColumn(0);
         CHECK(*call_count == 2);
     }
 
@@ -261,7 +255,7 @@ TEST_CASE("LazyColumnTensorStorage invalidation", "[LazyColumnTensorStorage]") {
         CHECK(*call_count == 1);
 
         storage.invalidateAll();
-        storage.getColumn(0);
+        (void) storage.getColumn(0);
         CHECK(*call_count == 2);
     }
 
@@ -279,9 +273,8 @@ TEST_CASE("LazyColumnTensorStorage element access", "[LazyColumnTensorStorage]")
     // col 0: [0, 1, 2]
     // col 1: [10, 11, 12]
     std::vector<ColumnSource> cols = {
-        {"a", makeSequentialProvider(3, 0.0f), {}},
-        {"b", makeSequentialProvider(3, 10.0f), {}}
-    };
+            {"a", makeSequentialProvider(3, 0.0f), {}},
+            {"b", makeSequentialProvider(3, 10.0f), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     SECTION("getValueAt") {
@@ -323,9 +316,8 @@ TEST_CASE("LazyColumnTensorStorage element access", "[LazyColumnTensorStorage]")
 
 TEST_CASE("LazyColumnTensorStorage getColumn", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"a", makeSequentialProvider(4, 0.0f), {}},
-        {"b", makeSequentialProvider(4, 100.0f), {}}
-    };
+            {"a", makeSequentialProvider(4, 0.0f), {}},
+            {"b", makeSequentialProvider(4, 100.0f), {}}};
     LazyColumnTensorStorage storage(4, std::move(cols));
 
     SECTION("column 0") {
@@ -357,9 +349,8 @@ TEST_CASE("LazyColumnTensorStorage sliceAlongAxis", "[LazyColumnTensorStorage]")
     // 3 rows × 2 columns
     // col 0: [0, 1, 2], col 1: [10, 11, 12]
     std::vector<ColumnSource> cols = {
-        {"a", makeSequentialProvider(3, 0.0f), {}},
-        {"b", makeSequentialProvider(3, 10.0f), {}}
-    };
+            {"a", makeSequentialProvider(3, 0.0f), {}},
+            {"b", makeSequentialProvider(3, 10.0f), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     SECTION("axis 0 (row slice)") {
@@ -400,22 +391,21 @@ TEST_CASE("LazyColumnTensorStorage materializeFlat", "[LazyColumnTensorStorage]"
     // 2 rows × 3 columns
     // col 0: [0, 1], col 1: [10, 11], col 2: [20, 21]
     std::vector<ColumnSource> cols = {
-        {"a", makeSequentialProvider(2, 0.0f), {}},
-        {"b", makeSequentialProvider(2, 10.0f), {}},
-        {"c", makeSequentialProvider(2, 20.0f), {}}
-    };
+            {"a", makeSequentialProvider(2, 0.0f), {}},
+            {"b", makeSequentialProvider(2, 10.0f), {}},
+            {"c", makeSequentialProvider(2, 20.0f), {}}};
     LazyColumnTensorStorage storage(2, std::move(cols));
 
     auto flat = storage.materializeFlat();
     REQUIRE(flat.size() == 6);
 
     // Row-major: [row0_col0, row0_col1, row0_col2, row1_col0, row1_col1, row1_col2]
-    CHECK_THAT(flat[0], WithinAbs(0.0f, 1e-6f));   // [0,0]
-    CHECK_THAT(flat[1], WithinAbs(10.0f, 1e-6f));  // [0,1]
-    CHECK_THAT(flat[2], WithinAbs(20.0f, 1e-6f));  // [0,2]
-    CHECK_THAT(flat[3], WithinAbs(1.0f, 1e-6f));   // [1,0]
-    CHECK_THAT(flat[4], WithinAbs(11.0f, 1e-6f));  // [1,1]
-    CHECK_THAT(flat[5], WithinAbs(21.0f, 1e-6f));  // [1,2]
+    CHECK_THAT(flat[0], WithinAbs(0.0f, 1e-6f)); // [0,0]
+    CHECK_THAT(flat[1], WithinAbs(10.0f, 1e-6f));// [0,1]
+    CHECK_THAT(flat[2], WithinAbs(20.0f, 1e-6f));// [0,2]
+    CHECK_THAT(flat[3], WithinAbs(1.0f, 1e-6f)); // [1,0]
+    CHECK_THAT(flat[4], WithinAbs(11.0f, 1e-6f));// [1,1]
+    CHECK_THAT(flat[5], WithinAbs(21.0f, 1e-6f));// [1,2]
 }
 
 // =============================================================================
@@ -424,8 +414,7 @@ TEST_CASE("LazyColumnTensorStorage materializeFlat", "[LazyColumnTensorStorage]"
 
 TEST_CASE("LazyColumnTensorStorage flatData throws", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"col", makeSequentialProvider(3), {}}
-    };
+            {"col", makeSequentialProvider(3), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
     CHECK_THROWS_AS(storage.flatData(), std::runtime_error);
 }
@@ -439,8 +428,7 @@ TEST_CASE("LazyColumnTensorStorage setColumnProvider", "[LazyColumnTensorStorage
     auto count_replacement = std::make_shared<std::atomic<int>>(0);
 
     std::vector<ColumnSource> cols = {
-        {"original", makeCountingProvider(3, 1.0f, count_original), {}}
-    };
+            {"original", makeCountingProvider(3, 1.0f, count_original), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     // Materialize original
@@ -450,27 +438,27 @@ TEST_CASE("LazyColumnTensorStorage setColumnProvider", "[LazyColumnTensorStorage
 
     // Replace provider
     storage.setColumnProvider(0, "replaced",
-        makeCountingProvider(3, 99.0f, count_replacement));
+                              makeCountingProvider(3, 99.0f, count_replacement));
 
     // Name updated
     CHECK(storage.columnNames()[0] == "replaced");
 
     // Cache was invalidated, next access calls new provider
     auto col2 = storage.getColumn(0);
-    CHECK(*count_original == 1);   // original not called again
+    CHECK(*count_original == 1);// original not called again
     CHECK(*count_replacement == 1);
     CHECK(col2[0] == 99.0f);
 
     SECTION("null provider throws") {
         CHECK_THROWS_AS(
-            storage.setColumnProvider(0, "bad", nullptr),
-            std::invalid_argument);
+                storage.setColumnProvider(0, "bad", nullptr),
+                std::invalid_argument);
     }
 
     SECTION("out of range throws") {
         CHECK_THROWS_AS(
-            storage.setColumnProvider(99, "bad", makeSequentialProvider(3)),
-            std::out_of_range);
+                storage.setColumnProvider(99, "bad", makeSequentialProvider(3)),
+                std::out_of_range);
     }
 }
 
@@ -480,7 +468,7 @@ TEST_CASE("LazyColumnTensorStorage setColumnProvider", "[LazyColumnTensorStorage
 
 TEST_CASE("LazyColumnTensorStorage provider wrong size throws", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"bad", makeBadSizeProvider(10), {}}  // expects 3, returns 10
+            {"bad", makeBadSizeProvider(10), {}}// expects 3, returns 10
     };
     LazyColumnTensorStorage storage(3, std::move(cols));
 
@@ -493,11 +481,10 @@ TEST_CASE("LazyColumnTensorStorage provider wrong size throws", "[LazyColumnTens
 
 TEST_CASE("LazyColumnTensorStorage with TensorStorageWrapper", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"x", makeSequentialProvider(4, 0.0f), {}},
-        {"y", makeSequentialProvider(4, 10.0f), {}}
-    };
+            {"x", makeSequentialProvider(4, 0.0f), {}},
+            {"y", makeSequentialProvider(4, 10.0f), {}}};
     TensorStorageWrapper wrapper{
-        LazyColumnTensorStorage{4, std::move(cols)}};
+            LazyColumnTensorStorage{4, std::move(cols)}};
 
     SECTION("basic queries through wrapper") {
         CHECK(wrapper.isValid());
@@ -546,12 +533,11 @@ TEST_CASE("LazyColumnTensorStorage with TensorStorageWrapper", "[LazyColumnTenso
 
 TEST_CASE("TensorData createFromLazyColumns basic", "[TensorData][LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"feature_a", makeSequentialProvider(5, 0.0f), {}},
-        {"feature_b", makeSequentialProvider(5, 100.0f), {}}
-    };
+            {"feature_a", makeSequentialProvider(5, 0.0f), {}},
+            {"feature_b", makeSequentialProvider(5, 100.0f), {}}};
 
     auto tensor = TensorData::createFromLazyColumns(
-        5, std::move(cols), RowDescriptor::ordinal(5));
+            5, std::move(cols), RowDescriptor::ordinal(5));
 
     SECTION("basic metadata") {
         CHECK(tensor.ndim() == 2);
@@ -617,10 +603,10 @@ TEST_CASE("TensorData createFromLazyColumns basic", "[TensorData][LazyColumnTens
         auto flat = tensor.materializeFlat();
         REQUIRE(flat.size() == 10);
         // Row-major: [row0_col0, row0_col1, row1_col0, ...]
-        CHECK_THAT(flat[0], WithinAbs(0.0f, 1e-6f));    // [0,0]
-        CHECK_THAT(flat[1], WithinAbs(100.0f, 1e-6f));  // [0,1]
-        CHECK_THAT(flat[2], WithinAbs(1.0f, 1e-6f));    // [1,0]
-        CHECK_THAT(flat[3], WithinAbs(101.0f, 1e-6f));  // [1,1]
+        CHECK_THAT(flat[0], WithinAbs(0.0f, 1e-6f));  // [0,0]
+        CHECK_THAT(flat[1], WithinAbs(100.0f, 1e-6f));// [0,1]
+        CHECK_THAT(flat[2], WithinAbs(1.0f, 1e-6f));  // [1,0]
+        CHECK_THAT(flat[3], WithinAbs(101.0f, 1e-6f));// [1,1]
     }
 }
 
@@ -629,12 +615,11 @@ TEST_CASE("TensorData createFromLazyColumns with time rows", "[TensorData][LazyC
     auto tf = makeTimeFrame(100);
 
     std::vector<ColumnSource> cols = {
-        {"signal", makeSequentialProvider(4, 5.0f), {}}
-    };
+            {"signal", makeSequentialProvider(4, 5.0f), {}}};
 
     auto tensor = TensorData::createFromLazyColumns(
-        4, std::move(cols),
-        RowDescriptor::fromTimeIndices(ts, tf));
+            4, std::move(cols),
+            RowDescriptor::fromTimeIndices(ts, tf));
 
     CHECK(tensor.rowType() == RowType::TimeFrameIndex);
     CHECK(tensor.numRows() == 4);
@@ -648,19 +633,17 @@ TEST_CASE("TensorData createFromLazyColumns with time rows", "[TensorData][LazyC
 TEST_CASE("TensorData createFromLazyColumns with interval rows", "[TensorData][LazyColumnTensorStorage]") {
     auto tf = makeTimeFrame(100);
     std::vector<TimeFrameInterval> intervals = {
-        {TimeFrameIndex{0}, TimeFrameIndex{10}},
-        {TimeFrameIndex{10}, TimeFrameIndex{20}},
-        {TimeFrameIndex{20}, TimeFrameIndex{30}}
-    };
+            {TimeFrameIndex{0}, TimeFrameIndex{10}},
+            {TimeFrameIndex{10}, TimeFrameIndex{20}},
+            {TimeFrameIndex{20}, TimeFrameIndex{30}}};
 
     std::vector<ColumnSource> cols = {
-        {"mean_value", []() -> std::vector<float> { return {1.5f, 2.3f, 0.8f}; }, {}},
-        {"count", []() -> std::vector<float> { return {10.0f, 15.0f, 8.0f}; }, {}}
-    };
+            {"mean_value", []() -> std::vector<float> { return {1.5f, 2.3f, 0.8f}; }, {}},
+            {"count", []() -> std::vector<float> { return {10.0f, 15.0f, 8.0f}; }, {}}};
 
     auto tensor = TensorData::createFromLazyColumns(
-        3, std::move(cols),
-        RowDescriptor::fromIntervals(intervals, tf));
+            3, std::move(cols),
+            RowDescriptor::fromIntervals(intervals, tf));
 
     CHECK(tensor.rowType() == RowType::Interval);
     CHECK(tensor.numRows() == 3);
@@ -685,8 +668,7 @@ TEST_CASE("TensorData createFromLazyColumns with wiring callback", "[TensorData]
     TensorData * wired_tensor = nullptr;
 
     std::vector<ColumnSource> cols = {
-        {"col", makeSequentialProvider(3), {}}
-    };
+            {"col", makeSequentialProvider(3), {}}};
 
     auto wiring = [&](LazyColumnTensorStorage & lazy, TensorData & td) {
         wiring_called = true;
@@ -695,7 +677,7 @@ TEST_CASE("TensorData createFromLazyColumns with wiring callback", "[TensorData]
     };
 
     auto tensor = TensorData::createFromLazyColumns(
-        3, std::move(cols), RowDescriptor::ordinal(3), wiring);
+            3, std::move(cols), RowDescriptor::ordinal(3), wiring);
 
     CHECK(wiring_called);
     CHECK(wired_storage != nullptr);
@@ -703,13 +685,12 @@ TEST_CASE("TensorData createFromLazyColumns with wiring callback", "[TensorData]
 }
 
 TEST_CASE("TensorData createFromLazyColumns wiring enables observer invalidation",
-           "[TensorData][LazyColumnTensorStorage]") {
+          "[TensorData][LazyColumnTensorStorage]") {
     auto call_count = std::make_shared<std::atomic<int>>(0);
     int observer_notifications = 0;
 
     std::vector<ColumnSource> cols = {
-        {"dynamic", makeCountingProvider(3, 42.0f, call_count), {}}
-    };
+            {"dynamic", makeCountingProvider(3, 42.0f, call_count), {}}};
 
     // Simulate a wiring callback that would be called by an external source change
     // We capture the storage pointer and tensor pointer so we can invalidate later
@@ -722,10 +703,10 @@ TEST_CASE("TensorData createFromLazyColumns wiring enables observer invalidation
     };
 
     auto tensor = TensorData::createFromLazyColumns(
-        3, std::move(cols), RowDescriptor::ordinal(3), wiring);
+            3, std::move(cols), RowDescriptor::ordinal(3), wiring);
 
     // Register an observer on the tensor
-    tensor.addObserver([&]() { observer_notifications++; });
+    (void) tensor.addObserver([&]() { observer_notifications++; });
 
     // First access: provider called once
     auto col1 = tensor.getColumn("dynamic");
@@ -757,9 +738,8 @@ TEST_CASE("LazyColumnTensorStorage mixed materialized and lazy", "[LazyColumnTen
     auto dynamic_provider = makeCountingProvider(3, 5.0f, call_count);
 
     std::vector<ColumnSource> cols = {
-        {"static_col", std::move(static_provider), {}},
-        {"dynamic_col", std::move(dynamic_provider), {}}
-    };
+            {"static_col", std::move(static_provider), {}},
+            {"dynamic_col", std::move(dynamic_provider), {}}};
     LazyColumnTensorStorage storage(3, std::move(cols));
 
     auto static_col = storage.getColumn(0);
@@ -779,12 +759,11 @@ TEST_CASE("LazyColumnTensorStorage mixed materialized and lazy", "[LazyColumnTen
 
 TEST_CASE("TensorData materialize from lazy storage", "[TensorData][LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"a", makeSequentialProvider(3, 0.0f), {}},
-        {"b", makeSequentialProvider(3, 10.0f), {}}
-    };
+            {"a", makeSequentialProvider(3, 0.0f), {}},
+            {"b", makeSequentialProvider(3, 10.0f), {}}};
 
     auto lazy_tensor = TensorData::createFromLazyColumns(
-        3, std::move(cols), RowDescriptor::ordinal(3));
+            3, std::move(cols), RowDescriptor::ordinal(3));
 
     CHECK_FALSE(lazy_tensor.isContiguous());
 
@@ -800,9 +779,9 @@ TEST_CASE("TensorData materialize from lazy storage", "[TensorData][LazyColumnTe
         std::size_t idx_a[] = {r, 0};
         std::size_t idx_b[] = {r, 1};
         CHECK_THAT(materialized.at(idx_a),
-            WithinAbs(lazy_tensor.at(idx_a), 1e-6f));
+                   WithinAbs(lazy_tensor.at(idx_a), 1e-6f));
         CHECK_THAT(materialized.at(idx_b),
-            WithinAbs(lazy_tensor.at(idx_b), 1e-6f));
+                   WithinAbs(lazy_tensor.at(idx_b), 1e-6f));
     }
 }
 
@@ -813,19 +792,18 @@ TEST_CASE("TensorData materialize from lazy storage", "[TensorData][LazyColumnTe
 TEST_CASE("TensorData createFromLazyColumns error handling", "[TensorData][LazyColumnTensorStorage]") {
     SECTION("zero rows") {
         std::vector<ColumnSource> cols = {
-            {"col", makeSequentialProvider(0), {}}
-        };
+                {"col", makeSequentialProvider(0), {}}};
         CHECK_THROWS_AS(
-            TensorData::createFromLazyColumns(0, std::move(cols),
-                RowDescriptor::ordinal(0)),
-            std::invalid_argument);
+                TensorData::createFromLazyColumns(0, std::move(cols),
+                                                  RowDescriptor::ordinal(0)),
+                std::invalid_argument);
     }
 
     SECTION("empty columns") {
         CHECK_THROWS_AS(
-            TensorData::createFromLazyColumns(3, {},
-                RowDescriptor::ordinal(3)),
-            std::invalid_argument);
+                TensorData::createFromLazyColumns(3, {},
+                                                  RowDescriptor::ordinal(3)),
+                std::invalid_argument);
     }
 }
 
@@ -837,14 +815,13 @@ TEST_CASE("TensorData with lazy storage copy shares data", "[TensorData][LazyCol
     auto call_count = std::make_shared<std::atomic<int>>(0);
 
     std::vector<ColumnSource> cols = {
-        {"col", makeCountingProvider(3, 7.0f, call_count), {}}
-    };
+            {"col", makeCountingProvider(3, 7.0f, call_count), {}}};
 
     auto original = TensorData::createFromLazyColumns(
-        3, std::move(cols), RowDescriptor::ordinal(3));
+            3, std::move(cols), RowDescriptor::ordinal(3));
 
     // Access to populate cache
-    original.getColumn(0);
+    (void) original.getColumn(0);
     CHECK(*call_count == 1);
 
     // Copy
@@ -861,7 +838,7 @@ TEST_CASE("TensorData with lazy storage copy shares data", "[TensorData][LazyCol
 
 TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"col_a", makeSequentialProvider(4, 1.0f), {}},
+            {"col_a", makeSequentialProvider(4, 1.0f), {}},
     };
     LazyColumnTensorStorage storage(4, std::move(cols));
 
@@ -893,9 +870,9 @@ TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
     SECTION("appended column is lazy") {
         auto call_count = std::make_shared<std::atomic<int>>(0);
         storage.appendColumn("col_b", makeCountingProvider(4, 5.0f, call_count));
-        CHECK(*call_count == 0); // not called yet
+        CHECK(*call_count == 0);// not called yet
 
-        storage.getColumnImpl(1);
+        (void) storage.getColumnImpl(1);
         CHECK(*call_count == 1);
     }
 
@@ -908,8 +885,8 @@ TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
 
         // Append doesn't disturb the existing column's cache
         storage.appendColumn("col_b", makeSequentialProvider(4, 10.0f));
-        storage.getColumnImpl(0);
-        CHECK(*call_count == 1); // still 1, used cache
+        (void) storage.getColumnImpl(0);
+        CHECK(*call_count == 1);// still 1, used cache
     }
 
     SECTION("multiple appends") {
@@ -922,8 +899,8 @@ TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
 
     SECTION("null provider throws") {
         CHECK_THROWS_AS(
-            storage.appendColumn("bad", ColumnProviderFn{}),
-            std::invalid_argument);
+                storage.appendColumn("bad", ColumnProviderFn{}),
+                std::invalid_argument);
     }
 
     SECTION("materializeFlat includes appended columns") {
@@ -931,10 +908,10 @@ TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
         auto flat = storage.materializeFlat();
         // Row-major: [row0_col0, row0_col1, row1_col0, row1_col1, ...]
         REQUIRE(flat.size() == 8);
-        CHECK_THAT(flat[0], WithinAbs(1.0f, 1e-6));   // row0, col_a
-        CHECK_THAT(flat[1], WithinAbs(10.0f, 1e-6));   // row0, col_b
-        CHECK_THAT(flat[2], WithinAbs(2.0f, 1e-6));    // row1, col_a
-        CHECK_THAT(flat[3], WithinAbs(11.0f, 1e-6));   // row1, col_b
+        CHECK_THAT(flat[0], WithinAbs(1.0f, 1e-6)); // row0, col_a
+        CHECK_THAT(flat[1], WithinAbs(10.0f, 1e-6));// row0, col_b
+        CHECK_THAT(flat[2], WithinAbs(2.0f, 1e-6)); // row1, col_a
+        CHECK_THAT(flat[3], WithinAbs(11.0f, 1e-6));// row1, col_b
     }
 }
 
@@ -944,9 +921,9 @@ TEST_CASE("LazyColumnTensorStorage appendColumn", "[LazyColumnTensorStorage]") {
 
 TEST_CASE("LazyColumnTensorStorage removeColumn", "[LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"col_a", makeSequentialProvider(3, 1.0f), {}},
-        {"col_b", makeSequentialProvider(3, 10.0f), {}},
-        {"col_c", makeSequentialProvider(3, 100.0f), {}},
+            {"col_a", makeSequentialProvider(3, 1.0f), {}},
+            {"col_b", makeSequentialProvider(3, 10.0f), {}},
+            {"col_c", makeSequentialProvider(3, 100.0f), {}},
     };
     LazyColumnTensorStorage storage(3, std::move(cols));
 
@@ -1003,10 +980,10 @@ TEST_CASE("LazyColumnTensorStorage removeColumn", "[LazyColumnTensorStorage]") {
 
 TEST_CASE("TensorData appendColumn", "[TensorData][LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"alpha", makeSequentialProvider(5, 0.0f), {}},
+            {"alpha", makeSequentialProvider(5, 0.0f), {}},
     };
     auto tensor = TensorData::createFromLazyColumns(
-        5, std::move(cols), RowDescriptor::ordinal(5));
+            5, std::move(cols), RowDescriptor::ordinal(5));
 
     SECTION("append updates shape, names, and data") {
         CHECK(tensor.numColumns() == 1);
@@ -1035,7 +1012,7 @@ TEST_CASE("TensorData appendColumn", "[TensorData][LazyColumnTensorStorage]") {
 
     SECTION("append notifies observers") {
         int notify_count = 0;
-        tensor.addObserver([&notify_count]() { notify_count++; });
+        (void) tensor.addObserver([&notify_count]() { notify_count++; });
         tensor.appendColumn("beta", makeSequentialProvider(5, 0.0f));
         CHECK(notify_count == 1);
     }
@@ -1043,19 +1020,19 @@ TEST_CASE("TensorData appendColumn", "[TensorData][LazyColumnTensorStorage]") {
     SECTION("append on non-lazy storage throws") {
         auto ordinal = TensorData::createOrdinal2D({1, 2, 3, 4}, 2, 2);
         CHECK_THROWS_AS(
-            ordinal.appendColumn("x", makeSequentialProvider(2, 0.0f)),
-            std::logic_error);
+                ordinal.appendColumn("x", makeSequentialProvider(2, 0.0f)),
+                std::logic_error);
     }
 }
 
 TEST_CASE("TensorData removeColumn", "[TensorData][LazyColumnTensorStorage]") {
     std::vector<ColumnSource> cols = {
-        {"alpha", makeSequentialProvider(4, 0.0f), {}},
-        {"beta", makeSequentialProvider(4, 10.0f), {}},
-        {"gamma", makeSequentialProvider(4, 20.0f), {}},
+            {"alpha", makeSequentialProvider(4, 0.0f), {}},
+            {"beta", makeSequentialProvider(4, 10.0f), {}},
+            {"gamma", makeSequentialProvider(4, 20.0f), {}},
     };
     auto tensor = TensorData::createFromLazyColumns(
-        4, std::move(cols), RowDescriptor::ordinal(4));
+            4, std::move(cols), RowDescriptor::ordinal(4));
 
     SECTION("remove updates shape and names") {
         tensor.removeColumn(1);
@@ -1068,12 +1045,12 @@ TEST_CASE("TensorData removeColumn", "[TensorData][LazyColumnTensorStorage]") {
     SECTION("remove preserves remaining data") {
         tensor.removeColumn(0);
         auto col = tensor.getColumn(0);
-        CHECK_THAT(col[0], WithinAbs(10.0f, 1e-6));  // was "beta"
+        CHECK_THAT(col[0], WithinAbs(10.0f, 1e-6));// was "beta"
     }
 
     SECTION("remove notifies observers") {
         int notify_count = 0;
-        tensor.addObserver([&notify_count]() { notify_count++; });
+        (void) tensor.addObserver([&notify_count]() { notify_count++; });
         tensor.removeColumn(0);
         CHECK(notify_count == 1);
     }
@@ -1106,8 +1083,8 @@ TEST_CASE("DimensionDescriptor setAxisSize", "[DimensionDescriptor]") {
         CHECK(dd.totalElements() == 20);
 
         // Strides should be recomputed (row-major)
-        CHECK(dd.strides()[0] == 4);  // stride for row
-        CHECK(dd.strides()[1] == 1);  // stride for channel
+        CHECK(dd.strides()[0] == 4);// stride for row
+        CHECK(dd.strides()[1] == 1);// stride for channel
     }
 
     SECTION("resize first axis") {
@@ -1121,19 +1098,19 @@ TEST_CASE("DimensionDescriptor setAxisSize", "[DimensionDescriptor]") {
         CHECK(dd.hasColumnNames());
 
         dd.setAxisSize(1, 4);
-        CHECK_FALSE(dd.hasColumnNames()); // cleared because size changed
+        CHECK_FALSE(dd.hasColumnNames());// cleared because size changed
     }
 
     SECTION("resize preserves column names if non-last axis changed") {
         dd.setColumnNames({"a", "b", "c"});
-        dd.setAxisSize(0, 10); // changing row axis, not channel
+        dd.setAxisSize(0, 10);// changing row axis, not channel
         CHECK(dd.hasColumnNames());
         CHECK(dd.columnNames().size() == 3);
     }
 
     SECTION("resize preserves column names if last axis same size") {
         dd.setColumnNames({"a", "b", "c"});
-        dd.setAxisSize(1, 3); // same size as before
+        dd.setAxisSize(1, 3);// same size as before
         CHECK(dd.hasColumnNames());
         CHECK(dd.columnNames().size() == 3);
     }

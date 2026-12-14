@@ -204,7 +204,7 @@ TEST_CASE("Z-scoring PCA output equalizes PC variances", "[MLCore][PCA][equivale
     // Z-score the PCA output (this is what happens if the classification
     // pipeline has z-score enabled on PCA-reduced features)
     arma::mat pca_zscored = pca_result;
-    zscoreNormalize(pca_zscored);
+    (void) zscoreNormalize(pca_zscored);
 
     // After z-scoring: ALL PCs have unit variance
     arma::vec var_after = arma::var(pca_zscored, 0, 1);
@@ -640,7 +640,7 @@ TEST_CASE("Reproducing user scenario: z-score before PCA vs raw PCA",
     // Path B: z-score → PCA → float RT → HMM
     // User enables "Z-score normalize" checkbox in DimReductionPanel
     arma::mat zscored_features = data.features;
-    zscoreNormalize(zscored_features);
+    (void) zscoreNormalize(zscored_features);
 
     PCAOperation pca_b;
     PCAParameters params_b;

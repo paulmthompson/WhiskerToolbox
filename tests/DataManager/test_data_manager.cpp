@@ -712,7 +712,7 @@ TEST_CASE("setData overwrite notifies deletion before addition", "[DataManager][
 
         // Register a per-object callback on pts1 through DataManager
         int per_obj_count = 0;
-        dm.addCallbackToData("t", [&]() { per_obj_count++; });
+        (void) dm.addCallbackToData("t", [&]() { per_obj_count++; });
 
         // Overwrite — the old shared_ptr (and its ObserverData) is destroyed
         auto pts2 = std::make_shared<PointData>();

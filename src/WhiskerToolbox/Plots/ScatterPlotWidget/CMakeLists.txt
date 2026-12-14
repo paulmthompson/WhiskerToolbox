@@ -65,6 +65,7 @@ target_link_libraries(ScatterPlotWidget PRIVATE TooltipManager)
 target_link_libraries(ScatterPlotWidget PRIVATE GroupContextMenu)
 target_link_libraries(ScatterPlotWidget PRIVATE KeymapSystem)
 target_link_libraries(ScatterPlotWidget PRIVATE WhiskerToolbox::StateManagement)
+target_link_libraries(ScatterPlotWidget PRIVATE spdlog::spdlog)
 
 
 target_include_directories(ScatterPlotWidget PUBLIC

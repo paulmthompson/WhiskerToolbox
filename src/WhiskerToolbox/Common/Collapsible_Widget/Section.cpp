@@ -22,8 +22,8 @@
 
 #include <QFrame>
 #include <QGridLayout>
-#include <QPropertyAnimation>
 #include <QParallelAnimationGroup>
+#include <QPropertyAnimation>
 #include <QScrollArea>
 #include <QToolButton>
 
@@ -99,17 +99,13 @@ void Section::setContentLayout(QLayout & contentLayout) {
 
 void Section::autoSetContentLayout() {
     auto * layout = new QVBoxLayout();
-    int added = 0;
     auto const child_widgets = this->findChildren<QWidget *>();
     for (QWidget * widget: child_widgets) {
         if (widget->property("internal").toBool() || widget->parent() != this) {
             continue;
         }
-        //qDebug() << "MV: autoSetContentLayout: adding widget " << widget->objectName();
         layout->addWidget(widget);
-        ++added;
     }
-    //qDebug() << "MV: autoSetContentLayout: added " << added << " widgets";
     setContentLayout(*layout);
 }
 
