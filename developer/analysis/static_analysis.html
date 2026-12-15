@@ -1506,6 +1506,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#clang-format" id="toc-clang-format" class="nav-link active" data-scroll-target="#clang-format">Clang Format</a></li>
   <li><a href="#clang-tidy" id="toc-clang-tidy" class="nav-link" data-scroll-target="#clang-tidy">Clang Tidy</a></li>
   <li><a href="#code-checker-passing-floor-ratchet" id="toc-code-checker-passing-floor-ratchet" class="nav-link" data-scroll-target="#code-checker-passing-floor-ratchet">Code Checker (Passing Floor / Ratchet)</a></li>
+  <li><a href="#msvc-static-code-analysis-analyze-c-core-check" id="toc-msvc-static-code-analysis-analyze-c-core-check" class="nav-link" data-scroll-target="#msvc-static-code-analysis-analyze-c-core-check">MSVC Static Code Analysis (<code>/analyze</code> + C++ Core Check)</a></li>
   <li><a href="#include-what-you-use-iwyu" id="toc-include-what-you-use-iwyu" class="nav-link" data-scroll-target="#include-what-you-use-iwyu">Include What you Use (IWYU)</a></li>
   <li><a href="#optview2" id="toc-optview2" class="nav-link" data-scroll-target="#optview2">Optview2</a></li>
   <li><a href="#gamma-ray" id="toc-gamma-ray" class="nav-link" data-scroll-target="#gamma-ray"><strong>Gamma Ray</strong></a></li>
@@ -1650,6 +1651,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>Test files and <code>bugprone-unchecked-optional-access</code>:</strong> Catch2’s <code>REQUIRE(opt.has_value())</code> does not expand to a <code>[[noreturn]]</code> path, so Clang’s dataflow engine treats subsequent <code>*opt</code> / <code>opt-&gt;</code> accesses in tests as unchecked. Production code is checked strictly via <code>skipfile_prod.txt</code>.</li>
 <li><strong>Memory usage on 16 GiB hosts:</strong> <code>JOBS=4</code> is the default to avoid excessive RAM usage on heavy Qt/libtorch/mlpack translation units.</li>
 </ul>
+</section>
+</section>
+<section id="msvc-static-code-analysis-analyze-c-core-check" class="level3">
+<h3 class="anchored" data-anchor-id="msvc-static-code-analysis-analyze-c-core-check">MSVC Static Code Analysis (<code>/analyze</code> + C++ Core Check)</h3>
+<p>On Windows, deep static analysis is configured via the dedicated <code>windows-msvc-analyze</code> CMake preset (or your local <code>my-msvc-analyze</code> user preset), building into <code>out/build/MSVC/Analyze</code> so the primary Qt Creator build directory (<code>out/build/MSVC/Release</code>) stays untouched.</p>
+<section id="what-it-runs" class="level4">
+<h4 class="anchored" data-anchor-id="what-it-runs">What it runs</h4>
+<p>When <code>ENABLE_MSVC_ANALYZE=ON</code>, <a href="../../../cmake/CompilerWarnings.cmake">CompilerWarnings.cmake</a> applies the following flags <code>PRIVATE</code> to all project targets (and matching shared PCH host targets in <a href="../../../cmake/EnablePCH.cmake">EnablePCH.cmake</a>), while skipping third-party FetchContent builds under <code>external/</code>:</p>
+<ul>
+<li><code>/analyze</code> with <code>/analyze:plugin EspXEngine.dll</code> (PREfast dataflow engine + C++ Core Check Lifetime, Smart Pointer, STL, Arithmetic, Bounds, and Concurrency checkers).</li>
+<li><code>/analyze:ruleset tools/static_analysis/msvc/deep.ruleset</code> — portable, repo-owned ruleset enabling high-signal bug checks (<code>C6xxx</code>, <code>C261xx</code>, <code>C268xx</code>, <code>C264xx</code> bug rules, <code>C28xxx</code>, <code>C33xxx</code>) while omitting noisy GSL style rules.</li>
+<li><code>/analyze:max_paths1024</code> (configurable via <code>-DMSVC_ANALYZE_MAX_PATHS=&lt;N&gt;</code>, default 4× MSVC’s <code>256</code> path budget).</li>
+<li><code>/analyze:external-</code> paired with <code>/external:I &lt;build&gt;/_deps</code> and <code>/external:W0</code> to suppress warnings from Qt, vcpkg, and FetchContent headers.</li>
+<li><code>/analyze:log:format:sarif</code> and <code>/analyze:autolog:ext.sarif</code> to emit per-TU SARIF 2.1.0 logs alongside <code>.obj</code> files (safe for parallel Ninja builds).</li>
+</ul>
+<p>The <code>windows-msvc-analyze</code> preset compiles in <strong>Release (<code>/O2 /Ob2</code>) with <code>assert()</code> enabled</strong> (omitting <code>/DNDEBUG</code> so MSVC’s analyzer honors runtime precondition assertions while linking against Release <code>/MD</code> libraries), with <code>ENABLE_NEURALYZER_CUDA=OFF</code> and <code>BUILD_TESTING=OFF</code>.</p>
+</section>
+<section id="running-locally" class="level4">
+<h4 class="anchored" data-anchor-id="running-locally">Running locally</h4>
+<p>In Antigravity / VS Code with the CMake Tools extension, select the <strong><code>my-msvc-analyze</code></strong> configure and build preset (or <strong><code>windows-msvc-analyze</code></strong> in CI / Developer PowerShell):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Configure and build a single target or the whole project:</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>cmake <span class="op">--</span>preset my-msvc-analyze</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>cmake <span class="op">--</span>build <span class="op">--</span>preset my-msvc-analyze <span class="op">--</span>target DataManager</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Summarize and deduplicate SARIF findings across src/:</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>python tools<span class="op">/</span>static_analysis<span class="op">/</span>msvc<span class="op">/</span>summarize_sarif<span class="op">.</span><span class="fu">py</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>python tools<span class="op">/</span>static_analysis<span class="op">/</span>msvc<span class="op">/</span>summarize_sarif<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>module DataManager <span class="op">--</span>list</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>python tools<span class="op">/</span>static_analysis<span class="op">/</span>msvc<span class="op">/</span>summarize_sarif<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>merge-out out<span class="op">/</span>build<span class="op">/</span>MSVC<span class="op">/</span>Analyze<span class="op">/</span>merged<span class="op">.</span><span class="fu">sarif</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="include-what-you-use-iwyu" class="level3">
