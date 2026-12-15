@@ -28,7 +28,12 @@ if(ENABLE_ORTOOLS)
         set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
         set(BUILD_DEPS OFF)
 
-        set(BUILD_re2 ON)
+        if(ENABLE_PARQUET)
+            find_package(re2 CONFIG REQUIRED)
+            set(BUILD_re2 OFF CACHE BOOL "Use vcpkg re2 shared with Arrow/Parquet" FORCE)
+        else()
+            set(BUILD_re2 ON CACHE BOOL "Build re2 inside OR-Tools" FORCE)
+        endif()
         set(BUILD_Protobuf OFF)
         set(BUILD_absl OFF)
         
@@ -67,7 +72,12 @@ if(ENABLE_ORTOOLS)
         set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
         set(BUILD_DEPS OFF)
 
-        set(BUILD_re2 ON)
+        if(ENABLE_PARQUET)
+            find_package(re2 CONFIG REQUIRED)
+            set(BUILD_re2 OFF CACHE BOOL "Use vcpkg re2 shared with Arrow/Parquet" FORCE)
+        else()
+            set(BUILD_re2 ON CACHE BOOL "Build re2 inside OR-Tools" FORCE)
+        endif()
         set(BUILD_Protobuf OFF)
         set(BUILD_absl OFF)
         
@@ -105,8 +115,12 @@ if(ENABLE_ORTOOLS)
       set(BUILD_SHARED_LIBS OFF) # disables dynamic(shared) library building
       set(BUILD_DEPS OFF)
 
-
-      set(BUILD_re2 ON)
+      if(ENABLE_PARQUET)
+          find_package(re2 CONFIG REQUIRED)
+          set(BUILD_re2 OFF CACHE BOOL "Use vcpkg re2 shared with Arrow/Parquet" FORCE)
+      else()
+          set(BUILD_re2 ON CACHE BOOL "Build re2 inside OR-Tools" FORCE)
+      endif()
       set(BUILD_Protobuf OFF)
       set(BUILD_absl OFF)
 
