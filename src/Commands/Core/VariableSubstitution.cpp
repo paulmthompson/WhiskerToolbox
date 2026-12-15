@@ -5,60 +5,13 @@
 
 #include "VariableSubstitution.hpp"
 
+#include "CoreUtilities/json_helpers.hpp"
+
 #include <algorithm>
-#include <cctype>
 
 namespace commands {
 
 namespace {
-
-/// @brief Check if a string represents a valid RFC 8259 JSON number (integer or float).
-/// Rejects leading zeros such as "0424", "007", or "-01" so digit-only identifiers remain strings.
-bool isJsonNumber(std::string const & s) {
-    if (s.empty()) {
-        return false;
-    }
-    auto it = s.begin();
-    if (*it == '-') {
-        ++it;
-    }
-    if (it == s.end() || !std::isdigit(static_cast<unsigned char>(*it))) {
-        return false;
-    }
-    if (*it == '0') {
-        ++it;
-        // RFC 8259: a leading zero may NOT be followed by another digit
-        if (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
-            return false;
-        }
-    } else {
-        while (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
-            ++it;
-        }
-    }
-    if (it != s.end() && *it == '.') {
-        ++it;
-        if (it == s.end() || !std::isdigit(static_cast<unsigned char>(*it))) {
-            return false;
-        }
-        while (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
-            ++it;
-        }
-    }
-    if (it != s.end() && (*it == 'e' || *it == 'E')) {
-        ++it;
-        if (it != s.end() && (*it == '+' || *it == '-')) {
-            ++it;
-        }
-        if (it == s.end() || !std::isdigit(static_cast<unsigned char>(*it))) {
-            return false;
-        }
-        while (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
-            ++it;
-        }
-    }
-    return it == s.end();
-}
 
 /// @brief Check if a string is a JSON boolean or null literal.
 bool isJsonLiteral(std::string const & s) {
@@ -95,7 +48,7 @@ std::string substituteVariables(
             bool const has_trailing_quote = (end_pos + 1 < result.size() && result[end_pos + 1] == '"');
 
             if (has_leading_quote && has_trailing_quote &&
-                (isJsonNumber(value) || isJsonLiteral(value))) {
+                (isStrictRfc8259Number(value) || isJsonLiteral(value))) {
                 // Replace the entire "..." including the surrounding quotes
                 result.replace(pos - 1, end_pos - pos + 3, value);
                 pos = pos - 1 + value.length();

@@ -12,13 +12,14 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
 
 #include <stdexcept>
 #include <unordered_map>
 
 namespace Neuralyzer::TypeTraits {
 
-std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
+std::optional<std::type_index> tryDmDataTypeToContainerTypeIndex(DM_DataType type) {
     switch (type) {
         case DM_DataType::Analog:
             return TypeIndexMapper::stringToContainer("AnalogTimeSeries");
@@ -34,10 +35,19 @@ std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
             return TypeIndexMapper::stringToContainer("DigitalEventSeries");
         case DM_DataType::DigitalInterval:
             return TypeIndexMapper::stringToContainer("DigitalIntervalSeries");
+        case DM_DataType::Tensor:
+            return TypeIndexMapper::stringToContainer("TensorData");
         default:
-            throw std::runtime_error(
-                    "dmDataTypeToContainerTypeIndex: unsupported DM_DataType for pipeline source");
+            return std::nullopt;
     }
+}
+
+std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
+    if (auto const mapped = tryDmDataTypeToContainerTypeIndex(type)) {
+        return *mapped;
+    }
+    throw std::runtime_error(
+            "dmDataTypeToContainerTypeIndex: unsupported DM_DataType for pipeline source");
 }
 
 std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index container_type) {
@@ -49,6 +59,7 @@ std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index contai
             {typeid(RaggedAnalogTimeSeries), DM_DataType::RaggedAnalog},
             {typeid(DigitalEventSeries), DM_DataType::DigitalEvent},
             {typeid(DigitalIntervalSeries), DM_DataType::DigitalInterval},
+            {typeid(TensorData), DM_DataType::Tensor},
     };
 
     auto const it = map.find(container_type);
@@ -58,4 +69,4 @@ std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index contai
     return std::nullopt;
 }
 
-} // namespace Neuralyzer::TypeTraits
+}// namespace Neuralyzer::TypeTraits

@@ -1,15 +1,20 @@
 // Unit tests for V2 Pipeline Loader
 // Tests JSON loading, validation, and error handling
 
+#include "DataManager/JsonPipeline/JsonPipelineRunner.hpp"
 #include "ParameterSchema/FieldTypes.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
 #include "TransformsV2/core/ElementRegistryRegistration.hpp"
 #include "TransformsV2/core/RangeReductionRegistryRegistration.hpp"
 #include "TransformsV2/io/ParameterIO.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
+#include "TransformsV2/register_transformsv2_commands.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <rfl/Validator.hpp>
 #include <rfl/json.hpp>
 
@@ -38,7 +43,7 @@ TEST_CASE("PipelineDescriptor can be serialized to JSON", "[pipeline][json]") {
 }
 
 TEST_CASE("PipelineDescriptor can be deserialized from JSON", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "metadata": {
             "name": "Test Pipeline",
             "version": "1.0"
@@ -67,7 +72,7 @@ TEST_CASE("PipelineDescriptor can be deserialized from JSON", "[pipeline][json]"
 // ============================================================================
 
 TEST_CASE("loadStepFromDescriptor loads valid step with no parameters", "[pipeline][step]") {
-    PipelineStepDescriptor descriptor{
+    PipelineStepDescriptor const descriptor{
             .step_id = "test_step",
             .transform_name = "CalculateMaskArea"};
 
@@ -80,10 +85,10 @@ TEST_CASE("loadStepFromDescriptor loads valid step with no parameters", "[pipeli
 
 TEST_CASE("loadStepFromDescriptor loads valid step with parameters", "[pipeline][step]") {
     // Create parameters as rfl::Generic (simulating JSON parse)
-    std::string param_json = R"({"scale_factor": 2.5, "min_area": 10.0})";
+    std::string const param_json = R"({"scale_factor": 2.5, "min_area": 10.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
-    PipelineStepDescriptor descriptor{
+    PipelineStepDescriptor const descriptor{
             .step_id = "test_step",
             .transform_name = "CalculateMaskArea",
             .parameters = param_generic};
@@ -101,7 +106,7 @@ TEST_CASE("loadStepFromDescriptor loads valid step with parameters", "[pipeline]
 }
 
 TEST_CASE("loadStepFromDescriptor rejects unknown transform", "[pipeline][step][error]") {
-    PipelineStepDescriptor descriptor{
+    PipelineStepDescriptor const descriptor{
             .step_id = "test_step",
             .transform_name = "NonExistentTransform"};
 
@@ -112,10 +117,10 @@ TEST_CASE("loadStepFromDescriptor rejects unknown transform", "[pipeline][step][
 
 TEST_CASE("loadStepFromDescriptor rejects invalid parameters", "[pipeline][step][error]") {
     // Negative scale_factor should fail validation
-    std::string param_json = R"({"scale_factor": -1.0})";
+    std::string const param_json = R"({"scale_factor": -1.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
-    PipelineStepDescriptor descriptor{
+    PipelineStepDescriptor const descriptor{
             .step_id = "test_step",
             .transform_name = "CalculateMaskArea",
             .parameters = param_generic};
@@ -125,7 +130,7 @@ TEST_CASE("loadStepFromDescriptor rejects invalid parameters", "[pipeline][step]
 }
 
 TEST_CASE("loadStepFromDescriptor skips disabled steps", "[pipeline][step]") {
-    PipelineStepDescriptor descriptor{
+    PipelineStepDescriptor const descriptor{
             .step_id = "test_step",
             .transform_name = "CalculateMaskArea",
             .enabled = false};
@@ -140,7 +145,7 @@ TEST_CASE("loadStepFromDescriptor skips disabled steps", "[pipeline][step]") {
 // ============================================================================
 
 TEST_CASE("loadPipelineFromJson loads minimal valid pipeline", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -154,7 +159,7 @@ TEST_CASE("loadPipelineFromJson loads minimal valid pipeline", "[pipeline][json]
 }
 
 TEST_CASE("loadPipelineFromJson loads pipeline with metadata", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "metadata": {
             "name": "Test Pipeline",
             "description": "A test pipeline",
@@ -174,7 +179,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with metadata", "[pipeline][json]
 }
 
 TEST_CASE("loadPipelineFromJson loads pipeline with parameters", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "calculate_area",
@@ -193,7 +198,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with parameters", "[pipeline][jso
 }
 
 TEST_CASE("loadPipelineFromJson loads multi-step pipeline", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -217,7 +222,7 @@ TEST_CASE("loadPipelineFromJson loads multi-step pipeline", "[pipeline][json]") 
 }
 
 TEST_CASE("loadPipelineFromJson rejects empty pipeline", "[pipeline][json][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": []
     })";
 
@@ -227,7 +232,7 @@ TEST_CASE("loadPipelineFromJson rejects empty pipeline", "[pipeline][json][error
 }
 
 TEST_CASE("loadPipelineFromJson rejects malformed JSON", "[pipeline][json][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1"
@@ -241,7 +246,7 @@ TEST_CASE("loadPipelineFromJson rejects malformed JSON", "[pipeline][json][error
 }
 
 TEST_CASE("loadPipelineFromJson rejects pipeline with invalid step", "[pipeline][json][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -256,7 +261,7 @@ TEST_CASE("loadPipelineFromJson rejects pipeline with invalid step", "[pipeline]
 }
 
 TEST_CASE("loadPipelineFromJson rejects pipeline with invalid parameters", "[pipeline][json][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -273,7 +278,7 @@ TEST_CASE("loadPipelineFromJson rejects pipeline with invalid parameters", "[pip
 }
 
 TEST_CASE("loadPipelineFromJson handles optional fields", "[pipeline][json]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -309,7 +314,7 @@ TEST_CASE("Pipeline descriptor round-trips through JSON", "[pipeline][json][roun
             .name = "Test Pipeline",
             .version = "1.0"};
 
-    std::string param_json = R"({"scale_factor": 2.5})";
+    std::string const param_json = R"({"scale_factor": 2.5})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
     original.steps = {
@@ -339,7 +344,7 @@ TEST_CASE("Pipeline descriptor round-trips through JSON", "[pipeline][json][roun
 // ============================================================================
 
 TEST_CASE("loadPipelineFromJson loads pipeline with range reduction", "[pipeline][json][range_reduction]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -363,7 +368,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with range reduction", "[pipeline
 }
 
 TEST_CASE("loadPipelineFromJson loads pipeline with parameterized range reduction", "[pipeline][json][range_reduction]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -392,7 +397,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline with parameterized range reductio
 }
 
 TEST_CASE("loadPipelineFromJson loads pipeline without range reduction", "[pipeline][json][range_reduction]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -409,7 +414,7 @@ TEST_CASE("loadPipelineFromJson loads pipeline without range reduction", "[pipel
 }
 
 TEST_CASE("loadPipelineFromJson rejects unknown range reduction", "[pipeline][json][range_reduction][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [
             {
                 "step_id": "step1",
@@ -427,7 +432,7 @@ TEST_CASE("loadPipelineFromJson rejects unknown range reduction", "[pipeline][js
 }
 
 TEST_CASE("loadRangeReductionFromDescriptor loads stateless reduction", "[pipeline][range_reduction]") {
-    RangeReductionStepDescriptor descriptor{
+    RangeReductionStepDescriptor const descriptor{
             .reduction_name = "EventCount"};
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
@@ -439,10 +444,10 @@ TEST_CASE("loadRangeReductionFromDescriptor loads stateless reduction", "[pipeli
 }
 
 TEST_CASE("loadRangeReductionFromDescriptor loads parameterized reduction", "[pipeline][range_reduction]") {
-    std::string param_json = R"({"window_start": 0.0, "window_end": 2.0})";
+    std::string const param_json = R"({"window_start": 0.0, "window_end": 2.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
-    RangeReductionStepDescriptor descriptor{
+    RangeReductionStepDescriptor const descriptor{
             .reduction_name = "EventCountInWindow",
             .parameters = param_generic};
 
@@ -455,7 +460,7 @@ TEST_CASE("loadRangeReductionFromDescriptor loads parameterized reduction", "[pi
 }
 
 TEST_CASE("loadRangeReductionFromDescriptor rejects unknown reduction", "[pipeline][range_reduction][error]") {
-    RangeReductionStepDescriptor descriptor{
+    RangeReductionStepDescriptor const descriptor{
             .reduction_name = "UnknownReduction"};
 
     auto result = loadRangeReductionFromDescriptor(descriptor);
@@ -495,7 +500,7 @@ TEST_CASE("Pipeline descriptor with range reduction round-trips through JSON", "
                     .step_id = "step1",
                     .transform_name = "CalculateMaskArea"}};
 
-    std::string param_json = R"({"window_start": -1.0, "window_end": 1.0})";
+    std::string const param_json = R"({"window_start": -1.0, "window_end": 1.0})";
     auto param_generic = rfl::json::read<rfl::Generic>(param_json).value();
 
     original.range_reduction = RangeReductionStepDescriptor{
@@ -519,7 +524,7 @@ TEST_CASE("Pipeline descriptor with range reduction round-trips through JSON", "
 }
 
 TEST_CASE("Pipeline with only range reduction (no steps) can be loaded", "[pipeline][json][range_reduction]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": [],
         "range_reduction": {
             "reduction_name": "EventCount"
@@ -534,7 +539,7 @@ TEST_CASE("Pipeline with only range reduction (no steps) can be loaded", "[pipel
 }
 
 TEST_CASE("Pipeline with no steps and no range reduction is rejected", "[pipeline][json][error]") {
-    std::string json = R"({
+    std::string const json = R"({
         "steps": []
     })";
 
@@ -702,5 +707,159 @@ TEST_CASE("RangeReductionRegistry and PipelineLoader preserve rfl::Error and Fie
         REQUIRE(bad_type.has_value());
         INFO(*bad_type);
         CHECK(bad_type->find("window") != std::string::npos);
+    }
+}
+
+TEST_CASE("validateJsonPipeline validates TransformsV2 sub-pipelines and TypeChainResolver compatibility",
+          "[pipeline][json][validate][TypeChainResolver]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    register_transformsv2_commands();
+
+    auto const temp_dir = std::filesystem::temp_directory_path() / "wt_v2_subpipeline_validate_test";
+    std::filesystem::remove_all(temp_dir);
+    std::filesystem::create_directories(temp_dir);
+
+    struct CleanupGuard {
+        std::filesystem::path dir;
+        ~CleanupGuard() {
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        }
+    } const cleanup{temp_dir};
+
+    // Valid curvature sub-pipeline: LineData -> RaggedAnalogTimeSeries -> AnalogTimeSeries
+    auto const curvature_path = temp_dir / "curvature.json";
+    {
+        std::ofstream ofs(curvature_path);
+        ofs << R"({
+            "steps": [
+                {
+                    "step_id": "curv",
+                    "transform_name": "CalculateLineCurvature",
+                    "parameters": {
+                        "position": 0.5,
+                        "method": "PolynomialFit",
+                        "polynomial_order": 3,
+                        "fitting_window_percentage": 0.9
+                    }
+                },
+                {
+                    "step_id": "reduce",
+                    "transform_name": "SumReduction"
+                }
+            ]
+        })";
+    }
+
+    // Valid sinc upsample sub-pipeline: AnalogTimeSeries -> AnalogTimeSeries
+    auto const sinc_path = temp_dir / "sinc.json";
+    {
+        std::ofstream ofs(sinc_path);
+        ofs << R"({
+            "steps": [
+                {
+                    "step_id": "up",
+                    "transform_name": "SincInterpolation",
+                    "parameters": {
+                        "upsampling_factor": 4
+                    }
+                }
+            ]
+        })";
+    }
+
+    // Bad sub-pipeline: invalid parameter (scale_factor < 0 on CalculateMaskArea)
+    auto const bad_param_path = temp_dir / "bad_param.json";
+    {
+        std::ofstream ofs(bad_param_path);
+        ofs << R"({
+            "steps": [
+                {
+                    "step_id": "area",
+                    "transform_name": "CalculateMaskArea",
+                    "parameters": {
+                        "scale_factor": -1.0
+                    }
+                }
+            ]
+        })";
+    }
+
+    ValidatePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    opts.m_base_path = temp_dir.string();
+
+    SECTION("Valid chained Line -> Curvature(Analog) -> SincInterpolation(Analog) -> CSV save passes") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "line"},
+                                         {"name", "whisker_0"},
+                                         {"filepath", "nonexistent_whisker.csv"},
+                                         {"format", "csv"}}})},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "RunTransformsV2Pipeline"},
+                                         {"parameters",
+                                          {{"input_key", "whisker_0"},
+                                           {"output_key", "curv"},
+                                           {"pipeline_path", "curvature.json"}}}},
+                                        {{"command_name", "RunTransformsV2Pipeline"},
+                                         {"parameters",
+                                          {{"input_key", "curv"},
+                                           {"output_key", "curv_4x"},
+                                           {"pipeline_path", "sinc.json"}}}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "curv_4x"},
+                                         {"format", "csv"},
+                                         {"path", "curv_4x.csv"},
+                                         {"format_options", {{"precision", 4}}}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK(res.m_valid);
+        CHECK(res.m_errors.empty());
+    }
+
+    SECTION("Incompatible input container type (Analog fed to CalculateLineCurvature) is rejected by TypeChainResolver") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "analog"},
+                                         {"name", "sig"},
+                                         {"filepath", "nonexistent_sig.csv"},
+                                         {"format", "csv"}}})},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "RunTransformsV2Pipeline"},
+                                         {"parameters",
+                                          {{"input_key", "sig"},
+                                           {"output_key", "bad_out"},
+                                           {"pipeline_path", "curvature.json"}}}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK_FALSE(res.m_valid);
+        REQUIRE_FALSE(res.m_errors.empty());
+        CHECK(res.m_errors.front().find("CalculateLineCurvature") != std::string::npos);
+        CHECK(res.m_errors.front().find("AnalogTimeSeries") != std::string::npos);
+    }
+
+    SECTION("Sub-pipeline with out-of-range parameter surfaces field diagnostic") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "mask"},
+                                         {"name", "m"},
+                                         {"filepath", "nonexistent_mask.hdf5"},
+                                         {"format", "hdf5"}}})},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "RunTransformsV2Pipeline"},
+                                         {"parameters",
+                                          {{"input_key", "m"},
+                                           {"output_key", "area"},
+                                           {"pipeline_path", "bad_param.json"}}}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK_FALSE(res.m_valid);
+        REQUIRE_FALSE(res.m_errors.empty());
+        CHECK(res.m_errors.front().find("scale_factor") != std::string::npos);
     }
 }

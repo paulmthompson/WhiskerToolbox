@@ -193,7 +193,7 @@ void appendIntervalResults(py::handle interval_items, std::vector<LoadResult> & 
 }// namespace
 
 Spike2PythonFormatLoader::Spike2PythonFormatLoader(PythonEngine & engine)
-    : _engine(engine) {}
+    : _engine(&engine) {}
 
 LoadResult Spike2PythonFormatLoader::load(std::string const & filepath,
                                           DM_DataType dataType,
@@ -279,7 +279,7 @@ BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string cons
         return BatchLoadResult::error("Spike2SonPyLoader validation failed: " + *err);
     }
 
-    if (!_engine.isInitialized()) {
+    if (_engine == nullptr || !_engine->isInitialized()) {
         return BatchLoadResult::error("Spike2 import requires the embedded Python interpreter, but Python is not initialized.");
     }
 

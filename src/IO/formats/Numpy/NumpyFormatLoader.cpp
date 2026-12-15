@@ -101,9 +101,9 @@ std::optional<std::string> NumpyFormatLoader::validateSaveConfig(
 }
 
 LoadResult NumpyFormatLoader::loadTensorDataNumpy(std::string const & filepath,
-                                                  nlohmann::json const & config) const {
+                                                  nlohmann::json const & config) {
     try {
-        NumpyLoader numpy_loader;
+        NumpyLoader const numpy_loader;
         return numpy_loader.loadData(filepath, DM_DataType::Tensor, config);
 
     } catch (std::exception const & e) {

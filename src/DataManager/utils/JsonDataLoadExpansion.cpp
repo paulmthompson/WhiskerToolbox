@@ -126,22 +126,31 @@ void substituteBracePlaceholdersInPlace(
     return std::nullopt;
 }
 
+/// @brief Report a loop expansion diagnostic either into @p errors or via spdlog.
+void reportLoopError(std::vector<std::string> * errors, std::string message) {
+    if (errors != nullptr) {
+        errors->push_back(std::move(message));
+    } else {
+        spdlog::error("{}", message);
+    }
+}
+
 /// @brief Parse root `"loops"` into a map of iteration value lists.
 [[nodiscard]] std::map<std::string, std::vector<std::string>>
-parseLoopsObject(nlohmann::json const & loops) {
+parseLoopsObject(nlohmann::json const & loops, std::vector<std::string> * errors) {
     std::map<std::string, std::vector<std::string>> parsed;
     if (!loops.is_object()) {
-        spdlog::error("JSON load config: 'loops' must be an object");
+        reportLoopError(errors, "JSON load config: 'loops' must be an object");
         return parsed;
     }
     for (auto const & [name, definition]: loops.items()) {
         auto values = parseLoopDefinition(definition);
         if (!values.has_value()) {
-            spdlog::error("JSON load config: invalid loop definition for '{}'", name);
+            reportLoopError(errors, "JSON load config: invalid loop definition for '" + name + "'");
             continue;
         }
         if (values->empty()) {
-            spdlog::error("JSON load config: loop '{}' produced no iteration values", name);
+            reportLoopError(errors, "JSON load config: loop '" + name + "' produced no iteration values");
             continue;
         }
         parsed.emplace(name, std::move(*values));
@@ -255,14 +264,15 @@ nlohmann::json substituteBracePlaceholders(
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) -- first argument is data array, second is loops map
 nlohmann::json expandDataArrayLoops(
         nlohmann::json const & data,
-        nlohmann::json const & loops) {
+        nlohmann::json const & loops,
+        std::vector<std::string> * errors) {
     nlohmann::json expanded = nlohmann::json::array();
     if (!data.is_array()) {
-        spdlog::error("JSON load config: 'data' must be an array for loop expansion");
+        reportLoopError(errors, "JSON load config: 'data' must be an array for loop expansion");
         return expanded;
     }
 
-    auto const parsed_loops = parseLoopsObject(loops);
+    auto const parsed_loops = parseLoopsObject(loops, errors);
 
     for (auto const & item: data) {
         if (item.contains("transformations")) {
@@ -277,18 +287,19 @@ nlohmann::json expandDataArrayLoops(
         }
 
         if (placeholders.size() != 1) {
-            spdlog::error(
-                    "JSON load config: data entry must use exactly one loop variable; found {}",
-                    placeholders.size());
+            reportLoopError(
+                    errors,
+                    "JSON load config: data entry must use exactly one loop variable; found " +
+                            std::to_string(placeholders.size()));
             continue;
         }
 
         auto const loop_name = *placeholders.begin();
         auto const loop_it = parsed_loops.find(loop_name);
         if (loop_it == parsed_loops.end()) {
-            spdlog::error(
-                    "JSON load config: no loop definition for placeholder '{{{}}}'",
-                    loop_name);
+            reportLoopError(
+                    errors,
+                    "JSON load config: no loop definition for placeholder '{" + loop_name + "}'");
             continue;
         }
 

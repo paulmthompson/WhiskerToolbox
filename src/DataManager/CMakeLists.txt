@@ -23,8 +23,11 @@ set(DATAMANAGER_SOURCES
         DataManagerTypes.hpp
         DataManagerTypes.cpp
 
+        JsonPipeline/JsonPipelineInternal.hpp
+        JsonPipeline/JsonPipelineResolver.cpp
         JsonPipeline/JsonPipelineRunner.hpp
         JsonPipeline/JsonPipelineRunner.cpp
+        JsonPipeline/JsonPipelineValidator.cpp
 
         Commands/MutationGuard.hpp
         Commands/MutationGuard.cpp

@@ -11,6 +11,7 @@
 #include "nlohmann/json.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -19,6 +20,9 @@
 class DataManager;
 
 namespace Neuralyzer::DataManagerPipeline {
+
+/// @brief Latest supported JSON pipeline schema version.
+inline constexpr int kCurrentSchemaVersion = 2;
 
 /**
  * @brief Pipeline phase identifiers used for structured failure reporting.
@@ -86,6 +90,57 @@ struct JsonPipelineResult {
     std::vector<std::string> m_saved_paths;                    ///< Output paths successfully saved.
     std::vector<std::string> m_missing_vars;                   ///< Unresolved non-scoped variables detected during resolution.
 };
+
+/**
+ * @brief Result of validating a TransformsV2 sub-pipeline JSON file.
+ */
+struct SubPipelineValidationResult {
+    bool m_valid = false;                    ///< True when the sub-pipeline loaded and passed type-chain checks.
+    std::vector<std::string> m_errors;       ///< Diagnostic errors reported during sub-pipeline validation.
+    std::optional<DM_DataType> m_output_type;///< Resolved output container data type when determinable.
+};
+
+/**
+ * @brief Callback type for validating a TransformsV2 sub-pipeline JSON file without coupling DataManager to TransformsV2.
+ */
+using TransformsV2SubPipelineValidator = std::function<SubPipelineValidationResult(
+        std::string const & pipeline_path,
+        std::optional<DM_DataType> input_type)>;
+
+/**
+ * @brief Options controlling zero-I/O static validation of a JSON pipeline.
+ */
+struct ValidatePipelineOptions {
+    std::map<std::string, std::string> m_cli_vars;   ///< CLI --var key=value overrides.
+    std::optional<nlohmann::json> m_params_file_vars;///< Optional flat key->scalar JSON object from --params-file.
+    std::optional<std::string> m_output_dir;         ///< Optional output directory override.
+    std::string m_base_path;                         ///< Config directory for resolving relative paths.
+    bool m_allow_env_fallback = true;                ///< Fall back to OS environment variables at lowest precedence.
+    bool m_allow_unbound_vars = false;               ///< Collect unresolved ${var} names without failing validation.
+};
+
+/**
+ * @brief Result of static zero-I/O validation of a JSON DataManager pipeline.
+ */
+struct PipelineValidationResult {
+    bool m_valid = false;                   ///< True when no errors were found.
+    int m_schema_version = 1;               ///< Effective pipeline schema version (1 if absent).
+    std::vector<std::string> m_errors;      ///< Blocking validation errors.
+    std::vector<std::string> m_warnings;    ///< Non-blocking validation warnings.
+    std::vector<std::string> m_missing_vars;///< Sorted, deduplicated unresolved non-scoped variable names.
+};
+
+/**
+ * @brief Register a TransformsV2 sub-pipeline validator callback for deep validation.
+ * @param validator Callback invoked for RunTransformsV2Pipeline / RunTransformsV2PipelineAtTime commands,
+ *        or empty function to clear.
+ */
+void setTransformsV2SubPipelineValidator(TransformsV2SubPipelineValidator validator);
+
+/**
+ * @brief Route diagnostic logging (spdlog) to stderr so stdout remains clean for machine-readable JSON output.
+ */
+void routeDiagnosticsToStderr();
 
 /**
  * @brief Convert a pipeline phase to a stable diagnostic string.
@@ -185,6 +240,31 @@ struct JsonPipelineResult {
         DataManager & data_manager,
         std::string const & json_filepath,
         JsonPipelineOptions const & options = {});
+
+/**
+ * @brief Perform zero-I/O static validation of a parsed DataManager JSON pipeline config.
+ *
+ * Checks schema_version strictness (v2 rejects unknown top-level and saves[] keys),
+ * variable resolution, clocks[], loops/data[] formats and loader configs, V1 transformations,
+ * commands[] (including deep TransformsV2 sub-pipeline validation when registered), and saves[].
+ *
+ * @param config Parsed JSON config in legacy array form or object-root form.
+ * @param options Validation options.
+ * @return Structured validation result with errors, warnings, and missing variables.
+ */
+[[nodiscard]] PipelineValidationResult validateJsonPipeline(
+        nlohmann::json const & config,
+        ValidatePipelineOptions const & options = {});
+
+/**
+ * @brief Perform zero-I/O static validation of a DataManager JSON pipeline config file.
+ * @param json_filepath Path to a readable JSON configuration file.
+ * @param options Validation options (m_base_path defaults to parent directory of @p json_filepath if empty).
+ * @return Structured validation result with errors, warnings, and missing variables.
+ */
+[[nodiscard]] PipelineValidationResult validateJsonPipelineFile(
+        std::string const & json_filepath,
+        ValidatePipelineOptions const & options = {});
 
 }// namespace Neuralyzer::DataManagerPipeline
 

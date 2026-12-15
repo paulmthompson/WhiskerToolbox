@@ -467,6 +467,18 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, nlohmann::jso
 
 std::string convert_data_type_to_string(DM_DataType type);
 
+/**
+ * @brief Parse a snake_case JSON config data_type string (e.g. "points", "analog", "time") into DM_DataType.
+ * @return Matching DM_DataType, or DM_DataType::Unknown if unrecognized.
+ */
+[[nodiscard]] DM_DataType stringToDataType(std::string_view data_type_str);
+
+/**
+ * @brief Parse either a snake_case JSON config name (e.g. "points") or C++ container name (e.g. "PointData").
+ * @return Matching DM_DataType, or std::nullopt if unrecognized.
+ */
+[[nodiscard]] std::optional<DM_DataType> parseDataTypeName(std::string_view name);
+
 
 extern template std::shared_ptr<AnalogTimeSeries> DataManager::getData<AnalogTimeSeries>(std::string const & key);
 extern template void DataManager::setData<AnalogTimeSeries>(std::string const & key, TimeKey const & time_key);

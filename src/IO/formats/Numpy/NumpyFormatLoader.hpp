@@ -70,7 +70,7 @@ private:
      * @brief Load TensorData from .npy file using existing functionality
      */
     static LoadResult loadTensorDataNumpy(std::string const & filepath,
-                                   nlohmann::json const & config) ;
+                                          nlohmann::json const & config);
 };
 
 #endif// NUMPY_FORMAT_LOADER_HPP

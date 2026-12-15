@@ -1114,18 +1114,35 @@ bool ensureDefaultTimeFrameFallback(DataManager & dm) {
     return true;
 }
 
-DM_DataType stringToDataType(std::string const & data_type_str) {
+DM_DataType stringToDataType(std::string_view const data_type_str) {
     if (data_type_str == "video") return DM_DataType::Video;
     if (data_type_str == "images") return DM_DataType::Images;
     if (data_type_str == "points") return DM_DataType::Points;
     if (data_type_str == "mask") return DM_DataType::Mask;
     if (data_type_str == "line") return DM_DataType::Line;
     if (data_type_str == "analog") return DM_DataType::Analog;
+    if (data_type_str == "ragged_analog") return DM_DataType::RaggedAnalog;
     if (data_type_str == "digital_event") return DM_DataType::DigitalEvent;
     if (data_type_str == "digital_interval") return DM_DataType::DigitalInterval;
     if (data_type_str == "tensor") return DM_DataType::Tensor;
     if (data_type_str == "time") return DM_DataType::Time;
     return DM_DataType::Unknown;
+}
+
+std::optional<DM_DataType> parseDataTypeName(std::string_view const name) {
+    if (auto const dt = stringToDataType(name); dt != DM_DataType::Unknown) {
+        return dt;
+    }
+    if (name == "PointData") return DM_DataType::Points;
+    if (name == "LineData") return DM_DataType::Line;
+    if (name == "MaskData") return DM_DataType::Mask;
+    if (name == "AnalogTimeSeries") return DM_DataType::Analog;
+    if (name == "RaggedAnalogTimeSeries") return DM_DataType::RaggedAnalog;
+    if (name == "DigitalEventSeries") return DM_DataType::DigitalEvent;
+    if (name == "DigitalIntervalSeries") return DM_DataType::DigitalInterval;
+    if (name == "TensorData") return DM_DataType::Tensor;
+    if (name == "TimeFrame") return DM_DataType::Time;
+    return std::nullopt;
 }
 
 /**
