@@ -442,7 +442,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>Pipeline library</td>
 <td><code>src/DataManager/JsonPipeline/</code></td>
-<td>Split into <code>JsonPipelineResolver.cpp</code> (vars/paths/provenance), <code>JsonPipelineValidator.cpp</code> (<code>reflect-cpp</code> schema v2 &amp; zero-I/O validation), <code>JsonPipelineRunner.cpp</code> (execution facade), and <code>JsonPipelineInternal.hpp</code> (shared <code>walkCommandArray()</code> &amp; path helpers)</td>
+<td>Split into <code>JsonPipelineResolver.cpp</code> (vars/paths/provenance), <code>JsonPipelineValidator.cpp</code> (<code>reflect-cpp</code> schema v2 &amp; zero-I/O validation), <code>JsonPipelineIO.cpp</code> (<code>describeJsonPipelineIO()</code> manifest introspection), <code>JsonPipelineRunner.cpp</code> (execution facade), and <code>JsonPipelineInternal.hpp</code> (shared <code>walkCommandArray()</code> &amp; path helpers)</td>
 </tr>
 <tr class="odd">
 <td>Build version info</td>
@@ -666,6 +666,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Zero-I/O static validation of schema strictness, <code>data[]</code>, <code>clocks[]</code>, <code>loops</code>, V1 <code>transformations</code>, <code>commands[]</code> (+ V2 sub-pipelines), and <code>saves[]</code></td>
 </tr>
 <tr class="odd">
+<td><code>PipelineIODescription</code></td>
+<td><code>m_valid</code>, <code>m_schema_version</code>, <code>m_inputs</code>, <code>m_outputs</code>, <code>m_missing_vars</code>, <code>m_dynamic_io</code>, <code>m_dynamic_patterns</code>, <code>m_errors</code>, <code>m_warnings</code></td>
+</tr>
+<tr class="even">
+<td><code>describeJsonPipelineIO()</code> / <code>describeJsonPipelineIOFile()</code></td>
+<td>Reuses <code>resolveJsonPipeline()</code> + <code>validateJsonPipeline()</code> to emit deduplicated POSIX input/sub-pipeline/output manifests (expanding <code>loops</code> and static <code>ForEachKey</code>, flagging dynamic patterns honestly)</td>
+</tr>
+<tr class="odd">
 <td><code>loadParamsFile()</code></td>
 <td>Load and validate a flat key-to-scalar JSON parameters file</td>
 </tr>
@@ -718,8 +726,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Perform zero-I/O static validation (skipping <code>PythonEngine</code> init) and exit <code>0</code> if valid or <code>1</code> if invalid</td>
 </tr>
 <tr class="even">
+<td><code>--describe-io</code></td>
+<td>Emit a machine-readable JSON manifest of resolved inputs, sub-pipelines, outputs, <code>dynamic_io</code>, and validation status on <code>stdout</code> (diagnostics routed to <code>stderr</code>, skipping <code>PythonEngine</code> init)</td>
+</tr>
+<tr class="odd">
+<td><code>--dry-run</code></td>
+<td>Validate and list resolved inputs/outputs without executing (<code>--dry-run --json</code> is an alias for <code>--describe-io</code>)</td>
+</tr>
+<tr class="even">
 <td><code>--json</code></td>
-<td>Emit machine-readable JSON output to <code>stdout</code> (with <code>--version</code> or <code>--validate</code>; diagnostics routed to <code>stderr</code>)</td>
+<td>Emit machine-readable JSON output to <code>stdout</code> (with <code>--version</code>, <code>--validate</code>, or <code>--dry-run</code>; diagnostics routed to <code>stderr</code>)</td>
 </tr>
 <tr class="odd">
 <td><code>--pipeline &lt;path&gt;</code></td>
@@ -804,7 +820,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="lazy-pythonengine-initialization">Lazy <code>PythonEngine</code> Initialization</h2>
 <p><code>main.cpp</code> wraps embedded CPython in <code>LazyPythonRuntime</code> rather than constructing <code>PythonEngine</code> unconditionally:</p>
 <ul>
-<li><code>--help</code>, <code>--version</code>, <code>--validate</code>, and pipelines without a top-level <code>"python"</code> block or <code>"spike2"</code> loader skip CPython initialization entirely (in <code>--validate</code> mode, a validation-only <code>Spike2PythonFormatLoader</code> is registered without constructing <code>PythonEngine</code>).</li>
+<li><code>--help</code>, <code>--version</code>, <code>--validate</code>, <code>--describe-io</code>, <code>--dry-run</code>, and pipelines without a top-level <code>"python"</code> block or <code>"spike2"</code> loader skip CPython initialization entirely (in zero-I/O inspection modes, a validation-only <code>Spike2PythonFormatLoader</code> is registered without constructing <code>PythonEngine</code>).</li>
 <li>Pipelines with a top-level <code>"python"</code> block lazily construct <code>PythonEngine</code> inside the registered <code>setJsonPythonEnvironmentConfigurator</code> callback.</li>
 <li>When <code>ENABLE_SPIKE2_SONPY</code> is enabled and the pipeline references <code>"spike2"</code>, <code>Spike2PythonFormatLoader</code> is registered on demand.</li>
 </ul>

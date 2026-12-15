@@ -371,6 +371,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </ul></li>
   <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
   <ul class="collapse">
+  <li><a href="#function-describejsonpipelineio" id="toc-function-describejsonpipelineio" class="nav-link" data-scroll-target="#function-describejsonpipelineio">function describeJsonPipelineIO</a></li>
+  <li><a href="#function-describejsonpipelineiofile" id="toc-function-describejsonpipelineiofile" class="nav-link" data-scroll-target="#function-describejsonpipelineiofile">function describeJsonPipelineIOFile</a></li>
   <li><a href="#function-loadparamsfile" id="toc-function-loadparamsfile" class="nav-link" data-scroll-target="#function-loadparamsfile">function loadParamsFile</a></li>
   <li><a href="#function-resolvejsonpipeline" id="toc-function-resolvejsonpipeline" class="nav-link" data-scroll-target="#function-resolvejsonpipeline">function resolveJsonPipeline</a></li>
   <li><a href="#function-buildresolvedpipelinewithprovenance" id="toc-function-buildresolvedpipelinewithprovenance" class="nav-link" data-scroll-target="#function-buildresolvedpipelinewithprovenance">function buildResolvedPipelineWithProvenance</a></li>
@@ -469,6 +471,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineValidationResult.html">Neuralyzer::DataManagerPipeline::PipelineValidationResult</a></strong> <br>Result of static zero-I/O validation of a JSON <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> pipeline.</td>
 </tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineIODescription.html">Neuralyzer::DataManagerPipeline::PipelineIODescription</a></strong> <br>Machine-readable static I/O manifest for a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -503,6 +509,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </thead>
 <tbody>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineIODescription.html">PipelineIODescription</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-describejsonpipelineio">describeJsonPipelineIO</a></strong>(nlohmann::json const &amp; config, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ValidatePipelineOptions.html">ValidatePipelineOptions</a> const &amp; options ={})<br>Introspect all static inputs, sub-pipelines, outputs, and dynamic I/O patterns of a JSON pipeline.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineIODescription.html">PipelineIODescription</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-describejsonpipelineiofile">describeJsonPipelineIOFile</a></strong>(std::string const &amp; json_filepath, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ValidatePipelineOptions.html">ValidatePipelineOptions</a> const &amp; options ={})<br>Introspect all static inputs, sub-pipelines, and outputs of a JSON pipeline file.</td>
+</tr>
 <tr class="odd">
 <td>std::optional&lt; nlohmann::json &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-loadparamsfile">loadParamsFile</a></strong>(std::string const &amp; filepath, std::string * error_message =[nullptr])<br>Load and validate a flat key-to-scalar JSON parameters file (–params-file).</td>
@@ -629,12 +643,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
+<section id="function-describejsonpipelineio" class="level3">
+<h3 class="anchored" data-anchor-id="function-describejsonpipelineio">function describeJsonPipelineIO</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>PipelineIODescription describeJsonPipelineIO<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Introspect all static inputs, sub-pipelines, outputs, and dynamic I/O patterns of a JSON pipeline.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>config</strong> Parsed JSON config in legacy array form or object-root form.</li>
+<li><strong>options</strong> Variable overrides, base path, output_dir, and unbound-var policy.</li>
+</ul>
+<p><strong>Return</strong>: Structured I/O manifest alongside validation status and diagnostics.</p>
+<p>Reuses <a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-resolvejsonpipeline">resolveJsonPipeline()</a> and <a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-validatejsonpipeline">validateJsonPipeline()</a> with zero file I/O (other than reading referenced sub-pipeline JSON files during validation). Expands data[] loops and statically known ForEachKey arrays; sets m_dynamic_io = true and populates m_dynamic_patterns for any I/O path containing unresolved placeholders or generated from runtime-discovered keys.</p>
+</section>
+<section id="function-describejsonpipelineiofile" class="level3">
+<h3 class="anchored" data-anchor-id="function-describejsonpipelineiofile">function describeJsonPipelineIOFile</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>PipelineIODescription describeJsonPipelineIOFile<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Introspect all static inputs, sub-pipelines, and outputs of a JSON pipeline file.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>json_filepath</strong> Path to a readable JSON configuration file.</li>
+<li><strong>options</strong> Variable overrides, base path (defaults to parent directory of <code>json_filepath</code>), output_dir, and unbound-var policy.</li>
+</ul>
+<p><strong>Return</strong>: Structured I/O manifest alongside validation status and diagnostics.</p>
+</section>
 <section id="function-loadparamsfile" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadparamsfile">function loadParamsFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> nlohmann<span class="op">::</span>json <span class="op">&gt;</span> loadParamsFile<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">*</span> error_message <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> nlohmann<span class="op">::</span>json <span class="op">&gt;</span> loadParamsFile<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">*</span> error_message <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load and validate a flat key-to-scalar JSON parameters file (–params-file).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -646,10 +689,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-resolvejsonpipeline" class="level3">
 <h3 class="anchored" data-anchor-id="function-resolvejsonpipeline">function resolveJsonPipeline</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>ResolvedPipelineResult resolveJsonPipeline<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    ResolvePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>ResolvedPipelineResult resolveJsonPipeline<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    ResolvePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Resolve variables and relative paths across an entire JSON pipeline config.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -669,10 +712,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-buildresolvedpipelinewithprovenance" class="level3">
 <h3 class="anchored" data-anchor-id="function-buildresolvedpipelinewithprovenance">function buildResolvedPipelineWithProvenance</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>nlohmann<span class="op">::</span>json buildResolvedPipelineWithProvenance<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> resolved_config<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> source_template <span class="op">={}</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>nlohmann<span class="op">::</span>json buildResolvedPipelineWithProvenance<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> resolved_config<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> source_template <span class="op">={}</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Attach build and execution provenance metadata to a resolved pipeline config.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -683,12 +726,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-writeresolvedpipelinejson" class="level3">
 <h3 class="anchored" data-anchor-id="function-writeresolvedpipelinejson">function writeResolvedPipelineJson</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> writeResolvedPipelineJson<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> resolved_config<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> output_path<span class="op">,</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> source_template <span class="op">={},</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">*</span> error_message <span class="op">=</span><span class="kw">nullptr</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> writeResolvedPipelineJson<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> resolved_config<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> output_path<span class="op">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> source_template <span class="op">={},</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">*</span> error_message <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Write a resolved pipeline config (with provenance metadata) to disk.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -702,9 +745,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-phasetostring" class="level3">
 <h3 class="anchored" data-anchor-id="function-phasetostring">function phaseToString</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string phaseToString<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    JsonPipelinePhase phase</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string phaseToString<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    JsonPipelinePhase phase</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Convert a pipeline phase to a stable diagnostic string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -715,12 +758,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-runjsonpipeline" class="level3">
 <h3 class="anchored" data-anchor-id="function-runjsonpipeline">function runJsonPipeline</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipeline<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> base_path<span class="op">,</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipeline<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> base_path<span class="op">,</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline from an already parsed config.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -736,11 +779,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-runjsonpipelinefile" class="level3">
 <h3 class="anchored" data-anchor-id="function-runjsonpipelinefile">function runJsonPipelineFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipelineFile<span class="op">(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipelineFile<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline from a config file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -759,9 +802,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-settransformsv2subpipelinevalidator" class="level3">
 <h3 class="anchored" data-anchor-id="function-settransformsv2subpipelinevalidator">function setTransformsV2SubPipelineValidator</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setTransformsV2SubPipelineValidator<span class="op">(</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    TransformsV2SubPipelineValidator validator</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setTransformsV2SubPipelineValidator<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    TransformsV2SubPipelineValidator validator</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Register a TransformsV2 sub-pipeline validator callback for deep validation.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -770,15 +813,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-routediagnosticstostderr" class="level3">
 <h3 class="anchored" data-anchor-id="function-routediagnosticstostderr">function routeDiagnosticsToStderr</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> routeDiagnosticsToStderr<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> routeDiagnosticsToStderr<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Route diagnostic logging (spdlog) to stderr so stdout remains clean for machine-readable JSON output.</p>
 </section>
 <section id="function-validatejsonpipeline" class="level3">
 <h3 class="anchored" data-anchor-id="function-validatejsonpipeline">function validateJsonPipeline</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipeline<span class="op">(</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipeline<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Perform zero-I/O static validation of a parsed <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -790,10 +833,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-validatejsonpipelinefile" class="level3">
 <h3 class="anchored" data-anchor-id="function-validatejsonpipelinefile">function validateJsonPipelineFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipelineFile<span class="op">(</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipelineFile<span class="op">(</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Perform zero-I/O static validation of a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -807,10 +850,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="attributes-documentation">Attributes Documentation</h2>
 <section id="variable-kcurrentschemaversion" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kcurrentschemaversion">variable kCurrentSchemaVersion</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> kCurrentSchemaVersion <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> kCurrentSchemaVersion <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Latest supported JSON pipeline schema version.</p>
 <hr>
-<p>Updated on 2026-12-15 at 18:34:52 +0000</p>
+<p>Updated on 2026-12-15 at 19:01:46 +0000</p>
 
 
 </section>

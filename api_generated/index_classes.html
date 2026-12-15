@@ -2559,6 +2559,7 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html">JsonPipelineOptions</a></strong> <br>Options controlling JSON pipeline execution.</li>
 <li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineResult.html">JsonPipelineResult</a></strong> <br>Result from running a JSON <a href="../api_generated/Classes/classDataManager.html">DataManager</a> pipeline.</li>
+<li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineIODescription.html">PipelineIODescription</a></strong> <br>Machine-readable static I/O manifest for a <a href="../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline.</li>
 <li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineValidationResult.html">PipelineValidationResult</a></strong> <br>Result of static zero-I/O validation of a JSON <a href="../api_generated/Classes/classDataManager.html">DataManager</a> pipeline.</li>
 <li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ResolvePipelineOptions.html">ResolvePipelineOptions</a></strong> <br>Options controlling upfront variable and path resolution for a JSON pipeline.</li>
 <li><strong>struct <a href="../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ResolvedPipelineResult.html">ResolvedPipelineResult</a></strong> <br>Result of upfront JSON pipeline variable and path resolution.</li>
@@ -2876,6 +2877,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline_1_1.md">Neuralyzer::DataManagerPipeline</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline_1_1.md">Neuralyzer::DataManagerPipeline</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline_1_1.md">Neuralyzer::DataManagerPipeline</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline_1_1.md">Neuralyzer::DataManagerPipeline</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1DataSynthesizer_1_1.md">Neuralyzer::DataSynthesizer</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1Gather_1_1.md">Neuralyzer::Gather</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceNeuralyzer_1_1Gather_1_1.md">Neuralyzer::Gather</a></strong></li>
@@ -3039,8 +3041,6 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingOpenGL_1_1StreamingPolyLineShaders.html">StreamingPolyLineShaders</a></strong> <br>Embedded fallback shader source code for the polyline renderer.</li>
 </ul></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG.html">PlottingSVG</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classPlottingSVG_1_1SVGAxisRenderer.html">SVGAxisRenderer</a></strong> <br>Renders a simple linear axis (uniform tick spacing) as SVG fragments in pixel space.</li>
@@ -3054,6 +3054,8 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>class <a href="../api_generated/Classes/classPlottingSVG_1_1SVGSceneRenderer.html">SVGSceneRenderer</a></strong> <br>Orchestrates <code>[SVGDocument](/api_generated/Classes/classPlottingSVG_1_1SVGDocument.md)</code> assembly, per-batch SVG renderers, and optional decorations.</li>
 <li><strong>struct <a href="../api_generated/Classes/structPlottingSVG_1_1ScalebarTimeRange.html">ScalebarTimeRange</a></strong> <br>Visible time window used to map “full canvas width” ↔︎ elapsed time for the scalebar.</li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespacePlottingSVG_1_1.md">PlottingSVG</a></strong></li>
 <li><strong>struct <a href="../api_generated/Classes/structPoint.html">Point</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classPoint_1_1Builder.html">Builder</a></strong></li>
@@ -3325,7 +3327,6 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structStateEstimation_1_1TrackingUpdateResult.html">TrackingUpdateResult</a></strong> <br>Result of a tracking update.</li>
 </ul></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateEstimation_1_1.md">StateEstimation</a></strong></li>
-<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement_1_1.md">StateManagement</a></strong></li>
 <li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement.html">StateManagement</a></strong>
 <ul>
 <li><strong>class <a href="../api_generated/Classes/classStateManagement_1_1AppPreferences.html">AppPreferences</a></strong></li>
@@ -3338,6 +3339,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>struct <a href="../api_generated/Classes/structStateManagement_1_1WorkspaceData.html">WorkspaceData</a></strong> <br>Complete workspace state.</li>
 <li><strong>class <a href="../api_generated/Classes/classStateManagement_1_1WorkspaceManager.html">WorkspaceManager</a></strong></li>
 </ul></li>
+<li><strong>namespace <a href="../api_generated/Namespaces/namespaceStateManagement_1_1.md">StateManagement</a></strong></li>
 <li><strong>class <a href="../api_generated/Classes/classStepConfigPanel.html">StepConfigPanel</a></strong> <br>Configuration panel for a single transform step’s parameters.</li>
 <li><strong>struct <a href="../api_generated/Classes/structStepResult.html">StepResult</a></strong> <br>Represents execution result of a pipeline step.</li>
 <li><strong>struct <a href="../api_generated/Classes/structSubChunk.html">SubChunk</a></strong> <br>Splits a large chunk into smaller overlapping sub-chunks for efficient processing.</li>
@@ -3842,7 +3844,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>namespace <a href="../api_generated/Namespaces/namespacewt_1_1widget_1_1.md">wt::widget</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-15 at 18:34:57 +0000</p>
+<p>Updated on 2026-12-15 at 19:01:51 +0000</p>
 
 
 </section>
