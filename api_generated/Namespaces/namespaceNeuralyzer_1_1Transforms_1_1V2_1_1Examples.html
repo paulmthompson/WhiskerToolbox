@@ -445,6 +445,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-tensorwhitening" id="toc-function-tensorwhitening" class="nav-link" data-scroll-target="#function-tensorwhitening">function tensorWhitening</a></li>
   <li><a href="#function-annotatetensorwhiteningschema" id="toc-function-annotatetensorwhiteningschema" class="nav-link" data-scroll-target="#function-annotatetensorwhiteningschema">function annotateTensorWhiteningSchema</a></li>
   <li><a href="#function-loadparametersfortransform" id="toc-function-loadparametersfortransform" class="nav-link" data-scroll-target="#function-loadparametersfortransform">function loadParametersForTransform</a></li>
+  <li><a href="#function-loadparametersfortransformwithresult" id="toc-function-loadparametersfortransformwithresult" class="nav-link" data-scroll-target="#function-loadparametersfortransformwithresult">function loadParametersForTransformWithResult</a></li>
   <li><a href="#function-loadparametersfromjson" id="toc-function-loadparametersfromjson" class="nav-link" data-scroll-target="#function-loadparametersfromjson">function loadParametersFromJson</a></li>
   <li><a href="#function-loadparametersfromfile" id="toc-function-loadparametersfromfile" class="nav-link" data-scroll-target="#function-loadparametersfromfile">function loadParametersFromFile</a></li>
   <li><a href="#function-saveparameterstojson" id="toc-function-saveparameterstojson" class="nav-link" data-scroll-target="#function-saveparameterstojson">function saveParametersToJson</a></li>
@@ -1013,90 +1014,94 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadparametersfortransform">loadParametersForTransform</a></strong>(std::string const &amp; transform_name, std::string const &amp; json_str)</td>
 </tr>
 <tr class="odd">
+<td>rfl::Result&lt; std::any &gt;</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadparametersfortransformwithresult">loadParametersForTransformWithResult</a></strong>(std::string const &amp; transform_name, std::string const &amp; json_str)</td>
+</tr>
+<tr class="even">
 <td>template &lt;typename ParamsT &gt; <br>rfl::Result&lt; ParamsT &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadparametersfromjson">loadParametersFromJson</a></strong>(std::string const &amp; json_str)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>template &lt;typename ParamsT &gt; <br>rfl::Result&lt; ParamsT &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadparametersfromfile">loadParametersFromFile</a></strong>(std::string const &amp; file_path)<br>Load parameters from JSON file.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>template &lt;typename ParamsT &gt; <br>std::string</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-saveparameterstojson">saveParametersToJson</a></strong>(ParamsT const &amp; params)<br>Save parameters to JSON string.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>template &lt;typename ParamsT &gt; <br>bool</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-saveparameterstofile">saveParametersToFile</a></strong>(ParamsT const &amp; params, std::string const &amp; file_path, bool pretty_print =true)<br>Save parameters to JSON file.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::filesystem::path</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-defaultuserpipelinedirectory">defaultUserPipelineDirectory</a></strong>(std::filesystem::path const &amp; config_dir)<br>Default subdirectory for user TransformsV2 pipelines under a config root.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rfl::Result&lt; std::filesystem::path &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-ensureuserpipelinedirectory">ensureUserPipelineDirectory</a></strong>(std::filesystem::path const &amp; config_dir)<br>Create the user pipeline directory if it does not exist.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-sanitizepipelinefilename">sanitizePipelineFilename</a></strong>(std::string_view name)<br>Convert a human-readable name into a safe filename stem.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineLibraryEntry.html">PipelineLibraryEntry</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-listpipelinefiles">listPipelineFiles</a></strong>(std::filesystem::path const &amp; directory)<br>List .json pipeline files in a directory.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineDescriptor.html">PipelineDescriptor</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadpipelinedescriptorfromfile">loadPipelineDescriptorFromFile</a></strong>(std::filesystem::path const &amp; filepath)<br>Read and parse a <a href="">PipelineDescriptor</a> from disk.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rfl::Result&lt; rfl::Nothing &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-savepipelinedescriptortofile">savePipelineDescriptorToFile</a></strong>(std::filesystem::path const &amp; filepath, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineDescriptor.html">PipelineDescriptor</a> const &amp; descriptor)<br>Write a <a href="">PipelineDescriptor</a> to disk as JSON.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; rfl::Nothing &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-deletepipelinefile">deletePipelineFile</a></strong>(std::filesystem::path const &amp; filepath)<br>Remove a pipeline file from the library.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Classes/structPipelineStep.html">PipelineStep</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-createpipelinestepfromregistry">createPipelineStepFromRegistry</a></strong>(<a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1ElementRegistry.html">ElementRegistry</a> const &amp; registry, std::string const &amp; transform_name, std::any const &amp; params_any)<br>Create <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> using the factory registry.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/structPipelineStep.html">PipelineStep</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadstepfromdescriptor">loadStepFromDescriptor</a></strong>(<a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineStepDescriptor.html">PipelineStepDescriptor</a> const &amp; descriptor)<br>Load a single pipeline step from JSON descriptor.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1ReductionStep.html">ReductionStep</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadprereductionfromdescriptor">loadPreReductionFromDescriptor</a></strong>(<a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PreReductionStepDescriptor.html">PreReductionStepDescriptor</a> const &amp; descriptor)<br>Load a pre-reduction from JSON descriptor.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; std::pair&lt; std::string, std::any &gt; &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadrangereductionfromdescriptor">loadRangeReductionFromDescriptor</a></strong>(<a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1RangeReductionStepDescriptor.html">RangeReductionStepDescriptor</a> const &amp; descriptor)<br>Load a range reduction from JSON descriptor.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/classTransformPipeline.html">TransformPipeline</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadpipelinefromjson">loadPipelineFromJson</a></strong>(std::string const &amp; json_str)<br>Load a complete pipeline from JSON string.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/classTransformPipeline.html">TransformPipeline</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadpipelinefromfile">loadPipelineFromFile</a></strong>(std::string const &amp; filepath)<br>Load pipeline from JSON file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::string</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-savepipelinetojson">savePipelineToJson</a></strong>(<a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineDescriptor.html">PipelineDescriptor</a> const &amp; descriptor)<br>Save pipeline descriptor to JSON string.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>rfl::Result&lt; rfl::Nothing &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-savepipelinetofile">savePipelineToFile</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineDescriptor.html">PipelineDescriptor</a> const &amp; descriptor)<br>Save a pipeline descriptor to a JSON file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>rfl::Result&lt; <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1Examples_1_1PipelineDescriptor.html">PipelineDescriptor</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-loadpipelinedescriptorfromjsonfile">loadPipelineDescriptorFromJsonFile</a></strong>(std::string const &amp; filepath)<br>Load a pipeline descriptor from a JSON file (parse only; does not build <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1TransformPipeline.html">TransformPipeline</a>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::unordered_map&lt; std::type_index, std::function&lt; <a href="../../api_generated/Classes/structPipelineStep.html">PipelineStep</a>(std::string const &amp;, std::any const &amp;)&gt; &gt; &amp;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-getpipelinestepfactoryregistry">getPipelineStepFactoryRegistry</a></strong>()<br>Registry of <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> factory functions.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>template &lt;typename Params &gt; <br>void</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Transforms_1_1V2_1_1Examples.html#function-registerpipelinestepfactoryfor">registerPipelineStepFactoryFor</a></strong>()<br>Helper to register a <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> factory for a parameter type.</td>
 </tr>
@@ -2646,19 +2651,26 @@ Optional canvas dimensions (when both are positive): ```json
 <span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
 <span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="function-loadparametersfromjson" class="level3">
-<h3 class="anchored" data-anchor-id="function-loadparametersfromjson">function loadParametersFromJson</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb64"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
-<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ParamsT <span class="op">&gt;</span> loadParametersFromJson<span class="op">(</span></span>
+<section id="function-loadparametersfortransformwithresult" class="level3">
+<h3 class="anchored" data-anchor-id="function-loadparametersfortransformwithresult">function loadParametersForTransformWithResult</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb64"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>any <span class="op">&gt;</span> loadParametersForTransformWithResult<span class="op">(</span></span>
+<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> transform_name<span class="op">,</span></span>
 <span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
 <span id="cb64-4"><a href="#cb64-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="function-loadparametersfromjson" class="level3">
+<h3 class="anchored" data-anchor-id="function-loadparametersfromjson">function loadParametersFromJson</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
+<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ParamsT <span class="op">&gt;</span> loadParametersFromJson<span class="op">(</span></span>
+<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
+<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="function-loadparametersfromfile" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadparametersfromfile">function loadParametersFromFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
-<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ParamsT <span class="op">&gt;</span> loadParametersFromFile<span class="op">(</span></span>
-<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path</span>
-<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
+<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ParamsT <span class="op">&gt;</span> loadParametersFromFile<span class="op">(</span></span>
+<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path</span>
+<span id="cb66-4"><a href="#cb66-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load parameters from JSON file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2672,10 +2684,10 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-saveparameterstojson" class="level3">
 <h3 class="anchored" data-anchor-id="function-saveparameterstojson">function saveParametersToJson</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
-<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string saveParametersToJson<span class="op">(</span></span>
-<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a>    ParamsT <span class="at">const</span> <span class="op">&amp;</span> params</span>
-<span id="cb66-4"><a href="#cb66-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
+<span id="cb67-2"><a href="#cb67-2" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string saveParametersToJson<span class="op">(</span></span>
+<span id="cb67-3"><a href="#cb67-3" aria-hidden="true" tabindex="-1"></a>    ParamsT <span class="at">const</span> <span class="op">&amp;</span> params</span>
+<span id="cb67-4"><a href="#cb67-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save parameters to JSON string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2689,12 +2701,12 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-saveparameterstofile" class="level3">
 <h3 class="anchored" data-anchor-id="function-saveparameterstofile">function saveParametersToFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
-<span id="cb67-2"><a href="#cb67-2" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> saveParametersToFile<span class="op">(</span></span>
-<span id="cb67-3"><a href="#cb67-3" aria-hidden="true" tabindex="-1"></a>    ParamsT <span class="at">const</span> <span class="op">&amp;</span> params<span class="op">,</span></span>
-<span id="cb67-4"><a href="#cb67-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path<span class="op">,</span></span>
-<span id="cb67-5"><a href="#cb67-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> pretty_print <span class="op">=</span><span class="kw">true</span></span>
-<span id="cb67-6"><a href="#cb67-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> ParamsT <span class="op">&gt;</span></span>
+<span id="cb68-2"><a href="#cb68-2" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> saveParametersToFile<span class="op">(</span></span>
+<span id="cb68-3"><a href="#cb68-3" aria-hidden="true" tabindex="-1"></a>    ParamsT <span class="at">const</span> <span class="op">&amp;</span> params<span class="op">,</span></span>
+<span id="cb68-4"><a href="#cb68-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path<span class="op">,</span></span>
+<span id="cb68-5"><a href="#cb68-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> pretty_print <span class="op">=</span><span class="kw">true</span></span>
+<span id="cb68-6"><a href="#cb68-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save parameters to JSON file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2710,9 +2722,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-defaultuserpipelinedirectory" class="level3">
 <h3 class="anchored" data-anchor-id="function-defaultuserpipelinedirectory">function defaultUserPipelineDirectory</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path defaultUserPipelineDirectory<span class="op">(</span></span>
-<span id="cb68-2"><a href="#cb68-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> config_dir</span>
-<span id="cb68-3"><a href="#cb68-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>filesystem::path defaultUserPipelineDirectory<span class="op">(</span></span>
+<span id="cb69-2"><a href="#cb69-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> config_dir</span>
+<span id="cb69-3"><a href="#cb69-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Default subdirectory for user TransformsV2 pipelines under a config root.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2722,9 +2734,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-ensureuserpipelinedirectory" class="level3">
 <h3 class="anchored" data-anchor-id="function-ensureuserpipelinedirectory">function ensureUserPipelineDirectory</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>filesystem::path <span class="op">&gt;</span> ensureUserPipelineDirectory<span class="op">(</span></span>
-<span id="cb69-2"><a href="#cb69-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> config_dir</span>
-<span id="cb69-3"><a href="#cb69-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>filesystem::path <span class="op">&gt;</span> ensureUserPipelineDirectory<span class="op">(</span></span>
+<span id="cb70-2"><a href="#cb70-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> config_dir</span>
+<span id="cb70-3"><a href="#cb70-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create the user pipeline directory if it does not exist.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2734,9 +2746,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-sanitizepipelinefilename" class="level3">
 <h3 class="anchored" data-anchor-id="function-sanitizepipelinefilename">function sanitizePipelineFilename</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string sanitizePipelineFilename<span class="op">(</span></span>
-<span id="cb70-2"><a href="#cb70-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view name</span>
-<span id="cb70-3"><a href="#cb70-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string sanitizePipelineFilename<span class="op">(</span></span>
+<span id="cb71-2"><a href="#cb71-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view name</span>
+<span id="cb71-3"><a href="#cb71-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Convert a human-readable name into a safe filename stem.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2746,9 +2758,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-listpipelinefiles" class="level3">
 <h3 class="anchored" data-anchor-id="function-listpipelinefiles">function listPipelineFiles</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> PipelineLibraryEntry <span class="op">&gt;</span> listPipelineFiles<span class="op">(</span></span>
-<span id="cb71-2"><a href="#cb71-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> directory</span>
-<span id="cb71-3"><a href="#cb71-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> PipelineLibraryEntry <span class="op">&gt;</span> listPipelineFiles<span class="op">(</span></span>
+<span id="cb72-2"><a href="#cb72-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> directory</span>
+<span id="cb72-3"><a href="#cb72-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>List .json pipeline files in a directory.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2758,9 +2770,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-loadpipelinedescriptorfromfile" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadpipelinedescriptorfromfile">function loadPipelineDescriptorFromFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineDescriptor <span class="op">&gt;</span> loadPipelineDescriptorFromFile<span class="op">(</span></span>
-<span id="cb72-2"><a href="#cb72-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
-<span id="cb72-3"><a href="#cb72-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineDescriptor <span class="op">&gt;</span> loadPipelineDescriptorFromFile<span class="op">(</span></span>
+<span id="cb73-2"><a href="#cb73-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
+<span id="cb73-3"><a href="#cb73-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Read and parse a <a href="">PipelineDescriptor</a> from disk.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2770,10 +2782,10 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-savepipelinedescriptortofile" class="level3">
 <h3 class="anchored" data-anchor-id="function-savepipelinedescriptortofile">function savePipelineDescriptorToFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> savePipelineDescriptorToFile<span class="op">(</span></span>
-<span id="cb73-2"><a href="#cb73-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb73-3"><a href="#cb73-3" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb73-4"><a href="#cb73-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb74"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> savePipelineDescriptorToFile<span class="op">(</span></span>
+<span id="cb74-2"><a href="#cb74-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb74-3"><a href="#cb74-3" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb74-4"><a href="#cb74-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Write a <a href="">PipelineDescriptor</a> to disk as JSON.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2784,9 +2796,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-deletepipelinefile" class="level3">
 <h3 class="anchored" data-anchor-id="function-deletepipelinefile">function deletePipelineFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb74"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> deletePipelineFile<span class="op">(</span></span>
-<span id="cb74-2"><a href="#cb74-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
-<span id="cb74-3"><a href="#cb74-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb75"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb75-1"><a href="#cb75-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> deletePipelineFile<span class="op">(</span></span>
+<span id="cb75-2"><a href="#cb75-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>filesystem::path <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
+<span id="cb75-3"><a href="#cb75-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove a pipeline file from the library.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2796,11 +2808,11 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-createpipelinestepfromregistry" class="level3">
 <h3 class="anchored" data-anchor-id="function-createpipelinestepfromregistry">function createPipelineStepFromRegistry</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb75"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb75-1"><a href="#cb75-1" aria-hidden="true" tabindex="-1"></a>PipelineStep createPipelineStepFromRegistry<span class="op">(</span></span>
-<span id="cb75-2"><a href="#cb75-2" aria-hidden="true" tabindex="-1"></a>    ElementRegistry <span class="at">const</span> <span class="op">&amp;</span> registry<span class="op">,</span></span>
-<span id="cb75-3"><a href="#cb75-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> transform_name<span class="op">,</span></span>
-<span id="cb75-4"><a href="#cb75-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> params_any</span>
-<span id="cb75-5"><a href="#cb75-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb76"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb76-1"><a href="#cb76-1" aria-hidden="true" tabindex="-1"></a>PipelineStep createPipelineStepFromRegistry<span class="op">(</span></span>
+<span id="cb76-2"><a href="#cb76-2" aria-hidden="true" tabindex="-1"></a>    ElementRegistry <span class="at">const</span> <span class="op">&amp;</span> registry<span class="op">,</span></span>
+<span id="cb76-3"><a href="#cb76-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> transform_name<span class="op">,</span></span>
+<span id="cb76-4"><a href="#cb76-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> params_any</span>
+<span id="cb76-5"><a href="#cb76-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Create <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> using the factory registry.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2813,9 +2825,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-loadstepfromdescriptor" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadstepfromdescriptor">function loadStepFromDescriptor</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb76"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb76-1"><a href="#cb76-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineStep <span class="op">&gt;</span> loadStepFromDescriptor<span class="op">(</span></span>
-<span id="cb76-2"><a href="#cb76-2" aria-hidden="true" tabindex="-1"></a>    PipelineStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb76-3"><a href="#cb76-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb77"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineStep <span class="op">&gt;</span> loadStepFromDescriptor<span class="op">(</span></span>
+<span id="cb77-2"><a href="#cb77-2" aria-hidden="true" tabindex="-1"></a>    PipelineStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb77-3"><a href="#cb77-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a single pipeline step from JSON descriptor.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2831,9 +2843,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-loadprereductionfromdescriptor" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadprereductionfromdescriptor">function loadPreReductionFromDescriptor</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb77"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ReductionStep <span class="op">&gt;</span> loadPreReductionFromDescriptor<span class="op">(</span></span>
-<span id="cb77-2"><a href="#cb77-2" aria-hidden="true" tabindex="-1"></a>    PreReductionStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb77-3"><a href="#cb77-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb78"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb78-1"><a href="#cb78-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> ReductionStep <span class="op">&gt;</span> loadPreReductionFromDescriptor<span class="op">(</span></span>
+<span id="cb78-2"><a href="#cb78-2" aria-hidden="true" tabindex="-1"></a>    PreReductionStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb78-3"><a href="#cb78-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a pre-reduction from JSON descriptor.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2849,9 +2861,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-loadrangereductionfromdescriptor" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadrangereductionfromdescriptor">function loadRangeReductionFromDescriptor</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb78"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb78-1"><a href="#cb78-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>any <span class="op">&gt;</span> <span class="op">&gt;</span> loadRangeReductionFromDescriptor<span class="op">(</span></span>
-<span id="cb78-2"><a href="#cb78-2" aria-hidden="true" tabindex="-1"></a>    RangeReductionStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb78-3"><a href="#cb78-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb79"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>pair<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>any <span class="op">&gt;</span> <span class="op">&gt;</span> loadRangeReductionFromDescriptor<span class="op">(</span></span>
+<span id="cb79-2"><a href="#cb79-2" aria-hidden="true" tabindex="-1"></a>    RangeReductionStepDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb79-3"><a href="#cb79-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a range reduction from JSON descriptor.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2867,9 +2879,9 @@ Optional canvas dimensions (when both are positive): ```json
 </section>
 <section id="function-loadpipelinefromjson" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadpipelinefromjson">function loadPipelineFromJson</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb79"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> TransformPipeline <span class="op">&gt;</span> loadPipelineFromJson<span class="op">(</span></span>
-<span id="cb79-2"><a href="#cb79-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
-<span id="cb79-3"><a href="#cb79-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb80"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb80-1"><a href="#cb80-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> TransformPipeline <span class="op">&gt;</span> loadPipelineFromJson<span class="op">(</span></span>
+<span id="cb80-2"><a href="#cb80-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
+<span id="cb80-3"><a href="#cb80-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a complete pipeline from JSON string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2896,9 +2908,9 @@ rfl::Result&lt; TransformPipeline &gt; loadPipelineFromFile(
 </section>
 <section id="function-savepipelinetojson" class="level3">
 <h3 class="anchored" data-anchor-id="function-savepipelinetojson">function savePipelineToJson</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb81"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb81-1"><a href="#cb81-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string savePipelineToJson<span class="op">(</span></span>
-<span id="cb81-2"><a href="#cb81-2" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb81-3"><a href="#cb81-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb82"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb82-1"><a href="#cb82-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string savePipelineToJson<span class="op">(</span></span>
+<span id="cb82-2"><a href="#cb82-2" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb82-3"><a href="#cb82-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save pipeline descriptor to JSON string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2909,10 +2921,10 @@ rfl::Result&lt; TransformPipeline &gt; loadPipelineFromFile(
 </section>
 <section id="function-savepipelinetofile" class="level3">
 <h3 class="anchored" data-anchor-id="function-savepipelinetofile">function savePipelineToFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb82"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb82-1"><a href="#cb82-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> savePipelineToFile<span class="op">(</span></span>
-<span id="cb82-2"><a href="#cb82-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb82-3"><a href="#cb82-3" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
-<span id="cb82-4"><a href="#cb82-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb83"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> rfl<span class="op">::</span>Nothing <span class="op">&gt;</span> savePipelineToFile<span class="op">(</span></span>
+<span id="cb83-2"><a href="#cb83-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb83-3"><a href="#cb83-3" aria-hidden="true" tabindex="-1"></a>    PipelineDescriptor <span class="at">const</span> <span class="op">&amp;</span> descriptor</span>
+<span id="cb83-4"><a href="#cb83-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save a pipeline descriptor to a JSON file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2923,9 +2935,9 @@ rfl::Result&lt; TransformPipeline &gt; loadPipelineFromFile(
 </section>
 <section id="function-loadpipelinedescriptorfromjsonfile" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadpipelinedescriptorfromjsonfile">function loadPipelineDescriptorFromJsonFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb83"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineDescriptor <span class="op">&gt;</span> loadPipelineDescriptorFromJsonFile<span class="op">(</span></span>
-<span id="cb83-2"><a href="#cb83-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
-<span id="cb83-3"><a href="#cb83-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb84"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb84-1"><a href="#cb84-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> PipelineDescriptor <span class="op">&gt;</span> loadPipelineDescriptorFromJsonFile<span class="op">(</span></span>
+<span id="cb84-2"><a href="#cb84-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath</span>
+<span id="cb84-3"><a href="#cb84-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a pipeline descriptor from a JSON file (parse only; does not build <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1TransformPipeline.html">TransformPipeline</a>).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -2935,18 +2947,18 @@ rfl::Result&lt; TransformPipeline &gt; loadPipelineFromFile(
 </section>
 <section id="function-getpipelinestepfactoryregistry" class="level3">
 <h3 class="anchored" data-anchor-id="function-getpipelinestepfactoryregistry">function getPipelineStepFactoryRegistry</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb84"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb84-1"><a href="#cb84-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>type_index<span class="op">,</span> <span class="bu">std::</span>function<span class="op">&lt;</span> PipelineStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;,</span> <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;)&gt;</span> <span class="op">&gt;</span> <span class="op">&amp;</span> getPipelineStepFactoryRegistry<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb85"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span> <span class="bu">std::</span>type_index<span class="op">,</span> <span class="bu">std::</span>function<span class="op">&lt;</span> PipelineStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;,</span> <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;)&gt;</span> <span class="op">&gt;</span> <span class="op">&amp;</span> getPipelineStepFactoryRegistry<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Registry of <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> factory functions.</p>
 <p>Maps type_index -&gt; factory function that creates <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> from std::any. Factories are registered automatically via static initialization when parameter types are used with <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1RegisterTransform.html">RegisterTransform</a>.</p>
 </section>
 <section id="function-registerpipelinestepfactoryfor" class="level3">
 <h3 class="anchored" data-anchor-id="function-registerpipelinestepfactoryfor">function registerPipelineStepFactoryFor</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb85"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
-<span id="cb85-2"><a href="#cb85-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerPipelineStepFactoryFor<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb86"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb86-1"><a href="#cb86-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> Params <span class="op">&gt;</span></span>
+<span id="cb86-2"><a href="#cb86-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> registerPipelineStepFactoryFor<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Helper to register a <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1PipelineStep.html">PipelineStep</a> factory for a parameter type.</p>
 <p>Call this once for each parameter type to register its factory. Template automatically deduces the parameter type.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:52 +0000</p>
 
 
 </section>

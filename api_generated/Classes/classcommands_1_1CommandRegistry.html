@@ -367,9 +367,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-registercommand" id="toc-function-registercommand" class="nav-link" data-scroll-target="#function-registercommand">function registerCommand</a></li>
   <li><a href="#function-isknown" id="toc-function-isknown" class="nav-link" data-scroll-target="#function-isknown">function isKnown</a></li>
   <li><a href="#function-create" id="toc-function-create" class="nav-link" data-scroll-target="#function-create">function create</a></li>
+  <li><a href="#function-createwithresult" id="toc-function-createwithresult" class="nav-link" data-scroll-target="#function-createwithresult">function createWithResult</a></li>
+  <li><a href="#function-validateparameters" id="toc-function-validateparameters" class="nav-link" data-scroll-target="#function-validateparameters">function validateParameters</a></li>
   <li><a href="#function-availablecommands" id="toc-function-availablecommands" class="nav-link" data-scroll-target="#function-availablecommands">function availableCommands</a></li>
   <li><a href="#function-commandinfo" id="toc-function-commandinfo" class="nav-link" data-scroll-target="#function-commandinfo">function commandInfo</a></li>
   <li><a href="#function-size" id="toc-function-size" class="nav-link" data-scroll-target="#function-size">function size</a></li>
+  <li><a href="#function-unregistercommand" id="toc-function-unregistercommand" class="nav-link" data-scroll-target="#function-unregistercommand">function unregisterCommand</a></li>
   <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
   <li><a href="#function-commandregistry" id="toc-function-commandregistry" class="nav-link" data-scroll-target="#function-commandregistry">function CommandRegistry</a></li>
   <li><a href="#function-operator" id="toc-function-operator" class="nav-link" data-scroll-target="#function-operator">function operator=</a></li>
@@ -423,7 +426,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-registercommand">registerCommand</a></strong>(std::string name, <a href="../../api_generated/Namespaces/namespacecommands.html#using-commandcreator">CommandCreator</a> creator, <a href="../../api_generated/Classes/structcommands_1_1CommandInfo.html">CommandInfo</a> info)<br>Register a command with its creator function and metadata.</td>
+<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-registercommand">registerCommand</a></strong>(std::string name, <a href="../../api_generated/Namespaces/namespacecommands.html#using-commandcreator">CommandCreator</a> creator, <a href="../../api_generated/Classes/structcommands_1_1CommandInfo.html">CommandInfo</a> info, <a href="../../api_generated/Namespaces/namespacecommands.html#using-commandparamvalidator">CommandParamValidator</a> validator ={})<br>Register a command with its creator function, metadata, and optional parameter validator.</td>
 </tr>
 <tr class="odd">
 <td>bool</td>
@@ -432,6 +435,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>std::unique_ptr&lt; <a href="../../api_generated/Classes/classcommands_1_1ICommand.html">ICommand</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-create">create</a></strong>(std::string const &amp; name, std::string const &amp; params_json) const<br>Create a command instance from its name and a normalized JSON parameter string.</td>
+</tr>
+<tr class="odd">
+<td>rfl::Result&lt; std::unique_ptr&lt; <a href="../../api_generated/Classes/classcommands_1_1ICommand.html">ICommand</a> &gt; &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-createwithresult">createWithResult</a></strong>(std::string const &amp; name, std::string const &amp; params_json) const<br>Create a command instance, preserving detailed deserialization and validation errors.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-validateparameters">validateParameters</a></strong>(std::string const &amp; name, std::string const &amp; params_json) const<br>Validate JSON parameters for a command without executing or constructing it.</td>
 </tr>
 <tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structcommands_1_1CommandInfo.html">CommandInfo</a> &gt;</td>
@@ -447,21 +458,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-clear">clear</a></strong>()<br>Remove all registered commands.</td>
+<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-unregistercommand">unregisterCommand</a></strong>(std::string const &amp; name)<br>Remove a single registered command by name.</td>
 </tr>
 <tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-clear">clear</a></strong>()<br>Remove all registered commands.</td>
+</tr>
+<tr class="even">
 <td></td>
 <td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a></strong>(CommandRegistry const &amp; ) =delete</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a> &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-operator=">operator=</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a> const &amp; ) =delete</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td></td>
 <td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a></strong>(CommandRegistry &amp;&amp; ) =delete</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a> &amp;</td>
 <td><strong><a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-operator=">operator=</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRegistry.html#function-commandregistry">CommandRegistry</a> &amp;&amp; ) =delete</td>
 </tr>
@@ -488,14 +503,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> registerCommand<span class="op">(</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string name<span class="op">,</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    CommandCreator creator<span class="op">,</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    CommandInfo info</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Register a command with its creator function and metadata.</p>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    CommandInfo info<span class="op">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    CommandParamValidator validator <span class="op">={}</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Register a command with its creator function, metadata, and optional parameter validator.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>name</strong> Unique command name string (must not be empty).</li>
 <li><strong>creator</strong> Callable that deserializes JSON and constructs the command.</li>
 <li><strong>info</strong> Static metadata for the command.</li>
+<li><strong>validator</strong> Optional callable that validates JSON parameters and returns an error string on failure.</li>
 </ul>
 <p><strong>Precondition</strong>:</p>
 <ul>
@@ -527,19 +544,48 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>name</strong> Registered command name.</li>
 <li><strong>params_json</strong> Normalized JSON parameter string for the command.</li>
 </ul>
-<p><strong>Return</strong>: The constructed command, or nullptr if <code>name</code> is unknown or <code>params_json</code> fails to parse.</p>
+<p><strong>Return</strong>: The constructed command, or nullptr if <code>name</code> is unknown or <code>params_json</code> fails to parse or validate.</p>
+</section>
+<section id="function-createwithresult" class="level3">
+<h3 class="anchored" data-anchor-id="function-createwithresult">function createWithResult</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>rfl<span class="op">::</span>Result<span class="op">&lt;</span> <span class="bu">std::</span>unique_ptr<span class="op">&lt;</span> ICommand <span class="op">&gt;</span> <span class="op">&gt;</span> createWithResult<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> params_json</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Create a command instance, preserving detailed deserialization and validation errors.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>name</strong> Registered command name.</li>
+<li><strong>params_json</strong> JSON parameter string for the command.</li>
+</ul>
+<p><strong>Return</strong>: rfl::Result containing the constructed command, or an rfl::Error with field-level diagnostics.</p>
+</section>
+<section id="function-validateparameters" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateparameters">function validateParameters</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateParameters<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> params_json</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate JSON parameters for a command without executing or constructing it.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>name</strong> Registered command name.</li>
+<li><strong>params_json</strong> JSON parameter string for the command.</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if valid, or a descriptive error message on failure.</p>
+<p>Runs JSON number normalization, reflect-cpp deserialization (preserving rfl::Error messages including field names, type errors, and rfl::Validator failures), and <a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-validatefields">parameter_schema::detail::validateFields()</a> for FieldTypes constraints.</p>
 </section>
 <section id="function-availablecommands" class="level3">
 <h3 class="anchored" data-anchor-id="function-availablecommands">function availableCommands</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> CommandInfo <span class="op">&gt;</span> availableCommands<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span> CommandInfo <span class="op">&gt;</span> availableCommands<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return metadata for all registered commands.</p>
 <p><strong>Return</strong>: Vector of <a href="../../api_generated/Classes/structcommands_1_1CommandInfo.html">CommandInfo</a> for every registered command.</p>
 </section>
 <section id="function-commandinfo" class="level3">
 <h3 class="anchored" data-anchor-id="function-commandinfo">function commandInfo</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> CommandInfo <span class="op">&gt;</span> commandInfo<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> CommandInfo <span class="op">&gt;</span> commandInfo<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return metadata for a single command by name.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -549,41 +595,53 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-size" class="level3">
 <h3 class="anchored" data-anchor-id="function-size">function size</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t size<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t size<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return the number of registered commands.</p>
 <p><strong>Return</strong>: Count of registered command entries.</p>
 </section>
+<section id="function-unregistercommand" class="level3">
+<h3 class="anchored" data-anchor-id="function-unregistercommand">function unregisterCommand</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> unregisterCommand<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Remove a single registered command by name.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>name</strong> Command name to remove (no-op if not registered).</li>
+</ul>
+<p>Intended for RAII test isolation only — not for production use.</p>
+</section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Remove all registered commands.</p>
 <p>Intended for test isolation only — not for production use.</p>
 </section>
 <section id="function-commandregistry" class="level3">
 <h3 class="anchored" data-anchor-id="function-commandregistry">function CommandRegistry</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry<span class="op">(</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="at">const</span> <span class="op">&amp;</span> </span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="at">const</span> <span class="op">&amp;</span> </span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-operator" class="level3">
 <h3 class="anchored" data-anchor-id="function-operator">function operator=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="at">const</span> <span class="op">&amp;</span> </span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="at">const</span> <span class="op">&amp;</span> </span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-commandregistry-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-commandregistry-1">function CommandRegistry</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry<span class="op">(</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="op">&amp;&amp;</span> </span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry<span class="op">(</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="op">&amp;&amp;</span> </span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-operator-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-operator-1">function operator=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="op">&amp;&amp;</span> </span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>CommandRegistry <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    CommandRegistry <span class="op">&amp;&amp;</span> </span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:41 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:53 +0000</p>
 
 
 </section>

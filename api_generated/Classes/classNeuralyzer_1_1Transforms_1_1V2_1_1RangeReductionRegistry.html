@@ -382,6 +382,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-hasreductionfortype" id="toc-function-hasreductionfortype" class="nav-link" data-scroll-target="#function-hasreductionfortype">function hasReductionForType</a></li>
   <li><a href="#function-createparamexecutor" id="toc-function-createparamexecutor" class="nav-link" data-scroll-target="#function-createparamexecutor">function createParamExecutor</a></li>
   <li><a href="#function-createparamexecutorfromjson" id="toc-function-createparamexecutorfromjson" class="nav-link" data-scroll-target="#function-createparamexecutorfromjson">function createParamExecutorFromJson</a></li>
+  <li><a href="#function-deserializeparameterswitherror" id="toc-function-deserializeparameterswitherror" class="nav-link" data-scroll-target="#function-deserializeparameterswitherror">function deserializeParametersWithError</a></li>
+  <li><a href="#function-validateparametersjson" id="toc-function-validateparametersjson" class="nav-link" data-scroll-target="#function-validateparametersjson">function validateParametersJson</a></li>
   <li><a href="#function-deserializeparameters" id="toc-function-deserializeparameters" class="nav-link" data-scroll-target="#function-deserializeparameters">function deserializeParameters</a></li>
   <li><a href="#function-executeerased" id="toc-function-executeerased" class="nav-link" data-scroll-target="#function-executeerased">function executeErased</a></li>
   <li><a href="#function-instance" id="toc-function-instance" class="nav-link" data-scroll-target="#function-instance">function instance</a></li>
@@ -502,6 +504,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>std::unique_ptr&lt; <a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1IRangeReductionParamExecutor.html">IRangeReductionParamExecutor</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1RangeReductionRegistry.html#function-createparamexecutorfromjson">createParamExecutorFromJson</a></strong>(std::string const &amp; name, std::string const &amp; json_params) const<br>Deserialize parameters from JSON and create executor.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1ParamDeserializationResult.html">ParamDeserializationResult</a></td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1RangeReductionRegistry.html#function-deserializeparameterswitherror">deserializeParametersWithError</a></strong>(std::string const &amp; reduction_name, std::string const &amp; json_str) const<br>Deserialize and validate reduction parameters from JSON, preserving error diagnostics.</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Transforms_1_1V2_1_1RangeReductionRegistry.html#function-validateparametersjson">validateParametersJson</a></strong>(std::string const &amp; reduction_name, std::string const &amp; json_str) const<br>Validate JSON parameters for a range reduction without creating an executor.</td>
 </tr>
 <tr class="even">
 <td>std::any</td>
@@ -705,12 +715,41 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Unique pointer to executor, or nullptr if not found</p>
 </section>
-<section id="function-deserializeparameters" class="level3">
-<h3 class="anchored" data-anchor-id="function-deserializeparameters">function deserializeParameters</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>any deserializeParameters<span class="op">(</span></span>
+<section id="function-deserializeparameterswitherror" class="level3">
+<h3 class="anchored" data-anchor-id="function-deserializeparameterswitherror">function deserializeParametersWithError</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> ParamDeserializationResult deserializeParametersWithError<span class="op">(</span></span>
 <span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> reduction_name<span class="op">,</span></span>
 <span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
 <span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Deserialize and validate reduction parameters from JSON, preserving error diagnostics.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>reduction_name</strong> Name of the reduction</li>
+<li><strong>json_str</strong> JSON string containing parameters</li>
+</ul>
+<p><strong>Return</strong>: <a href="../../api_generated/Classes/structNeuralyzer_1_1Transforms_1_1V2_1_1ParamDeserializationResult.html">ParamDeserializationResult</a> containing typed parameters or a descriptive error string</p>
+<p>Preserves field-level rfl::Error messages (type mismatches, rfl::Validator failures) and <a href="../../api_generated/Namespaces/namespaceparameter__schema_1_1detail.html#function-validatefields">parameter_schema::detail::validateFields()</a> diagnostics.</p>
+</section>
+<section id="function-validateparametersjson" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateparametersjson">function validateParametersJson</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateParametersJson<span class="op">(</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> reduction_name<span class="op">,</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate JSON parameters for a range reduction without creating an executor.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>reduction_name</strong> Name of the reduction</li>
+<li><strong>json_str</strong> JSON string containing parameters</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if valid, or a descriptive error string on failure</p>
+</section>
+<section id="function-deserializeparameters" class="level3">
+<h3 class="anchored" data-anchor-id="function-deserializeparameters">function deserializeParameters</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>any deserializeParameters<span class="op">(</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> reduction_name<span class="op">,</span></span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_str</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Deserialize parameters from JSON string.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -722,12 +761,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-executeerased" class="level3">
 <h3 class="anchored" data-anchor-id="function-executeerased">function executeErased</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>any executeErased<span class="op">(</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">input_type</span><span class="op">,</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> input_range<span class="op">,</span></span>
-<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> params</span>
-<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>any executeErased<span class="op">(</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">,</span></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">input_type</span><span class="op">,</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> input_range<span class="op">,</span></span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>any <span class="at">const</span> <span class="op">&amp;</span> params</span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute reduction with type-erased input and parameters.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -744,10 +783,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-instance" class="level3">
 <h3 class="anchored" data-anchor-id="function-instance">function instance</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> RangeReductionRegistry <span class="op">&amp;</span> instance<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> RangeReductionRegistry <span class="op">&amp;</span> instance<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get global singleton instance.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:52 +0000</p>
 
 
 </section>

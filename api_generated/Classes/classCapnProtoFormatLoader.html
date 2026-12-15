@@ -372,6 +372,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getloaderinfo" id="toc-function-getloaderinfo" class="nav-link" data-scroll-target="#function-getloaderinfo">function getLoaderInfo</a></li>
   <li><a href="#function-getsaverinfo" id="toc-function-getsaverinfo" class="nav-link" data-scroll-target="#function-getsaverinfo">function getSaverInfo</a></li>
   <li><a href="#function-getloadername" id="toc-function-getloadername" class="nav-link" data-scroll-target="#function-getloadername">function getLoaderName</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
+  <li><a href="#function-validatesaveconfig" id="toc-function-validatesaveconfig" class="nav-link" data-scroll-target="#function-validatesaveconfig">function validateSaveConfig</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -446,6 +448,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>virtual std::string</td>
 <td><strong><a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-getloadername">getLoaderName</a></strong>() const override<br>Get loader name for logging.</td>
+</tr>
+<tr class="odd">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-validateloadconfig">validateLoadConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Dry-run validate a CapnProto load config without opening any files.</td>
+</tr>
+<tr class="even">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-validatesaveconfig">validateSaveConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Dry-run validate a CapnProto save config without creating any files.</td>
 </tr>
 </tbody>
 </table>
@@ -539,8 +549,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getLoaderName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get loader name for logging.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloadername">IFormatLoader::getLoaderName</a></p>
+</section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a CapnProto load config without opening any files.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-validateloadconfig">IFormatLoader::validateLoadConfig</a></p>
+</section>
+<section id="function-validatesaveconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatesaveconfig">function validateSaveConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateSaveConfig<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a CapnProto save config without creating any files.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-validatesaveconfig">IFormatLoader::validateSaveConfig</a></p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:51 +0000</p>
 
 
 </section>

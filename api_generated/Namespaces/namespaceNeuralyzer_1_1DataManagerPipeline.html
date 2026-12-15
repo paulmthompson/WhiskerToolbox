@@ -359,22 +359,33 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#neuralyzerdatamanagerpipeline" id="toc-neuralyzerdatamanagerpipeline" class="nav-link active" data-scroll-target="#neuralyzerdatamanagerpipeline">Neuralyzer::DataManagerPipeline</a>
   <ul class="collapse">
+  <li><a href="#namespaces" id="toc-namespaces" class="nav-link" data-scroll-target="#namespaces">Namespaces</a></li>
   <li><a href="#classes" id="toc-classes" class="nav-link" data-scroll-target="#classes">Classes</a></li>
   <li><a href="#types" id="toc-types" class="nav-link" data-scroll-target="#types">Types</a></li>
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
+  <li><a href="#attributes" id="toc-attributes" class="nav-link" data-scroll-target="#attributes">Attributes</a></li>
   <li><a href="#types-documentation" id="toc-types-documentation" class="nav-link" data-scroll-target="#types-documentation">Types Documentation</a>
   <ul class="collapse">
   <li><a href="#enum-jsonpipelinephase" id="toc-enum-jsonpipelinephase" class="nav-link" data-scroll-target="#enum-jsonpipelinephase">enum JsonPipelinePhase</a></li>
+  <li><a href="#using-transformsv2subpipelinevalidator" id="toc-using-transformsv2subpipelinevalidator" class="nav-link" data-scroll-target="#using-transformsv2subpipelinevalidator">using TransformsV2SubPipelineValidator</a></li>
   </ul></li>
   <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
   <ul class="collapse">
-  <li><a href="#function-phasetostring" id="toc-function-phasetostring" class="nav-link" data-scroll-target="#function-phasetostring">function phaseToString</a></li>
   <li><a href="#function-loadparamsfile" id="toc-function-loadparamsfile" class="nav-link" data-scroll-target="#function-loadparamsfile">function loadParamsFile</a></li>
   <li><a href="#function-resolvejsonpipeline" id="toc-function-resolvejsonpipeline" class="nav-link" data-scroll-target="#function-resolvejsonpipeline">function resolveJsonPipeline</a></li>
   <li><a href="#function-buildresolvedpipelinewithprovenance" id="toc-function-buildresolvedpipelinewithprovenance" class="nav-link" data-scroll-target="#function-buildresolvedpipelinewithprovenance">function buildResolvedPipelineWithProvenance</a></li>
   <li><a href="#function-writeresolvedpipelinejson" id="toc-function-writeresolvedpipelinejson" class="nav-link" data-scroll-target="#function-writeresolvedpipelinejson">function writeResolvedPipelineJson</a></li>
+  <li><a href="#function-phasetostring" id="toc-function-phasetostring" class="nav-link" data-scroll-target="#function-phasetostring">function phaseToString</a></li>
   <li><a href="#function-runjsonpipeline" id="toc-function-runjsonpipeline" class="nav-link" data-scroll-target="#function-runjsonpipeline">function runJsonPipeline</a></li>
   <li><a href="#function-runjsonpipelinefile" id="toc-function-runjsonpipelinefile" class="nav-link" data-scroll-target="#function-runjsonpipelinefile">function runJsonPipelineFile</a></li>
+  <li><a href="#function-settransformsv2subpipelinevalidator" id="toc-function-settransformsv2subpipelinevalidator" class="nav-link" data-scroll-target="#function-settransformsv2subpipelinevalidator">function setTransformsV2SubPipelineValidator</a></li>
+  <li><a href="#function-routediagnosticstostderr" id="toc-function-routediagnosticstostderr" class="nav-link" data-scroll-target="#function-routediagnosticstostderr">function routeDiagnosticsToStderr</a></li>
+  <li><a href="#function-validatejsonpipeline" id="toc-function-validatejsonpipeline" class="nav-link" data-scroll-target="#function-validatejsonpipeline">function validateJsonPipeline</a></li>
+  <li><a href="#function-validatejsonpipelinefile" id="toc-function-validatejsonpipelinefile" class="nav-link" data-scroll-target="#function-validatejsonpipelinefile">function validateJsonPipelineFile</a></li>
+  </ul></li>
+  <li><a href="#attributes-documentation" id="toc-attributes-documentation" class="nav-link" data-scroll-target="#attributes-documentation">Attributes Documentation</a>
+  <ul class="collapse">
+  <li><a href="#variable-kcurrentschemaversion" id="toc-variable-kcurrentschemaversion" class="nav-link" data-scroll-target="#variable-kcurrentschemaversion">variable kCurrentSchemaVersion</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -405,6 +416,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="neuralyzerdatamanagerpipeline" class="level1">
 <h1>Neuralyzer::DataManagerPipeline</h1>
+<section id="namespaces" class="level2">
+<h2 class="anchored" data-anchor-id="namespaces">Namespaces</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline_1_1detail.html">Neuralyzer::DataManagerPipeline::detail</a></strong></td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
 <table class="caption-top table">
@@ -431,6 +457,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>struct</td>
 <td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineResult.html">Neuralyzer::DataManagerPipeline::JsonPipelineResult</a></strong> <br>Result from running a JSON <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> pipeline.</td>
 </tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1SubPipelineValidationResult.html">Neuralyzer::DataManagerPipeline::SubPipelineValidationResult</a></strong> <br>Result of validating a TransformsV2 sub-pipeline JSON file.</td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ValidatePipelineOptions.html">Neuralyzer::DataManagerPipeline::ValidatePipelineOptions</a></strong> <br>Options controlling zero-I/O static validation of a JSON pipeline.</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineValidationResult.html">Neuralyzer::DataManagerPipeline::PipelineValidationResult</a></strong> <br>Result of static zero-I/O validation of a JSON <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> pipeline.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -448,6 +486,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>enum class</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#enum-jsonpipelinephase">JsonPipelinePhase</a></strong> { None, Parse, Resolve, Normalize, LoadAndTransform, Command, Save}<br>Pipeline phase identifiers used for structured failure reporting.</td>
 </tr>
+<tr class="even">
+<td>using std::function&lt; <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1SubPipelineValidationResult.html">SubPipelineValidationResult</a>( std::string const &amp;pipeline_path, std::optional&lt; <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> &gt; input_type)&gt;</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#using-transformsv2subpipelinevalidator">TransformsV2SubPipelineValidator</a></strong> <br>Callback type for validating a TransformsV2 sub-pipeline JSON file without coupling <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> to TransformsV2.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -462,24 +504,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-phasetostring">phaseToString</a></strong>(<a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#enum-jsonpipelinephase">JsonPipelinePhase</a> phase)<br>Convert a pipeline phase to a stable diagnostic string.</td>
-</tr>
-<tr class="even">
 <td>std::optional&lt; nlohmann::json &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-loadparamsfile">loadParamsFile</a></strong>(std::string const &amp; filepath, std::string * error_message =[nullptr])<br>Load and validate a flat key-to-scalar JSON parameters file (–params-file).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ResolvedPipelineResult.html">ResolvedPipelineResult</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-resolvejsonpipeline">resolveJsonPipeline</a></strong>(nlohmann::json const &amp; config, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ResolvePipelineOptions.html">ResolvePipelineOptions</a> const &amp; options ={})<br>Resolve variables and relative paths across an entire JSON pipeline config.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>nlohmann::json</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-buildresolvedpipelinewithprovenance">buildResolvedPipelineWithProvenance</a></strong>(nlohmann::json const &amp; resolved_config, std::string const &amp; source_template ={})<br>Attach build and execution provenance metadata to a resolved pipeline config.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-writeresolvedpipelinejson">writeResolvedPipelineJson</a></strong>(nlohmann::json const &amp; resolved_config, std::filesystem::path const &amp; output_path, std::string const &amp; source_template ={}, std::string * error_message =[nullptr])<br>Write a resolved pipeline config (with provenance metadata) to disk.</td>
+</tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-phasetostring">phaseToString</a></strong>(<a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#enum-jsonpipelinephase">JsonPipelinePhase</a> phase)<br>Convert a pipeline phase to a stable diagnostic string.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineResult.html">JsonPipelineResult</a></td>
@@ -488,6 +530,39 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineResult.html">JsonPipelineResult</a></td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-runjsonpipelinefile">runJsonPipelineFile</a></strong>(<a href="../../api_generated/Classes/classDataManager.html">DataManager</a> &amp; data_manager, std::string const &amp; json_filepath, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html">JsonPipelineOptions</a> const &amp; options ={})<br>Run a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline from a config file.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-settransformsv2subpipelinevalidator">setTransformsV2SubPipelineValidator</a></strong>(<a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#using-transformsv2subpipelinevalidator">TransformsV2SubPipelineValidator</a> validator)<br>Register a TransformsV2 sub-pipeline validator callback for deep validation.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-routediagnosticstostderr">routeDiagnosticsToStderr</a></strong>()<br>Route diagnostic logging (spdlog) to stderr so stdout remains clean for machine-readable JSON output.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineValidationResult.html">PipelineValidationResult</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-validatejsonpipeline">validateJsonPipeline</a></strong>(nlohmann::json const &amp; config, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ValidatePipelineOptions.html">ValidatePipelineOptions</a> const &amp; options ={})<br>Perform zero-I/O static validation of a parsed <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config.</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1PipelineValidationResult.html">PipelineValidationResult</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#function-validatejsonpipelinefile">validateJsonPipelineFile</a></strong>(std::string const &amp; json_filepath, <a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1ValidatePipelineOptions.html">ValidatePipelineOptions</a> const &amp; options ={})<br>Perform zero-I/O static validation of a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config file.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="attributes" class="level2">
+<h2 class="anchored" data-anchor-id="attributes">Attributes</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>int</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1DataManagerPipeline.html#variable-kcurrentschemaversion">kCurrentSchemaVersion</a></strong> <br>Latest supported JSON pipeline schema version.</td>
 </tr>
 </tbody>
 </table>
@@ -544,22 +619,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <p>Pipeline phase identifiers used for structured failure reporting.</p>
 </section>
+<section id="using-transformsv2subpipelinevalidator" class="level3">
+<h3 class="anchored" data-anchor-id="using-transformsv2subpipelinevalidator">using TransformsV2SubPipelineValidator</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Neuralyzer<span class="op">::</span>DataManagerPipeline<span class="op">::</span>TransformsV2SubPipelineValidator <span class="op">=</span>  <span class="bu">std::</span>function<span class="op">&lt;</span>SubPipelineValidationResult<span class="op">(</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> pipeline_path<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>optional<span class="op">&lt;</span>DM_DataType<span class="op">&gt;</span> <span class="dt">input_type</span><span class="op">)&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Callback type for validating a TransformsV2 sub-pipeline JSON file without coupling <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> to TransformsV2.</p>
+</section>
 </section>
 <section id="functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
-<section id="function-phasetostring" class="level3">
-<h3 class="anchored" data-anchor-id="function-phasetostring">function phaseToString</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string phaseToString<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    JsonPipelinePhase phase</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Convert a pipeline phase to a stable diagnostic string.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>phase</strong> Phase enum value to stringify.</li>
-</ul>
-<p><strong>Return</strong>: String representation suitable for logs and error messages.</p>
-<p><strong>Postcondition</strong>: Return value is never empty.</p>
-</section>
 <section id="function-loadparamsfile" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadparamsfile">function loadParamsFile</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> nlohmann<span class="op">::</span>json <span class="op">&gt;</span> loadParamsFile<span class="op">(</span></span>
@@ -631,14 +700,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: True if the file was written successfully, false otherwise.</p>
 <p><strong>Precondition</strong>: output_path must not be empty.</p>
 </section>
+<section id="function-phasetostring" class="level3">
+<h3 class="anchored" data-anchor-id="function-phasetostring">function phaseToString</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string phaseToString<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    JsonPipelinePhase phase</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Convert a pipeline phase to a stable diagnostic string.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>phase</strong> Phase enum value to stringify.</li>
+</ul>
+<p><strong>Return</strong>: String representation suitable for logs and error messages.</p>
+<p><strong>Postcondition</strong>: Return value is never empty.</p>
+</section>
 <section id="function-runjsonpipeline" class="level3">
 <h3 class="anchored" data-anchor-id="function-runjsonpipeline">function runJsonPipeline</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipeline<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> base_path<span class="op">,</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipeline<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> base_path<span class="op">,</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline from an already parsed config.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -654,11 +736,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-runjsonpipelinefile" class="level3">
 <h3 class="anchored" data-anchor-id="function-runjsonpipelinefile">function runJsonPipelineFile</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipelineFile<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>JsonPipelineResult runJsonPipelineFile<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">&amp;</span> data_manager<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    JsonPipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline from a config file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -674,8 +756,61 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>json_filepath must name a readable JSON file.</li>
 </ul>
 <p><strong>Postcondition</strong>: On success, all enabled phases have completed.</p>
+</section>
+<section id="function-settransformsv2subpipelinevalidator" class="level3">
+<h3 class="anchored" data-anchor-id="function-settransformsv2subpipelinevalidator">function setTransformsV2SubPipelineValidator</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> setTransformsV2SubPipelineValidator<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    TransformsV2SubPipelineValidator validator</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Register a TransformsV2 sub-pipeline validator callback for deep validation.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>validator</strong> Callback invoked for RunTransformsV2Pipeline / RunTransformsV2PipelineAtTime commands, or empty function to clear.</li>
+</ul>
+</section>
+<section id="function-routediagnosticstostderr" class="level3">
+<h3 class="anchored" data-anchor-id="function-routediagnosticstostderr">function routeDiagnosticsToStderr</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> routeDiagnosticsToStderr<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Route diagnostic logging (spdlog) to stderr so stdout remains clean for machine-readable JSON output.</p>
+</section>
+<section id="function-validatejsonpipeline" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatejsonpipeline">function validateJsonPipeline</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipeline<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Perform zero-I/O static validation of a parsed <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>config</strong> Parsed JSON config in legacy array form or object-root form.</li>
+<li><strong>options</strong> Validation options.</li>
+</ul>
+<p><strong>Return</strong>: Structured validation result with errors, warnings, and missing variables.</p>
+<p>Checks schema_version strictness (v2 rejects unknown top-level and saves[] keys), variable resolution, clocks[], loops/data[] formats and loader configs, V1 transformations, commands[] (including deep TransformsV2 sub-pipeline validation when registered), and saves[].</p>
+</section>
+<section id="function-validatejsonpipelinefile" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatejsonpipelinefile">function validateJsonPipelineFile</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>PipelineValidationResult validateJsonPipelineFile<span class="op">(</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> json_filepath<span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    ValidatePipelineOptions <span class="at">const</span> <span class="op">&amp;</span> options <span class="op">={}</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Perform zero-I/O static validation of a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> JSON pipeline config file.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>json_filepath</strong> Path to a readable JSON configuration file.</li>
+<li><strong>options</strong> Validation options (m_base_path defaults to parent directory of <code>json_filepath</code> if empty).</li>
+</ul>
+<p><strong>Return</strong>: Structured validation result with errors, warnings, and missing variables.</p>
+</section>
+</section>
+<section id="attributes-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="attributes-documentation">Attributes Documentation</h2>
+<section id="variable-kcurrentschemaversion" class="level3">
+<h3 class="anchored" data-anchor-id="variable-kcurrentschemaversion">variable kCurrentSchemaVersion</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> kCurrentSchemaVersion <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Latest supported JSON pipeline schema version.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:52 +0000</p>
 
 
 </section>

@@ -367,6 +367,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getformatid" id="toc-function-getformatid" class="nav-link" data-scroll-target="#function-getformatid">function getFormatId</a></li>
   <li><a href="#function-supportsdatatype" id="toc-function-supportsdatatype" class="nav-link" data-scroll-target="#function-supportsdatatype">function supportsDataType</a></li>
   <li><a href="#function-loaddata" id="toc-function-loaddata" class="nav-link" data-scroll-target="#function-loaddata">function loadData</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -421,6 +422,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>virtual <a href="../../api_generated/Classes/structLoadResult.html">LoadResult</a></td>
 <td><strong><a href="../../api_generated/Classes/classHDF5Loader.html#function-loaddata">loadData</a></strong>(std::string const &amp; file_path, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> data_type, nlohmann::json const &amp; config) const override<br>Load data from HDF5 file.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classHDF5Loader.html#function-validateloadconfig">validateLoadConfig</a></strong>(<a href="../../api_generated/Classes/classIFormatLoader.html">IFormatLoader</a> const &amp; loader, std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> data_type, nlohmann::json const &amp; config)<br>Dry-run validate an HDF5 load configuration without opening any file.</td>
 </tr>
 </tbody>
 </table>
@@ -482,8 +487,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load data from HDF5 file.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classDataLoader.html#function-loaddata">DataLoader::loadData</a></p>
+</section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    IFormatLoader <span class="at">const</span> <span class="op">&amp;</span> loader<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    DM_DataType <span class="dt">data_type</span><span class="op">,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate an HDF5 load configuration without opening any file.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:51 +0000</p>
 
 
 </section>

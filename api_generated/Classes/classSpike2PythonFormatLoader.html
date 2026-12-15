@@ -365,13 +365,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
   <li><a href="#function-spike2pythonformatloader" id="toc-function-spike2pythonformatloader" class="nav-link" data-scroll-target="#function-spike2pythonformatloader">function Spike2PythonFormatLoader</a></li>
-  <li><a href="#function-spike2pythonformatloader-1" id="toc-function-spike2pythonformatloader-1" class="nav-link" data-scroll-target="#function-spike2pythonformatloader-1">function ~Spike2PythonFormatLoader</a></li>
+  <li><a href="#function-spike2pythonformatloader-1" id="toc-function-spike2pythonformatloader-1" class="nav-link" data-scroll-target="#function-spike2pythonformatloader-1">function Spike2PythonFormatLoader</a></li>
+  <li><a href="#function-spike2pythonformatloader-2" id="toc-function-spike2pythonformatloader-2" class="nav-link" data-scroll-target="#function-spike2pythonformatloader-2">function ~Spike2PythonFormatLoader</a></li>
   <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
   <li><a href="#function-supportsbatchloading" id="toc-function-supportsbatchloading" class="nav-link" data-scroll-target="#function-supportsbatchloading">function supportsBatchLoading</a></li>
   <li><a href="#function-loadbatch" id="toc-function-loadbatch" class="nav-link" data-scroll-target="#function-loadbatch">function loadBatch</a></li>
   <li><a href="#function-supportsformat" id="toc-function-supportsformat" class="nav-link" data-scroll-target="#function-supportsformat">function supportsFormat</a></li>
   <li><a href="#function-getloadername" id="toc-function-getloadername" class="nav-link" data-scroll-target="#function-getloadername">function getLoaderName</a></li>
   <li><a href="#function-getloaderinfo" id="toc-function-getloaderinfo" class="nav-link" data-scroll-target="#function-getloaderinfo">function getLoaderInfo</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -417,35 +419,43 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-spike2pythonformatloader">Spike2PythonFormatLoader</a></strong>(<a href="../../api_generated/Classes/classPythonEngine.html">PythonEngine</a> &amp; engine)</td>
+<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-spike2pythonformatloader">Spike2PythonFormatLoader</a></strong>() =default</td>
 </tr>
 <tr class="even">
 <td></td>
-<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-~spike2pythonformatloader">~Spike2PythonFormatLoader</a></strong>() override =default</td>
+<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-spike2pythonformatloader">Spike2PythonFormatLoader</a></strong>(<a href="../../api_generated/Classes/classPythonEngine.html">PythonEngine</a> &amp; engine)</td>
 </tr>
 <tr class="odd">
+<td></td>
+<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-~spike2pythonformatloader">~Spike2PythonFormatLoader</a></strong>() override =default</td>
+</tr>
+<tr class="even">
 <td>virtual <a href="../../api_generated/Classes/structLoadResult.html">LoadResult</a></td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Load a single data object from file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>virtual bool</td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-supportsbatchloading">supportsBatchLoading</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType) const override<br>Check if this loader supports batch loading for the given format/type.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>virtual <a href="../../api_generated/Classes/structBatchLoadResult.html">BatchLoadResult</a></td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-loadbatch">loadBatch</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Load multiple data objects from a single file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>virtual bool</td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-supportsformat">supportsFormat</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType) const override<br>Check if this loader supports the given format and data type.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>virtual std::string</td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-getloadername">getLoaderName</a></strong>() const override<br>Get the name of this loader (for logging/debugging).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-getloaderinfo">getLoaderInfo</a></strong>() const override<br>Return metadata for all load operations this loader supports.</td>
+</tr>
+<tr class="even">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-validateloadconfig">validateLoadConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Validate a load JSON configuration without opening any files.</td>
 </tr>
 </tbody>
 </table>
@@ -473,6 +483,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structSaverInfo.html">SaverInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-getsaverinfo">getSaverInfo</a></strong>() const<br>Return metadata for all save operations this loader supports.</td>
 </tr>
+<tr class="even">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-validatesaveconfig">validateSaveConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Validate a save JSON configuration without opening or creating any files.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -486,21 +500,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
 <section id="function-spike2pythonformatloader" class="level3">
 <h3 class="anchored" data-anchor-id="function-spike2pythonformatloader">function Spike2PythonFormatLoader</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> Spike2PythonFormatLoader<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    PythonEngine <span class="op">&amp;</span> engine</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>Spike2PythonFormatLoader<span class="op">()</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-spike2pythonformatloader-1" class="level3">
-<h3 class="anchored" data-anchor-id="function-spike2pythonformatloader-1">function ~Spike2PythonFormatLoader</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>Spike2PythonFormatLoader<span class="op">()</span> <span class="kw">override</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<h3 class="anchored" data-anchor-id="function-spike2pythonformatloader-1">function Spike2PythonFormatLoader</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> Spike2PythonFormatLoader<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    PythonEngine <span class="op">&amp;</span> engine</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-spike2pythonformatloader-2" class="level3">
+<h3 class="anchored" data-anchor-id="function-spike2pythonformatloader-2">function ~Spike2PythonFormatLoader</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>Spike2PythonFormatLoader<span class="op">()</span> <span class="kw">override</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-load" class="level3">
 <h3 class="anchored" data-anchor-id="function-load">function load</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> LoadResult load<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> LoadResult load<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load a single data object from file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -514,10 +532,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-supportsbatchloading" class="level3">
 <h3 class="anchored" data-anchor-id="function-supportsbatchloading">function supportsBatchLoading</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsBatchLoading<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsBatchLoading<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this loader supports batch loading for the given format/type.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -530,11 +548,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-loadbatch" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadbatch">function loadBatch</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> BatchLoadResult loadBatch<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> BatchLoadResult loadBatch<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load multiple data objects from a single file.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -549,10 +567,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-supportsformat" class="level3">
 <h3 class="anchored" data-anchor-id="function-supportsformat">function supportsFormat</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsFormat<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="dt">bool</span> supportsFormat<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Check if this loader supports the given format and data type.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -564,19 +582,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-getloadername" class="level3">
 <h3 class="anchored" data-anchor-id="function-getloadername">function getLoaderName</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getLoaderName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>string getLoaderName<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the name of this loader (for logging/debugging).</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloadername">IFormatLoader::getLoaderName</a></p>
 </section>
 <section id="function-getloaderinfo" class="level3">
 <h3 class="anchored" data-anchor-id="function-getloaderinfo">function getLoaderInfo</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> LoaderInfo <span class="op">&gt;</span> getLoaderInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> LoaderInfo <span class="op">&gt;</span> getLoaderInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return metadata for all load operations this loader supports.</p>
 <p><strong>Return</strong>: Vector of <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> (one per supported format/dataType load combination). Empty by default.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloaderinfo">IFormatLoader::getLoaderInfo</a></p>
 <p>Subclasses should override this to advertise their loading capabilities with typed parameter schemas, enabling automatic UI generation via <a href="../../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a>.</p>
+</section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate a load JSON configuration without opening any files.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>format</strong> Format string (e.g., “csv”, “binary”, “hdf5”)</li>
+<li><strong>dataType</strong> Type of data being loaded</li>
+<li><strong>config</strong> JSON configuration object</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if valid, or a descriptive error message on failure</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-validateloadconfig">IFormatLoader::validateLoadConfig</a></p>
+<p>Checks that this loader supports <code>format</code> and <code>dataType</code>, parses the format-specific configuration struct, and runs field/cross-field validation.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:39 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:50 +0000</p>
 
 
 </section>

@@ -442,7 +442,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>Pipeline library</td>
 <td><code>src/DataManager/JsonPipeline/</code></td>
-<td>Qt-free <code>resolveJsonPipeline()</code>, provenance emission, <code>runJsonPipeline()</code>, <code>runJsonPipelineFile()</code></td>
+<td>Split into <code>JsonPipelineResolver.cpp</code> (vars/paths/provenance), <code>JsonPipelineValidator.cpp</code> (<code>reflect-cpp</code> schema v2 &amp; zero-I/O validation), <code>JsonPipelineRunner.cpp</code> (execution facade), and <code>JsonPipelineInternal.hpp</code> (shared <code>walkCommandArray()</code> &amp; path helpers)</td>
 </tr>
 <tr class="odd">
 <td>Build version info</td>
@@ -540,7 +540,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="object-root-recommended" class="level3">
 <h3 class="anchored" data-anchor-id="object-root-recommended">Object root (recommended)</h3>
-<p>An object with optional <code>variables</code>, <code>loops</code>, <code>python</code>, <code>clocks</code>, <code>data</code>, <code>transformations</code>, <code>commands</code>, <code>saves</code>, and <code>provenance</code>:</p>
+<p>An object with optional <code>schema_version</code>, <code>variables</code>, <code>loops</code>, <code>python</code>, <code>clocks</code>, <code>data</code>, <code>transformations</code>, <code>commands</code>, <code>saves</code>, <code>provenance</code>, and <code>metadata</code>:</p>
+<ul>
+<li><strong><code>schema_version</code> absent or <code>1</code> (legacy lenient mode)</strong>: Full backward compatibility with existing configs.</li>
+<li><strong><code>schema_version: 2</code> (strict mode, <code>kCurrentSchemaVersion = 2</code>)</strong>: Rejects unknown top-level keys, unknown <code>saves[]</code> keys (allowed: <code>data_key</code>, <code>format</code>, <code>path</code>, <code>format_options</code>, <code>backup_existing</code>, <code>backup_suffix</code>), unproduced <code>saves[].data_key</code> (unless a dynamic producer such as <code>ForEachKey</code> or a multi-output batch loader is present), and unsupported <code>schema_version &gt; 2</code> during both <code>--validate</code> and execution.</li>
+</ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"variables"</span><span class="fu">:</span> <span class="fu">{</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"session"</span><span class="fu">:</span> <span class="st">"/data/session_001"</span><span class="fu">,</span></span>
@@ -634,8 +638,32 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>None</code>, <code>Parse</code>, <code>Resolve</code>, <code>Normalize</code>, <code>LoadAndTransform</code>, <code>Command</code>, <code>Save</code></td>
 </tr>
 <tr class="even">
+<td><code>kCurrentSchemaVersion</code></td>
+<td>Latest supported pipeline schema version (<code>2</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>ValidatePipelineOptions</code></td>
+<td>Variable overrides, <code>base_path</code>, <code>output_dir</code>, env fallback, and <code>m_allow_unbound_vars</code> toggle</td>
+</tr>
+<tr class="even">
+<td><code>PipelineValidationResult</code></td>
+<td><code>m_valid</code>, <code>m_schema_version</code>, <code>m_errors</code>, <code>m_warnings</code>, <code>m_missing_vars</code></td>
+</tr>
+<tr class="odd">
+<td><code>SubPipelineValidationResult</code> / <code>setTransformsV2SubPipelineValidator()</code></td>
+<td>Decoupled callback hook registered by <code>TransformsV2::register_transformsv2_commands()</code> to validate <code>RunTransformsV2Pipeline</code> sub-pipelines via <code>PipelineLoader</code> + <code>TypeChainResolver</code> without introducing a <code>DataManager</code> → <code>TransformsV2</code> cycle</td>
+</tr>
+<tr class="even">
+<td><code>routeDiagnosticsToStderr()</code></td>
+<td>Routes <code>spdlog</code> default logger output to <code>stderr</code> so <code>stdout</code> remains strictly valid JSON in <code>--json</code> modes</td>
+</tr>
+<tr class="odd">
 <td><code>resolveJsonPipeline()</code></td>
 <td>Pure in-memory variable &amp; relative path resolution</td>
+</tr>
+<tr class="even">
+<td><code>validateJsonPipeline()</code> / <code>validateJsonPipelineFile()</code></td>
+<td>Zero-I/O static validation of schema strictness, <code>data[]</code>, <code>clocks[]</code>, <code>loops</code>, V1 <code>transformations</code>, <code>commands[]</code> (+ V2 sub-pipelines), and <code>saves[]</code></td>
 </tr>
 <tr class="odd">
 <td><code>loadParamsFile()</code></td>
@@ -686,54 +714,58 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Print Neuralyzer version and git SHA and exit <code>0</code></td>
 </tr>
 <tr class="odd">
-<td><code>--json</code></td>
-<td>Emit machine-readable JSON output (e.g.&nbsp;with <code>--version</code>)</td>
+<td><code>--validate</code></td>
+<td>Perform zero-I/O static validation (skipping <code>PythonEngine</code> init) and exit <code>0</code> if valid or <code>1</code> if invalid</td>
 </tr>
 <tr class="even">
+<td><code>--json</code></td>
+<td>Emit machine-readable JSON output to <code>stdout</code> (with <code>--version</code> or <code>--validate</code>; diagnostics routed to <code>stderr</code>)</td>
+</tr>
+<tr class="odd">
 <td><code>--pipeline &lt;path&gt;</code></td>
 <td>Pipeline JSON path (alternative to positional path; mutually exclusive)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--var &lt;key=value&gt;</code></td>
 <td>Override a pipeline variable (repeatable; splits on first <code>=</code>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--set &lt;key=value&gt;</code></td>
 <td>Alias for <code>--var &lt;key=value&gt;</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--params-file &lt;path.json&gt;</code></td>
 <td>Load flat key-to-scalar JSON variable overrides</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--output-dir &lt;dir&gt;</code></td>
 <td>Create directory if needed, bind <code>${output_dir}</code>, and resolve relative <code>saves[].path</code> against it</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--emit-resolved-json [path]</code></td>
 <td>Write resolved JSON with provenance (defaults to <code>&lt;output-dir&gt;/resolved_pipeline.json</code>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--allow-unbound-vars</code></td>
 <td>Do not fail in the resolve phase when non-scoped <code>${var}</code> placeholders remain unresolved</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--no-load-transform</code></td>
 <td>Skip load/transform phase</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--no-commands</code></td>
 <td>Skip <code>commands[]</code> phase</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--continue-on-command-error</code></td>
 <td>Continue after failed commands</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--no-saves</code></td>
 <td>Skip <code>saves[]</code> phase</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--continue-on-save-error</code></td>
 <td>Continue after failed saves</td>
 </tr>
@@ -772,7 +804,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="lazy-pythonengine-initialization">Lazy <code>PythonEngine</code> Initialization</h2>
 <p><code>main.cpp</code> wraps embedded CPython in <code>LazyPythonRuntime</code> rather than constructing <code>PythonEngine</code> unconditionally:</p>
 <ul>
-<li><code>--help</code>, <code>--version</code>, and pipelines without a top-level <code>"python"</code> block or <code>"spike2"</code> loader skip CPython initialization entirely.</li>
+<li><code>--help</code>, <code>--version</code>, <code>--validate</code>, and pipelines without a top-level <code>"python"</code> block or <code>"spike2"</code> loader skip CPython initialization entirely (in <code>--validate</code> mode, a validation-only <code>Spike2PythonFormatLoader</code> is registered without constructing <code>PythonEngine</code>).</li>
 <li>Pipelines with a top-level <code>"python"</code> block lazily construct <code>PythonEngine</code> inside the registered <code>setJsonPythonEnvironmentConfigurator</code> callback.</li>
 <li>When <code>ENABLE_SPIKE2_SONPY</code> is enabled and the pipeline references <code>"spike2"</code>, <code>Spike2PythonFormatLoader</code> is registered on demand.</li>
 </ul>

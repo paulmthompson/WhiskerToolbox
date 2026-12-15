@@ -372,6 +372,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getloadername" id="toc-function-getloadername" class="nav-link" data-scroll-target="#function-getloadername">function getLoaderName</a></li>
   <li><a href="#function-getsaverinfo" id="toc-function-getsaverinfo" class="nav-link" data-scroll-target="#function-getsaverinfo">function getSaverInfo</a></li>
   <li><a href="#function-getloaderinfo" id="toc-function-getloaderinfo" class="nav-link" data-scroll-target="#function-getloaderinfo">function getLoaderInfo</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
+  <li><a href="#function-validatesaveconfig" id="toc-function-validatesaveconfig" class="nav-link" data-scroll-target="#function-validatesaveconfig">function validateSaveConfig</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -450,6 +452,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-getloaderinfo">getLoaderInfo</a></strong>() const<br>Return metadata for all load operations this loader supports.</td>
+</tr>
+<tr class="even">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-validateloadconfig">validateLoadConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Validate a load JSON configuration without opening any files.</td>
+</tr>
+<tr class="odd">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classIFormatLoader.html#function-validatesaveconfig">validateSaveConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Validate a save JSON configuration without opening or creating any files.</td>
 </tr>
 </tbody>
 </table>
@@ -575,8 +585,44 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Return</strong>: Vector of <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> (one per supported format/dataType load combination). Empty by default.</p>
 <p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classBinaryFormatLoader.html#function-getloaderinfo">BinaryFormatLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classBinaryLengthTimeFrameLoader.html#function-getloaderinfo">BinaryLengthTimeFrameLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-getloaderinfo">CapnProtoFormatLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classCSVLoader.html#function-getloaderinfo">CSVLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classFilenameTimeFrameLoader.html#function-getloaderinfo">FilenameTimeFrameLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classHDF5FormatLoader.html#function-getloaderinfo">HDF5FormatLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-getloaderinfo">NumpyFormatLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classOpenCVFormatLoader.html#function-getloaderinfo">OpenCVFormatLoader::getLoaderInfo</a>, <a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-getloaderinfo">Spike2PythonFormatLoader::getLoaderInfo</a></p>
 <p>Subclasses should override this to advertise their loading capabilities with typed parameter schemas, enabling automatic UI generation via <a href="../../api_generated/Classes/classAutoParamWidget.html">AutoParamWidget</a>.</p>
+</section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate a load JSON configuration without opening any files.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>format</strong> Format string (e.g., “csv”, “binary”, “hdf5”)</li>
+<li><strong>dataType</strong> Type of data being loaded</li>
+<li><strong>config</strong> JSON configuration object</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if valid, or a descriptive error message on failure</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classBinaryFormatLoader.html#function-validateloadconfig">BinaryFormatLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classBinaryLengthTimeFrameLoader.html#function-validateloadconfig">BinaryLengthTimeFrameLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-validateloadconfig">CapnProtoFormatLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classCSVLoader.html#function-validateloadconfig">CSVLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classFilenameTimeFrameLoader.html#function-validateloadconfig">FilenameTimeFrameLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classHDF5FormatLoader.html#function-validateloadconfig">HDF5FormatLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-validateloadconfig">NumpyFormatLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classOpenCVFormatLoader.html#function-validateloadconfig">OpenCVFormatLoader::validateLoadConfig</a>, <a href="../../api_generated/Classes/classSpike2PythonFormatLoader.html#function-validateloadconfig">Spike2PythonFormatLoader::validateLoadConfig</a></p>
+<p>Checks that this loader supports <code>format</code> and <code>dataType</code>, parses the format-specific configuration struct, and runs field/cross-field validation.</p>
+</section>
+<section id="function-validatesaveconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatesaveconfig">function validateSaveConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateSaveConfig<span class="op">(</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Validate a save JSON configuration without opening or creating any files.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>format</strong> Format string (e.g., “csv”, “capnp”, “numpy”, “image”)</li>
+<li><strong>dataType</strong> Type of data being saved</li>
+<li><strong>config</strong> JSON configuration object</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if valid, or a descriptive error message on failure</p>
+<p><strong>Reimplemented by</strong>: <a href="../../api_generated/Classes/classCapnProtoFormatLoader.html#function-validatesaveconfig">CapnProtoFormatLoader::validateSaveConfig</a>, <a href="../../api_generated/Classes/classCSVLoader.html#function-validatesaveconfig">CSVLoader::validateSaveConfig</a>, <a href="../../api_generated/Classes/classNumpyFormatLoader.html#function-validatesaveconfig">NumpyFormatLoader::validateSaveConfig</a>, <a href="../../api_generated/Classes/classOpenCVFormatLoader.html#function-validatesaveconfig">OpenCVFormatLoader::validateSaveConfig</a></p>
+<p>Checks that this loader supports saving <code>format</code> and <code>dataType</code>, parses the format-specific saver struct, and runs field/cross-field validation.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:51 +0000</p>
 
 
 </section>

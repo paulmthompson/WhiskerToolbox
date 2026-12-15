@@ -427,7 +427,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>nlohmann::json</td>
-<td><strong><a href="../../api_generated/Files/JsonDataLoadExpansion_8hpp.html#function-expanddataarrayloops">expandDataArrayLoops</a></strong>(nlohmann::json const &amp; data, nlohmann::json const &amp; loops)<br>Expand templated entries in a data-load array using root loop definitions.</td>
+<td><strong><a href="../../api_generated/Files/JsonDataLoadExpansion_8hpp.html#function-expanddataarrayloops">expandDataArrayLoops</a></strong>(nlohmann::json const &amp; data, nlohmann::json const &amp; loops, std::vector&lt; std::string &gt; * errors =[nullptr])<br>Expand templated entries in a data-load array using root loop definitions.</td>
 </tr>
 </tbody>
 </table>
@@ -489,13 +489,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-expanddataarrayloops">function expandDataArrayLoops</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>nlohmann<span class="op">::</span>json expandDataArrayLoops<span class="op">(</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> loops</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> loops<span class="op">,</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="op">*</span> errors <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Expand templated entries in a data-load array using root loop definitions.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>data</strong> The <code>"data"</code> array from a load config.</li>
 <li><strong>loops</strong> The root <code>"loops"</code> object mapping names to loop definitions.</li>
+<li><strong>errors</strong> Optional output vector collecting validation errors instead of logging via spdlog.</li>
 </ul>
 <p><strong>Return</strong>: Expanded data array suitable for <code>${variable}</code> substitution.</p>
 <p>Entries without <code>{...}</code> placeholders are copied once. Entries with placeholders must reference exactly one loop variable name that exists in <code>loops</code>. Objects containing <code>"transformations"</code> are passed through unchanged.</p>
@@ -529,11 +531,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-24"><a href="#cb6-24" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-25"><a href="#cb6-25" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> nlohmann<span class="op">::</span>json expandDataArrayLoops<span class="op">(</span></span>
 <span id="cb6-26"><a href="#cb6-26" aria-hidden="true" tabindex="-1"></a>        nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span></span>
-<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a>        nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> loops<span class="op">);</span></span>
-<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// JSON_DATA_LOAD_EXPANSION_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb6-27"><a href="#cb6-27" aria-hidden="true" tabindex="-1"></a>        nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> loops<span class="op">,</span></span>
+<span id="cb6-28"><a href="#cb6-28" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> <span class="op">*</span> errors <span class="op">=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-29"><a href="#cb6-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-30"><a href="#cb6-30" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// JSON_DATA_LOAD_EXPANSION_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:41 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:54 +0000</p>
 
 
 </section>

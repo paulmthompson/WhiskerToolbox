@@ -379,6 +379,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getsupportedloadformats-1" id="toc-function-getsupportedloadformats-1" class="nav-link" data-scroll-target="#function-getsupportedloadformats-1">function getSupportedLoadFormats</a></li>
   <li><a href="#function-getsupportedsaveformats" id="toc-function-getsupportedsaveformats" class="nav-link" data-scroll-target="#function-getsupportedsaveformats">function getSupportedSaveFormats</a></li>
   <li><a href="#function-getsupportedsaveformats-1" id="toc-function-getsupportedsaveformats-1" class="nav-link" data-scroll-target="#function-getsupportedsaveformats-1">function getSupportedSaveFormats</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
+  <li><a href="#function-validatesaveconfig" id="toc-function-validatesaveconfig" class="nav-link" data-scroll-target="#function-validatesaveconfig">function validateSaveConfig</a></li>
   <li><a href="#function-getinstance" id="toc-function-getinstance" class="nav-link" data-scroll-target="#function-getinstance">function getInstance</a></li>
   </ul></li>
   </ul></li>
@@ -489,6 +491,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structSaverInfo.html">SaverInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classLoaderRegistry.html#function-getsupportedsaveformats">getSupportedSaveFormats</a></strong>(<a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType) const<br>Query registered saver capabilities filtered by data type.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classLoaderRegistry.html#function-validateloadconfig">validateLoadConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Dry-run validate a load configuration against registered loaders (no file I/O).</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classLoaderRegistry.html#function-validatesaveconfig">validateSaveConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const<br>Dry-run validate a save configuration against registered loaders (no file I/O).</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/classLoaderRegistry.html">LoaderRegistry</a> &amp;</td>
@@ -678,12 +688,44 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Filtered vector of <a href="../../api_generated/Classes/structSaverInfo.html">SaverInfo</a></p>
 </section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a load configuration against registered loaders (no file I/O).</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>format</strong> Format string (e.g., “csv”, “binary”, “hdf5”)</li>
+<li><strong>dataType</strong> Type of data being loaded</li>
+<li><strong>config</strong> JSON configuration object</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if any matching loader accepts the config, or a diagnostic error string</p>
+</section>
+<section id="function-validatesaveconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatesaveconfig">function validateSaveConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateSaveConfig<span class="op">(</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a save configuration against registered loaders (no file I/O).</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>format</strong> Format string (e.g., “csv”, “capnp”, “numpy”, “image”)</li>
+<li><strong>dataType</strong> Type of data being saved</li>
+<li><strong>config</strong> JSON configuration object</li>
+</ul>
+<p><strong>Return</strong>: std::nullopt if any matching saver accepts the config, or a diagnostic error string</p>
+</section>
 <section id="function-getinstance" class="level3">
 <h3 class="anchored" data-anchor-id="function-getinstance">function getInstance</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> LoaderRegistry <span class="op">&amp;</span> getInstance<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> LoaderRegistry <span class="op">&amp;</span> getInstance<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get singleton instance.</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:39 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:50 +0000</p>
 
 
 </section>

@@ -373,6 +373,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
   <li><a href="#function-exporttojson" id="toc-function-exporttojson" class="nav-link" data-scroll-target="#function-exporttojson">function exportToJson</a></li>
   <li><a href="#function-savetojsonfile" id="toc-function-savetojsonfile" class="nav-link" data-scroll-target="#function-savetojsonfile">function saveToJsonFile</a></li>
+  <li><a href="#function-validatejson" id="toc-function-validatejson" class="nav-link" data-scroll-target="#function-validatejson">function validateJson</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -429,7 +430,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/structPipelineResult.html">PipelineResult</a></td>
-<td><strong><a href="../../api_generated/Classes/classTransformPipeline.html#function-execute">execute</a></strong>(<a href="../../api_generated/Files/DataManager_2transforms_2TransformPipeline_8hpp.html#using-pipelineprogresscallback">PipelineProgressCallback</a> progress_callback =[nullptr])<br>Execute the loaded pipeline.</td>
+<td><strong><a href="../../api_generated/Classes/classTransformPipeline.html#function-execute">execute</a></strong>(const <a href="../../api_generated/Files/DataManager_2transforms_2TransformPipeline_8hpp.html#using-pipelineprogresscallback">PipelineProgressCallback</a> &amp; progress_callback =[nullptr])<br>Execute the loaded pipeline.</td>
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structStepResult.html">StepResult</a></td>
@@ -458,6 +459,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/classTransformPipeline.html#function-savetojsonfile">saveToJsonFile</a></strong>(std::string const &amp; json_file_path) const<br>Save current pipeline to JSON file.</td>
+</tr>
+<tr class="even">
+<td>std::vector&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classTransformPipeline.html#function-validatejson">validateJson</a></strong>(nlohmann::json const &amp; json_config, <a href="../../api_generated/Classes/classTransformRegistry.html">TransformRegistry</a> const &amp; registry, std::vector&lt; std::string &gt; * out_output_keys =[nullptr], bool allow_unbound_vars =false)<br>Statically validate a V1 pipeline JSON object without requiring a <a href="">DataManager</a> or printing to stderr.</td>
 </tr>
 </tbody>
 </table>
@@ -512,7 +517,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-execute" class="level3">
 <h3 class="anchored" data-anchor-id="function-execute">function execute</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>PipelineResult execute<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    PipelineProgressCallback progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> PipelineProgressCallback <span class="op">&amp;</span> progress_callback <span class="op">=</span><span class="kw">nullptr</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Execute the loaded pipeline.</p>
 <p><strong>Parameters</strong>:</p>
@@ -579,8 +584,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>true if saved successfully</li>
 <li>false if there was an error saving</li>
 </ul>
+</section>
+<section id="function-validatejson" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatejson">function validateJson</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateJson<span class="op">(</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> json_config<span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    TransformRegistry <span class="at">const</span> <span class="op">&amp;</span> registry<span class="op">,</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="op">*</span> out_output_keys <span class="op">=</span><span class="kw">nullptr</span><span class="op">,</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> allow_unbound_vars <span class="op">=</span><span class="kw">false</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Statically validate a V1 pipeline JSON object without requiring a <a href="">DataManager</a> or printing to stderr.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>json_config</strong> Pipeline JSON object containing a <code>"steps"</code> array.</li>
+<li><strong>registry</strong> <a href="../../api_generated/Classes/classTransformRegistry.html">TransformRegistry</a> used to verify transform names.</li>
+<li><strong>out_output_keys</strong> Optional output vector populated with non-empty step <code>output_key</code> values.</li>
+<li><strong>allow_unbound_vars</strong> If true, tolerate <code>${...}</code> placeholders in transform_name or phase fields.</li>
+</ul>
+<p><strong>Return</strong>: List of validation errors (empty if valid).</p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:39 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:50 +0000</p>
 
 
 </section>

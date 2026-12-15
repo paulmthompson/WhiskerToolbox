@@ -374,6 +374,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-getloadername" id="toc-function-getloadername" class="nav-link" data-scroll-target="#function-getloadername">function getLoaderName</a></li>
   <li><a href="#function-getsaverinfo" id="toc-function-getsaverinfo" class="nav-link" data-scroll-target="#function-getsaverinfo">function getSaverInfo</a></li>
   <li><a href="#function-getloaderinfo" id="toc-function-getloaderinfo" class="nav-link" data-scroll-target="#function-getloaderinfo">function getLoaderInfo</a></li>
+  <li><a href="#function-validateloadconfig" id="toc-function-validateloadconfig" class="nav-link" data-scroll-target="#function-validateloadconfig">function validateLoadConfig</a></li>
+  <li><a href="#function-validatesaveconfig" id="toc-function-validatesaveconfig" class="nav-link" data-scroll-target="#function-validatesaveconfig">function validateSaveConfig</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -456,6 +458,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structLoaderInfo.html">LoaderInfo</a> &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classCSVLoader.html#function-getloaderinfo">getLoaderInfo</a></strong>() const override<br>Return metadata for load operations this loader supports.</td>
+</tr>
+<tr class="odd">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classCSVLoader.html#function-validateloadconfig">validateLoadConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Dry-run validate a CSV load config without opening any files.</td>
+</tr>
+<tr class="even">
+<td>virtual std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classCSVLoader.html#function-validatesaveconfig">validateSaveConfig</a></strong>(std::string const &amp; format, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> dataType, nlohmann::json const &amp; config) const override<br>Dry-run validate a CSV save config without opening or creating any files.</td>
 </tr>
 </tbody>
 </table>
@@ -591,8 +601,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> LoaderInfo <span class="op">&gt;</span> getLoaderInfo<span class="op">()</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return metadata for load operations this loader supports.</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-getloaderinfo">IFormatLoader::getLoaderInfo</a></p>
+</section>
+<section id="function-validateloadconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validateloadconfig">function validateLoadConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateLoadConfig<span class="op">(</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a CSV load config without opening any files.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-validateloadconfig">IFormatLoader::validateLoadConfig</a></p>
+</section>
+<section id="function-validatesaveconfig" class="level3">
+<h3 class="anchored" data-anchor-id="function-validatesaveconfig">function validateSaveConfig</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> validateSaveConfig<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType dataType<span class="op">,</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    nlohmann<span class="op">::</span>json <span class="at">const</span> <span class="op">&amp;</span> config</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Dry-run validate a CSV save config without opening or creating any files.</p>
+<p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classIFormatLoader.html#function-validatesaveconfig">IFormatLoader::validateSaveConfig</a></p>
 <hr>
-<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
+<p>Updated on 2026-12-15 at 18:34:51 +0000</p>
 
 
 </section>
