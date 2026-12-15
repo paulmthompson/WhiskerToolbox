@@ -1018,3 +1018,311 @@ TEST_CASE("JsonPipelineRunner forwards top-level clocks and python blocks throug
     CHECK(observed_python_config == nlohmann::json{{"venv", "test_venv"}});
     CHECK(dm.getTimeKey("pts") == TimeKey("cam_clock"));
 }
+
+TEST_CASE("validateJsonPipeline enforces schema_version 1 vs 2 strictness",
+          "[DataManager][JsonPipelineRunner][validate]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    SECTION("Absent schema_version and schema_version 1 remain lenient for legacy configs") {
+        nlohmann::json const legacy_v1 = {
+                {"custom_legacy_note", "allowed in v1"},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "points"},
+                                         {"name", "pts"},
+                                         {"filepath", "does_not_exist_on_disk.csv"},
+                                         {"format", "csv"}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "pts"},
+                                         {"format", "csv"},
+                                         {"path", "out.csv"},
+                                         {"upsample", true}}})}};
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        auto const res = validateJsonPipeline(legacy_v1, opts);
+        CHECK(res.m_valid);
+        CHECK(res.m_schema_version == 1);
+        CHECK(res.m_errors.empty());
+    }
+
+    SECTION("schema_version 2 rejects unknown top-level keys and stray saves[] keys") {
+        nlohmann::json const strict_bad = {
+                {"schema_version", 2},
+                {"unknown_root_field", 42},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "points"},
+                                         {"name", "pts"},
+                                         {"filepath", "nonexistent.csv"},
+                                         {"format", "csv"}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "pts"},
+                                         {"format", "csv"},
+                                         {"path", "out.csv"},
+                                         {"upsample", true}}})}};
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        auto const res = validateJsonPipeline(strict_bad, opts);
+        CHECK_FALSE(res.m_valid);
+        CHECK(res.m_schema_version == 2);
+
+        bool found_root_err = false;
+        bool found_save_err = false;
+        for (auto const & err: res.m_errors) {
+            if (err.find("unknown_root_field") != std::string::npos) {
+                found_root_err = true;
+            }
+            if (err.find("upsample") != std::string::npos) {
+                found_save_err = true;
+            }
+        }
+        CHECK(found_root_err);
+        CHECK(found_save_err);
+
+        // Runtime execution also rejects strict schema_version 2 violations in Normalize phase
+        DataManager dm;
+        JsonPipelineOptions run_opts;
+        run_opts.m_allow_env_fallback = false;
+        auto const run_res = runJsonPipeline(dm, strict_bad, "", run_opts);
+        CHECK_FALSE(run_res.m_success);
+        CHECK(run_res.m_failed_phase == JsonPipelinePhase::Normalize);
+    }
+
+    SECTION("schema_version 2 accepts valid allowed keys and rejects unsupported version > 2") {
+        nlohmann::json const strict_good = {
+                {"schema_version", kCurrentSchemaVersion},
+                {"metadata", {{"author", "test"}}},
+                {"variables", {{"out_name", "pts_out.csv"}}},
+                {"clocks", nlohmann::json::array({"cam"})},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "time"},
+                                         {"name", "cam"},
+                                         {"filepath", "nonexistent_time.csv"},
+                                         {"format", "csv_binary_state"}},
+                                        {{"data_type", "points"},
+                                         {"name", "pts"},
+                                         {"filepath", "nonexistent_pts.csv"},
+                                         {"format", "csv"},
+                                         {"clock", "cam"}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "pts"},
+                                         {"format", "csv"},
+                                         {"path", "${out_name}"},
+                                         {"format_options", {{"precision", 3}}},
+                                         {"backup_existing", false}}})}};
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        auto const ok_res = validateJsonPipeline(strict_good, opts);
+        CHECK(ok_res.m_valid);
+        CHECK(ok_res.m_schema_version == 2);
+        CHECK(ok_res.m_errors.empty());
+        CHECK(ok_res.m_warnings.empty());
+
+        nlohmann::json future_ver = strict_good;
+        future_ver["schema_version"] = kCurrentSchemaVersion + 1;
+        auto const future_res = validateJsonPipeline(future_ver, opts);
+        CHECK_FALSE(future_res.m_valid);
+        REQUIRE_FALSE(future_res.m_errors.empty());
+        CHECK(future_res.m_errors.front().find("Unsupported schema_version") != std::string::npos);
+    }
+}
+
+TEST_CASE("validateJsonPipeline catches errors across data, transformations, commands, and saves without file I/O",
+          "[DataManager][JsonPipelineRunner][validate]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    ValidatePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+
+    SECTION("Catches bad data format, bad loader options, and undeclared clock") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "points"},
+                                         {"name", "bad_fmt_pts"},
+                                         {"filepath", "missing.xyz"},
+                                         {"format", "nonexistent_format"}},
+                                        {{"data_type", "points"},
+                                         {"name", "bad_opt_pts"},
+                                         {"filepath", "missing.csv"},
+                                         {"format", "csv"},
+                                         {"frame_column", -5},
+                                         {"clock", "undeclared_clock"}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK_FALSE(res.m_valid);
+        bool saw_format_err = false;
+        bool saw_clock_err = false;
+        bool saw_loader_opt_err = false;
+        for (auto const & err: res.m_errors) {
+            if (err.find("nonexistent_format") != std::string::npos) {
+                saw_format_err = true;
+            }
+            if (err.find("undeclared_clock") != std::string::npos) {
+                saw_clock_err = true;
+            }
+            if (err.find("bad_opt_pts") != std::string::npos && err.find("clock") == std::string::npos) {
+                saw_loader_opt_err = true;
+            }
+        }
+        CHECK(saw_format_err);
+        CHECK(saw_clock_err);
+        CHECK(saw_loader_opt_err);
+    }
+
+    SECTION("Catches broken V1 transform name, duplicate step_id, and empty input_key") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"transformations",
+                 {{"steps",
+                   nlohmann::json::array({{{"step_id", "s1"},
+                                           {"transform_name", "DefinitelyNotARealTransform"},
+                                           {"input_key", "whisker_0"},
+                                           {"output_key", "out1"}},
+                                          {{"step_id", "s1"},
+                                           {"transform_name", "Calculate Line Angle"},
+                                           {"input_key", ""},
+                                           {"phase", -1}}})}}}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK_FALSE(res.m_valid);
+        bool saw_unknown_tx = false;
+        bool saw_dup_id = false;
+        bool saw_empty_input = false;
+        bool saw_neg_phase = false;
+        for (auto const & err: res.m_errors) {
+            if (err.find("DefinitelyNotARealTransform") != std::string::npos) {
+                saw_unknown_tx = true;
+            }
+            if (err.find("Duplicate step ID") != std::string::npos) {
+                saw_dup_id = true;
+            }
+            if (err.find("Input key cannot be empty") != std::string::npos) {
+                saw_empty_input = true;
+            }
+            if (err.find("Phase number cannot be negative") != std::string::npos) {
+                saw_neg_phase = true;
+            }
+        }
+        CHECK(saw_unknown_tx);
+        CHECK(saw_dup_id);
+        CHECK(saw_empty_input);
+        CHECK(saw_neg_phase);
+    }
+
+    SECTION("Catches unknown command name, invalid command parameter, bad save format, and unproduced save key") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "NoSuchCommand"},
+                                         {"parameters", nlohmann::json::object()}},
+                                        {{"command_name", "AddInterval"},
+                                         {"parameters",
+                                          {{"interval_key", "iv"},
+                                           {"start_frame", "not_an_int"},
+                                           {"end_frame", 10}}}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "never_produced_key"},
+                                         {"format", "invalid_save_fmt"},
+                                         {"path", "out.bin"}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK_FALSE(res.m_valid);
+        bool saw_cmd_err = false;
+        bool saw_param_err = false;
+        bool saw_unproduced_err = false;
+        bool saw_save_fmt_err = false;
+        for (auto const & err: res.m_errors) {
+            if (err.find("NoSuchCommand") != std::string::npos) {
+                saw_cmd_err = true;
+            }
+            if (err.find("start_frame") != std::string::npos) {
+                saw_param_err = true;
+            }
+            if (err.find("never_produced_key") != std::string::npos &&
+                err.find("not produced") != std::string::npos) {
+                saw_unproduced_err = true;
+            }
+            if (err.find("invalid_save_fmt") != std::string::npos) {
+                saw_save_fmt_err = true;
+            }
+        }
+        CHECK(saw_cmd_err);
+        CHECK(saw_param_err);
+        CHECK(saw_unproduced_err);
+        CHECK(saw_save_fmt_err);
+    }
+
+    SECTION("ForEachKey dynamic producer avoids false-positive unproduced save key error") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "ForEachKey"},
+                                         {"parameters",
+                                          {{"items", nlohmann::json::array({"a", "b"})},
+                                           {"variable", "k"},
+                                           {"commands",
+                                            nlohmann::json::array({{{"command_name", "AddInterval"},
+                                                                    {"parameters",
+                                                                     {{"interval_key", "iv_${k}"},
+                                                                      {"start_frame", 0},
+                                                                      {"end_frame", 5}}}}})}}}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "iv_a"},
+                                         {"format", "csv"},
+                                         {"path", "iv_a.csv"}}})}};
+
+        auto const res = validateJsonPipeline(cfg, opts);
+        CHECK(res.m_valid);
+        CHECK(res.m_errors.empty());
+    }
+}
+
+TEST_CASE("validateJsonPipeline handles unbound variables strictly by default and permits template linting with m_allow_unbound_vars",
+          "[DataManager][JsonPipelineRunner][validate]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const templated = {
+            {"schema_version", 2},
+            {"data",
+             nlohmann::json::array({{{"data_type", "line"},
+                                     {"name", "whisker_${wid}"},
+                                     {"filepath", "${data_dir}/whisker_${wid}.csv"},
+                                     {"format", "csv"}}})},
+            {"transformations",
+             {{"steps",
+               nlohmann::json::array({{{"step_id", "angle_${wid}"},
+                                       {"transform_name", "Calculate Line Angle"},
+                                       {"input_key", "whisker_${wid}"},
+                                       {"output_key", "whisker_${wid}_angle"}}})}}},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "whisker_${wid}_angle"},
+                                     {"format", "csv"},
+                                     {"path", "${output_dir}/angle.csv"}}})}};
+
+    ValidatePipelineOptions strict_opts;
+    strict_opts.m_allow_env_fallback = false;
+    strict_opts.m_allow_unbound_vars = false;
+
+    auto const strict_res = validateJsonPipeline(templated, strict_opts);
+    CHECK_FALSE(strict_res.m_valid);
+    CHECK(strict_res.m_missing_vars == std::vector<std::string>{"data_dir", "output_dir", "wid"});
+
+    ValidatePipelineOptions lint_opts = strict_opts;
+    lint_opts.m_allow_unbound_vars = true;
+
+    auto const lint_res = validateJsonPipeline(templated, lint_opts);
+    CHECK(lint_res.m_valid);
+    CHECK(lint_res.m_errors.empty());
+    CHECK(lint_res.m_missing_vars == std::vector<std::string>{"data_dir", "output_dir", "wid"});
+
+    // Even with m_allow_unbound_vars=true, structural errors (like a typo in transform_name) MUST still fail.
+    nlohmann::json broken = templated;
+    broken["transformations"]["steps"][0]["transform_name"] = "Calculate Line Angel";
+    auto const broken_res = validateJsonPipeline(broken, lint_opts);
+    CHECK_FALSE(broken_res.m_valid);
+    CHECK(broken_res.m_missing_vars == std::vector<std::string>{"data_dir", "output_dir", "wid"});
+    REQUIRE_FALSE(broken_res.m_errors.empty());
+    CHECK(broken_res.m_errors.front().find("Calculate Line Angel") != std::string::npos);
+}

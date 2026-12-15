@@ -49,6 +49,22 @@ public:
      */
     std::string getLoaderName() const override;
 
+    /**
+     * @brief Dry-run validate a CapnProto load config without opening any files
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
+    /**
+     * @brief Dry-run validate a CapnProto save config without creating any files
+     */
+    [[nodiscard]] std::optional<std::string> validateSaveConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     /**
      * @brief Load LineData from CapnProto file using existing functionality

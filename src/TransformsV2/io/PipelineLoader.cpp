@@ -60,17 +60,18 @@ rfl::Result<PipelineStep> loadStepFromDescriptor(PipelineStepDescriptor const & 
         // Convert rfl::Generic back to JSON string for registry-based loading
         auto json_str = rfl::json::write(descriptor.parameters.value());
 
-        // Use registry to deserialize parameters based on transform metadata
-        auto params_any = loadParametersForTransform(descriptor.transform_name, json_str);
-        if (!params_any.has_value()) {
+        // Use registry to deserialize parameters based on transform metadata (preserving rfl::Error / validateFields)
+        auto params_res = loadParametersForTransformWithResult(descriptor.transform_name, json_str);
+        if (!params_res) {
             return rfl::error("Failed to load parameters for transform '" +
                               descriptor.transform_name + "' in step '" +
-                              descriptor.step_id + "'. Check that parameters match the expected type and validation rules.");
+                              descriptor.step_id + "': " +
+                              std::string(params_res.error().what()));
         }
 
         // Create PipelineStep using factory registry (no manual dispatch!)
         try {
-            step = createPipelineStepFromRegistry(registry, descriptor.transform_name, params_any);
+            step = createPipelineStepFromRegistry(registry, descriptor.transform_name, params_res.value());
         } catch (std::exception const & e) {
             return rfl::error("Failed to create pipeline step for transform '" +
                               descriptor.transform_name + "': " + e.what());
@@ -127,13 +128,13 @@ rfl::Result<ReductionStep> loadPreReductionFromDescriptor(
         // Convert rfl::Generic back to JSON string for registry-based loading
         auto json_str = rfl::json::write(descriptor.parameters.value());
 
-        // Use registry to deserialize parameters based on reduction metadata
-        auto params_any = registry.deserializeParameters(descriptor.reduction_name, json_str);
-        if (!params_any.has_value()) {
+        // Use registry to deserialize parameters based on reduction metadata (preserving rfl::Error / validateFields)
+        auto params_res = registry.deserializeParametersWithError(descriptor.reduction_name, json_str);
+        if (!params_res.has_value()) {
             return rfl::error("Failed to load parameters for reduction '" +
-                              descriptor.reduction_name + "'. Check that parameters match the expected type.");
+                              descriptor.reduction_name + "': " + params_res.error);
         }
-        reduction.params = std::move(params_any);
+        reduction.params = std::move(params_res.value);
     } else {
         // No parameters - use NoReductionParams
         reduction.params = std::any{NoReductionParams{}};
@@ -164,15 +165,15 @@ rfl::Result<std::pair<std::string, std::any>> loadRangeReductionFromDescriptor(
         // Convert rfl::Generic back to JSON string for registry-based loading
         auto json_str = rfl::json::write(descriptor.parameters.value());
 
-        // Use registry to deserialize parameters based on reduction metadata
-        auto params_any = registry.deserializeParameters(descriptor.reduction_name, json_str);
-        if (!params_any.has_value()) {
+        // Use registry to deserialize parameters based on reduction metadata (preserving rfl::Error / validateFields)
+        auto params_res = registry.deserializeParametersWithError(descriptor.reduction_name, json_str);
+        if (!params_res.has_value()) {
             return rfl::error("Failed to load parameters for reduction '" +
-                              descriptor.reduction_name + "'. Check that parameters match the expected type.");
+                              descriptor.reduction_name + "': " + params_res.error);
         }
 
         return rfl::Result<std::pair<std::string, std::any>>(
-                std::make_pair(descriptor.reduction_name, std::move(params_any)));
+                std::make_pair(descriptor.reduction_name, std::move(params_res.value)));
     } else {
         // No parameters - use NoReductionParams
         return rfl::Result<std::pair<std::string, std::any>>(

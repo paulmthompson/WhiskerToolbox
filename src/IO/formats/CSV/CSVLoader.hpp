@@ -100,6 +100,22 @@ public:
      */
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 
+    /**
+     * @brief Dry-run validate a CSV load config without opening any files
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
+    /**
+     * @brief Dry-run validate a CSV save config without opening or creating any files
+     */
+    [[nodiscard]] std::optional<std::string> validateSaveConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     /**
      * @brief Load LineData from CSV (single or multi-file)

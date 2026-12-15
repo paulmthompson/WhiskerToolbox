@@ -32,6 +32,13 @@ std::unique_ptr<ICommand> createCommandFromJson(
     return CommandRegistry::instance().create(name, json);
 }
 
+std::optional<std::string> validateCommandParameters(
+        std::string const & name,
+        std::string const & params_json) {
+    auto const json = normalizeJsonNumbers(params_json);
+    return CommandRegistry::instance().validateParameters(name, json);
+}
+
 std::vector<CommandInfo> getAvailableCommands() {
     return CommandRegistry::instance().availableCommands();
 }

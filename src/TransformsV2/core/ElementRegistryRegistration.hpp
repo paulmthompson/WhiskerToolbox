@@ -283,14 +283,29 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
     auto type_idx = std::type_index(typeid(Params));
 
     // Only register deserializer/validator if not already present (per Params type)
-    if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
-        // 1. Register JSON deserializer using reflect-cpp
-        param_deserializers_[type_idx] = [](std::string const & json_str) -> std::any {
+    if (param_deserializers_with_error_.find(type_idx) == param_deserializers_with_error_.end()) {
+        // 1. Register diagnostic JSON deserializer using reflect-cpp + FieldTypes validation
+        auto diag_deserializer = [](std::string const & json_str) -> ParamDeserializationResult {
             auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json_str);
-            if (result) {
-                return std::any{result.value()};
+            if (!result) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::string(result.error().what())};
             }
-            return std::any{};// Failed deserialization
+            if (auto err = parameter_schema::detail::validateFields(result.value())) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            return ParamDeserializationResult{
+                    .value = std::any{std::move(result.value())},
+                    .error = {}};
+        };
+
+        param_deserializers_with_error_[type_idx] = diag_deserializer;
+        param_deserializers_[type_idx] = [diag_deserializer](std::string const & json_str) -> std::any {
+            auto res = diag_deserializer(json_str);
+            return res.has_value() ? std::move(res.value) : std::any{};
         };
 
         // 2. Register validator to check std::any contains correct type
@@ -342,10 +357,28 @@ void ElementRegistry::registerContainerParamHandling(
         std::function<void(ParameterSchema &)> annotate_schema) {
     // Register JSON deserializer (reuse element system if not exists)
     auto type_idx = std::type_index(typeid(Params));
-    if (param_deserializers_.find(type_idx) == param_deserializers_.end()) {
-        param_deserializers_[type_idx] = [](std::string const & json_str) -> std::any {
+    if (param_deserializers_with_error_.find(type_idx) == param_deserializers_with_error_.end()) {
+        auto diag_deserializer = [](std::string const & json_str) -> ParamDeserializationResult {
             auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json_str);
-            return result ? std::any{result.value()} : std::any{};
+            if (!result) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::string(result.error().what())};
+            }
+            if (auto err = parameter_schema::detail::validateFields(result.value())) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            return ParamDeserializationResult{
+                    .value = std::any{std::move(result.value())},
+                    .error = {}};
+        };
+
+        param_deserializers_with_error_[type_idx] = diag_deserializer;
+        param_deserializers_[type_idx] = [diag_deserializer](std::string const & json_str) -> std::any {
+            auto res = diag_deserializer(json_str);
+            return res.has_value() ? std::move(res.value) : std::any{};
         };
 
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {

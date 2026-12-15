@@ -5,6 +5,7 @@
 
 #include "Spike2PythonFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "PythonEngine.hpp"
 #include "Spike2PythonFormatLoader_Schema.hpp"
 
@@ -192,7 +193,7 @@ void appendIntervalResults(py::handle interval_items, std::vector<LoadResult> & 
 }// namespace
 
 Spike2PythonFormatLoader::Spike2PythonFormatLoader(PythonEngine & engine)
-    : _engine(engine) {}
+    : _engine(&engine) {}
 
 LoadResult Spike2PythonFormatLoader::load(std::string const & filepath,
                                           DM_DataType dataType,
@@ -257,6 +258,14 @@ std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
     };
 }
 
+std::optional<std::string> Spike2PythonFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<Spike2SonPyLoadFormat>(
+            *this, format, dataType, config, "Spike2SonPyLoader");
+}
+
 BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string const & filepath,
                                                                 DM_DataType dataType,
                                                                 nlohmann::json const & config) const {
@@ -270,7 +279,7 @@ BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string cons
         return BatchLoadResult::error("Spike2SonPyLoader validation failed: " + *err);
     }
 
-    if (!_engine.isInitialized()) {
+    if (_engine == nullptr || !_engine->isInitialized()) {
         return BatchLoadResult::error("Spike2 import requires the embedded Python interpreter, but Python is not initialized.");
     }
 

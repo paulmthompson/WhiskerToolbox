@@ -3,6 +3,7 @@
 
 #include "ComputeContext.hpp"
 #include "DataManager/utils/ContainerElementMapping.hpp"
+#include "ParamDeserializationResult.hpp"
 #include "ParameterSchema/ParameterSchema.hpp"// ParameterSchema
 #include "TransformTypes/TransformTypes.hpp"  // ElementVariant, TransformLineageType, BatchVariant
 #include "detail/ContainerExecutor.hpp"       // for IContainerExecutor
@@ -18,6 +19,7 @@
 #include <any>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <typeindex>
@@ -569,6 +571,31 @@ public:
             std::string const & json_str) const;
 
     /**
+     * @brief Deserialize and validate JSON parameters for a transform, preserving error diagnostics.
+     *
+     * Preserves field-level rfl::Error messages (type mismatches, rfl::Validator failures) and
+     * parameter_schema::detail::validateFields() messages instead of discarding them.
+     *
+     * @param transform_name Name of the transform (element or container)
+     * @param json_str JSON string containing parameters
+     * @return ParamDeserializationResult containing typed parameters or a descriptive error string
+     */
+    [[nodiscard]] ParamDeserializationResult deserializeParametersWithError(
+            std::string const & transform_name,
+            std::string const & json_str) const;
+
+    /**
+     * @brief Validate JSON parameters for a transform without constructing an executor.
+     *
+     * @param transform_name Name of the transform (element or container)
+     * @param json_str JSON string containing parameters
+     * @return std::nullopt if valid, or a descriptive error string on failure
+     */
+    [[nodiscard]] std::optional<std::string> validateParametersJson(
+            std::string const & transform_name,
+            std::string const & json_str) const;
+
+    /**
      * @brief Validate that parameters match the expected type for a transform
      * 
      * This checks that the std::any contains parameters of the correct type
@@ -863,6 +890,12 @@ private:
             std::type_index,
             std::function<std::any(std::string const &)>>
             param_deserializers_;
+
+    // Diagnostic JSON parameter deserializers preserving rfl::Error / validateFields() messages
+    std::unordered_map<
+            std::type_index,
+            std::function<ParamDeserializationResult(std::string const &)>>
+            param_deserializers_with_error_;
 
     // Parameter type validators (type_index -> std::any validator)
     // Just validates that std::any contains the correct type

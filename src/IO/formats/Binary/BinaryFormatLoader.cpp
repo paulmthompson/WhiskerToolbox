@@ -1,5 +1,6 @@
 #include "BinaryFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreUtilities/json_reflection.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -160,6 +161,39 @@ std::vector<LoaderInfo> BinaryFormatLoader::getLoaderInfo() const {
              .file_filter = kBinaryFilter,
              .is_directory = false},
     };
+}
+
+std::optional<std::string> BinaryFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+
+    switch (dataType) {
+        case DM_DataType::Analog:
+            return io::validateLoadConfig<BinaryAnalogLoadFormat>(
+                    *this, format, dataType, obj, "BinaryAnalogLoader");
+        case DM_DataType::DigitalEvent:
+            return io::validateLoadConfig<BinaryDigitalLoadFormat>(
+                    *this, format, dataType, obj, "BinaryEventLoader", validateBinaryDigitalFormat);
+        case DM_DataType::DigitalInterval:
+            return io::validateLoadConfig<BinaryDigitalLoadFormat>(
+                    *this, format, dataType, obj, "BinaryIntervalLoader", validateBinaryDigitalFormat);
+        case DM_DataType::Time: {
+            if (!obj.contains("header_size") && obj.contains("header_size_bytes")) {
+                obj["header_size"] = obj["header_size_bytes"];
+            }
+            if (!obj.contains("transition") && obj.contains("transition_type")) {
+                obj["transition"] = obj["transition_type"];
+            }
+            return io::validateLoadConfig<BinaryTimeFrameEventsLoadFormat>(
+                    *this, format, dataType, obj, "BinaryTimeFrameEventsLoader",
+                    validateBinaryTimeFrameEventsFormat);
+        }
+        default:
+            return "BinaryFormatLoader does not support data type: " +
+                   std::to_string(static_cast<int>(dataType));
+    }
 }
 
 BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath,
@@ -384,4 +418,17 @@ std::vector<LoaderInfo> BinaryLengthTimeFrameLoader::getLoaderInfo() const {
              .file_filter = kBinaryFilter,
              .is_directory = false},
     };
+}
+
+std::optional<std::string> BinaryLengthTimeFrameLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+    if (!obj.contains("header_size") && obj.contains("header_size_bytes")) {
+        obj["header_size"] = obj["header_size_bytes"];
+    }
+    return io::validateLoadConfig<BinaryTimeFrameLengthLoadFormat>(
+            *this, format, dataType, obj, "BinaryTimeFrameLengthLoader",
+            validateBinaryTimeFrameLengthFormat);
 }

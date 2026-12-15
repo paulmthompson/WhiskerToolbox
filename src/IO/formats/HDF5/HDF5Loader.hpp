@@ -4,6 +4,8 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "IO/core/DataLoader.hpp"
 
+class IFormatLoader;
+
 /**
  * @brief HDF5 data loader implementation
  *
@@ -35,6 +37,15 @@ public:
             std::string const & file_path,
             DM_DataType data_type,
             nlohmann::json const & config) const override;
+
+    /**
+     * @brief Dry-run validate an HDF5 load configuration without opening any file.
+     */
+    [[nodiscard]] static std::optional<std::string> validateLoadConfig(
+            IFormatLoader const & loader,
+            std::string const & format,
+            DM_DataType data_type,
+            nlohmann::json const & config);
 
 private:
     /**

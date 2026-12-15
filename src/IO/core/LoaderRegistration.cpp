@@ -27,14 +27,14 @@
 
 #include <iostream>
 #include <memory>
+#include <mutex>
 
 void registerAllLoaders() {
-    // std::cout << "LoaderRegistration: Registering all loaders..." << std::endl;
-
-    registerInternalLoaders();
-    registerExternalLoaders();
-
-    // std::cout << "LoaderRegistration: All loaders registered." << std::endl;
+    static std::once_flag registered_flag;
+    std::call_once(registered_flag, []() {
+        registerInternalLoaders();
+        registerExternalLoaders();
+    });
 }
 
 void registerInternalLoaders() {
@@ -81,7 +81,7 @@ void registerExternalLoaders(LoaderRegistry & registry) {
     //std::cout << "LoaderRegistration: Registering CapnProto loader..." << std::endl;
     registry.registerLoader(std::make_unique<CapnProtoFormatLoader>());
 #else
-    std::cout << "LoaderRegistration: CapnProto loader not available (ENABLE_CAPNPROTO not defined)" << std::endl;
+    std::cerr << "LoaderRegistration: CapnProto loader not available (ENABLE_CAPNPROTO not defined)" << std::endl;
 #endif
 
 #ifdef ENABLE_HDF5
@@ -89,7 +89,7 @@ void registerExternalLoaders(LoaderRegistry & registry) {
     //std::cout << "LoaderRegistration: Registering HDF5 loader..." << std::endl;
     registry.registerLoader(std::make_unique<HDF5FormatLoader>());
 #else
-    std::cout << "LoaderRegistration: HDF5 loader not available (ENABLE_HDF5 not defined)" << std::endl;
+    std::cerr << "LoaderRegistration: HDF5 loader not available (ENABLE_HDF5 not defined)" << std::endl;
 #endif
 
 #ifdef ENABLE_OPENCV
@@ -97,7 +97,7 @@ void registerExternalLoaders(LoaderRegistry & registry) {
     // std::cout << "LoaderRegistration: Registering OpenCV loader..." << std::endl;
     registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
 #else
-    std::cout << "LoaderRegistration: OpenCV loader not available (ENABLE_OPENCV not defined)" << std::endl;
+    std::cerr << "LoaderRegistration: OpenCV loader not available (ENABLE_OPENCV not defined)" << std::endl;
 #endif
 
     // Numpy loader is always available (libnpy is a header-only dependency)

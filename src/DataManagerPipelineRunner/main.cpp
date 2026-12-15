@@ -48,6 +48,7 @@ struct CliParseResult {
     bool m_valid = false;                                          ///< True when arguments are valid.
     bool m_show_help = false;                                      ///< True when usage should be printed.
     bool m_show_version = false;                                   ///< True when version metadata should be printed.
+    bool m_validate_only = false;                                  ///< True when --validate zero-I/O check is requested.
     bool m_json_output = false;                                    ///< True when structured JSON output is requested.
     bool m_emit_resolved_json = false;                             ///< True when resolved pipeline JSON should be emitted.
     std::string m_error;                                           ///< Error message when parsing fails.
@@ -67,7 +68,8 @@ void printUsage(std::string_view const executable_name) {
               << "Options:\n"
               << "  --help                         Show this help text.\n"
               << "  --version                      Print Neuralyzer version and git SHA and exit.\n"
-              << "  --json                         Emit machine-readable JSON output (e.g. with --version).\n"
+              << "  --validate                     Validate pipeline config statically without file I/O and exit.\n"
+              << "  --json                         Emit machine-readable JSON output (with --version or --validate).\n"
               << "  --pipeline <path>              Path to pipeline JSON config (alternative to positional path).\n"
               << "  --var <key=value>              Override a pipeline variable (repeatable; split on first '=').\n"
               << "  --set <key=value>              Alias for --var <key=value>.\n"
@@ -181,6 +183,10 @@ CliParseResult parseArguments(int const argc, char ** argv) {
         }
         if (arg == "--version") {
             parsed.m_show_version = true;
+            continue;
+        }
+        if (arg == "--validate") {
+            parsed.m_validate_only = true;
             continue;
         }
         if (arg == "--json") {
@@ -360,6 +366,45 @@ void printFailureSummary(Neuralyzer::DataManagerPipeline::JsonPipelineResult con
 }
 
 /**
+ * @brief Print a static pipeline validation result in plain text or JSON.
+ * @param result Validation result to print.
+ * @param json_output If true, emit strictly structured JSON to stdout.
+ */
+void printValidationResult(
+        Neuralyzer::DataManagerPipeline::PipelineValidationResult const & result,
+        bool const json_output) {
+    if (json_output) {
+        nlohmann::json const payload = {
+                {"valid", result.m_valid},
+                {"schema_version", result.m_schema_version},
+                {"errors", result.m_errors},
+                {"warnings", result.m_warnings},
+                {"missing_vars", result.m_missing_vars}};
+        std::cout << payload.dump(2) << '\n';
+        return;
+    }
+
+    if (result.m_valid) {
+        std::cout << "Validation passed (schema_version " << result.m_schema_version << ")\n";
+    } else {
+        std::cerr << "Validation failed (schema_version " << result.m_schema_version << "):\n";
+        for (auto const & err: result.m_errors) {
+            std::cerr << "  error: " << err << '\n';
+        }
+    }
+    for (auto const & warn: result.m_warnings) {
+        std::cerr << "  warning: " << warn << '\n';
+    }
+    if (!result.m_missing_vars.empty()) {
+        std::cerr << "  missing_vars:";
+        for (auto const & var: result.m_missing_vars) {
+            std::cerr << " ${" << var << "}";
+        }
+        std::cerr << '\n';
+    }
+}
+
+/**
  * @brief Check whether a pipeline file or variable overrides may require the Spike2 Python loader.
  */
 [[nodiscard]] bool mayRequireSpike2Loader(
@@ -463,6 +508,45 @@ int main(int argc, char ** argv) {
             std::cerr << args.m_error << '\n';
             printUsage(executable_name);
             return 2;
+        }
+
+        if (args.m_validate_only) {
+            Neuralyzer::DataManagerPipeline::routeDiagnosticsToStderr();
+
+            if (!args.m_params_file_path.empty()) {
+                std::string params_error;
+                auto loaded_params =
+                        Neuralyzer::DataManagerPipeline::loadParamsFile(args.m_params_file_path, &params_error);
+                if (!loaded_params.has_value()) {
+                    Neuralyzer::DataManagerPipeline::PipelineValidationResult err_result;
+                    err_result.m_valid = false;
+                    err_result.m_errors.push_back(std::move(params_error));
+                    printValidationResult(err_result, args.m_json_output);
+                    return 1;
+                }
+                args.m_options.m_params_file_vars = std::move(*loaded_params);
+            }
+
+            commands::register_core_commands();
+            Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+            Neuralyzer::Transforms::V2::register_transformsv2_commands();
+            dl::register_deeplearning_commands();
+#ifdef ENABLE_SPIKE2_SONPY
+            LoaderRegistry::getInstance().registerLoader(
+                    std::make_unique<Spike2PythonFormatLoader>());
+#endif
+
+            Neuralyzer::DataManagerPipeline::ValidatePipelineOptions val_opts;
+            val_opts.m_cli_vars = args.m_options.m_cli_vars;
+            val_opts.m_params_file_vars = args.m_options.m_params_file_vars;
+            val_opts.m_output_dir = args.m_options.m_output_dir;
+            val_opts.m_allow_env_fallback = args.m_options.m_allow_env_fallback;
+            val_opts.m_allow_unbound_vars = !args.m_options.m_fail_on_missing_vars;
+
+            auto const val_result =
+                    Neuralyzer::DataManagerPipeline::validateJsonPipelineFile(args.m_config_path, val_opts);
+            printValidationResult(val_result, args.m_json_output);
+            return val_result.m_valid ? 0 : 1;
         }
 
         if (!args.m_params_file_path.empty()) {

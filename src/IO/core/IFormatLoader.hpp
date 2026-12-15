@@ -16,6 +16,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -198,6 +199,50 @@ public:
      *         Empty by default.
      */
     virtual std::vector<LoaderInfo> getLoaderInfo() const { return {}; }
+
+    /**
+     * @brief Validate a load JSON configuration without opening any files.
+     *
+     * Checks that this loader supports @p format and @p dataType, parses the
+     * format-specific configuration struct, and runs field/cross-field validation.
+     *
+     * @param format Format string (e.g., "csv", "binary", "hdf5")
+     * @param dataType Type of data being loaded
+     * @param config JSON configuration object
+     * @return std::nullopt if valid, or a descriptive error message on failure
+     */
+    [[nodiscard]] virtual std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const {
+        (void) config;
+        if (!supportsFormat(format, dataType)) {
+            return getLoaderName() + " does not support loading format '" + format +
+                   "' for data type " + std::to_string(static_cast<int>(dataType));
+        }
+        return std::nullopt;
+    }
+
+    /**
+     * @brief Validate a save JSON configuration without opening or creating any files.
+     *
+     * Checks that this loader supports saving @p format and @p dataType, parses the
+     * format-specific saver struct, and runs field/cross-field validation.
+     *
+     * @param format Format string (e.g., "csv", "capnp", "numpy", "image")
+     * @param dataType Type of data being saved
+     * @param config JSON configuration object
+     * @return std::nullopt if valid, or a descriptive error message on failure
+     */
+    [[nodiscard]] virtual std::optional<std::string> validateSaveConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const {
+        (void) format;
+        (void) dataType;
+        (void) config;
+        return "Saving not supported by this loader: " + getLoaderName();
+    }
 };
 
 #endif// DATAMANAGER_IO_IFORMATLOADER_HPP

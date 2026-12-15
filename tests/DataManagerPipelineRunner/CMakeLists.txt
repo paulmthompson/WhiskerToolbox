@@ -113,3 +113,14 @@ add_test(
                 "-DEXPECTED_VERSION=${PROJECT_VERSION}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_cli_flags.cmake")
 configure_pipeline_runner_test(DataManagerPipelineRunner_cli_flags)
+
+add_test(
+        NAME DataManagerPipelineRunner_validate
+        COMMAND ${CMAKE_COMMAND}
+                "-DRUNNER=$<TARGET_FILE:DataManagerPipelineRunner>"
+                "-DTEMPLATE=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}/whisker_kinematics_cli_template.json"
+                "-DPARAMS_FILE=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}/whisker_kinematics_cli_params.json"
+                "-DCONFIG_DIR=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}"
+                "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/validate_cli_test"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_validate_cli.cmake")
+configure_pipeline_runner_test(DataManagerPipelineRunner_validate)

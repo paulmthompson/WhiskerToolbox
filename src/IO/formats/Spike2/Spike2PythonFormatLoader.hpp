@@ -45,6 +45,7 @@ struct Spike2SonPyLoadFormat {
  */
 class Spike2PythonFormatLoader final : public IFormatLoader {
 public:
+    Spike2PythonFormatLoader() = default;
     explicit Spike2PythonFormatLoader(PythonEngine & engine);
     ~Spike2PythonFormatLoader() override = default;
 
@@ -65,12 +66,17 @@ public:
 
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     [[nodiscard]] BatchLoadResult loadFromPythonPayload(std::string const & filepath,
                                                         DM_DataType dataType,
                                                         nlohmann::json const & config) const;
 
-    PythonEngine & _engine;
+    PythonEngine * _engine{nullptr};
 };
 
 #endif// SPIKE2_PYTHON_FORMAT_LOADER_HPP

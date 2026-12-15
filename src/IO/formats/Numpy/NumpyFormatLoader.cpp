@@ -1,5 +1,6 @@
 #include "NumpyFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "NumpyLoader.hpp"
 #include "Tensors/TensorData.hpp"
 #include "tensordata/Tensor_Data_numpy.hpp"
@@ -83,10 +84,26 @@ std::string NumpyFormatLoader::getLoaderName() const {
     return "NumpyFormatLoader";
 }
 
+std::optional<std::string> NumpyFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<NpyTensorLoadFormat>(
+            *this, format, dataType, config, "Numpy TensorData config");
+}
+
+std::optional<std::string> NumpyFormatLoader::validateSaveConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateSaveConfig<NpyTensorSaveFormat>(
+            *this, format, dataType, config, "Numpy TensorData save config");
+}
+
 LoadResult NumpyFormatLoader::loadTensorDataNumpy(std::string const & filepath,
-                                                  nlohmann::json const & config) const {
+                                                  nlohmann::json const & config) {
     try {
-        NumpyLoader numpy_loader;
+        NumpyLoader const numpy_loader;
         return numpy_loader.loadData(filepath, DM_DataType::Tensor, config);
 
     } catch (std::exception const & e) {

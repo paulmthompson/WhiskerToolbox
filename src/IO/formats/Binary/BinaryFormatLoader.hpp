@@ -82,6 +82,14 @@ public:
      */
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 
+    /**
+     * @brief Dry-run validate a binary load config without opening any files
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     /**
      * @brief Load all channels from binary file as AnalogTimeSeries
@@ -131,6 +139,11 @@ public:
     std::string getLoaderName() const override;
 
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
 };
 
 #endif// BINARY_FORMAT_LOADER_HPP

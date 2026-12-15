@@ -11,8 +11,8 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <vector>
 #include <unordered_map>
+#include <vector>
 
 class DataManager;
 class TransformRegistry;
@@ -25,23 +25,23 @@ class TransformRegistry;
  * @param step_progress Progress of current step (0-100)
  * @param overall_progress Overall pipeline progress (0-100)
  */
-using PipelineProgressCallback = std::function<void(int step_index, std::string const& step_name, int step_progress, int overall_progress)>;
+using PipelineProgressCallback = std::function<void(int step_index, std::string const & step_name, int step_progress, int overall_progress)>;
 
 /**
  * @brief Represents a single step in a transformation pipeline
  */
 struct PipelineStep {
-    std::string step_id;                    // Unique identifier for this step
-    std::string transform_name;             // Name of the transform operation
-    std::string input_key;                  // Input data key from DataManager
-    std::string output_key;                 // Output data key (empty = temporary)
-    nlohmann::json parameters;              // Parameters as JSON object
-    int phase = 0;                          // Execution phase (0 = first)
-    bool enabled = true;                    // Whether this step is enabled
-    
+    std::string step_id;       // Unique identifier for this step
+    std::string transform_name;// Name of the transform operation
+    std::string input_key;     // Input data key from DataManager
+    std::string output_key;    // Output data key (empty = temporary)
+    nlohmann::json parameters; // Parameters as JSON object
+    int phase = 0;             // Execution phase (0 = first)
+    bool enabled = true;       // Whether this step is enabled
+
     // Optional metadata
-    std::string description;                // Human-readable description
-    std::vector<std::string> tags;          // Tags for organization
+    std::string description;      // Human-readable description
+    std::vector<std::string> tags;// Tags for organization
 };
 
 /**
@@ -50,9 +50,9 @@ struct PipelineStep {
 struct StepResult {
     bool success = false;
     std::string error_message;
-    std::string output_key;                 // Key where result was stored (if any)
-    DataTypeVariant result_data;            // The actual result data
-    double execution_time_ms = 0.0;         // Execution time in milliseconds
+    std::string output_key;        // Key where result was stored (if any)
+    DataTypeVariant result_data;   // The actual result data
+    double execution_time_ms = 0.0;// Execution time in milliseconds
 };
 
 /**
@@ -78,7 +78,7 @@ public:
      * @param data_manager Pointer to the data manager
      * @param registry Pointer to the transform registry
      */
-    TransformPipeline(DataManager* data_manager, TransformRegistry* registry);
+    TransformPipeline(DataManager * data_manager, TransformRegistry * registry);
 
     /**
      * @brief Load pipeline configuration from JSON
@@ -87,7 +87,7 @@ public:
      * @return true if configuration was loaded successfully
      * @return false if there were errors in the configuration
      */
-    bool loadFromJson(nlohmann::json const& json_config);
+    bool loadFromJson(nlohmann::json const & json_config);
 
     /**
      * @brief Load pipeline configuration from JSON file
@@ -96,7 +96,7 @@ public:
      * @return true if configuration was loaded successfully
      * @return false if file couldn't be read or parsed
      */
-    bool loadFromJsonFile(std::string const& json_file_path);
+    bool loadFromJsonFile(std::string const & json_file_path);
 
     /**
      * @brief Execute the loaded pipeline
@@ -104,7 +104,7 @@ public:
      * @param progress_callback Optional progress callback
      * @return PipelineResult containing execution results
      */
-    PipelineResult execute(PipelineProgressCallback progress_callback = nullptr);
+    PipelineResult execute(const PipelineProgressCallback& progress_callback = nullptr);
 
     /**
      * @brief Execute a single pipeline step
@@ -113,7 +113,7 @@ public:
      * @param progress_callback Optional progress callback for the step
      * @return StepResult containing execution result
      */
-    StepResult executeStep(PipelineStep const& step, ProgressCallback progress_callback = nullptr);
+    StepResult executeStep(PipelineStep const & step, ProgressCallback progress_callback = nullptr);
 
     /**
      * @brief Validate the pipeline configuration
@@ -123,18 +123,33 @@ public:
     std::vector<std::string> validate() const;
 
     /**
+     * @brief Statically validate a V1 pipeline JSON object without requiring a DataManager or printing to stderr.
+     *
+     * @param json_config Pipeline JSON object containing a `"steps"` array.
+     * @param registry TransformRegistry used to verify transform names.
+     * @param out_output_keys Optional output vector populated with non-empty step `output_key` values.
+     * @param allow_unbound_vars If true, tolerate `${...}` placeholders in transform_name or phase fields.
+     * @return List of validation errors (empty if valid).
+     */
+    [[nodiscard]] static std::vector<std::string> validateJson(
+            nlohmann::json const & json_config,
+            TransformRegistry const & registry,
+            std::vector<std::string> * out_output_keys = nullptr,
+            bool allow_unbound_vars = false);
+
+    /**
      * @brief Get the loaded pipeline steps
      * 
      * @return std::vector<PipelineStep> const& Reference to the steps
      */
-    std::vector<PipelineStep> const& getSteps() const { return steps_; }
+    std::vector<PipelineStep> const & getSteps() const { return steps_; }
 
     /**
      * @brief Get pipeline metadata
      * 
      * @return nlohmann::json const& Reference to metadata
      */
-    nlohmann::json const& getMetadata() const { return metadata_; }
+    nlohmann::json const & getMetadata() const { return metadata_; }
 
     /**
      * @brief Clear the current pipeline configuration
@@ -155,17 +170,17 @@ public:
      * @return true if saved successfully
      * @return false if there was an error saving
      */
-    bool saveToJsonFile(std::string const& json_file_path) const;
+    bool saveToJsonFile(std::string const & json_file_path) const;
 
 private:
-    DataManager* data_manager_;
-    TransformRegistry* registry_;
+    DataManager * data_manager_;
+    TransformRegistry * registry_;
     std::vector<PipelineStep> steps_;
     nlohmann::json metadata_;
-    
+
     // Execution state
     std::map<std::string, DataTypeVariant> temporary_data_;
-    
+
     /**
      * @brief Parse a single step from JSON
      * 
@@ -173,8 +188,8 @@ private:
      * @param step_index Index of the step (for error reporting)
      * @return std::pair<bool, PipelineStep> Success flag and parsed step
      */
-    std::pair<bool, PipelineStep> parseStep(nlohmann::json const& step_json, int step_index);
-    
+    std::pair<bool, PipelineStep> parseStep(nlohmann::json const & step_json, int step_index);
+
     /**
      * @brief Create parameters object from JSON for a specific transform
      * 
@@ -183,9 +198,9 @@ private:
      * @return std::unique_ptr<TransformParametersBase> Created parameters object
      */
     std::unique_ptr<TransformParametersBase> createParametersFromJson(
-        std::string const& transform_name, 
-        nlohmann::json const& param_json);
-    
+            std::string const & transform_name,
+            nlohmann::json const & param_json);
+
     /**
      * @brief Set a parameter value with automatic type conversion
      * 
@@ -196,19 +211,19 @@ private:
      * @return true if parameter was set successfully
      * @return false if there was a type conversion error
      */
-    bool setParameterValue(TransformParametersBase* param_obj, 
-                          std::string const& param_name, 
-                          nlohmann::json const& json_value,
-                          std::string const& transform_name);
-    
+    bool setParameterValue(TransformParametersBase * param_obj,
+                           std::string const & param_name,
+                           nlohmann::json const & json_value,
+                           std::string const & transform_name);
+
     /**
      * @brief Get input data for a step (from DataManager or temporary storage)
      * 
      * @param input_key Input key to retrieve
      * @return std::pair<bool, DataTypeVariant> Success flag and data variant
      */
-    std::pair<bool, DataTypeVariant> getInputData(std::string const& input_key);
-    
+    std::pair<bool, DataTypeVariant> getInputData(std::string const & input_key);
+
     /**
      * @brief Store output data (to DataManager or temporary storage)
      * 
@@ -217,18 +232,18 @@ private:
      * @param step_id Step ID for temporary key generation
      * @param time_key TimeKey for the data
      */
-    void storeOutputData(std::string const& output_key, 
-                        DataTypeVariant const& data, 
-                        std::string const& step_id,
-                        TimeKey const& time_key);
-    
+    void storeOutputData(std::string const & output_key,
+                         DataTypeVariant const & data,
+                         std::string const & step_id,
+                         TimeKey const & time_key);
+
     /**
      * @brief Group steps by execution phase
      * 
      * @return std::unordered_map<int, std::vector<int>> Map from phase to step indices
      */
     std::map<int, std::vector<int>> groupStepsByPhase() const;
-    
+
     /**
      * @brief Execute steps in a specific phase (potentially in parallel)
      * 
@@ -238,10 +253,10 @@ private:
      * @return std::vector<StepResult> Results for each step
      */
     std::vector<StepResult> executePhase(
-        std::vector<int> const& phase_steps, 
-        int phase_number,
-        PipelineProgressCallback progress_callback);
-    
+            std::vector<int> const & phase_steps,
+            int phase_number,
+            const PipelineProgressCallback& progress_callback);
+
     /**
      * @brief Perform variable substitution on JSON using variables from metadata
      * 
@@ -250,8 +265,8 @@ private:
      * @param json The JSON object to process
      * @param variables Map of variable names to values
      */
-    void substituteVariables(nlohmann::json& json, std::unordered_map<std::string, std::string> const& variables) const;
-    
+    void substituteVariables(nlohmann::json & json, std::unordered_map<std::string, std::string> const & variables) const;
+
     /**
      * @brief Extract variables from metadata.variables section
      * 
@@ -260,4 +275,4 @@ private:
     std::unordered_map<std::string, std::string> extractVariables() const;
 };
 
-#endif // TRANSFORM_PIPELINE_HPP
+#endif// TRANSFORM_PIPELINE_HPP

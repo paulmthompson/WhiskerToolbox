@@ -4,6 +4,7 @@
  */
 #include "FilenameTimeFrameLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "Filename_Time_Frame_Schema.hpp"
 
 #include "CoreUtilities/json_reflection.hpp"
@@ -13,6 +14,7 @@
 #include <filesystem>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <regex>
 
 namespace {
 
@@ -104,4 +106,24 @@ std::vector<LoaderInfo> FilenameTimeFrameLoader::getLoaderInfo() const {
              .file_filter = {},
              .is_directory = true},
     };
+}
+
+std::optional<std::string> FilenameTimeFrameLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<FilenameTimeFrameLoadFormat>(
+            *this, format, dataType, config, "FilenameTimeFrameLoader",
+            [](FilenameTimeFrameLoadFormat const & fmt) -> std::optional<std::string> {
+                if (fmt.regex_pattern.empty()) {
+                    return "FilenameTimeFrameLoader requires a non-empty 'regex_pattern'";
+                }
+                try {
+                    std::regex const compiled(fmt.regex_pattern);
+                    (void) compiled;
+                } catch (std::regex_error const & e) {
+                    return "FilenameTimeFrameLoader invalid 'regex_pattern': " + std::string(e.what());
+                }
+                return std::nullopt;
+            });
 }

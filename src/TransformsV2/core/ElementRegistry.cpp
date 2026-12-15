@@ -32,10 +32,10 @@ std::shared_ptr<IContainerExecutor> ElementRegistry::createContainerExecutor(
         return nullptr;
     }
 
-    TypeTriple key{
-            meta->input_container_type,
-            meta->output_container_type,
-            meta->params_type};
+    TypeTriple const key{
+            .input_type = meta->input_container_type,
+            .output_type = meta->output_container_type,
+            .params_type = meta->params_type};
 
     auto factory_it = container_executor_factories_.find(key);
     if (factory_it == container_executor_factories_.end()) {
@@ -153,7 +153,7 @@ std::vector<std::string> ElementRegistry::getAllTransformNames() const {
     return names;
 }
 
-std::any ElementRegistry::deserializeParameters(
+ParamDeserializationResult ElementRegistry::deserializeParametersWithError(
         std::string const & transform_name,
         std::string const & json_str) const {
     // Get metadata to find parameter type - check both element and container transforms
@@ -167,22 +167,66 @@ std::any ElementRegistry::deserializeParameters(
         if (container_metadata) {
             params_type = container_metadata->params_type;
         } else {
-            return std::any{};// Transform not found in either registry
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "Transform '" + transform_name + "' not found in registry"};
         }
     }
 
-    // Look up deserializer for this parameter type
-    auto it = param_deserializers_.find(params_type);
-    if (it == param_deserializers_.end()) {
-        return std::any{};// No deserializer registered
+    // Prefer diagnostic deserializer when registered
+    if (auto diag_it = param_deserializers_with_error_.find(params_type);
+        diag_it != param_deserializers_with_error_.end()) {
+        try {
+            return diag_it->second(json_str);
+        } catch (std::exception const & e) {
+            return ParamDeserializationResult{.value = {}, .error = e.what()};
+        } catch (...) {
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "Unknown exception while deserializing parameters for '" + transform_name + "'"};
+        }
     }
 
-    // Deserialize
-    try {
-        return it->second(json_str);
-    } catch (...) {
-        return std::any{};// Deserialization failed
+    // Fallback for legacy custom registerParamDeserializer() registrations
+    auto it = param_deserializers_.find(params_type);
+    if (it == param_deserializers_.end()) {
+        return ParamDeserializationResult{
+                .value = {},
+                .error = "No parameter deserializer registered for transform '" + transform_name + "'"};
     }
+
+    try {
+        auto value = it->second(json_str);
+        if (!value.has_value()) {
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "Failed to deserialize parameters for transform '" + transform_name + "'"};
+        }
+        return ParamDeserializationResult{.value = std::move(value), .error = {}};
+    } catch (std::exception const & e) {
+        return ParamDeserializationResult{.value = {}, .error = e.what()};
+    } catch (...) {
+        return ParamDeserializationResult{
+                .value = {},
+                .error = "Unknown exception while deserializing parameters for '" + transform_name + "'"};
+    }
+}
+
+std::optional<std::string> ElementRegistry::validateParametersJson(
+        std::string const & transform_name,
+        std::string const & json_str) const {
+    auto res = deserializeParametersWithError(transform_name, json_str);
+    if (res.has_value()) {
+        return std::nullopt;
+    }
+    return res.error;
+}
+
+std::any ElementRegistry::deserializeParameters(
+        std::string const & transform_name,
+        std::string const & json_str) const {
+    auto res = deserializeParametersWithError(transform_name, json_str);
+    return res.has_value() ? std::move(res.value) : std::any{};
 }
 
 bool ElementRegistry::validateParameters(

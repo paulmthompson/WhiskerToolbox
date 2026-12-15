@@ -36,6 +36,14 @@ public:
      */
     std::string getLoaderName() const override;
 
+    /**
+     * @brief Dry-run validate an HDF5 load config without opening any files
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     /**
      * @brief Load MaskData from HDF5 file using existing functionality

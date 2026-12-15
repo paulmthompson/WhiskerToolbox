@@ -211,6 +211,27 @@ TEST_CASE("Spike2PythonFormatLoader schemas are annotated", "[io][spike2]") {
         CHECK_FALSE(bad_processing.success);
     }
 
+    SECTION("Spike2SonPyLoadFormat dry-run validateLoadConfig and validateSaveConfig") {
+        CHECK_FALSE(loader.validateLoadConfig(
+                                  "spike2", DM_DataType::Analog,
+                                  nlohmann::json{{"channel", 0}})
+                            .has_value());
+        CHECK(loader.validateLoadConfig(
+                            "spike2", DM_DataType::Analog,
+                            nlohmann::json{{"channel", -1}})
+                      .has_value());
+        CHECK(loader.validateLoadConfig(
+                            "spike2", DM_DataType::Analog,
+                            nlohmann::json{{"channel", 0}, {"processing", "not_an_object"}})
+                      .has_value());
+        CHECK(loader.validateLoadConfig(
+                            "spike2", DM_DataType::Points, nlohmann::json::object())
+                      .has_value());
+        CHECK(loader.validateSaveConfig(
+                            "spike2", DM_DataType::Analog, nlohmann::json::object())
+                      .has_value());
+    }
+
     SECTION("Spike2ProcessingOptions schema factory") {
         auto const schema = getSpike2ProcessingOptionsSchema();
         REQUIRE(schema.fields.size() == 2);

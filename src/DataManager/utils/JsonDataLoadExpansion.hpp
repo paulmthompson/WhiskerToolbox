@@ -51,9 +51,11 @@ parseLoopDefinition(nlohmann::json const & definition);
 ///
 /// @param data The `"data"` array from a load config.
 /// @param loops The root `"loops"` object mapping names to loop definitions.
+/// @param errors Optional output vector collecting validation errors instead of logging via spdlog.
 /// @return Expanded data array suitable for `${variable}` substitution.
 [[nodiscard]] nlohmann::json expandDataArrayLoops(
         nlohmann::json const & data,
-        nlohmann::json const & loops);
+        nlohmann::json const & loops,
+        std::vector<std::string> * errors = nullptr);
 
 #endif// JSON_DATA_LOAD_EXPANSION_HPP

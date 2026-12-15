@@ -1,5 +1,6 @@
 #include "CSVLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "analogtimeseries/Analog_Time_Series_CSV.hpp"
 #include "analogtimeseries/Analog_Time_Series_CSV_Schema.hpp"
 #include "common/CSV_Loaders.hpp"
@@ -257,6 +258,141 @@ LoadResult CSVLoader::save(std::string const & filepath,
 
 std::string CSVLoader::getLoaderName() const {
     return "CSVFormatLoader (Line/Points/Mask/Analog/DigitalEvent/DigitalInterval)";
+}
+
+std::optional<std::string> CSVLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+
+    switch (dataType) {
+        case DM_DataType::Line: {
+            bool const is_multi_file =
+                    format == "csv_multi" ||
+                    obj.value("multi_file", false) ||
+                    obj.value("format", "") == "csv_multi";
+            if (is_multi_file) {
+                return io::validateLoadConfig<CSVMultiFileLineLoadFormat>(
+                        *this, format, dataType, obj, "CSVMultiFileLineLoader");
+            }
+            return io::validateLoadConfig<CSVSingleFileLineLoadFormat>(
+                    *this, format, dataType, obj, "CSVSingleFileLineLoader");
+        }
+        case DM_DataType::Points: {
+            std::string const csv_layout = obj.value("csv_layout", "");
+            std::string const cfg_format = obj.value("format", format);
+            bool const has_dlc_keys =
+                    obj.contains("likelihood_threshold") ||
+                    obj.contains("bodypart") ||
+                    obj.contains("all_bodyparts");
+            if (csv_layout == "dlc" || cfg_format == "dlc_csv" || has_dlc_keys) {
+                return io::validateLoadConfig<DLCPointLoadFormat>(
+                        *this, format, dataType, obj, "DLCPointLoader");
+            }
+            return io::validateLoadConfig<CSVPointLoadFormat>(
+                    *this, format, dataType, obj, "CSVPointLoader");
+        }
+        case DM_DataType::Mask:
+            return io::validateLoadConfig<CSVMaskRLELoadFormat>(
+                    *this, format, dataType, obj, "CSVMaskRLELoader");
+        case DM_DataType::Analog:
+            return io::validateLoadConfig<CSVAnalogLoadFormat>(
+                    *this, format, dataType, obj, "CSVAnalogLoader");
+        case DM_DataType::DigitalEvent: {
+            bool const is_multi_file =
+                    format == "csv_multi" ||
+                    obj.value("multi_file", false) ||
+                    obj.value("format", "") == "csv_multi";
+            if (is_multi_file) {
+                return io::validateLoadConfig<CSVEventMultiFileLoadFormat>(
+                        *this, format, dataType, obj, "CSV digital event multi-file");
+            }
+            return io::validateLoadConfig<CSVEventLoadFormat>(
+                    *this, format, dataType, obj, "CSV digital event");
+        }
+        case DM_DataType::DigitalInterval: {
+            std::string const csv_layout = obj.value("csv_layout", "intervals");
+            std::string const cfg_format = obj.value("format", format);
+            bool const has_binary_state_keys =
+                    obj.contains("header_lines_to_skip") ||
+                    obj.contains("binary_threshold") ||
+                    obj.contains("data_column") ||
+                    obj.contains("all_columns");
+            if (csv_layout == "binary_state" || cfg_format == "csv_binary_state" ||
+                cfg_format == "multi_column_binary" || has_binary_state_keys) {
+                return io::validateLoadConfig<MultiColumnBinaryCSVLoadFormat>(
+                        *this, format, dataType, obj, "MultiColumnBinaryCSVLoader");
+            }
+            return io::validateLoadConfig<CSVIntervalLoadFormat>(
+                    *this, format, dataType, obj, "CSV digital interval");
+        }
+        case DM_DataType::Time:
+            return io::validateLoadConfig<MultiColumnBinaryCSVTimeFrameFormat>(
+                    *this, format, dataType, obj, "MultiColumnBinaryCSVTimeFrameLoader");
+        case DM_DataType::Tensor:
+            return io::validateLoadConfig<CSVTensorLoadFormat>(
+                    *this, format, dataType, obj, "CSVTensorLoader");
+        default:
+            return "CSVLoader does not support data type: " +
+                   std::to_string(static_cast<int>(dataType));
+    }
+}
+
+std::optional<std::string> CSVLoader::validateSaveConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    if (format != "csv" && !(format == "csv_multi" && dataType == DM_DataType::Line)) {
+        return "CSVLoader does not support saving format '" + format + "'";
+    }
+
+    nlohmann::json const obj = config.is_object() ? config : nlohmann::json::object();
+
+    switch (dataType) {
+        case DM_DataType::Line: {
+            bool const has_explicit_save_type = obj.contains("save_type");
+            std::string const save_type = obj.value("save_type", "single");
+            bool const is_multi =
+                    (save_type == "multi") ||
+                    (!has_explicit_save_type &&
+                     (format == "csv_multi" ||
+                      obj.value("format", "") == "csv_multi" ||
+                      obj.contains("frame_id_padding") ||
+                      obj.contains("overwrite_existing")));
+            if (is_multi) {
+                return io::validateSaveConfig<CSVMultiFileLineSaveFormat>(
+                        *this, format, dataType, obj, "CSV multi-file line save");
+            }
+            if (save_type == "single") {
+                return io::validateSaveConfig<CSVSingleFileLineSaveFormat>(
+                        *this, format, dataType, obj, "CSV line save");
+            }
+            return "CSV line save: unknown save_type '" + save_type +
+                   "' (expected 'single' or 'multi')";
+        }
+        case DM_DataType::Points:
+            return io::validateSaveConfig<CSVPointSaveFormat>(
+                    *this, format, dataType, obj, "CSV point save");
+        case DM_DataType::Analog:
+            return io::validateSaveConfig<CSVAnalogSaveFormat>(
+                    *this, format, dataType, obj, "CSV analog save");
+        case DM_DataType::DigitalEvent:
+            return io::validateSaveConfig<CSVEventSaveFormat>(
+                    *this, format, dataType, obj, "CSV digital event save");
+        case DM_DataType::DigitalInterval:
+            return io::validateSaveConfig<CSVIntervalSaveFormat>(
+                    *this, format, dataType, obj, "CSV digital interval save");
+        case DM_DataType::Mask:
+            return io::validateSaveConfig<CSVMaskRLESaveFormat>(
+                    *this, format, dataType, obj, "CSV mask save");
+        case DM_DataType::Tensor:
+            return io::validateSaveConfig<CSVTensorSaveFormat>(
+                    *this, format, dataType, obj, "CSV tensor save");
+        default:
+            return "CSVLoader does not support saving data type: " +
+                   std::to_string(static_cast<int>(dataType));
+    }
 }
 
 // ============================================================================
