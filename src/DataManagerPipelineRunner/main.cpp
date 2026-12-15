@@ -20,9 +20,12 @@
 #endif
 
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -46,8 +49,11 @@ struct CliParseResult {
     bool m_show_help = false;                                      ///< True when usage should be printed.
     bool m_show_version = false;                                   ///< True when version metadata should be printed.
     bool m_json_output = false;                                    ///< True when structured JSON output is requested.
+    bool m_emit_resolved_json = false;                             ///< True when resolved pipeline JSON should be emitted.
     std::string m_error;                                           ///< Error message when parsing fails.
     std::string m_config_path;                                     ///< Pipeline JSON config path.
+    std::string m_params_file_path;                                ///< Optional --params-file JSON path.
+    std::string m_emit_resolved_json_path;                         ///< Optional explicit output path for --emit-resolved-json.
     Neuralyzer::DataManagerPipeline::JsonPipelineOptions m_options;///< Runner options.
 };
 
@@ -57,11 +63,18 @@ struct CliParseResult {
  * @post Usage text is written to stdout.
  */
 void printUsage(std::string_view const executable_name) {
-    std::cout << "Usage: " << executable_name << " [options] <pipeline.json>\n\n"
+    std::cout << "Usage: " << executable_name << " [options] [<pipeline.json> | --pipeline <pipeline.json>]\n\n"
               << "Options:\n"
               << "  --help                         Show this help text.\n"
               << "  --version                      Print Neuralyzer version and git SHA and exit.\n"
               << "  --json                         Emit machine-readable JSON output (e.g. with --version).\n"
+              << "  --pipeline <path>              Path to pipeline JSON config (alternative to positional path).\n"
+              << "  --var <key=value>              Override a pipeline variable (repeatable; split on first '=').\n"
+              << "  --set <key=value>              Alias for --var <key=value>.\n"
+              << "  --params-file <path.json>      Load flat key-to-scalar JSON variable overrides.\n"
+              << "  --output-dir <dir>             Output directory (sets ${output_dir} and resolves relative saves).\n"
+              << "  --emit-resolved-json [path]    Write resolved pipeline JSON with provenance (default: <output-dir>/resolved_pipeline.json).\n"
+              << "  --allow-unbound-vars           Do not fail when non-scoped ${var} placeholders remain unresolved.\n"
               << "  --no-load-transform            Skip legacy data loading and transformation processing.\n"
               << "  --no-commands                  Skip root-level commands[].\n"
               << "  --continue-on-command-error    Continue executing commands after command failures.\n"
@@ -87,6 +100,55 @@ void printVersion(bool const json_output) {
               << " (" << Neuralyzer::gitSha() << ")\n";
 }
 
+struct KeyValueParseResult {
+    bool m_valid = false;
+    std::string m_key;
+    std::string m_value;
+    std::string m_error;
+};
+
+/**
+ * @brief Parse a single key=value variable assignment (splitting on the first '=').
+ * @param assignment Raw CLI value string.
+ * @return Parsed key/value result or diagnostic error.
+ */
+[[nodiscard]] KeyValueParseResult parseKeyValueAssignment(std::string_view const assignment) {
+    KeyValueParseResult result;
+    auto const eq_pos = assignment.find('=');
+    if (eq_pos == std::string_view::npos) {
+        result.m_error = "Expected key=value assignment, got: '" + std::string(assignment) + "'";
+        return result;
+    }
+    if (eq_pos == 0) {
+        result.m_error = "Variable name must not be empty in assignment: '" + std::string(assignment) + "'";
+        return result;
+    }
+    result.m_valid = true;
+    result.m_key = std::string(assignment.substr(0, eq_pos));
+    result.m_value = std::string(assignment.substr(eq_pos + 1));
+    return result;
+}
+
+/**
+ * @brief Check whether a subsequent CLI argument supplies --pipeline or another positional path.
+ */
+[[nodiscard]] bool hasLaterPipelineSource(int const argc, char ** argv, int const start_index) {
+    for (int j = start_index; j < argc; ++j) {
+        std::string_view const tok(argv[j]);
+        if (tok == "--pipeline" || tok.starts_with("--pipeline=")) {
+            return true;
+        }
+        if (tok == "--var" || tok == "--set" || tok == "--params-file" || tok == "--output-dir") {
+            ++j;// Skip option value
+            continue;
+        }
+        if (!tok.empty() && tok.front() != '-') {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * @brief Parse command-line arguments.
  * @param argc Argument count from main().
@@ -98,6 +160,18 @@ void printVersion(bool const json_output) {
  */
 CliParseResult parseArguments(int const argc, char ** argv) {
     CliParseResult parsed;
+    bool saw_pipeline_flag = false;
+    bool saw_positional_path = false;
+
+    auto consumeOptionValue = [&](int & i, std::string_view const flag_name, std::string & out) -> bool {
+        if (i + 1 >= argc) {
+            parsed.m_error = "Missing value for option: " + std::string(flag_name);
+            return false;
+        }
+        out = std::string(argv[++i]);
+        return true;
+    };
+
     for (int i = 1; i < argc; ++i) {
         std::string_view const arg(argv[i]);
         if (arg == "--help" || arg == "-h") {
@@ -114,6 +188,95 @@ CliParseResult parseArguments(int const argc, char ** argv) {
             continue;
         }
 
+        if (arg == "--pipeline" || arg.starts_with("--pipeline=")) {
+            if (saw_pipeline_flag) {
+                parsed.m_error = "Multiple --pipeline options were provided";
+                return parsed;
+            }
+            if (saw_positional_path) {
+                parsed.m_error = "Cannot specify both --pipeline and a positional pipeline JSON path";
+                return parsed;
+            }
+            if (arg.starts_with("--pipeline=")) {
+                parsed.m_config_path = std::string(arg.substr(std::string_view("--pipeline=").size()));
+                if (parsed.m_config_path.empty()) {
+                    parsed.m_error = "Missing value for option: --pipeline";
+                    return parsed;
+                }
+            } else if (!consumeOptionValue(i, "--pipeline", parsed.m_config_path)) {
+                return parsed;
+            }
+            saw_pipeline_flag = true;
+            continue;
+        }
+
+        if (arg == "--var" || arg == "--set" || arg.starts_with("--var=") || arg.starts_with("--set=")) {
+            std::string raw_assignment;
+            if (arg.starts_with("--var=")) {
+                raw_assignment = std::string(arg.substr(std::string_view("--var=").size()));
+            } else if (arg.starts_with("--set=")) {
+                raw_assignment = std::string(arg.substr(std::string_view("--set=").size()));
+            } else if (!consumeOptionValue(i, arg, raw_assignment)) {
+                return parsed;
+            }
+
+            auto kv = parseKeyValueAssignment(raw_assignment);
+            if (!kv.m_valid) {
+                parsed.m_error = std::move(kv.m_error);
+                return parsed;
+            }
+            parsed.m_options.m_cli_vars[std::move(kv.m_key)] = std::move(kv.m_value);
+            continue;
+        }
+
+        if (arg == "--params-file" || arg.starts_with("--params-file=")) {
+            if (arg.starts_with("--params-file=")) {
+                parsed.m_params_file_path = std::string(arg.substr(std::string_view("--params-file=").size()));
+                if (parsed.m_params_file_path.empty()) {
+                    parsed.m_error = "Missing value for option: --params-file";
+                    return parsed;
+                }
+            } else if (!consumeOptionValue(i, "--params-file", parsed.m_params_file_path)) {
+                return parsed;
+            }
+            continue;
+        }
+
+        if (arg == "--output-dir" || arg.starts_with("--output-dir=")) {
+            std::string out_dir;
+            if (arg.starts_with("--output-dir=")) {
+                out_dir = std::string(arg.substr(std::string_view("--output-dir=").size()));
+                if (out_dir.empty()) {
+                    parsed.m_error = "Missing value for option: --output-dir";
+                    return parsed;
+                }
+            } else if (!consumeOptionValue(i, "--output-dir", out_dir)) {
+                return parsed;
+            }
+            parsed.m_options.m_output_dir = std::move(out_dir);
+            continue;
+        }
+
+        if (arg == "--emit-resolved-json" || arg.starts_with("--emit-resolved-json=")) {
+            parsed.m_emit_resolved_json = true;
+            if (arg.starts_with("--emit-resolved-json=")) {
+                parsed.m_emit_resolved_json_path =
+                        std::string(arg.substr(std::string_view("--emit-resolved-json=").size()));
+            } else if (i + 1 < argc) {
+                std::string_view const next_tok(argv[i + 1]);
+                bool const next_is_value = !next_tok.empty() && next_tok.front() != '-';
+                if (next_is_value &&
+                    (saw_pipeline_flag || saw_positional_path || hasLaterPipelineSource(argc, argv, i + 2))) {
+                    parsed.m_emit_resolved_json_path = std::string(argv[++i]);
+                }
+            }
+            continue;
+        }
+
+        if (arg == "--allow-unbound-vars") {
+            parsed.m_options.m_fail_on_missing_vars = false;
+            continue;
+        }
         if (arg == "--no-load-transform") {
             parsed.m_options.m_run_load_and_transform_phase = false;
             continue;
@@ -140,11 +303,16 @@ CliParseResult parseArguments(int const argc, char ** argv) {
             return parsed;
         }
 
-        if (!parsed.m_config_path.empty()) {
+        if (saw_pipeline_flag) {
+            parsed.m_error = "Cannot specify both --pipeline and a positional pipeline JSON path";
+            return parsed;
+        }
+        if (saw_positional_path) {
             parsed.m_error = "Multiple pipeline JSON paths were provided";
             return parsed;
         }
         parsed.m_config_path = std::string(arg);
+        saw_positional_path = true;
     }
 
     if (parsed.m_show_version) {
@@ -191,20 +359,82 @@ void printFailureSummary(Neuralyzer::DataManagerPipeline::JsonPipelineResult con
     std::cerr << ": " << result.m_error_message << '\n';
 }
 
-void registerPythonJsonSupport(PythonEngine & engine) {
-    setJsonPythonEnvironmentConfigurator([&engine](nlohmann::json const & config, std::string & error_message) {
-        return configurePythonEnvironmentFromJson(engine, config, error_message);
-    });
-}
-
-void registerOptionalPythonLoaders(PythonEngine & engine) {
+/**
+ * @brief Check whether a pipeline file or variable overrides may require the Spike2 Python loader.
+ */
+[[nodiscard]] bool mayRequireSpike2Loader(
+        std::string const & config_path,
+        Neuralyzer::DataManagerPipeline::JsonPipelineOptions const & options) {
 #ifdef ENABLE_SPIKE2_SONPY
-    LoaderRegistry::getInstance().registerLoader(
-            std::make_unique<Spike2PythonFormatLoader>(engine));
+    for (auto const & [key, val]: options.m_cli_vars) {
+        (void) key;
+        if (val.find("spike2") != std::string::npos) {
+            return true;
+        }
+    }
+    if (options.m_params_file_vars.has_value() &&
+        options.m_params_file_vars->dump().find("spike2") != std::string::npos) {
+        return true;
+    }
+    std::ifstream input(config_path);
+    if (!input.is_open()) {
+        return false;
+    }
+    std::string const contents(
+            (std::istreambuf_iterator<char>(input)),
+            std::istreambuf_iterator<char>());
+    return contents.find("spike2") != std::string::npos;
 #else
-    (void) engine;
+    (void) config_path;
+    (void) options;
+    return false;
 #endif
 }
+
+/**
+ * @brief Lazily owns an embedded PythonEngine so non-Python pipelines and CLI queries avoid CPython startup cost.
+ */
+class LazyPythonRuntime {
+public:
+    LazyPythonRuntime() {
+        setJsonPythonEnvironmentConfigurator(
+                [this](nlohmann::json const & config, std::string & error_message) {
+                    return configurePythonEnvironmentFromJson(ensureEngine(), config, error_message);
+                });
+    }
+
+    ~LazyPythonRuntime() {
+        setJsonPythonEnvironmentConfigurator({});
+    }
+
+    LazyPythonRuntime(LazyPythonRuntime const &) = delete;
+    LazyPythonRuntime & operator=(LazyPythonRuntime const &) = delete;
+
+    void registerSpike2LoaderIfNeeded(
+            std::string const & config_path,
+            Neuralyzer::DataManagerPipeline::JsonPipelineOptions const & options) {
+#ifdef ENABLE_SPIKE2_SONPY
+        if (!mayRequireSpike2Loader(config_path, options)) {
+            return;
+        }
+        LoaderRegistry::getInstance().registerLoader(
+                std::make_unique<Spike2PythonFormatLoader>(ensureEngine()));
+#else
+        (void) config_path;
+        (void) options;
+#endif
+    }
+
+private:
+    PythonEngine & ensureEngine() {
+        if (!m_engine) {
+            m_engine = std::make_unique<PythonEngine>();
+        }
+        return *m_engine;
+    }
+
+    std::unique_ptr<PythonEngine> m_engine;
+};
 
 }// namespace
 
@@ -212,37 +442,75 @@ void registerOptionalPythonLoaders(PythonEngine & engine) {
  * @brief Run the headless DataManager JSON pipeline executable.
  * @param argc Argument count.
  * @param argv Argument vector.
- * @return Process exit code: 0 on success, nonzero on failure.
+ * @return Process exit code: 0 on success, 1 on pipeline/IO failure, 2 on invalid CLI arguments.
  */
 int main(int argc, char ** argv) {
-    auto const args = parseArguments(argc, argv);
-    std::string_view const executable_name = argc > 0 ? argv[0] : "DataManagerPipelineRunner";
-
-    if (args.m_show_help) {
-        printUsage(executable_name);
-        return 0;
-    }
-
-    if (args.m_show_version) {
-        printVersion(args.m_json_output);
-        return 0;
-    }
-
-    if (!args.m_valid) {
-        std::cerr << args.m_error << '\n';
-        printUsage(executable_name);
-        return 2;
-    }
-
     try {
+        auto args = parseArguments(argc, argv);
+        std::string_view const executable_name = argc > 0 ? argv[0] : "DataManagerPipelineRunner";
+
+        if (args.m_show_help) {
+            printUsage(executable_name);
+            return 0;
+        }
+
+        if (args.m_show_version) {
+            printVersion(args.m_json_output);
+            return 0;
+        }
+
+        if (!args.m_valid) {
+            std::cerr << args.m_error << '\n';
+            printUsage(executable_name);
+            return 2;
+        }
+
+        if (!args.m_params_file_path.empty()) {
+            std::string params_error;
+            auto loaded_params =
+                    Neuralyzer::DataManagerPipeline::loadParamsFile(args.m_params_file_path, &params_error);
+            if (!loaded_params.has_value()) {
+                std::cerr << params_error << '\n';
+                return 1;
+            }
+            args.m_options.m_params_file_vars = std::move(*loaded_params);
+        }
+
+        if (args.m_options.m_output_dir.has_value() && !args.m_options.m_output_dir->empty()) {
+            std::error_code ec;
+            std::filesystem::create_directories(*args.m_options.m_output_dir, ec);
+            if (ec) {
+                std::cerr << "Failed to create output directory '" << *args.m_options.m_output_dir
+                          << "': " << ec.message() << '\n';
+                return 1;
+            }
+        }
+
+        if (args.m_emit_resolved_json) {
+            if (!args.m_emit_resolved_json_path.empty()) {
+                args.m_options.m_emit_resolved_json_path = args.m_emit_resolved_json_path;
+            } else if (args.m_options.m_output_dir.has_value() && !args.m_options.m_output_dir->empty()) {
+                args.m_options.m_emit_resolved_json_path =
+                        (std::filesystem::path(*args.m_options.m_output_dir) / "resolved_pipeline.json")
+                                .lexically_normal()
+                                .string();
+            } else {
+                auto const parent = std::filesystem::path(args.m_config_path).parent_path();
+                args.m_options.m_emit_resolved_json_path =
+                        (parent.empty() ? std::filesystem::path("resolved_pipeline.json")
+                                        : (parent / "resolved_pipeline.json"))
+                                .lexically_normal()
+                                .string();
+            }
+        }
+
         commands::register_core_commands();
         Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
         Neuralyzer::Transforms::V2::register_transformsv2_commands();
         dl::register_deeplearning_commands();
 
-        PythonEngine python_engine;
-        registerPythonJsonSupport(python_engine);
-        registerOptionalPythonLoaders(python_engine);
+        LazyPythonRuntime python_runtime;
+        python_runtime.registerSpike2LoaderIfNeeded(args.m_config_path, args.m_options);
 
         DataManager data_manager;
         auto const result = Neuralyzer::DataManagerPipeline::runJsonPipelineFile(

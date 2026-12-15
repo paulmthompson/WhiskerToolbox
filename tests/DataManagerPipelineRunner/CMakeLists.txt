@@ -58,6 +58,8 @@ file(COPY
         "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/curvature_pipeline.json"
         "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/whisker_kinematics_time.csv"
         "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/whisker_0.csv"
+        "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/whisker_kinematics_cli_template.json"
+        "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_DIR}/whisker_kinematics_cli_params.json"
         DESTINATION "${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}")
 
 add_test(
@@ -100,3 +102,14 @@ add_test(
                 "-DEXPECTED_VERSION=${PROJECT_VERSION}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_version_output.cmake")
 configure_pipeline_runner_test(DataManagerPipelineRunner_version_json)
+
+add_test(
+        NAME DataManagerPipelineRunner_cli_flags
+        COMMAND ${CMAKE_COMMAND}
+                "-DRUNNER=$<TARGET_FILE:DataManagerPipelineRunner>"
+                "-DTEMPLATE=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}/whisker_kinematics_cli_template.json"
+                "-DPARAMS_FILE=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}/whisker_kinematics_cli_params.json"
+                "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli_flags_test"
+                "-DEXPECTED_VERSION=${PROJECT_VERSION}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_cli_flags.cmake")
+configure_pipeline_runner_test(DataManagerPipelineRunner_cli_flags)
