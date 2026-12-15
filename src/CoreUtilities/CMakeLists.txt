@@ -3,32 +3,47 @@ find_package(reflectcpp CONFIG REQUIRED)
 
 set(_version_cpp_in "${CMAKE_CURRENT_SOURCE_DIR}/src/NeuralyzerVersion.cpp.in")
 set(_version_cpp_out "${CMAKE_CURRENT_BINARY_DIR}/generated/NeuralyzerVersion.cpp")
+set(_version_depfile "${CMAKE_CURRENT_BINARY_DIR}/generated/NeuralyzerVersion.cpp.d")
+set(_version_script "${CMAKE_SOURCE_DIR}/cmake/GenerateVersionSource.cmake")
 
-# Generate once at configure time so the source file always exists for IDEs/generators.
-execute_process(
-    COMMAND ${CMAKE_COMMAND}
-        "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
-        "-DINPUT_FILE=${_version_cpp_in}"
-        "-DOUTPUT_FILE=${_version_cpp_out}"
-        "-DNEURALYZER_VERSION=${PROJECT_VERSION}"
-        -P "${CMAKE_SOURCE_DIR}/cmake/GenerateVersionSource.cmake"
-    RESULT_VARIABLE _version_gen_result
-)
-if(NOT _version_gen_result EQUAL 0)
-    message(FATAL_ERROR "Failed to generate NeuralyzerVersion.cpp")
+if(CMAKE_GENERATOR MATCHES "Ninja")
+    add_custom_command(
+        OUTPUT "${_version_cpp_out}"
+        COMMAND ${CMAKE_COMMAND}
+            "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+            "-DINPUT_FILE=${_version_cpp_in}"
+            "-DOUTPUT_FILE=${_version_cpp_out}"
+            "-DNEURALYZER_VERSION=${PROJECT_VERSION}"
+            "-DDEPFILE=${_version_depfile}"
+            -P "${_version_script}"
+        DEPENDS
+            "${_version_cpp_in}"
+            "${_version_script}"
+        DEPFILE "${_version_depfile}"
+        COMMENT "Updating Neuralyzer version and git SHA"
+        VERBATIM
+    )
+else()
+    set(_version_extra_deps "")
+    if(EXISTS "${CMAKE_SOURCE_DIR}/.git/HEAD")
+        list(APPEND _version_extra_deps "${CMAKE_SOURCE_DIR}/.git/HEAD")
+    endif()
+    add_custom_command(
+        OUTPUT "${_version_cpp_out}"
+        COMMAND ${CMAKE_COMMAND}
+            "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+            "-DINPUT_FILE=${_version_cpp_in}"
+            "-DOUTPUT_FILE=${_version_cpp_out}"
+            "-DNEURALYZER_VERSION=${PROJECT_VERSION}"
+            -P "${_version_script}"
+        DEPENDS
+            "${_version_cpp_in}"
+            "${_version_script}"
+            ${_version_extra_deps}
+        COMMENT "Updating Neuralyzer version and git SHA"
+        VERBATIM
+    )
 endif()
-
-add_custom_target(GenerateNeuralyzerVersion
-    COMMAND ${CMAKE_COMMAND}
-        "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
-        "-DINPUT_FILE=${_version_cpp_in}"
-        "-DOUTPUT_FILE=${_version_cpp_out}"
-        "-DNEURALYZER_VERSION=${PROJECT_VERSION}"
-        -P "${CMAKE_SOURCE_DIR}/cmake/GenerateVersionSource.cmake"
-    BYPRODUCTS "${_version_cpp_out}"
-    COMMENT "Checking Neuralyzer version and git SHA"
-    VERBATIM
-)
 
 set_source_files_properties("${_version_cpp_out}" PROPERTIES GENERATED TRUE)
 
@@ -43,8 +58,6 @@ add_library(CoreUtilities STATIC
     src/ProbeGeometry/ChannelPosition.cpp
     src/ProbeGeometry/SwindaleSpikeSorterLoader.cpp
 )
-
-add_dependencies(CoreUtilities GenerateNeuralyzerVersion)
 
 target_include_directories(CoreUtilities PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"

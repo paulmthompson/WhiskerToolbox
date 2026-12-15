@@ -5,6 +5,7 @@
 
 #include "JsonPipeline/JsonPipelineRunner.hpp"
 
+#include "CoreUtilities/NeuralyzerVersion.hpp"
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Points/Point_Data.hpp"
@@ -15,11 +16,58 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 
 namespace {
+
+/**
+ * @brief RAII helper that sets a process environment variable and restores it on destruction.
+ */
+class ScopedEnvVar {
+public:
+    ScopedEnvVar(std::string name, std::string const & value)
+        : _name(std::move(name)) {
+        if (char const * existing = std::getenv(_name.c_str()); existing != nullptr) {
+            _previous = std::string(existing);
+        }
+        setEnv(_name, value);
+    }
+
+    ~ScopedEnvVar() {
+        if (_previous.has_value()) {
+            setEnv(_name, *_previous);
+        } else {
+            unsetEnv(_name);
+        }
+    }
+
+    ScopedEnvVar(ScopedEnvVar const &) = delete;
+    ScopedEnvVar & operator=(ScopedEnvVar const &) = delete;
+
+private:
+    static void setEnv(std::string const & name, std::string const & value) {
+#if defined(_WIN32)
+        _putenv_s(name.c_str(), value.c_str());
+#else
+        setenv(name.c_str(), value.c_str(), 1);
+#endif
+    }
+
+    static void unsetEnv(std::string const & name) {
+#if defined(_WIN32)
+        _putenv_s(name.c_str(), "");
+#else
+        unsetenv(name.c_str());
+#endif
+    }
+
+    std::string _name;
+    std::optional<std::string> _previous;
+};
 
 /**
  * @brief RAII helper for a unique temporary pipeline test directory.
@@ -31,9 +79,10 @@ public:
      * @post path() refers to an existing directory.
      */
     TempPipelineDirectory() {
+        static int counter = 0;
         auto const stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         _path = std::filesystem::temp_directory_path() /
-                ("whiskertoolbox_json_pipeline_" + std::to_string(stamp));
+                ("whiskertoolbox_json_pipeline_" + std::to_string(stamp) + "_" + std::to_string(++counter));
         std::filesystem::create_directories(_path);
     }
 
@@ -364,4 +413,608 @@ TEST_CASE("JsonPipelineRunner resolves relative LoadData and SaveData paths in c
     REQUIRE(data_manager.getData<PointData>("pts") != nullptr);
     CHECK(data_manager.getData<PointData>("pts")->getTimeCount() == 2);
     CHECK(std::filesystem::exists(temp_dir.path() / "pts_out.csv"));
+}
+
+// =============================================================================
+// Step 1.2: Unified Variable Resolution, Path Baking, Provenance & Fixes
+// =============================================================================
+
+TEST_CASE("resolveJsonPipeline performs strict RFC 8259 typed substitution across all sections",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const config = {
+            {"variables",
+             {{"channel", 1},
+              {"header_bytes", "14"},
+              {"axis_x_x", -1.0},
+              {"axis_y_y", "0.5"},
+              {"use_interp", false},
+              {"nullable_opt", nullptr},
+              {"session", "0424"},
+              {"zero_padded", "007"},
+              {"neg_leading_zero", "-01"},
+              {"whisker_id", "0"},
+              {"win_root", R"(C:\Users\wanglab\data)"}}},
+            {"data",
+             nlohmann::json::array({{{"data_type", "time"},
+                                     {"name", "time_${session}"},
+                                     {"filepath", "${win_root}/ttl.bin"},
+                                     {"channel", "${channel}"},
+                                     {"header_size", "${header_bytes}"},
+                                     {"session_tag", "${session}"},
+                                     {"padded_tag", "${zero_padded}"},
+                                     {"neg_padded_tag", "${neg_leading_zero}"}}})},
+            {"transformations",
+             {{"steps",
+               nlohmann::json::array({{{"step_id", "whisker_${whisker_id}_angle"},
+                                       {"input_key", "whisker_${whisker_id}"},
+                                       {"parameters",
+                                        {{"axis_x_x", "${axis_x_x}"},
+                                         {"axis_y_y", "${axis_y_y}"},
+                                         {"use_interpolation", "${use_interp}"},
+                                         {"optional_param", "${nullable_opt}"}}}}})}}},
+            {"commands",
+             nlohmann::json::array({{{"command_name", "UpsampleTimeFrame"},
+                                     {"parameters",
+                                      {{"upsampling_factor", "${channel}"},
+                                       {"overwrite", "${use_interp}"}}}}})},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "whisker_${whisker_id}_angle"},
+                                     {"format", "csv"},
+                                     {"path", "${win_root}/out_${session}.csv"},
+                                     {"format_options", {{"precision", "${header_bytes}"}}}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    auto const resolved = resolveJsonPipeline(config, opts);
+
+    INFO(resolved.m_error_message);
+    REQUIRE(resolved.m_success);
+    REQUIRE(resolved.m_missing_vars.empty());
+
+    auto const & out = resolved.m_resolved_config;
+    REQUIRE(out.is_object());
+
+    // data[] typed substitutions & leading-zero string preservation
+    auto const & data0 = out["data"][0];
+    CHECK(data0["name"] == "time_0424");
+    CHECK(data0["filepath"] == "C:/Users/wanglab/data/ttl.bin");
+    CHECK(data0["channel"].is_number_integer());
+    CHECK(data0["channel"] == 1);
+    CHECK(data0["header_size"].is_number_integer());
+    CHECK(data0["header_size"] == 14);
+    CHECK(data0["session_tag"].is_string());
+    CHECK(data0["session_tag"] == "0424");
+    CHECK(data0["padded_tag"].is_string());
+    CHECK(data0["padded_tag"] == "007");
+    CHECK(data0["neg_padded_tag"].is_string());
+    CHECK(data0["neg_padded_tag"] == "-01");
+
+    // transformations.steps[].parameters
+    auto const & step0 = out["transformations"]["steps"][0];
+    CHECK(step0["step_id"] == "whisker_0_angle");
+    CHECK(step0["input_key"] == "whisker_0");
+    CHECK(step0["parameters"]["axis_x_x"].is_number_float());
+    CHECK(step0["parameters"]["axis_x_x"].get<double>() == Catch::Approx(-1.0));
+    CHECK(step0["parameters"]["axis_y_y"].is_number_float());
+    CHECK(step0["parameters"]["axis_y_y"].get<double>() == Catch::Approx(0.5));
+    CHECK(step0["parameters"]["use_interpolation"].is_boolean());
+    CHECK(step0["parameters"]["use_interpolation"] == false);
+    CHECK(step0["parameters"]["optional_param"].is_null());
+
+    // commands[]
+    auto const & cmd0_params = out["commands"][0]["parameters"];
+    CHECK(cmd0_params["upsampling_factor"].is_number_integer());
+    CHECK(cmd0_params["upsampling_factor"] == 1);
+    CHECK(cmd0_params["overwrite"].is_boolean());
+    CHECK(cmd0_params["overwrite"] == false);
+
+    // saves[]
+    auto const & save0 = out["saves"][0];
+    CHECK(save0["data_key"] == "whisker_0_angle");
+    CHECK(save0["path"] == "C:/Users/wanglab/data/out_0424.csv");
+    CHECK(save0["format_options"]["precision"].is_number_integer());
+    CHECK(save0["format_options"]["precision"] == 14);
+}
+
+TEST_CASE("resolveJsonPipeline achieves exact parity between JSON variables, params_file, and CLI --var",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const base_template = {
+            {"data",
+             nlohmann::json::array({{{"data_type", "time"},
+                                     {"name", "clock_${whisker_id}"},
+                                     {"filepath", "${root}/ttl_${session}.bin"},
+                                     {"channel", "${channel}"},
+                                     {"header_size", "${header_bytes}"},
+                                     {"session", "${session}"}}})},
+            {"transformations",
+             {{"steps",
+               nlohmann::json::array({{{"step_id", "s_${whisker_id}"},
+                                       {"parameters",
+                                        {{"axis_x_x", "${axis_x_x}"},
+                                         {"enabled", "${enabled}"},
+                                         {"optional", "${opt_null}"}}}}})}}},
+            {"commands",
+             nlohmann::json::array({{{"command_name", "UpsampleTimeFrame"},
+                                     {"parameters", {{"upsampling_factor", "${factor}"}}}}})},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "w_${whisker_id}"},
+                                     {"format", "csv"},
+                                     {"path", "${root}/out_${session}.csv"}}})}};
+
+    nlohmann::json const json_vars = {
+            {"channel", 4},
+            {"header_bytes", 0},
+            {"axis_x_x", -1.25},
+            {"enabled", true},
+            {"opt_null", nullptr},
+            {"factor", 4},
+            {"session", "0424"},
+            {"whisker_id", "0"},
+            {"root", R"(C:\data\sessions)"}};
+
+    // Path 1: template "variables"
+    nlohmann::json tpl_with_vars = base_template;
+    tpl_with_vars["variables"] = json_vars;
+    ResolvePipelineOptions opts_tpl;
+    opts_tpl.m_allow_env_fallback = false;
+    auto const res_tpl = resolveJsonPipeline(tpl_with_vars, opts_tpl);
+
+    // Path 2: --params-file JSON object
+    ResolvePipelineOptions opts_params;
+    opts_params.m_allow_env_fallback = false;
+    opts_params.m_params_file_vars = json_vars;
+    auto const res_params = resolveJsonPipeline(base_template, opts_params);
+
+    // Path 3: CLI --var strings
+    ResolvePipelineOptions opts_cli;
+    opts_cli.m_allow_env_fallback = false;
+    opts_cli.m_cli_vars = {
+            {"channel", "4"},
+            {"header_bytes", "0"},
+            {"axis_x_x", "-1.25"},
+            {"enabled", "true"},
+            {"opt_null", "null"},
+            {"factor", "4"},
+            {"session", "0424"},
+            {"whisker_id", "0"},
+            {"root", R"(C:\data\sessions)"}};
+    auto const res_cli = resolveJsonPipeline(base_template, opts_cli);
+
+    REQUIRE(res_tpl.m_success);
+    REQUIRE(res_params.m_success);
+    REQUIRE(res_cli.m_success);
+
+    CHECK(res_tpl.m_resolved_vars == res_params.m_resolved_vars);
+    CHECK(res_tpl.m_resolved_vars == res_cli.m_resolved_vars);
+    CHECK(res_tpl.m_resolved_config == res_params.m_resolved_config);
+    CHECK(res_tpl.m_resolved_config == res_cli.m_resolved_config);
+}
+
+TEST_CASE("resolveJsonPipeline enforces 5-tier variable precedence (env < template < params_file < cli < output_dir)",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    ScopedEnvVar const env_only("WT_TEST_ENV_ONLY", "from_env_only");
+    ScopedEnvVar const env_tpl("WT_TEST_TIER_TPL", "from_env");
+    ScopedEnvVar const env_params("WT_TEST_TIER_PARAMS", "from_env");
+    ScopedEnvVar const env_cli("WT_TEST_TIER_CLI", "from_env");
+    ScopedEnvVar const env_outdir("output_dir", "/from_env_out");
+
+    nlohmann::json const config = {
+            {"variables",
+             {{"WT_TEST_TIER_TPL", "from_template"},
+              {"WT_TEST_TIER_PARAMS", "from_template"},
+              {"WT_TEST_TIER_CLI", "from_template"},
+              {"output_dir", "/from_template_out"}}},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "k"},
+                                     {"format", "csv"},
+                                     {"path", "${output_dir}/a.csv"},
+                                     {"v_env", "${WT_TEST_ENV_ONLY}"},
+                                     {"v_tpl", "${WT_TEST_TIER_TPL}"},
+                                     {"v_params", "${WT_TEST_TIER_PARAMS}"},
+                                     {"v_cli", "${WT_TEST_TIER_CLI}"}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = true;
+    opts.m_params_file_vars = nlohmann::json{
+            {"WT_TEST_TIER_PARAMS", "from_params"},
+            {"WT_TEST_TIER_CLI", "from_params"},
+            {"output_dir", "/from_params_out"}};
+    opts.m_cli_vars = {
+            {"WT_TEST_TIER_CLI", "from_cli"},
+            {"output_dir", "/from_cli_out"}};
+    opts.m_output_dir = R"(/from_output_dir_flag)";
+
+    auto const res = resolveJsonPipeline(config, opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+    REQUIRE(res.m_missing_vars.empty());
+
+    auto const & save0 = res.m_resolved_config["saves"][0];
+    CHECK(save0["v_env"] == "from_env_only");
+    CHECK(save0["v_tpl"] == "from_template");
+    CHECK(save0["v_params"] == "from_params");
+    CHECK(save0["v_cli"] == "from_cli");
+    CHECK(save0["path"] == "/from_output_dir_flag/a.csv");
+
+    // Disabling env fallback causes env-only variable to be reported missing
+    opts.m_allow_env_fallback = false;
+    auto const res_no_env = resolveJsonPipeline(config, opts);
+    CHECK_FALSE(res_no_env.m_success);
+    REQUIRE(res_no_env.m_missing_vars == std::vector<std::string>{"WT_TEST_ENV_ONLY"});
+}
+
+TEST_CASE("resolveJsonPipeline safely escapes special JSON characters and never unquotes object keys",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const config = {
+            {"variables",
+             {{"quoted", "say \"hi\"\nline2"},
+              {"num_key", 123},
+              {"win_path", R"(D:\exp\mouse\file.csv)"}}},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "k"},
+                                     {"format", "csv"},
+                                     {"path", "${win_path}"},
+                                     {"note", "${quoted}"},
+                                     {"${num_key}", "keep_key_intact"}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    auto const res = resolveJsonPipeline(config, opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+
+    auto const dumped = res.m_resolved_config.dump();
+    auto const reparsed = nlohmann::json::parse(dumped, nullptr, false);
+    REQUIRE_FALSE(reparsed.is_discarded());
+    CHECK(reparsed["saves"][0]["note"] == "say \"hi\"\nline2");
+    CHECK(reparsed["saves"][0]["path"] == "D:/exp/mouse/file.csv");
+    CHECK(reparsed["saves"][0].contains("${num_key}"));
+}
+
+TEST_CASE("resolveJsonPipeline handles missing variables in strict vs permissive mode",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const config = {
+            {"variables", {{"known", "ok"}}},
+            {"data",
+             nlohmann::json::array({{{"data_type", "points"},
+                                     {"name", "${known}"},
+                                     {"filepath", "${missing_b}/${missing_a}.csv"}}})},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "${known}"},
+                                     {"format", "csv"},
+                                     {"path", "${missing_a}.csv"}}})}};
+
+    // Default strict mode fails and reports sorted deduplicated missing_vars
+    ResolvePipelineOptions strict_opts;
+    strict_opts.m_allow_env_fallback = false;
+    auto const strict_res = resolveJsonPipeline(config, strict_opts);
+    CHECK_FALSE(strict_res.m_success);
+    CHECK(strict_res.m_missing_vars == std::vector<std::string>{"missing_a", "missing_b"});
+    CHECK_FALSE(strict_res.m_error_message.empty());
+
+    // Permissive (YOLO) mode succeeds while still populating missing_vars and preserving placeholders
+    ResolvePipelineOptions yolo_opts;
+    yolo_opts.m_allow_env_fallback = false;
+    yolo_opts.m_fail_on_missing_vars = false;
+    auto const yolo_res = resolveJsonPipeline(config, yolo_opts);
+    INFO(yolo_res.m_error_message);
+    REQUIRE(yolo_res.m_success);
+    CHECK(yolo_res.m_missing_vars == std::vector<std::string>{"missing_a", "missing_b"});
+    CHECK(yolo_res.m_resolved_config["data"][0]["name"] == "ok");
+    CHECK(yolo_res.m_resolved_config["data"][0]["filepath"] == "${missing_b}/${missing_a}.csv");
+
+    // runJsonPipeline fails in Resolve phase under default strict mode
+    DataManager dm;
+    JsonPipelineOptions run_opts;
+    run_opts.m_allow_env_fallback = false;
+    auto const run_res = runJsonPipeline(dm, config, ".", run_opts);
+    CHECK_FALSE(run_res.m_success);
+    CHECK(run_res.m_failed_phase == JsonPipelinePhase::Resolve);
+    CHECK(run_res.m_missing_vars == std::vector<std::string>{"missing_a", "missing_b"});
+}
+
+TEST_CASE("resolveJsonPipeline respects ForEachKey scoped variables and legacy metadata.variables",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const config = {
+            {"variables", {{"prefix", "pred"}}},
+            {"transformations",
+             {{"metadata", {{"variables", {{"local_step_var", "whisker_0"}}}}},
+              {"steps",
+               nlohmann::json::array({{{"step_id", "s1"},
+                                       {"input_key", "${local_step_var}"},
+                                       {"output_key", "${prefix}_${local_step_var}"}}})}}},
+            {"commands",
+             nlohmann::json::array(
+                     {{{"command_name", "ForEachKey"},
+                       {"parameters",
+                        {{"items", nlohmann::json::array({"a", "b"})},
+                         {"variable", "item"},
+                         {"commands",
+                          nlohmann::json::array(
+                                  {{{"command_name", "ForEachKey"},
+                                    {"parameters",
+                                     {{"items", nlohmann::json::array({"x", "y"})},
+                                      {"variable", "inner"},
+                                      {"commands",
+                                       nlohmann::json::array(
+                                               {{{"command_name", "AddInterval"},
+                                                 {"parameters",
+                                                  {{"interval_key", "${prefix}_${item}_${inner}"},
+                                                   {"start_frame", 0},
+                                                   {"end_frame", 5}}}}})}}}}})}}}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    auto const res = resolveJsonPipeline(config, opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+    CHECK(res.m_missing_vars.empty());
+
+    // Outer ${prefix} was resolved while ${item} and ${inner} stayed intact for runtime
+    auto const & inner_params =
+            res.m_resolved_config["commands"][0]["parameters"]["commands"][0]["parameters"]
+                                 ["commands"][0]["parameters"];
+    CHECK(inner_params["interval_key"] == "pred_${item}_${inner}");
+
+    // Local metadata.variables resolved inside transformations.steps
+    CHECK(res.m_resolved_config["transformations"]["steps"][0]["input_key"] == "whisker_0");
+    CHECK(res.m_resolved_config["transformations"]["steps"][0]["output_key"] == "pred_whisker_0");
+
+    // Referencing ${item} OUTSIDE ForEachKey IS reported missing
+    nlohmann::json leaky = config;
+    leaky["saves"] = nlohmann::json::array({{{"data_key", "${item}"},
+                                             {"format", "csv"},
+                                             {"path", "out.csv"}}});
+    auto const leaky_res = resolveJsonPipeline(leaky, opts);
+    CHECK_FALSE(leaky_res.m_success);
+    CHECK(leaky_res.m_missing_vars == std::vector<std::string>{"item"});
+}
+
+TEST_CASE("resolveJsonPipeline preserves brace {loop_var} placeholders and legacy array configs",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    nlohmann::json const loop_cfg = {
+            {"variables", {{"dir", "/tmp/data"}}},
+            {"loops", {{"wid", {{"from", 0}, {"to", 1}}}}},
+            {"data",
+             nlohmann::json::array({{{"data_type", "points"},
+                                     {"name", "whisker_{wid}"},
+                                     {"filepath", "${dir}/whisker_{wid}.csv"}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    auto const res = resolveJsonPipeline(loop_cfg, opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+    CHECK(res.m_missing_vars.empty());
+    CHECK(res.m_resolved_config["data"][0]["name"] == "whisker_{wid}");
+    CHECK(res.m_resolved_config["data"][0]["filepath"] == "/tmp/data/whisker_{wid}.csv");
+
+    // Legacy array root passes through cleanly
+    nlohmann::json const array_cfg = nlohmann::json::array(
+            {{{"data_type", "points"}, {"name", "p"}, {"filepath", "p.csv"}}});
+    opts.m_base_path = "/base/dir";
+    auto const arr_res = resolveJsonPipeline(array_cfg, opts);
+    INFO(arr_res.m_error_message);
+    REQUIRE(arr_res.m_success);
+    REQUIRE(arr_res.m_resolved_config.is_array());
+    CHECK(arr_res.m_resolved_config[0]["filepath"] == "/base/dir/p.csv");
+}
+
+TEST_CASE("resolveJsonPipeline bakes relative paths and emitted JSON with provenance is re-runnable from another directory",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    TempPipelineDirectory const template_dir;
+    TempPipelineDirectory const output_dir;
+    TempPipelineDirectory const rerun_dir;
+
+    writeSimplePointCsv(template_dir.path() / "points.csv");
+
+    nlohmann::json const config = {
+            {"variables", {{"out_file", "saved_points.csv"}}},
+            {"data",
+             nlohmann::json::array({{{"data_type", "points"},
+                                     {"name", "tracked_points"},
+                                     {"filepath", "points.csv"},
+                                     {"format", "csv"},
+                                     {"csv_layout", "simple"},
+                                     {"frame_column", 0},
+                                     {"x_column", 1},
+                                     {"y_column", 2},
+                                     {"delimiter", ","}}})},
+            {"commands",
+             nlohmann::json::array({{{"command_name", "RunTransformsV2Pipeline"},
+                                     {"parameters",
+                                      {{"input_key", "tracked_points"},
+                                       {"output_key", "dummy"},
+                                       {"pipeline_path", "sub/pipe.json"}}}},
+                                    {{"command_name", "RunTransformsV2PipelineAtTime"},
+                                     {"parameters",
+                                      {{"input_key", "tracked_points"},
+                                       {"output_key", "dummy2"},
+                                       {"time", 0},
+                                       {"pipeline_path", "sub/pipe_at_time.json"}}}}})},
+            {"saves",
+             nlohmann::json::array({{{"data_key", "tracked_points"},
+                                     {"format", "csv"},
+                                     {"path", "${out_file}"}}})}};
+
+    ResolvePipelineOptions opts;
+    opts.m_allow_env_fallback = false;
+    opts.m_base_path = template_dir.path().string();
+    opts.m_output_dir = output_dir.path().string();
+
+    auto const res = resolveJsonPipeline(config, opts);
+    INFO(res.m_error_message);
+    REQUIRE(res.m_success);
+
+    auto const expected_input = (template_dir.path() / "points.csv").lexically_normal().generic_string();
+    auto const expected_pipe = (template_dir.path() / "sub/pipe.json").lexically_normal().generic_string();
+    auto const expected_pipe_at_time =
+            (template_dir.path() / "sub/pipe_at_time.json").lexically_normal().generic_string();
+    auto const expected_save = (output_dir.path() / "saved_points.csv").lexically_normal().generic_string();
+
+    CHECK(res.m_resolved_config["data"][0]["filepath"] == expected_input);
+    CHECK(res.m_resolved_config["commands"][0]["parameters"]["pipeline_path"] == expected_pipe);
+    CHECK(res.m_resolved_config["commands"][1]["parameters"]["pipeline_path"] == expected_pipe_at_time);
+    CHECK(res.m_resolved_config["saves"][0]["path"] == expected_save);
+
+    // Build runnable config (drop dummy v2 commands) and test emit + re-run from rerun_dir
+    nlohmann::json runnable = config;
+    runnable.erase("commands");
+
+    auto const emitted_path = rerun_dir.path() / "nested" / "resolved_pipeline.json";
+    {
+        DataManager dm1;
+        JsonPipelineOptions run_opts;
+        run_opts.m_allow_env_fallback = false;
+        run_opts.m_output_dir = output_dir.path().string();
+        run_opts.m_emit_resolved_json_path = emitted_path.string();
+        auto const run1 = runJsonPipeline(dm1, runnable, template_dir.path().string(), run_opts);
+        INFO(run1.m_error_message);
+        REQUIRE(run1.m_success);
+        REQUIRE(std::filesystem::exists(emitted_path));
+        REQUIRE(std::filesystem::exists(output_dir.path() / "saved_points.csv"));
+    }
+
+    // Verify provenance fields in emitted JSON
+    {
+        std::ifstream ifs(emitted_path);
+        nlohmann::json emitted_json;
+        ifs >> emitted_json;
+        REQUIRE(emitted_json.contains("provenance"));
+        CHECK(emitted_json["provenance"]["neuralyzer_version"] == Neuralyzer::version());
+        CHECK(emitted_json["provenance"]["git_sha"] == Neuralyzer::gitSha());
+        CHECK(emitted_json["provenance"].contains("timestamp_utc"));
+        CHECK_FALSE(emitted_json["provenance"]["timestamp_utc"].get<std::string>().empty());
+    }
+
+    // Delete saved CSV and re-run directly from emitted_path (in rerun_dir, NOT template_dir!)
+    std::filesystem::remove(output_dir.path() / "saved_points.csv");
+    REQUIRE_FALSE(std::filesystem::exists(output_dir.path() / "saved_points.csv"));
+
+    {
+        DataManager dm2;
+        auto const run2 = runJsonPipelineFile(dm2, emitted_path.string());
+        INFO(run2.m_error_message);
+        REQUIRE(run2.m_success);
+        CHECK(std::filesystem::exists(output_dir.path() / "saved_points.csv"));
+        auto pts = dm2.getData<PointData>("tracked_points");
+        REQUIRE(pts != nullptr);
+        CHECK(pts->getTimeCount() == 2);
+    }
+}
+
+TEST_CASE("loadParamsFile loads flat scalar JSON objects and rejects invalid files",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    TempPipelineDirectory const temp_dir;
+
+    auto const valid_path = temp_dir.path() / "params.json";
+    {
+        std::ofstream ofs(valid_path);
+        ofs << R"({"channel": 1, "axis_x_x": -1.0, "enabled": true, "session": "0424", "opt": null})";
+    }
+    std::string err;
+    auto const valid = loadParamsFile(valid_path.string(), &err);
+    INFO(err);
+    REQUIRE(valid.has_value());
+    auto const & valid_obj = valid.value();
+    CHECK(valid_obj["channel"] == 1);
+    CHECK(valid_obj["session"] == "0424");
+
+    auto const nested_path = temp_dir.path() / "nested.json";
+    {
+        std::ofstream ofs(nested_path);
+        ofs << R"({"nested": {"a": 1}})";
+    }
+    err.clear();
+    CHECK_FALSE(loadParamsFile(nested_path.string(), &err).has_value());
+    CHECK_FALSE(err.empty());
+
+    auto const array_path = temp_dir.path() / "array.json";
+    {
+        std::ofstream ofs(array_path);
+        ofs << R"([1, 2, 3])";
+    }
+    err.clear();
+    CHECK_FALSE(loadParamsFile(array_path.string(), &err).has_value());
+    CHECK_FALSE(err.empty());
+
+    err.clear();
+    CHECK_FALSE(loadParamsFile((temp_dir.path() / "does_not_exist.json").string(), &err).has_value());
+    CHECK_FALSE(err.empty());
+}
+
+TEST_CASE("JsonPipelineRunner forwards top-level clocks and python blocks through normalizeForLegacyLoad",
+          "[DataManager][JsonPipelineRunner][resolve]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    TempPipelineDirectory const temp_dir;
+    auto const time_csv = temp_dir.path() / "cam_time.csv";
+    {
+        std::ofstream ofs(time_csv);
+        ofs << "0\n1\n2\n3\n4\n5\n";
+    }
+    writeSimplePointCsv(temp_dir.path() / "points.csv");
+
+    bool python_hook_called = false;
+    nlohmann::json observed_python_config;
+    setJsonPythonEnvironmentConfigurator(
+            [&](nlohmann::json const & py_cfg, std::string & /*error_message*/) {
+                python_hook_called = true;
+                observed_python_config = py_cfg;
+                return true;
+            });
+
+    struct Guard {
+        ~Guard() { setJsonPythonEnvironmentConfigurator({}); }
+    } const reset_guard;
+
+    nlohmann::json const config = {
+            {"variables", {{"env_name", "test_venv"}}},
+            {"python", {{"venv", "${env_name}"}}},
+            {"clocks", nlohmann::json::array({"cam_clock"})},
+            {"data",
+             nlohmann::json::array({{{"data_type", "points"},
+                                     {"name", "pts"},
+                                     {"filepath", "points.csv"},
+                                     {"format", "csv"},
+                                     {"csv_layout", "simple"},
+                                     {"frame_column", 0},
+                                     {"x_column", 1},
+                                     {"y_column", 2},
+                                     {"delimiter", ","},
+                                     {"clock", "cam_clock"}},
+                                    {{"data_type", "time"},
+                                     {"name", "cam_clock"},
+                                     {"filepath", "cam_time.csv"},
+                                     {"format", "csv"},
+                                     {"column", 0},
+                                     {"has_header", false}}})}};
+
+    DataManager dm;
+    JsonPipelineOptions run_opts;
+    run_opts.m_allow_env_fallback = false;
+    auto const result = runJsonPipeline(dm, config, temp_dir.path().string(), run_opts);
+    INFO(result.m_error_message);
+    REQUIRE(result.m_success);
+    CHECK(python_hook_called);
+    CHECK(observed_python_config == nlohmann::json{{"venv", "test_venv"}});
+    CHECK(dm.getTimeKey("pts") == TimeKey("cam_clock"));
 }
