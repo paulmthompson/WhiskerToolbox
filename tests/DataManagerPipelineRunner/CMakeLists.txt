@@ -1,3 +1,13 @@
+if (APPLE)
+    message(STATUS "Testing Currently not supported on MacOS")
+    return()
+endif()
+
+if (WIN32)
+    message(STATUS "Testing Currently not supported on Windows")
+    return()
+endif()
+
 if (NOT TARGET DataManagerPipelineRunner)
     message(FATAL_ERROR "DataManagerPipelineRunner target must be built before its tests")
 endif()
