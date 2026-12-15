@@ -131,6 +131,21 @@ struct PipelineValidationResult {
 };
 
 /**
+ * @brief Machine-readable static I/O manifest for a DataManager JSON pipeline.
+ */
+struct PipelineIODescription {
+    bool m_valid = false;                       ///< True when static validation passed.
+    int m_schema_version = 1;                   ///< Effective pipeline schema version (1 if absent).
+    std::vector<std::string> m_inputs;          ///< Deduplicated, normalized POSIX input file and sub-pipeline paths.
+    std::vector<std::string> m_outputs;         ///< Deduplicated, normalized POSIX output file paths.
+    std::vector<std::string> m_missing_vars;    ///< Sorted, deduplicated unresolved non-scoped variable names.
+    bool m_dynamic_io = false;                  ///< True when ForEachKey or unresolved placeholders produce dynamic I/O paths.
+    std::vector<std::string> m_dynamic_patterns;///< Deduplicated template path patterns that could not be statically expanded.
+    std::vector<std::string> m_errors;          ///< Blocking validation errors.
+    std::vector<std::string> m_warnings;        ///< Non-blocking validation warnings.
+};
+
+/**
  * @brief Register a TransformsV2 sub-pipeline validator callback for deep validation.
  * @param validator Callback invoked for RunTransformsV2Pipeline / RunTransformsV2PipelineAtTime commands,
  *        or empty function to clear.
@@ -263,6 +278,33 @@ void routeDiagnosticsToStderr();
  * @return Structured validation result with errors, warnings, and missing variables.
  */
 [[nodiscard]] PipelineValidationResult validateJsonPipelineFile(
+        std::string const & json_filepath,
+        ValidatePipelineOptions const & options = {});
+
+/**
+ * @brief Introspect all static inputs, sub-pipelines, outputs, and dynamic I/O patterns of a JSON pipeline.
+ *
+ * Reuses resolveJsonPipeline() and validateJsonPipeline() with zero file I/O (other than reading
+ * referenced sub-pipeline JSON files during validation). Expands data[] loops and statically known
+ * ForEachKey arrays; sets m_dynamic_io = true and populates m_dynamic_patterns for any I/O path
+ * containing unresolved placeholders or generated from runtime-discovered keys.
+ *
+ * @param config Parsed JSON config in legacy array form or object-root form.
+ * @param options Variable overrides, base path, output_dir, and unbound-var policy.
+ * @return Structured I/O manifest alongside validation status and diagnostics.
+ */
+[[nodiscard]] PipelineIODescription describeJsonPipelineIO(
+        nlohmann::json const & config,
+        ValidatePipelineOptions const & options = {});
+
+/**
+ * @brief Introspect all static inputs, sub-pipelines, and outputs of a JSON pipeline file.
+ * @param json_filepath Path to a readable JSON configuration file.
+ * @param options Variable overrides, base path (defaults to parent directory of @p json_filepath),
+ *        output_dir, and unbound-var policy.
+ * @return Structured I/O manifest alongside validation status and diagnostics.
+ */
+[[nodiscard]] PipelineIODescription describeJsonPipelineIOFile(
         std::string const & json_filepath,
         ValidatePipelineOptions const & options = {});
 

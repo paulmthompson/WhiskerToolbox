@@ -24,6 +24,7 @@ set(DATAMANAGER_SOURCES
         DataManagerTypes.cpp
 
         JsonPipeline/JsonPipelineInternal.hpp
+        JsonPipeline/JsonPipelineIO.cpp
         JsonPipeline/JsonPipelineResolver.cpp
         JsonPipeline/JsonPipelineRunner.hpp
         JsonPipeline/JsonPipelineRunner.cpp

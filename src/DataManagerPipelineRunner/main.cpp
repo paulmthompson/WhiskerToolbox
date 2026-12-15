@@ -49,6 +49,8 @@ struct CliParseResult {
     bool m_show_help = false;                                      ///< True when usage should be printed.
     bool m_show_version = false;                                   ///< True when version metadata should be printed.
     bool m_validate_only = false;                                  ///< True when --validate zero-I/O check is requested.
+    bool m_describe_io = false;                                    ///< True when --describe-io manifest is requested.
+    bool m_dry_run = false;                                        ///< True when --dry-run (or --dry-run --json) is requested.
     bool m_json_output = false;                                    ///< True when structured JSON output is requested.
     bool m_emit_resolved_json = false;                             ///< True when resolved pipeline JSON should be emitted.
     std::string m_error;                                           ///< Error message when parsing fails.
@@ -69,7 +71,9 @@ void printUsage(std::string_view const executable_name) {
               << "  --help                         Show this help text.\n"
               << "  --version                      Print Neuralyzer version and git SHA and exit.\n"
               << "  --validate                     Validate pipeline config statically without file I/O and exit.\n"
-              << "  --json                         Emit machine-readable JSON output (with --version or --validate).\n"
+              << "  --describe-io                  Emit machine-readable JSON manifest of pipeline inputs, outputs, and validation status.\n"
+              << "  --dry-run                      Validate and list resolved inputs/outputs without executing (use with --json as alias for --describe-io).\n"
+              << "  --json                         Emit machine-readable JSON output (with --version, --validate, or --dry-run).\n"
               << "  --pipeline <path>              Path to pipeline JSON config (alternative to positional path).\n"
               << "  --var <key=value>              Override a pipeline variable (repeatable; split on first '=').\n"
               << "  --set <key=value>              Alias for --var <key=value>.\n"
@@ -187,6 +191,14 @@ CliParseResult parseArguments(int const argc, char ** argv) {
         }
         if (arg == "--validate") {
             parsed.m_validate_only = true;
+            continue;
+        }
+        if (arg == "--describe-io") {
+            parsed.m_describe_io = true;
+            continue;
+        }
+        if (arg == "--dry-run") {
+            parsed.m_dry_run = true;
             continue;
         }
         if (arg == "--json") {
@@ -405,6 +417,91 @@ void printValidationResult(
 }
 
 /**
+ * @brief Print a static pipeline I/O manifest in JSON (--describe-io / --dry-run --json) or plain text (--dry-run).
+ */
+void printIODescription(
+        Neuralyzer::DataManagerPipeline::PipelineIODescription const & desc,
+        bool const json_output) {
+    if (json_output) {
+        nlohmann::json const payload = {
+                {"neuralyzer_version", Neuralyzer::version()},
+                {"git_sha", Neuralyzer::gitSha()},
+                {"schema_version", desc.m_schema_version},
+                {"valid", desc.m_valid},
+                {"inputs", desc.m_inputs},
+                {"outputs", desc.m_outputs},
+                {"missing_vars", desc.m_missing_vars},
+                {"dynamic_io", desc.m_dynamic_io},
+                {"dynamic_patterns", desc.m_dynamic_patterns},
+                {"errors", desc.m_errors},
+                {"warnings", desc.m_warnings}};
+        std::cout << payload.dump(2) << '\n';
+        return;
+    }
+
+    if (desc.m_valid) {
+        std::cout << "Dry-run passed (schema_version " << desc.m_schema_version << ")\n";
+    } else {
+        std::cerr << "Dry-run validation failed (schema_version " << desc.m_schema_version << "):\n";
+        for (auto const & err: desc.m_errors) {
+            std::cerr << "  error: " << err << '\n';
+        }
+    }
+    std::cout << "Inputs (" << desc.m_inputs.size() << "):\n";
+    for (auto const & in_path: desc.m_inputs) {
+        std::cout << "  " << in_path << '\n';
+    }
+    std::cout << "Outputs (" << desc.m_outputs.size() << "):\n";
+    for (auto const & out_path: desc.m_outputs) {
+        std::cout << "  " << out_path << '\n';
+    }
+    if (desc.m_dynamic_io) {
+        std::cout << "Dynamic I/O patterns (" << desc.m_dynamic_patterns.size() << "):\n";
+        for (auto const & pat: desc.m_dynamic_patterns) {
+            std::cout << "  " << pat << '\n';
+        }
+    }
+    for (auto const & warn: desc.m_warnings) {
+        std::cerr << "  warning: " << warn << '\n';
+    }
+    if (!desc.m_missing_vars.empty()) {
+        std::cerr << "  missing_vars:";
+        for (auto const & var: desc.m_missing_vars) {
+            std::cerr << " ${" << var << "}";
+        }
+        std::cerr << '\n';
+    }
+}
+
+/**
+ * @brief Register all command and loader metadata needed for zero-I/O inspection without starting PythonEngine.
+ */
+void registerZeroIoInspectionRegistries() {
+    commands::register_core_commands();
+    Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+    Neuralyzer::Transforms::V2::register_transformsv2_commands();
+    dl::register_deeplearning_commands();
+#ifdef ENABLE_SPIKE2_SONPY
+    LoaderRegistry::getInstance().registerLoader(
+            std::make_unique<Spike2PythonFormatLoader>());
+#endif
+}
+
+/**
+ * @brief Build ValidatePipelineOptions from parsed CLI options.
+ */
+[[nodiscard]] Neuralyzer::DataManagerPipeline::ValidatePipelineOptions buildValidateOptions(
+        Neuralyzer::DataManagerPipeline::JsonPipelineOptions const & run_opts) {
+    Neuralyzer::DataManagerPipeline::ValidatePipelineOptions val_opts;
+    val_opts.m_cli_vars = run_opts.m_cli_vars;
+    val_opts.m_params_file_vars = run_opts.m_params_file_vars;
+    val_opts.m_output_dir = run_opts.m_output_dir;
+    val_opts.m_allow_env_fallback = run_opts.m_allow_env_fallback;
+    val_opts.m_allow_unbound_vars = !run_opts.m_fail_on_missing_vars;
+    return val_opts;
+}
+
+/**
  * @brief Check whether a pipeline file or variable overrides may require the Spike2 Python loader.
  */
 [[nodiscard]] bool mayRequireSpike2Loader(
@@ -510,6 +607,31 @@ int main(int argc, char ** argv) {
             return 2;
         }
 
+        if (args.m_describe_io || args.m_dry_run) {
+            bool const emit_json = args.m_describe_io || args.m_json_output;
+            Neuralyzer::DataManagerPipeline::routeDiagnosticsToStderr();
+
+            if (!args.m_params_file_path.empty()) {
+                std::string params_error;
+                auto loaded_params =
+                        Neuralyzer::DataManagerPipeline::loadParamsFile(args.m_params_file_path, &params_error);
+                if (!loaded_params.has_value()) {
+                    Neuralyzer::DataManagerPipeline::PipelineIODescription err_desc;
+                    err_desc.m_valid = false;
+                    err_desc.m_errors.push_back(std::move(params_error));
+                    printIODescription(err_desc, emit_json);
+                    return 1;
+                }
+                args.m_options.m_params_file_vars = std::move(*loaded_params);
+            }
+
+            registerZeroIoInspectionRegistries();
+            auto const desc = Neuralyzer::DataManagerPipeline::describeJsonPipelineIOFile(
+                    args.m_config_path, buildValidateOptions(args.m_options));
+            printIODescription(desc, emit_json);
+            return desc.m_valid ? 0 : 1;
+        }
+
         if (args.m_validate_only) {
             Neuralyzer::DataManagerPipeline::routeDiagnosticsToStderr();
 
@@ -527,24 +649,9 @@ int main(int argc, char ** argv) {
                 args.m_options.m_params_file_vars = std::move(*loaded_params);
             }
 
-            commands::register_core_commands();
-            Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
-            Neuralyzer::Transforms::V2::register_transformsv2_commands();
-            dl::register_deeplearning_commands();
-#ifdef ENABLE_SPIKE2_SONPY
-            LoaderRegistry::getInstance().registerLoader(
-                    std::make_unique<Spike2PythonFormatLoader>());
-#endif
-
-            Neuralyzer::DataManagerPipeline::ValidatePipelineOptions val_opts;
-            val_opts.m_cli_vars = args.m_options.m_cli_vars;
-            val_opts.m_params_file_vars = args.m_options.m_params_file_vars;
-            val_opts.m_output_dir = args.m_options.m_output_dir;
-            val_opts.m_allow_env_fallback = args.m_options.m_allow_env_fallback;
-            val_opts.m_allow_unbound_vars = !args.m_options.m_fail_on_missing_vars;
-
-            auto const val_result =
-                    Neuralyzer::DataManagerPipeline::validateJsonPipelineFile(args.m_config_path, val_opts);
+            registerZeroIoInspectionRegistries();
+            auto const val_result = Neuralyzer::DataManagerPipeline::validateJsonPipelineFile(
+                    args.m_config_path, buildValidateOptions(args.m_options));
             printValidationResult(val_result, args.m_json_output);
             return val_result.m_valid ? 0 : 1;
         }

@@ -1326,3 +1326,184 @@ TEST_CASE("validateJsonPipeline handles unbound variables strictly by default an
     REQUIRE_FALSE(broken_res.m_errors.empty());
     CHECK(broken_res.m_errors.front().find("Calculate Line Angel") != std::string::npos);
 }
+
+TEST_CASE("describeJsonPipelineIO collects deduplicated inputs, loops, sub-pipelines, outputs, and dynamic_io",
+          "[DataManager][JsonPipelineRunner][describe_io]") {
+    using namespace Neuralyzer::DataManagerPipeline;
+
+    TempPipelineDirectory const temp_dir;
+    auto const sub_pipe_a = temp_dir.path() / "pipelines" / "pipe_a.json";
+    auto const sub_pipe_b = temp_dir.path() / "pipelines" / "pipe_b.json";
+    std::filesystem::create_directories(temp_dir.path() / "pipelines");
+    {
+        std::ofstream ofs(sub_pipe_a);
+        ofs << R"({"steps": []})";
+    }
+    {
+        std::ofstream ofs(sub_pipe_b);
+        ofs << R"({"steps": []})";
+    }
+
+    SECTION("Static pipeline with loops, LoadData, sub-pipelines, derived time, SaveData, and saves[]") {
+        nlohmann::json const cfg = {
+                {"schema_version", 2},
+                {"loops", {{"wid", {{"from", 0}, {"to", 1}}}}},
+                {"data",
+                 nlohmann::json::array({{{"data_type", "time"},
+                                         {"name", "cam_time"},
+                                         {"filepath", "raw\\cam.bin"},
+                                         {"format", "binary_length"}},
+                                        {{"data_type", "time"},
+                                         {"name", "derived_cam"},
+                                         {"format", "derived"},
+                                         {"source_timeframe", "cam_time"},
+                                         {"interval_series", "iv"}},
+                                        {{"data_type", "line"},
+                                         {"name", "whisker_{wid}"},
+                                         {"filepath", "whiskers/whisker_{wid}.csv"},
+                                         {"format", "csv"}}})},
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "LoadData"},
+                                         {"parameters",
+                                          {{"data_key", "extra_pts"},
+                                           {"data_type", "PointData"},
+                                           {"filepath", "extra/pts.csv"},
+                                           {"format", "csv"}}}},
+                                        {{"command_name", "RunTransformsV2Pipeline"},
+                                         {"parameters",
+                                          {{"input_key", "whisker_0"},
+                                           {"output_key", "curv_0"},
+                                           {"pipeline_path", "pipelines/pipe_a.json"}}}},
+                                        {{"command_name", "RunTransformsV2PipelineAtTime"},
+                                         {"parameters",
+                                          {{"input_key", "whisker_1"},
+                                           {"output_key", "curv_1"},
+                                           {"time", 0},
+                                           {"pipeline_path", "pipelines/pipe_a.json"}}}},
+                                        {{"command_name", "ForEachKey"},
+                                         {"parameters",
+                                          {{"items", nlohmann::json::array({"a", "b"})},
+                                           {"variable", "k"},
+                                           {"commands",
+                                            nlohmann::json::array({{{"command_name", "SaveData"},
+                                                                    {"parameters",
+                                                                     {{"data_key", "curv_0"},
+                                                                      {"format", "csv"},
+                                                                      {"path", "loop_${k}.csv"}}}}})}}}}})},
+                {"saves",
+                 nlohmann::json::array({{{"data_key", "curv_0"},
+                                         {"format", "csv"},
+                                         {"path", "curv_0.csv"}},
+                                        {{"data_key", "curv_0"},
+                                         {"format", "csv"},
+                                         {"path", "curv_0.csv"}}})}};
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        opts.m_base_path = temp_dir.path().string();
+        opts.m_output_dir = (temp_dir.path() / "out").string();
+
+        auto const desc = describeJsonPipelineIO(cfg, opts);
+        CHECK(desc.m_schema_version == 2);
+        CHECK_FALSE(desc.m_dynamic_io);
+        CHECK(desc.m_dynamic_patterns.empty());
+        CHECK(desc.m_missing_vars.empty());
+
+        auto norm = [&](std::string const & rel) {
+            return (temp_dir.path() / rel).lexically_normal().generic_string();
+        };
+
+        // Derived TimeFrame excluded; duplicate pipe_a.json deduplicated; backslashes normalized.
+        std::vector<std::string> const expected_inputs = {
+                norm("raw/cam.bin"),
+                norm("whiskers/whisker_0.csv"),
+                norm("whiskers/whisker_1.csv"),
+                norm("extra/pts.csv"),
+                norm("pipelines/pipe_a.json")};
+        CHECK(desc.m_inputs == expected_inputs);
+
+        // Static ForEachKey SaveData expanded to concrete outputs; duplicate curv_0.csv deduplicated.
+        std::vector<std::string> const expected_outputs = {
+                norm("out/loop_a.csv"),
+                norm("out/loop_b.csv"),
+                norm("out/curv_0.csv")};
+        CHECK(desc.m_outputs == expected_outputs);
+    }
+
+    SECTION("Dynamic ForEachKey and unbound path templates set dynamic_io=true and populate dynamic_patterns") {
+        nlohmann::json const cfg = nlohmann::json::parse(R"({
+            "schema_version": 2,
+            "data": [
+                {
+                    "data_type": "line",
+                    "name": "whisker_${wid}",
+                    "filepath": "${data_dir}/whisker_${wid}.csv",
+                    "format": "csv"
+                }
+            ],
+            "commands": [
+                {
+                    "command_name": "ForEachKey",
+                    "parameters": {
+                        "items": [],
+                        "variable": "k",
+                        "commands": [
+                            {
+                                "command_name": "SaveData",
+                                "parameters": {
+                                    "data_key": "whisker_${k}",
+                                    "format": "csv",
+                                    "path": "${output_dir}/dyn_${k}.csv"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "saves": [
+                {
+                    "data_key": "whisker_${wid}",
+                    "format": "csv",
+                    "path": "fixed_out.csv"
+                }
+            ]
+        })");
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        opts.m_allow_unbound_vars = true;
+        opts.m_base_path = temp_dir.path().string();
+        opts.m_output_dir = (temp_dir.path() / "out").string();
+
+        auto const desc = describeJsonPipelineIO(cfg, opts);
+        CHECK(desc.m_valid);
+        CHECK(desc.m_dynamic_io);
+        CHECK(desc.m_missing_vars == std::vector<std::string>{"data_dir", "wid"});
+        CHECK(desc.m_inputs.empty());
+        CHECK(desc.m_outputs == std::vector<std::string>{
+                                        (temp_dir.path() / "out/fixed_out.csv").lexically_normal().generic_string()});
+        CHECK(desc.m_dynamic_patterns.size() == 2);
+        CHECK(std::ranges::find(desc.m_dynamic_patterns, "${data_dir}/whisker_${wid}.csv") !=
+              desc.m_dynamic_patterns.end());
+    }
+
+    SECTION("DeepLearning model path fields are discovered as inputs") {
+        nlohmann::json const cfg = {
+                {"commands",
+                 nlohmann::json::array({{{"command_name", "HypotheticalDeepLearningCmd"},
+                                         {"parameters",
+                                          {{"weights_path", "models/weights.pt"},
+                                           {"config_path", "models/spec.json"}}}}})}};
+
+        ValidatePipelineOptions opts;
+        opts.m_allow_env_fallback = false;
+        opts.m_base_path = temp_dir.path().string();
+
+        auto const desc = describeJsonPipelineIO(cfg, opts);
+        CHECK_FALSE(desc.m_valid);// Unknown command still reported in validation errors
+        CHECK_FALSE(desc.m_errors.empty());
+        CHECK(desc.m_inputs == std::vector<std::string>{
+                                       (temp_dir.path() / "models/weights.pt").lexically_normal().generic_string(),
+                                       (temp_dir.path() / "models/spec.json").lexically_normal().generic_string()});
+    }
+}

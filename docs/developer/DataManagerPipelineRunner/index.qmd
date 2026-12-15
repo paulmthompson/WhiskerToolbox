@@ -16,7 +16,7 @@ For end-user examples and CLI invocation, see the [JSON Pipeline Runner user gui
 | Component | Path | Role |
 |-----------|------|------|
 | CLI executable | `src/DataManagerPipelineRunner/` | Parses CLI flags, lazy-initializes `PythonEngine`, registers domain commands, runs pipeline |
-| Pipeline library | `src/DataManager/JsonPipeline/` | Split into `JsonPipelineResolver.cpp` (vars/paths/provenance), `JsonPipelineValidator.cpp` (`reflect-cpp` schema v2 & zero-I/O validation), `JsonPipelineRunner.cpp` (execution facade), and `JsonPipelineInternal.hpp` (shared `walkCommandArray()` & path helpers) |
+| Pipeline library | `src/DataManager/JsonPipeline/` | Split into `JsonPipelineResolver.cpp` (vars/paths/provenance), `JsonPipelineValidator.cpp` (`reflect-cpp` schema v2 & zero-I/O validation), `JsonPipelineIO.cpp` (`describeJsonPipelineIO()` manifest introspection), `JsonPipelineRunner.cpp` (execution facade), and `JsonPipelineInternal.hpp` (shared `walkCommandArray()` & path helpers) |
 | Build version info | `src/CoreUtilities/include/CoreUtilities/NeuralyzerVersion.hpp` | Build-time `Neuralyzer::version()` and `Neuralyzer::gitSha()` (via `cmake/GenerateVersionSource.cmake`) |
 | Unit tests | `tests/DataManager/JsonPipelineRunner.test.cpp` | Catch2 coverage of variable resolution, path baking, provenance, and pipeline phases |
 | Fuzz tests | `tests/fuzz/unit/DataManager/JsonPipeline/fuzz_json_pipeline_resolver.cpp` | Google FuzzTest property suite (JSON-vs-CLI parity, JSON safety, idempotence, precedence, scoping) |
@@ -188,6 +188,8 @@ if (!result.m_success) {
 | `routeDiagnosticsToStderr()` | Routes `spdlog` default logger output to `stderr` so `stdout` remains strictly valid JSON in `--json` modes |
 | `resolveJsonPipeline()` | Pure in-memory variable & relative path resolution |
 | `validateJsonPipeline()` / `validateJsonPipelineFile()` | Zero-I/O static validation of schema strictness, `data[]`, `clocks[]`, `loops`, V1 `transformations`, `commands[]` (+ V2 sub-pipelines), and `saves[]` |
+| `PipelineIODescription` | `m_valid`, `m_schema_version`, `m_inputs`, `m_outputs`, `m_missing_vars`, `m_dynamic_io`, `m_dynamic_patterns`, `m_errors`, `m_warnings` |
+| `describeJsonPipelineIO()` / `describeJsonPipelineIOFile()` | Reuses `resolveJsonPipeline()` + `validateJsonPipeline()` to emit deduplicated POSIX input/sub-pipeline/output manifests (expanding `loops` and static `ForEachKey`, flagging dynamic patterns honestly) |
 | `loadParamsFile()` | Load and validate a flat key-to-scalar JSON parameters file |
 | `buildResolvedPipelineWithProvenance()` / `writeResolvedPipelineJson()` | Attach build provenance and serialize resolved JSON |
 | `runJsonPipeline()` | Run from an in-memory `nlohmann::json` value and explicit `base_path` |
@@ -207,7 +209,9 @@ DataManagerPipelineRunner [options] [<pipeline.json> | --pipeline <pipeline.json
 | `--help`, `-h` | Print usage and exit `0` |
 | `--version` | Print Neuralyzer version and git SHA and exit `0` |
 | `--validate` | Perform zero-I/O static validation (skipping `PythonEngine` init) and exit `0` if valid or `1` if invalid |
-| `--json` | Emit machine-readable JSON output to `stdout` (with `--version` or `--validate`; diagnostics routed to `stderr`) |
+| `--describe-io` | Emit a machine-readable JSON manifest of resolved inputs, sub-pipelines, outputs, `dynamic_io`, and validation status on `stdout` (diagnostics routed to `stderr`, skipping `PythonEngine` init) |
+| `--dry-run` | Validate and list resolved inputs/outputs without executing (`--dry-run --json` is an alias for `--describe-io`) |
+| `--json` | Emit machine-readable JSON output to `stdout` (with `--version`, `--validate`, or `--dry-run`; diagnostics routed to `stderr`) |
 | `--pipeline <path>` | Pipeline JSON path (alternative to positional path; mutually exclusive) |
 | `--var <key=value>` | Override a pipeline variable (repeatable; splits on first `=`) |
 | `--set <key=value>` | Alias for `--var <key=value>` |
@@ -235,7 +239,7 @@ On success, the CLI prints loaded entry count, command-affected key count, and s
 
 `main.cpp` wraps embedded CPython in `LazyPythonRuntime` rather than constructing `PythonEngine` unconditionally:
 
-- `--help`, `--version`, `--validate`, and pipelines without a top-level `"python"` block or `"spike2"` loader skip CPython initialization entirely (in `--validate` mode, a validation-only `Spike2PythonFormatLoader` is registered without constructing `PythonEngine`).
+- `--help`, `--version`, `--validate`, `--describe-io`, `--dry-run`, and pipelines without a top-level `"python"` block or `"spike2"` loader skip CPython initialization entirely (in zero-I/O inspection modes, a validation-only `Spike2PythonFormatLoader` is registered without constructing `PythonEngine`).
 - Pipelines with a top-level `"python"` block lazily construct `PythonEngine` inside the registered `setJsonPythonEnvironmentConfigurator` callback.
 - When `ENABLE_SPIKE2_SONPY` is enabled and the pipeline references `"spike2"`, `Spike2PythonFormatLoader` is registered on demand.
 
