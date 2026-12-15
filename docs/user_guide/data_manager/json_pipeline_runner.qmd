@@ -3,24 +3,84 @@ title: "JSON Pipeline Runner"
 format: html
 ---
 
-The JSON Pipeline Runner is a headless DataManager workflow for batch processing. It loads data,
-runs DataManager commands or transformations, and saves outputs from one JSON file.
+The JSON Pipeline Runner (`DataManagerPipelineRunner`) is a headless DataManager workflow executable for batch processing. It resolves variables and paths, loads data, runs DataManager transformations and commands, and saves outputs from a single reusable JSON template.
 
 ## Basic Usage
 
-Run the executable with a pipeline file:
+Run the executable with a positional pipeline file or `--pipeline`:
 
 ```bash
 DataManagerPipelineRunner pipeline.json
+DataManagerPipelineRunner --pipeline template.json --var whisker_id=0 --output-dir ./outputs
 ```
 
-The process exits with `0` when the pipeline succeeds. It exits nonzero when parsing, loading,
-command execution, or saving fails.
+Check the build version and git commit SHA (plain text or JSON):
+
+```bash
+DataManagerPipelineRunner --version
+DataManagerPipelineRunner --version --json
+```
+
+**Exit codes:**
+
+- `0`: Pipeline succeeded (or `--help` / `--version`).
+- `1`: Pipeline parsing, variable resolution, loading, command execution, or saving failed.
+- `2`: Invalid command-line arguments (for example, malformed `--var` without `=` or passing both `--pipeline` and a positional path).
+
+## Parameterized Templates & CLI Overrides
+
+You can keep one reusable JSON template and override parameters on the command line without generating per-session JSON files in Python:
+
+```bash
+DataManagerPipelineRunner \
+  --pipeline templates/whisker_kinematics.json \
+  --params-file session_params.json \
+  --var whisker_id=0 \
+  --var upsampling_factor=4 \
+  --output-dir data/processed/session_01 \
+  --emit-resolved-json
+```
+
+### Variable Precedence (Lowest to Highest)
+
+1. OS environment variables (fallback when not set in JSON or CLI)
+2. Template root `"variables"`
+3. `--params-file <path.json>` (flat key-to-scalar JSON object)
+4. Repeatable `--var key=value` (or `--set key=value` alias; splits on the first `=`)
+5. `--output-dir <dir>` (automatically binds `${output_dir}` and resolves relative `saves[].path` against `<dir>`)
+
+### Typed Substitution Rules
+
+- **Numbers, booleans, and `null`**: When an entire string field is `"${var}"` (for example `"channel": "${camera_ttl_index}"` or `"axis_x_x": "${axis_x_x}"`), valid JSON numbers, booleans (`true`/`false`), and `null` are substituted as native JSON types across `data[]`, `transformations`, `commands[]`, and `saves[]`.
+- **Leading-zero identifiers**: Values with leading zeros such as `"0424"` or `"007"` stay JSON strings so session IDs are preserved intact.
+- **String interpolation**: Values embedded in a larger string (for example `"whisker_${whisker_id}"`) always remain strings.
+- **Cross-platform paths**: Backslashes (`\`) in resolved string variables are normalized to `/` for JSON safety on Windows and Linux.
+- **Missing variables**: Unresolved `${var}` references fail immediately during the resolve phase by default. Loop variables declared in `ForEachKey` are recognized as scoped runtime variables and are not flagged as missing. Pass `--allow-unbound-vars` if you intentionally want unresolved placeholders left untouched.
+
+### Emitting Self-Contained Resolved JSON (`--emit-resolved-json`)
+
+Pass `--emit-resolved-json` (defaults to `<output-dir>/resolved_pipeline.json`) or `--emit-resolved-json <path>` to record the exact resolved pipeline alongside build provenance:
+
+```json
+{
+  "provenance": {
+    "neuralyzer_version": "0.5.0",
+    "git_sha": "12c9ad30aa",
+    "source_template": "templates/whisker_kinematics.json",
+    "timestamp_utc": "2026-12-15T14:30:00Z"
+  }
+}
+```
+
+Because variables and relative input/sub-pipeline/output paths are resolved into the emitted file, it can be re-executed standalone from any directory with:
+
+```bash
+DataManagerPipelineRunner data/processed/session_01/resolved_pipeline.json
+```
 
 ## Minimal Load And Save
 
-This example loads point data from CSV and saves it back out through the DataManagerIO saver
-system.
+This example loads point data from CSV and saves it back out through the DataManagerIO saver system:
 
 ```json
 {
@@ -37,14 +97,14 @@ system.
       "frame_column": 0,
       "x_column": 1,
       "y_column": 2,
-      "column_delim": ","
+      "delimiter": ","
     }
   ],
   "saves": [
     {
       "data_key": "nose",
       "format": "csv",
-      "path": "${session}/outputs/nose.csv"
+      "path": "${output_dir}/nose.csv"
     }
   ]
 }
@@ -82,7 +142,7 @@ Use `commands` to run command architecture operations between loading and saving
 
 ## Transformations
 
-Use the same `transformations` shape used by DataManager JSON loading:
+Use the same `transformations` shape used by DataManager JSON loading. Root `"variables"`, `--params-file`, and `--var` overrides work inside `transformations.steps[].parameters` (including numeric and boolean parameters):
 
 ```json
 {
@@ -115,17 +175,14 @@ Use the same `transformations` shape used by DataManager JSON loading:
 }
 ```
 
-## Paths And Variables
+## Paths And Loops
 
-Paths in `data[].filepath` are resolved by the existing DataManager JSON loading system.
-Relative `saves[].path` values are resolved against the directory containing the pipeline JSON
-file. String variables in the top-level `variables` object can be referenced as `${name}` in
-load entries, commands, and saves.
+- Relative `data[].filepath`, `LoadData.filepath`, `RunTransformsV2Pipeline.pipeline_path`, and `RunTransformsV2PipelineAtTime.pipeline_path` values are resolved against the directory containing the pipeline JSON file.
+- Relative `saves[].path` and `SaveData.path` values are resolved against `--output-dir` when provided, or the directory containing the pipeline JSON file otherwise.
 
 ### Looping over data entries
 
-Use a top-level `"loops"` object to expand templated load entries. Placeholders use single
-braces (`{whisker_id}`), not `${...}`:
+Use a top-level `"loops"` object to expand templated load entries. Placeholders use single braces (`{whisker_id}`), not `${...}`:
 
 ```json
 {
@@ -141,13 +198,11 @@ braces (`{whisker_id}`), not `${...}`:
 }
 ```
 
-Loop expansion runs before `${variable}` substitution. See the developer [file I/O](../../developer/DataManager/file_io.qmd) notes for full rules.
+See the developer [file I/O](../../developer/DataManager/file_io.qmd) notes for full loop expansion rules.
 
 ## TransformsV2 Pipelines
 
-Use `RunTransformsV2Pipeline` in `commands` to run a saved TransformsV2 pipeline library JSON
-over an entire data object. Input and output DataManager keys are specified in the command, not
-in the pipeline file:
+Use `RunTransformsV2Pipeline` in `commands` to run a saved TransformsV2 pipeline library JSON over an entire data object. `pipeline_path` may be relative to the template directory:
 
 ```json
 {
@@ -157,19 +212,21 @@ in the pipeline file:
       "parameters": {
         "input_key": "whisker_masks",
         "output_key": "whisker_lines",
-        "pipeline_path": "/path/to/mask_to_line.json"
+        "pipeline_path": "pipelines/mask_to_line.json"
       }
     }
   ]
 }
 ```
 
-For transforms that change sample count (for example `SincInterpolation`), register an
-upsampled `TimeFrame` first (for example with `UpsampleTimeFrame`) and pass `output_time_key`.
+For transforms that change sample count (for example `SincInterpolation`), register an upsampled `TimeFrame` first (for example with `UpsampleTimeFrame`) and pass `output_time_key`.
 
-## Useful Options
+## CLI Option Reference
 
 ```bash
+DataManagerPipelineRunner --version [--json]
+DataManagerPipelineRunner --pipeline template.json --params-file params.json --var key=value --output-dir out --emit-resolved-json
+DataManagerPipelineRunner --allow-unbound-vars template.json
 DataManagerPipelineRunner --no-load-transform pipeline.json
 DataManagerPipelineRunner --no-commands pipeline.json
 DataManagerPipelineRunner --no-saves pipeline.json
@@ -177,5 +234,4 @@ DataManagerPipelineRunner --continue-on-command-error pipeline.json
 DataManagerPipelineRunner --continue-on-save-error pipeline.json
 ```
 
-Use these options when debugging one phase of a pipeline or when intentionally collecting
-multiple command/save failures in one run.
+Use the `--no-*` and `--continue-on-*-error` flags when debugging one phase of a pipeline or when intentionally collecting multiple command or save failures in one run.

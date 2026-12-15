@@ -5,9 +5,9 @@ description: "Headless CLI and library API for batch DataManager JSON workflows"
 
 ## Overview
 
-`DataManagerPipelineRunner` is a Qt-free executable for running batch neural data workflows from a single JSON file. A typical pipeline loads data into a `DataManager`, runs legacy transformations and/or command-sequence operations, then saves selected outputs to disk.
+`DataManagerPipelineRunner` is a Qt-free executable for running batch neural data workflows from a single JSON file. A typical pipeline resolves variables and relative paths, loads data into a `DataManager`, runs legacy transformations and/or command-sequence operations, and saves selected outputs to disk.
 
-The executable is a thin composition root around the reusable `JsonPipelineRunner` library in `src/DataManager/JsonPipeline/`. Tests and other headless tools can call `runJsonPipeline()` or `runJsonPipelineFile()` directly without linking the CLI target.
+The executable is a thin composition root around the reusable `JsonPipelineRunner` library in `src/DataManager/JsonPipeline/`. Tests and other headless tools can call `resolveJsonPipeline()`, `runJsonPipeline()`, or `runJsonPipelineFile()` directly without linking the CLI target.
 
 For end-user examples and CLI invocation, see the [JSON Pipeline Runner user guide](../../user_guide/data_manager/json_pipeline_runner.qmd).
 
@@ -15,31 +15,73 @@ For end-user examples and CLI invocation, see the [JSON Pipeline Runner user gui
 
 | Component | Path | Role |
 |-----------|------|------|
-| CLI executable | `src/DataManagerPipelineRunner/` | Parses arguments, registers domain commands, runs pipeline |
-| Pipeline library | `src/DataManager/JsonPipeline/` | Qt-free `runJsonPipeline()` / `runJsonPipelineFile()` API |
-| Unit tests | `tests/DataManager/JsonPipelineRunner.test.cpp` | Catch2 coverage of library behavior |
-| CLI smoke tests | `tests/DataManagerPipelineRunner/` | ctest integration against the built executable |
+| CLI executable | `src/DataManagerPipelineRunner/` | Parses CLI flags, lazy-initializes `PythonEngine`, registers domain commands, runs pipeline |
+| Pipeline library | `src/DataManager/JsonPipeline/` | Qt-free `resolveJsonPipeline()`, provenance emission, `runJsonPipeline()`, `runJsonPipelineFile()` |
+| Build version info | `src/CoreUtilities/include/CoreUtilities/NeuralyzerVersion.hpp` | Build-time `Neuralyzer::version()` and `Neuralyzer::gitSha()` (via `cmake/GenerateVersionSource.cmake`) |
+| Unit tests | `tests/DataManager/JsonPipelineRunner.test.cpp` | Catch2 coverage of variable resolution, path baking, provenance, and pipeline phases |
+| Fuzz tests | `tests/fuzz/unit/DataManager/JsonPipeline/fuzz_json_pipeline_resolver.cpp` | Google FuzzTest property suite (JSON-vs-CLI parity, JSON safety, idempotence, precedence, scoping) |
+| CLI integration tests | `tests/DataManagerPipelineRunner/` | Cross-platform CTest integration against the built executable (Linux, macOS, Windows) |
 
 The executable is built outside `ENABLE_UI` and is installed on Windows via `packaging/Install_Windows.cmake`.
 
 ## Execution Model
 
-Pipelines run in up to three phases, controlled by `JsonPipelineOptions`:
+Pipelines run in up to four stages, controlled by `JsonPipelineOptions`:
 
 ```
-┌─────────────────────┐     ┌──────────────────┐     ┌─────────────┐
-│ Load & Transform    │ ──► │ commands[]       │ ──► │ saves[]     │
-│ (legacy JSON loader)│     │ (CommandSequence)│     │ (SaveData)  │
-└─────────────────────┘     └──────────────────┘     └─────────────┘
+┌──────────────────┐     ┌─────────────────────┐     ┌──────────────────┐     ┌─────────────┐
+│ Resolve          │ ──► │ Load & Transform    │ ──► │ commands[]       │ ──► │ saves[]     │
+│ (vars & paths)   │     │ (legacy JSON loader)│     │ (CommandSequence)│     │ (SaveData)  │
+└──────────────────┘     └─────────────────────┘     └──────────────────┘     └─────────────┘
 ```
 
-1. **Load and transform** — Normalizes the config and delegates to `load_data_from_json_config()`. This reuses the existing DataManager JSON loader, including legacy transformation steps embedded in the `data` array.
-2. **Commands** — Parses the root-level `commands` array into a `commands::CommandSequenceDescriptor` and executes it through `commands::executeSequence()`.
-3. **Saves** — Executes each root-level `saves[]` entry through `commands::executeSingleCommand("SaveData", ...)`, with variable substitution and path resolution.
+1. **Resolve** (`resolveJsonPipeline()`) — Performs a single upfront, iterative AST-level variable substitution pass across `data[]`, `transformations`, `commands[]`, and `saves[]`, tracks `ForEachKey` scoped runtime variables and legacy `transformations.metadata.variables`, bakes relative paths into self-contained paths, and optionally writes the resolved config with `"provenance"` metadata (`--emit-resolved-json`).
+2. **Load and transform** — Normalizes the already-resolved config (`normalizeForLegacyLoad()`, forwarding `"loops"`, `"python"`, and `"clocks"`) and delegates to `load_data_from_json_config()`.
+3. **Commands** — Parses the root-level `commands` array into a `commands::CommandSequenceDescriptor` and executes it through `commands::executeSequence()`.
+4. **Saves** — Executes each root-level `saves[]` entry through `commands::executeSingleCommand("SaveData", ...)`, resolving relative paths against `--output-dir` (or config directory fallback).
 
 Phases can be skipped with CLI flags (`--no-load-transform`, `--no-commands`, `--no-saves`). Command and save phases can continue after individual failures when `--continue-on-command-error` or `--continue-on-save-error` is set.
 
-On failure, `JsonPipelineResult` reports the failing phase (`parse`, `normalize`, `load_and_transform`, `command`, or `save`), a human-readable `m_error_message`, and — for command failures — `m_failed_command_index`.
+On failure, `JsonPipelineResult` reports the failing phase (`parse`, `resolve`, `normalize`, `load_and_transform`, `command`, or `save`), a human-readable `m_error_message`, `m_missing_vars`, and — for command failures — `m_failed_command_index`.
+
+## Unified Variable & Path Resolution
+
+`resolveJsonPipeline()` replaces the former diverging variable substitution paths (`DataManager.cpp`, V1 `TransformPipeline`, `Commands/VariableSubstitution.cpp`) with one consistent upfront stage.
+
+### Precedence Order (Lowest to Highest)
+
+1. OS environment variables (`std::getenv`, when `m_allow_env_fallback` is `true` — lazy lookup on demand)
+2. Legacy `transformations.metadata.variables` (scoped to `transformations` only)
+3. Template root `"variables"`
+4. `--params-file` flat key-to-scalar JSON object (`m_params_file_vars`)
+5. CLI `--var` / `--set` overrides (`m_cli_vars`)
+6. `--output-dir` (`m_output_dir`, always bound as a normalized string path for `${output_dir}`)
+
+### Typed Substitution & Normalization Rules
+
+- **Strict RFC 8259 scalar coercion**: When a standalone JSON string value is `"${var}"`, valid JSON numbers (`0`, `42`, `-1.25`, `1e-3`), booleans (`true`, `false`), and `null` become typed JSON values uniformly across JSON and CLI sources. Leading-zero digit strings such as `"0424"`, `"007"`, or `"-01"` are **not** valid RFC 8259 numbers and remain JSON strings.
+- **Embedded interpolation**: Strings with surrounding text (e.g. `"whisker_${whisker_id}"`) always remain JSON strings. Object keys containing `${...}` are never modified.
+- **Cross-platform path safety**: Backslashes (`\`) in all resolved string variable values are normalized to forward slashes (`/`), and AST assignment lets `nlohmann::json` handle escaping cleanly.
+- **Single-pass & scoped variables**: Variable values containing `${...}` are not recursively re-expanded. Loop variables declared in `ForEachKey` (`parameters.variable`, including nested `ForEachKey` blocks) are tracked as scoped runtime variables — left intact for runtime execution and never reported in `m_missing_vars`.
+- **Missing-variable policy**: Strict by default (`m_fail_on_missing_vars = true`), failing in `JsonPipelinePhase::Resolve` with a sorted, deduplicated list of missing variable names. Pass `--allow-unbound-vars` (or set `m_fail_on_missing_vars = false`) to proceed permissively while still populating `m_missing_vars`.
+- **Relative path baking**: Relative `data[].filepath`, `LoadData.filepath`, `RunTransformsV2Pipeline.pipeline_path`, and `RunTransformsV2PipelineAtTime.pipeline_path` are resolved against `m_base_path`; relative `SaveData.path` and `saves[].path` are resolved against `m_output_dir` (falling back to `m_base_path`). Paths containing unresolved `${...}` placeholders (e.g., inside `ForEachKey`) are preserved.
+
+### Provenance & Emitted JSON Re-Runnability
+
+`buildResolvedPipelineWithProvenance()` / `writeResolvedPipelineJson()` attach a top-level `"provenance"` object:
+
+```json
+{
+  "provenance": {
+    "neuralyzer_version": "0.5.0",
+    "git_sha": "12c9ad30aa",
+    "source_template": "/path/to/template.json",
+    "timestamp_utc": "2026-12-15T14:30:00Z"
+  }
+}
+```
+
+Because variables and relative paths are baked into `m_resolved_config` and `JsonPipelineRunner` accepts and ignores `"provenance"`, any emitted JSON file can be re-executed directly from any working directory via `DataManagerPipelineRunner <resolved_pipeline.json>`.
 
 ## JSON Configuration
 
@@ -47,7 +89,7 @@ The runner accepts two root shapes:
 
 ### Legacy array root
 
-An array is passed unchanged to `load_data_from_json_config()`:
+An array is passed through path resolution to `load_data_from_json_config()`:
 
 ```json
 [
@@ -62,12 +104,13 @@ An array is passed unchanged to `load_data_from_json_config()`:
 
 ### Object root (recommended)
 
-An object with optional `variables`, `loops`, `data`, `transformations`, `commands`, and `saves`:
+An object with optional `variables`, `loops`, `python`, `clocks`, `data`, `transformations`, `commands`, `saves`, and `provenance`:
 
 ```json
 {
   "variables": {
-    "session": "/data/session_001"
+    "session": "/data/session_001",
+    "angle_precision": 2
   },
   "data": [
     {
@@ -85,7 +128,10 @@ An object with optional `variables`, `loops`, `data`, `transformations`, `comman
     {
       "data_key": "nose",
       "format": "csv",
-      "path": "${session}/outputs/nose.csv"
+      "path": "${output_dir}/nose.csv",
+      "format_options": {
+        "precision": "${angle_precision}"
+      }
     }
   ]
 }
@@ -94,45 +140,47 @@ An object with optional `variables`, `loops`, `data`, `transformations`, `comman
 **Normalization rules** (`normalizeForLegacyLoad()`):
 
 - A root-level `transformations` object is appended to the legacy `data` array as `{ "transformations": ... }`.
-- Root `variables` are copied into the normalized loader config.
-- Root `loops` are copied into the normalized loader config for `{loop_var}` expansion in `data` entries (see [JsonDataLoadExpansion](../DataManager/utils/JsonDataLoadExpansion.qmd)).
-- An object with only `commands` and/or `saves` (no `data`) is valid — useful for command-only or save-only workflows.
-
-**Path resolution:**
-
-- `data[].filepath` follows existing DataManager JSON loader semantics (relative to the config file directory when loaded from a file).
-- `saves[].path` values are resolved relative to the directory containing the pipeline JSON file, then passed to `SaveData`.
-
-**Variables:**
-
-- Top-level `variables` must be string-valued.
-- `${name}` substitution is applied to command sequences and save descriptors via `commands::substituteVariables()`.
+- Root `loops`, `python`, and `clocks` are forwarded to the legacy loader (see [JsonDataLoadExpansion](../DataManager/utils/JsonDataLoadExpansion.qmd)).
+- Root `variables` are **not** re-forwarded to the legacy loader after `resolveJsonPipeline()` so single-pass substitution is preserved.
+- Root `provenance` is accepted and ignored during execution.
+- An object with only `commands` and/or `saves` (no `data`) is valid.
 
 ## Library API
 
-Namespace: `WhiskerToolbox::DataManagerPipeline`
+Namespace: `Neuralyzer::DataManagerPipeline`
 
 ```cpp
 #include "JsonPipeline/JsonPipelineRunner.hpp"
 
 DataManager data_manager;
 
-auto result = WhiskerToolbox::DataManagerPipeline::runJsonPipelineFile(
+Neuralyzer::DataManagerPipeline::JsonPipelineOptions options;
+options.m_cli_vars = {{"whisker_id", "0"}, {"upsampling_factor", "4"}};
+options.m_output_dir = "/data/session_001/outputs";
+options.m_emit_resolved_json_path = "/data/session_001/outputs/resolved_pipeline.json";
+
+auto result = Neuralyzer::DataManagerPipeline::runJsonPipelineFile(
         data_manager,
-        "pipeline.json");
+        "pipeline.json",
+        options);
 
 if (!result.m_success) {
-    // result.m_failed_phase, result.m_error_message
+    // result.m_failed_phase, result.m_error_message, result.m_missing_vars
 }
 ```
 
-### Key types
+### Key types and functions
 
-| Type | Purpose |
-|------|---------|
-| `JsonPipelineOptions` | Phase toggles and stop-on-error behavior |
-| `JsonPipelineResult` | `m_success`, `m_failed_phase`, `m_error_message`, `m_loaded_data`, `m_command_affected_keys`, `m_failed_command_index`, `m_saved_paths` |
-| `JsonPipelinePhase` | `Parse`, `Normalize`, `LoadAndTransform`, `Command`, `Save` |
+| Symbol | Purpose |
+|--------|---------|
+| `ResolvePipelineOptions` | CLI vars, params-file object, `output_dir`, `base_path`, env fallback & strict missing-var toggles |
+| `ResolvedPipelineResult` | `m_success`, `m_error_message`, `m_resolved_config`, `m_resolved_vars`, `m_missing_vars` |
+| `JsonPipelineOptions` | Phase toggles, stop-on-error flags, variable/path override options, emit path |
+| `JsonPipelineResult` | `m_success`, `m_failed_phase`, `m_error_message`, `m_loaded_data`, `m_command_affected_keys`, `m_failed_command_index`, `m_saved_paths`, `m_missing_vars` |
+| `JsonPipelinePhase` | `None`, `Parse`, `Resolve`, `Normalize`, `LoadAndTransform`, `Command`, `Save` |
+| `resolveJsonPipeline()` | Pure in-memory variable & relative path resolution |
+| `loadParamsFile()` | Load and validate a flat key-to-scalar JSON parameters file |
+| `buildResolvedPipelineWithProvenance()` / `writeResolvedPipelineJson()` | Attach build provenance and serialize resolved JSON |
 | `runJsonPipeline()` | Run from an in-memory `nlohmann::json` value and explicit `base_path` |
 | `runJsonPipelineFile()` | Read config from disk; `base_path` is the config file's parent directory |
 | `phaseToString()` | Stable diagnostic string for a phase enum value |
@@ -142,12 +190,21 @@ if (!result.m_success) {
 ## CLI
 
 ```bash
-DataManagerPipelineRunner [options] <pipeline.json>
+DataManagerPipelineRunner [options] [<pipeline.json> | --pipeline <pipeline.json>]
 ```
 
 | Option | Effect |
 |--------|--------|
 | `--help`, `-h` | Print usage and exit `0` |
+| `--version` | Print Neuralyzer version and git SHA and exit `0` |
+| `--json` | Emit machine-readable JSON output (e.g. with `--version`) |
+| `--pipeline <path>` | Pipeline JSON path (alternative to positional path; mutually exclusive) |
+| `--var <key=value>` | Override a pipeline variable (repeatable; splits on first `=`) |
+| `--set <key=value>` | Alias for `--var <key=value>` |
+| `--params-file <path.json>` | Load flat key-to-scalar JSON variable overrides |
+| `--output-dir <dir>` | Create directory if needed, bind `${output_dir}`, and resolve relative `saves[].path` against it |
+| `--emit-resolved-json [path]` | Write resolved JSON with provenance (defaults to `<output-dir>/resolved_pipeline.json`) |
+| `--allow-unbound-vars` | Do not fail in the resolve phase when non-scoped `${var}` placeholders remain unresolved |
 | `--no-load-transform` | Skip load/transform phase |
 | `--no-commands` | Skip `commands[]` phase |
 | `--continue-on-command-error` | Continue after failed commands |
@@ -158,37 +215,34 @@ DataManagerPipelineRunner [options] <pipeline.json>
 
 | Code | Meaning |
 |------|---------|
-| `0` | Pipeline succeeded |
-| `1` | Pipeline failed or unhandled exception |
-| `2` | Invalid CLI arguments |
+| `0` | Pipeline succeeded (or `--help` / `--version`) |
+| `1` | Pipeline/params-file/resolve/execution failure or unhandled exception |
+| `2` | Invalid CLI arguments (e.g. missing `=` in `--var`, both `--pipeline` and positional path) |
 
 On success, the CLI prints loaded entry count, command-affected key count, and saved output paths. On failure, it prints the failed phase and error message to stderr.
 
-## Command Registration
+## Lazy `PythonEngine` Initialization
 
-`JsonPipelineRunner` calls `commands::register_core_commands()` internally before executing command and save phases. Domain commands are **not** registered by the library — callers must register them at the composition root to avoid circular library dependencies.
+`main.cpp` wraps embedded CPython in `LazyPythonRuntime` rather than constructing `PythonEngine` unconditionally:
 
-`DataManagerPipelineRunner/main.cpp` registers:
+- `--help`, `--version`, and pipelines without a top-level `"python"` block or `"spike2"` loader skip CPython initialization entirely.
+- Pipelines with a top-level `"python"` block lazily construct `PythonEngine` inside the registered `setJsonPythonEnvironmentConfigurator` callback.
+- When `ENABLE_SPIKE2_SONPY` is enabled and the pipeline references `"spike2"`, `Spike2PythonFormatLoader` is registered on demand.
+
+## Command Registration & Build Version Tracking
+
+`JsonPipelineRunner` calls `commands::register_core_commands()` internally before executing command and save phases. Domain commands are registered at the CLI composition root (`main.cpp`):
 
 ```cpp
 commands::register_core_commands();
-WhiskerToolbox::DataSynthesizer::register_datasynthesizer_commands();
-WhiskerToolbox::Transforms::V2::register_transformsv2_commands();
+Neuralyzer::DataSynthesizer::register_datasynthesizer_commands();
+Neuralyzer::Transforms::V2::register_transformsv2_commands();
 dl::register_deeplearning_commands();
 ```
 
-Pipelines that use `SynthesizeData`, TransformsV2 commands, or DeepLearning commands require this startup registration. See [SynthesizeData](../Commands/synthesize_data.qmd) and [TransformsV2 Command Registration](../transforms_v2/command_registration.qmd).
+`MediaData`, `DataSynthesizer`, and `TransformsV2` use file-scope static registration and are linked with `--whole-archive` / `/WHOLEARCHIVE` / `-force_load` so headless builds match GUI registrations.
 
-## Static Registration and Linking
-
-`MediaData` and `DataSynthesizer` rely on file-scope static registration. The CLI uses whole-archive linking so headless builds see the same factory registrations as the GUI:
-
-```cmake
-# Linux — src/DataManagerPipelineRunner/CMakeLists.txt
--Wl,--whole-archive MediaData DataSynthesizer -Wl,--no-whole-archive
-```
-
-The executable also links `TransformsV2` and `DeepLearning` for domain command dispatch. Transform algorithm registration (`ElementRegistry`) still requires whole-archive linking of `TransformsV2` when commands delegate to registered transforms at runtime — the same constraint as the GUI executable.
+Build version and git SHA metadata (`Neuralyzer::version()`, `Neuralyzer::gitSha()`) are generated into `CoreUtilities` via `add_custom_command(OUTPUT ... DEPFILE ...)` tracking `.git/HEAD`, the active branch ref, and `packed-refs`, so unchanged builds report `ninja: no work to do.` with zero recompilation.
 
 ## Relationship to Other Systems
 
@@ -201,26 +255,37 @@ The executable also links `TransformsV2` and `DeepLearning` for domain command d
 
 ## Testing
 
-**Library tests** (`tests/DataManager/JsonPipelineRunner.test.cpp`):
+**Catch2 unit tests** (`tests/DataManager/JsonPipelineRunner.test.cpp` & `src/Commands/Core/VariableSubstitution.test.cpp`):
 
-- Object-root and legacy array config loading
-- Root-level `transformations` normalization
-- `saves[]` execution and relative path resolution
-- Command sequence execution and failure reporting
-- Normalize-phase validation errors
-
-Run targeted tests:
+- Strict RFC 8259 typed substitution, JSON/`--params-file`/CLI `--var` parity, and 5-tier precedence
+- Special character escaping, backslash normalization, and object-key safety
+- Strict vs. permissive (`--allow-unbound-vars`) missing-variable handling
+- Nested `ForEachKey` scoped variables, legacy `transformations.metadata.variables`, `{loop_var}` preservation, and legacy array configs
+- Relative path baking (`data[]`, `LoadData`, `SaveData`, `RunTransformsV2Pipeline`, `RunTransformsV2PipelineAtTime`, `saves[]`) and emitted JSON provenance round-trip from another directory
+- Top-level `"clocks"` and `"python"` forwarding through `normalizeForLegacyLoad()`
 
 ```bash
-ctest --preset linux-clang-release --output-on-failure -R "JsonPipelineRunner"
+ctest --preset linux-clang-release --output-on-failure -R "^(test_data_manager_all|test_commands_all)$"
 ```
 
-**CLI smoke tests** (`tests/DataManagerPipelineRunner/`, Linux only):
+**FuzzTest property suite** (`tests/fuzz/unit/DataManager/JsonPipeline/fuzz_json_pipeline_resolver.cpp`, Linux Clang with `ENABLE_FUZZ_TESTING=ON`):
 
-| Test | Config | Expected |
-|------|--------|----------|
-| `DataManagerPipelineRunner_success_empty_pipeline` | `{ "commands": [] }` | Exit `0` |
-| `DataManagerPipelineRunner_failure_missing_save_key` | Save of nonexistent key | Exit nonzero (`WILL_FAIL`) |
+- `FuzzJsonVsCliVarParity`, `FuzzSubstitutionJsonSafety`, `FuzzEmittedPipelineIdempotence`, `FuzzPrecedenceOrdering`, `FuzzForEachKeyScopeIsolation`, `FuzzStrictRfc8259LeadingZeros`
+
+```bash
+ctest --preset linux-clang-release --output-on-failure -R "fuzz_json_pipeline_resolver"
+```
+
+**Cross-platform CLI integration tests** (`tests/DataManagerPipelineRunner/`, enabled on Linux, macOS, and Windows with `ENVIRONMENT_MODIFICATION` DLL path setup on Windows):
+
+| Test | Coverage |
+|------|----------|
+| `DataManagerPipelineRunner_success_empty_pipeline` | Empty command sequence exits `0` |
+| `DataManagerPipelineRunner_failure_missing_save_key` | Missing save key fails (`WILL_FAIL`) |
+| `DataManagerPipelineRunner_run_transformsv2_sinc_pipeline` | TransformsV2 sub-pipeline execution |
+| `DataManagerPipelineRunner_whisker_kinematics_multiphase` | Multi-phase load → V1 transforms → V2 commands → CSV saves |
+| `DataManagerPipelineRunner_version_json` | `--version` and `--version --json` output verification |
+| `DataManagerPipelineRunner_cli_flags` | `--pipeline`, `--var`/`--set`, `--params-file`, `--output-dir`, `--emit-resolved-json` round-trip, exit code `2` syntax checks, missing-var failure |
 
 ```bash
 ctest --preset linux-clang-release --output-on-failure -R "DataManagerPipelineRunner_"
