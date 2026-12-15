@@ -38,8 +38,6 @@ ComputerParameterInfo::ComputerParameterInfo(std::string name_, std::string desc
       isRequired(required),
       defaultValue(std::move(defaultValue_)) {}
 
-ComputerParameterInfo::~ComputerParameterInfo() = default;
-
 ComputerRegistry::ComputerRegistry() {
     //std::cout << "Initializing Computer Registry..." << std::endl;
 

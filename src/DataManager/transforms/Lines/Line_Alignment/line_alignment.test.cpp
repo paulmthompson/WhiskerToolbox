@@ -1,3 +1,5 @@
+#include "line_alignment.hpp"
+#include "../mocks/mock_media_data.hpp"
 #include "CoreGeometry/Image.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
@@ -5,8 +7,6 @@
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"
-#include "../mocks/mock_media_data.hpp"
-#include "line_alignment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -545,7 +545,6 @@ TEST_CASE("Data Transform: Line Alignment - FWHM center calculation - Edge cases
     }
 }
 
-#if LINE_ALIGNMENT_DEBUG_MODE
 TEST_CASE("Data Transform: Line Alignment - FWHM profile extents calculation - Debug mode", "[line][alignment][fwhm][debug]") {
 
     SECTION("Debug mode profile extents for bright line") {
@@ -619,7 +618,6 @@ TEST_CASE("Data Transform: Line Alignment - FWHM profile extents calculation - D
         REQUIRE_THAT(debug_line[2].y, Catch::Matchers::WithinAbs(60.0f, 5.0f));
     }
 }
-#endif
 
 #include "DataManager.hpp"
 #include "IO/core/LoaderRegistry.hpp"

@@ -80,6 +80,19 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Wno-error=shorten-64-to-32 # sub-warning kept advisory until 64->32 sites (80) are cleaned up
             # Wave 3d: unused parameters
             -Werror=unused-parameter
+            # Wave 4a: newly-enabled high-SNR checks (not in default -Wall/-Wextra)
+            -Werror=cast-qual
+            -Werror=conditional-uninitialized
+            -Werror=for-loop-analysis
+            -Werror=range-loop-construct # avoids -Wrange-loop-bind-reference noise on std::views::transform proxies
+            -Werror=string-conversion
+            -Werror=unreachable-code-break
+            -Werror=undef
+            -Werror=deprecated-copy-with-user-provided-dtor
+            -Werror=unreachable-code-return
+            -Werror=comma
+            -Werror=zero-as-null-pointer-constant
+            -Werror=suggest-override
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -204,6 +217,11 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              -Werror=sign-compare
              # Wave 3d: unused parameters
              -Werror=unused-parameter
+             # Wave 4a: newly-enabled high-SNR checks (GCC-supported subset)
+             -Werror=cast-qual
+             -Werror=undef
+             -Werror=zero-as-null-pointer-constant
+             -Werror=suggest-override
          )
      else()
          set(GCC_WARNING_FLOOR "")

@@ -207,8 +207,6 @@ struct ComputerParameterInfo {
 
     ComputerParameterInfo();
     ComputerParameterInfo(std::string name_, std::string description_, std::type_index type_, bool required = false, std::string defaultValue_ = "");
-
-    ~ComputerParameterInfo();
 };
 
 /**

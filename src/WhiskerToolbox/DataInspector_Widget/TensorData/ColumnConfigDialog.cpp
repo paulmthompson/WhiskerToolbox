@@ -188,8 +188,6 @@ std::vector<ColumnRecipe> ColumnConfigDialog::getRecipes() const {
     recipe.pipeline_json = _pipeline_json_edit->toPlainText().trimmed().toStdString();
 
     return {recipe};
-
-    return {recipe};
 }
 
 // =============================================================================

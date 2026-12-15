@@ -94,7 +94,7 @@ class DistanceL0 : virtual public DistanceMeasure<T> {
   ~DistanceL0() {
     if (w) delete w;
   }
-  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) {
+  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist, test;
     if (w) {
       dist = (*w)[0] * fabs(p.x - q.x);
@@ -107,7 +107,7 @@ class DistanceL0 : virtual public DistanceMeasure<T> {
     }
     return dist;
   }
-  double coordinate_distance(T x, T y, size_t dim) {
+  double coordinate_distance(T x, T y, size_t dim) override {
     if (w)
       return (*w)[dim] * fabs(x - y);
     else
@@ -131,7 +131,7 @@ class DistanceL1 : virtual public DistanceMeasure<T> {
   ~DistanceL1() {
     if (w) delete w;
   }
-  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) {
+  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist = 0.0;
     if (w) {
       dist += (*w)[0] * fabs(p.x - q.x);
@@ -142,7 +142,7 @@ class DistanceL1 : virtual public DistanceMeasure<T> {
     }
     return dist;
   }
-  double coordinate_distance(T x, T y, size_t dim) {
+  double coordinate_distance(T x, T y, size_t dim) override {
     if (w)
       return (*w)[dim] * fabs(x - y);
     else
@@ -166,7 +166,7 @@ class DistanceL2 : virtual public DistanceMeasure<T> {
   ~DistanceL2() {
     if (w) delete w;
   }
-  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) {
+  double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist = 0.0;
     if (w) {
       dist += (*w)[0] * (p.x - q.x) * (p.x - q.x);
@@ -177,7 +177,7 @@ class DistanceL2 : virtual public DistanceMeasure<T> {
     }
     return dist;
   }
-  double coordinate_distance(T x, T y, size_t dim) {
+  double coordinate_distance(T x, T y, size_t dim) override {
     if (w)
       return (*w)[dim] * (x - y) * (x - y);
     else

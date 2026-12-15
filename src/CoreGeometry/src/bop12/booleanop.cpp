@@ -20,7 +20,7 @@
 using namespace cbop;
 
 SweepEvent::SweepEvent (bool b, const Point_2& p, SweepEvent* other, PolygonType pt, EdgeType et) : 
-  left (b), point (p), otherEvent (other), pol (pt), type (et), inOut (false), otherInOut (false), prevInResult (0), inResult (false), pos (0), resultInOut (false), contourId (0)
+  left (b), point (p), otherEvent (other), pol (pt), type (et), inOut (false), otherInOut (false), prevInResult (nullptr), inResult (false), pos (0), resultInOut (false), contourId (0)
 {
 }
 
@@ -194,7 +194,7 @@ void BooleanOpImp::processSegment (const Segment_2& s, PolygonType pt)
 {
 /*	if (s.degenerate ()) // if the two edge endpoints are equal the segment is dicarded
 		return;          // This can be done as preprocessing to avoid "polygons" with less than 3 edges */
-	SweepEvent* e1 = storeSweepEvent (SweepEvent(true, s.source (), 0, pt));
+	SweepEvent* e1 = storeSweepEvent (SweepEvent(true, s.source (), nullptr, pt));
 	SweepEvent* e2 = storeSweepEvent (SweepEvent(true, s.target (), e1, pt));
 	e1->otherEvent = e2;
 
@@ -281,7 +281,7 @@ int BooleanOpImp::possibleIntersection (SweepEvent* le1, SweepEvent* le2)
 	// The line segments associated to le1 and le2 overlap
 	std::vector<SweepEvent*> overlapEvents;
 	if (le1->point == le2->point) {
-		overlapEvents.push_back (0);
+		overlapEvents.push_back (nullptr);
 	} else if (sec (le1, le2)) {
 		overlapEvents.push_back (le2);
 		overlapEvents.push_back (le1);
@@ -290,7 +290,7 @@ int BooleanOpImp::possibleIntersection (SweepEvent* le1, SweepEvent* le2)
 		overlapEvents.push_back (le2);
 	}
 	if (le1->otherEvent->point == le2->otherEvent->point) {
-		overlapEvents.push_back (0);
+		overlapEvents.push_back (nullptr);
 	} else if (sec (le1->otherEvent, le2->otherEvent)) {
 		overlapEvents.push_back (le2->otherEvent);
 		overlapEvents.push_back (le1->otherEvent);
