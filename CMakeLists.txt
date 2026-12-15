@@ -10,7 +10,7 @@ option(ENABLE_CAPNPROTO "Enable CapnProto serialization support for data loading
 option(ENABLE_HDF5 "Enable HDF5 support for data loading/saving" ON)
 
 # Apache Parquet data format support - MUST be before project() call
-option(ENABLE_PARQUET "Enable Apache Parquet support for data loading/saving" OFF)
+option(ENABLE_PARQUET "Enable Apache Parquet support for data loading/saving" ON)
 
 # FFmpeg video support - MUST be before project() call
 option(ENABLE_FFMPEG "Enable FFmpeg support for video loading/saving" ON)

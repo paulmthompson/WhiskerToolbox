@@ -79,8 +79,9 @@ jobs:
       - name: Install nasm (ffmpeg) and autotools (python) on Mac
         if: runner.os == 'macOS'
         run: |
-          brew install nasm libomp autoconf automake autoconf-archive
+          brew install nasm libomp autoconf automake autoconf-archive bison
           echo "OpenMP_ROOT=$(brew --prefix libomp)" >> $GITHUB_ENV
+          echo "$(brew --prefix bison)/bin" >> $GITHUB_PATH
 
       - name: Configure CMake
         run: cmake --preset ${{matrix.short}}-${{matrix.compiler}}-release
