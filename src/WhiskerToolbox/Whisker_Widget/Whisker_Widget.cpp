@@ -24,7 +24,9 @@
 #include "DeepLearning/models/scm/scm.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <iostream>
+#include <limits>
 #include <string>
 
 Line2D & convert_to_Line2D(whisker::Line2D & whisker_line) {
@@ -323,13 +325,15 @@ void Whisker_Widget::_traceButton() {
     auto const current_position = _state->current_position;
 
     if (ui->num_frames_to_trace->value() <= 1) {
-        auto image = media->getProcessedData8(current_position.convertTo(media->getTimeFrame().get()).getValue());
+        auto const media_time = current_position.convertTo(media->getTimeFrame().get());
+        assert(media_time.getValue() >= 0 && media_time.getValue() <= std::numeric_limits<int>::max());
+        auto image = media->getProcessedData8(static_cast<int>(media_time.getValue()));
         if (_use_mask_mode) {
             auto mask_ptr = _data_manager->getData<MaskData>(_selected_mask_key);
             std::vector<uint8_t> binary_mask;
             if (mask_ptr) {
                 binary_mask = convert_mask_to_binary(mask_ptr.get(),
-                                                     current_position.convertTo(mask_ptr->getTimeFrame().get()).getValue(),
+                                                     current_position.convertTo(mask_ptr->getTimeFrame().get()),
                                                      media->getImageSize());
             }
             auto whiskers = _wt->trace_with_mask(image, binary_mask, media->getHeight(), media->getWidth());
@@ -344,7 +348,7 @@ void Whisker_Widget::_traceButton() {
                     whisker_lines,
                     whisker_group_name,
                     _num_whisker_to_track,
-                    TimeFrameIndex(current_position.convertTo(media->getTimeFrame().get())),
+                    media_time,
                     _linking_tolerance);
         } else {
             _traceWhiskers(image, media->getImageSize());
@@ -354,19 +358,21 @@ void Whisker_Widget::_traceButton() {
         auto height = media->getHeight();
         auto width = media->getWidth();
         int num_to_trace = 0;
-        int const start_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
+        int64_t const start_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
 
         while (num_to_trace < ui->num_frames_to_trace->value()) {
-
-            auto image = media->getProcessedData8(num_to_trace + current_position.convertTo(media->getTimeFrame().get()).getValue());
+            int64_t const frame_time = start_time + num_to_trace;
+            assert(frame_time >= 0 && frame_time <= std::numeric_limits<int>::max());
+            auto image = media->getProcessedData8(static_cast<int>(frame_time));
 
             std::vector<whisker::Line2D> whiskers;
             if (_use_mask_mode) {
                 auto mask_ptr = _data_manager->getData<MaskData>(_selected_mask_key);
                 std::vector<uint8_t> binary_mask;
                 if (mask_ptr) {
+                    auto const mask_start = current_position.convertTo(mask_ptr->getTimeFrame().get());
                     binary_mask = convert_mask_to_binary(mask_ptr.get(),
-                                                         static_cast<int>(num_to_trace + current_position.convertTo(mask_ptr->getTimeFrame().get()).getValue()),
+                                                         TimeFrameIndex(mask_start.getValue() + num_to_trace),
                                                          media->getImageSize());
                 }
                 whiskers = _wt->trace_with_mask(image, binary_mask, height, width);
@@ -388,7 +394,7 @@ void Whisker_Widget::_traceButton() {
                     whisker_lines,
                     whisker_group_name,
                     _num_whisker_to_track,
-                    TimeFrameIndex(start_time + num_to_trace),
+                    TimeFrameIndex(frame_time),
                     _linking_tolerance);
 
             num_to_trace += 1;
@@ -405,8 +411,9 @@ void Whisker_Widget::_dlTraceButton() {
     }
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
+    assert(current_time >= 0 && current_time <= std::numeric_limits<int>::max());
 
-    _traceWhiskersDL(media->getProcessedData8(current_time), media->getImageSize());
+    _traceWhiskersDL(media->getProcessedData8(static_cast<int>(current_time)), media->getImageSize());
 }
 
 void Whisker_Widget::_dlAddMemoryButton() {
@@ -424,8 +431,9 @@ void Whisker_Widget::_dlAddMemoryButton() {
     }
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(media->getTimeFrame().get()).getValue();
+    assert(current_time >= 0 && current_time <= std::numeric_limits<int>::max());
 
-    auto image = media->getProcessedData8(current_time);
+    auto image = media->getProcessedData8(static_cast<int>(current_time));
 
     dl_model->add_height_width(media->getImageSize());
 
@@ -662,7 +670,7 @@ void order_whiskers_by_position(
     std::vector<Line2D> whiskers(whiskers_view.begin(), whiskers_view.end());
 
     std::map<int, Line2D> previous_whiskers;
-    for (std::size_t i = 0; i < static_cast<std::size_t>(num_whisker_to_track); i++) {
+    for (int i = 0; i < num_whisker_to_track; ++i) {
 
         std::string const whisker_name = whisker_group_name + "_" + std::to_string(i);
 
@@ -809,19 +817,25 @@ void Whisker_Widget::_updateWhiskerPadFromSelection() {
         if (!times_with_data.empty()) {
             ui->whisker_pad_frame_spinbox->blockSignals(true);
 
-            // Set range to include all available times
+            // Set range to include all available times (clamped to QSpinBox int range)
+            auto const clampToSpinBox = [](int64_t val) {
+                return static_cast<int>(std::clamp<int64_t>(
+                        val,
+                        std::numeric_limits<int>::min(),
+                        std::numeric_limits<int>::max()));
+            };
             auto min_time = *std::min_element(times_with_data.begin(), times_with_data.end());
             auto max_time = *std::max_element(times_with_data.begin(), times_with_data.end());
-            ui->whisker_pad_frame_spinbox->setMinimum(min_time.getValue());
-            ui->whisker_pad_frame_spinbox->setMaximum(max_time.getValue());
+            ui->whisker_pad_frame_spinbox->setMinimum(clampToSpinBox(min_time.getValue()));
+            ui->whisker_pad_frame_spinbox->setMaximum(clampToSpinBox(max_time.getValue()));
 
             // Set to current time if available, otherwise first available time
             auto const current_position = _state->current_position;
             auto const current_time = current_position.convertTo(point_data->getTimeFrame().get());
             if (std::find(times_with_data.begin(), times_with_data.end(), current_time) != times_with_data.end()) {
-                ui->whisker_pad_frame_spinbox->setValue(current_time.getValue());
+                ui->whisker_pad_frame_spinbox->setValue(clampToSpinBox(current_time.getValue()));
             } else {
-                ui->whisker_pad_frame_spinbox->setValue(min_time.getValue());
+                ui->whisker_pad_frame_spinbox->setValue(clampToSpinBox(min_time.getValue()));
             }
 
             ui->whisker_pad_frame_spinbox->blockSignals(false);

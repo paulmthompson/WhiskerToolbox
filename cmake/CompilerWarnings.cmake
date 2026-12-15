@@ -77,7 +77,6 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             # Wave 3c: signed/unsigned comparisons and narrow integer truncation
             -Werror=sign-compare
             -Werror=implicit-int-conversion
-            -Wno-error=shorten-64-to-32 # sub-warning kept advisory until 64->32 sites (80) are cleaned up
             # Wave 3d: unused parameters
             -Werror=unused-parameter
             # Wave 4a: newly-enabled high-SNR checks (not in default -Wall/-Wextra)
@@ -95,6 +94,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=suggest-override
             # Wave 4b: stray semicolons after member function definitions
             -Werror=extra-semi
+            # Wave 5a: 64-to-32 integer narrowing (Buckets 1A/1B/1C/1T complete; -Wno-error=shorten-64-to-32 removed)
+            -Werror=shorten-64-to-32
         )
     else()
         set(CLANG_WARNING_FLOOR "")

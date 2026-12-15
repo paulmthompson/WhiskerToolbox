@@ -2,43 +2,53 @@
 #include "linedata/line_data.capnp.h"
 
 // Include the actual LineData implementation
-#include "Lines/Line_Data.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
+#include "Lines/Line_Data.hpp"
 
+#include <cassert>
+#include <cstdint>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <vector>
 
 namespace IO::CapnProto {
 
-kj::Array<capnp::word> serializeLineData(LineData const* lineData) {
+kj::Array<capnp::word> serializeLineData(LineData const * lineData) {
     capnp::MallocMessageBuilder message;
     LineDataProto::Builder lineDataProto = message.initRoot<LineDataProto>();
 
     // Build a time-grouped map from flattened data for serialization
-    std::map<TimeFrameIndex, std::vector<Line2D const*>> time_to_lines;
+    std::map<TimeFrameIndex, std::vector<Line2D const *>> time_to_lines;
     for (auto [time, entity_id, line_ref]: lineData->flattened_data()) {
-        (void)entity_id; // Not serialized currently
+        (void) entity_id;// Not serialized currently
         // line_ref is std::reference_wrapper<Line2D const>, use addressof after conversion
-        time_to_lines[time].push_back(&static_cast<Line2D const&>(line_ref));
+        time_to_lines[time].push_back(&static_cast<Line2D const &>(line_ref));
     }
 
-    auto timeLinesList = lineDataProto.initTimeLines(time_to_lines.size());
- 
-    size_t i = 0;
-    for (auto const & [time, lines] : time_to_lines) {
+    assert(time_to_lines.size() <= std::numeric_limits<unsigned int>::max());
+    auto timeLinesList = lineDataProto.initTimeLines(static_cast<unsigned int>(time_to_lines.size()));
+
+    unsigned int i = 0;
+    for (auto const & [time, lines]: time_to_lines) {
         auto timeLine = timeLinesList[i];
-        timeLine.setTime(time.getValue());
+        assert(time.getValue() >= std::numeric_limits<int32_t>::min() &&
+               time.getValue() <= std::numeric_limits<int32_t>::max());
+        timeLine.setTime(static_cast<int32_t>(time.getValue()));
 
-        auto linesList = timeLine.initLines(lines.size());
+        assert(lines.size() <= std::numeric_limits<unsigned int>::max());
+        auto const num_lines = static_cast<unsigned int>(lines.size());
+        auto linesList = timeLine.initLines(num_lines);
 
-        for (size_t j = 0; j < lines.size(); j++) {
+        for (unsigned int j = 0; j < num_lines; j++) {
             auto lineBuilder = linesList[j];
             auto const & line = *lines[j];
-            auto pointsList = lineBuilder.initPoints(line.size());
+            assert(line.size() <= std::numeric_limits<unsigned int>::max());
+            auto const num_points = static_cast<unsigned int>(line.size());
+            auto pointsList = lineBuilder.initPoints(num_points);
 
-            for (size_t k = 0; k < line.size(); k++) {
+            for (unsigned int k = 0; k < num_points; k++) {
                 auto pointBuilder = pointsList[k];
                 pointBuilder.setX(line[k].x);
                 pointBuilder.setY(line[k].y);
@@ -59,9 +69,8 @@ kj::Array<capnp::word> serializeLineData(LineData const* lineData) {
 }
 
 std::shared_ptr<LineData> deserializeLineData(
-    kj::ArrayPtr<capnp::word const> messageData,
-    capnp::ReaderOptions const& options)
-{
+        kj::ArrayPtr<capnp::word const> messageData,
+        capnp::ReaderOptions const & options) {
     capnp::FlatArrayMessageReader message(messageData, options);
     LineDataProto::Reader lineDataProto = message.getRoot<LineDataProto>();
 
@@ -94,4 +103,4 @@ std::shared_ptr<LineData> deserializeLineData(
     return lineData;
 }
 
-} // namespace IO::CapnProto
+}// namespace IO::CapnProto

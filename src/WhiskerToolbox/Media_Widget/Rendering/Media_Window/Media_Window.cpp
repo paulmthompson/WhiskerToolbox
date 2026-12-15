@@ -533,7 +533,7 @@ void Media_Window::LoadFrame(TimePosition const & position) {
         }
 
         auto media_tf = _data_manager->getTime();
-        int const frame_value = position.convertTo(media_tf.get()).getValue();
+        auto const frame_value = static_cast<int>(position.convertTo(media_tf.get()).getValue());
         media->LoadFrame(frame_value);
     }
 
@@ -687,7 +687,7 @@ void Media_Window::_plotMediaData() {
     }
 
     auto media_tf = _data_manager->getTime();
-    auto const frame_value = current_position.convertTo(media_tf.get()).getValue();
+    auto const frame_value = static_cast<int>(current_position.convertTo(media_tf.get()).getValue());
 
     int total_visible_media = 0;
     std::string active_media_key;
@@ -851,7 +851,7 @@ QImage Media_Window::_combineMultipleMedia() {
     }
 
     auto media_tf = _data_manager->getTime();
-    auto const frame_value = current_position.convertTo(media_tf.get()).getValue();
+    auto const frame_value = static_cast<int>(current_position.convertTo(media_tf.get()).getValue());
 
     // Loop through configs and get the largest image size
     std::vector<ImageSize> media_sizes;
@@ -1903,8 +1903,8 @@ void Media_Window::_plotDigitalIntervalSeries() {
 
         for (size_t i = 0; i < relative_times.size(); ++i) {
             // Calculate relative time position
-            int const current_time_value = current_position.index.getValue();
-            int const video_time = current_time_value + relative_times[i];
+            int64_t const current_time_value = current_position.index.getValue();
+            int64_t const video_time = current_time_value + relative_times[i];
 
             // Create TimePosition for the relative time
             TimePosition const relative_position(TimeFrameIndex(video_time), video_timeframe);
@@ -2115,7 +2115,7 @@ void Media_Window::_plotTensorData() {
                 float const value = display_data[y * img_width + x];
 
                 // Use the config color with alpha; zero values are fully transparent
-                int const alpha = std::lround(tensor_config->alpha() * 255.0f * (value > 0 ? 1.0f : 0.0f));
+                int const alpha = qRound(tensor_config->alpha() * 255.0f * (value > 0 ? 1.0f : 0.0f));
                 QRgb const rgb = qRgba(color.red(), color.green(), color.blue(), alpha);
 
                 tensor_image.setPixel(static_cast<int>(x), static_cast<int>(y), rgb);

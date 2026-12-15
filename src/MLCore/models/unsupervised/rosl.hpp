@@ -21,6 +21,8 @@
 // Local modifications (WhiskerToolbox):
 //   - Initialize stopCrit to 0.0 in InexactALM_RLR() to avoid printing an
 //     uninitialized value when maxIter == 0.
+//   - Use arma::uword for internal matrix dimensions (m, n, rank, sampleL, sampleH)
+//     to match Armadillo APIs without 64-to-32 truncation.
 
 #ifndef _ROSL_HPP_
 #define _ROSL_HPP_
@@ -55,8 +57,8 @@ namespace rosl
          const double tol,
          const uint32_t maxRank,
          const uint32_t maxIter,
-         const uint32_t sampleL,
-         const uint32_t sampleH) : lambda(lambda),
+         const arma::uword sampleL,
+         const arma::uword sampleH) : lambda(lambda),
                                    tol(tol),
                                    maxRank(maxRank),
                                    maxIter(maxIter),
@@ -77,8 +79,8 @@ namespace rosl
 
     void InexactALM_ROSL(const arma::Mat<T> &X, arma::Mat<T> &A, arma::Mat<T> &E)
     {
-      uint32_t m = X.n_rows;
-      uint32_t n = X.n_cols;
+      arma::uword m = X.n_rows;
+      arma::uword n = X.n_cols;
 
       A.set_size(m, n); // Initialize
       E.set_size(m, n);
@@ -145,8 +147,8 @@ namespace rosl
 
     void InexactALM_RLR(const arma::Mat<T> &X, arma::Mat<T> &A, arma::Mat<T> &E)
     {
-      uint32_t m = X.n_rows;
-      uint32_t n = X.n_cols;
+      arma::uword m = X.n_rows;
+      arma::uword n = X.n_cols;
 
       A.set_size(m, n); // Initialize
       E.set_size(m, n);
@@ -219,9 +221,11 @@ namespace rosl
 
   private:
     double lambda, tol;
-    uint32_t maxRank, maxIter, sampleL, sampleH;
+    uint32_t maxRank, maxIter;
+    arma::uword sampleL, sampleH;
 
-    uint32_t precision, rank;
+    uint32_t precision;
+    arma::uword rank;
     double mu;
 
     arma::Mat<T> Z, E_, C;
@@ -318,8 +322,8 @@ uint32_t rosl_lrs(const arma::Mat<T> &X,
                   const int randomSeed)
 {
   uint32_t rankEstimate;
-  uint32_t m = X.n_rows;
-  uint32_t n = X.n_cols;
+  arma::uword m = X.n_rows;
+  arma::uword n = X.n_cols;
 
   if (randomSeed < 0)
   {
@@ -332,9 +336,9 @@ uint32_t rosl_lrs(const arma::Mat<T> &X,
 
   if (subsample) // For sub-sampled ROSL+
   {
-    uint32_t minSamples = 1;
-    uint32_t sampleH = std::max(minSamples, std::min(n, static_cast<uint32_t>(std::floor(n * sampleLFrac))));
-    uint32_t sampleL = std::max(minSamples, std::min(m, static_cast<uint32_t>(std::floor(m * sampleHFrac))));
+    arma::uword minSamples = 1;
+    arma::uword sampleH = std::max(minSamples, std::min(n, static_cast<arma::uword>(std::floor(static_cast<double>(n) * sampleLFrac))));
+    arma::uword sampleL = std::max(minSamples, std::min(m, static_cast<arma::uword>(std::floor(static_cast<double>(m) * sampleHFrac))));
 
     rosl::ROSL<T> *est = new rosl::ROSL<T>(lambda, tol, maxRank, maxIter, sampleL, sampleH);
 
@@ -394,8 +398,8 @@ uint32_t rosl_all(const arma::Mat<T> &X,
                   const int randomSeed)
 {
   uint32_t rankEstimate;
-  uint32_t m = X.n_rows;
-  uint32_t n = X.n_cols;
+  arma::uword m = X.n_rows;
+  arma::uword n = X.n_cols;
 
   if (randomSeed < 0)
   {
@@ -408,9 +412,9 @@ uint32_t rosl_all(const arma::Mat<T> &X,
 
   if (subsample) // For sub-sampled ROSL+
   {
-    uint32_t minSamples = 1;
-    uint32_t sampleH = std::max(minSamples, std::min(n, static_cast<uint32_t>(std::floor(n * sampleLFrac))));
-    uint32_t sampleL = std::max(minSamples, std::min(m, static_cast<uint32_t>(std::floor(m * sampleHFrac))));
+    arma::uword minSamples = 1;
+    arma::uword sampleH = std::max(minSamples, std::min(n, static_cast<arma::uword>(std::floor(static_cast<double>(n) * sampleLFrac))));
+    arma::uword sampleL = std::max(minSamples, std::min(m, static_cast<arma::uword>(std::floor(static_cast<double>(m) * sampleHFrac))));
 
     rosl::ROSL<T> *est = new rosl::ROSL<T>(lambda, tol, maxRank, maxIter, sampleL, sampleH);
 

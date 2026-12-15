@@ -8,9 +8,11 @@
 #include <omp.h>
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -33,7 +35,7 @@ Line2D WhiskerTracingOperation::convert_to_Line2D(whisker::Line2D const & whiske
 
 // Convert mask data to binary mask format for whisker tracker
 std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
-                                            int time_index,
+                                            TimeFrameIndex time_index,
                                             ImageSize const & image_size) {
     std::vector<uint8_t> binary_mask(static_cast<size_t>(image_size.width * image_size.height), 0);
 
@@ -42,7 +44,7 @@ std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
     }
 
     // Get mask at the specified time
-    auto const & masks_at_time = mask_data->getAtTime(TimeFrameIndex(time_index));
+    auto const & masks_at_time = mask_data->getAtTime(time_index);
     if (masks_at_time.empty()) {
         return binary_mask;// Return empty mask if no mask at this time
     }
@@ -146,7 +148,7 @@ std::vector<Line2D> WhiskerTracingOperation::trace_single_image(
 
     if (mask_data) {
         // Use mask-based tracing
-        auto binary_mask = convert_mask_to_binary(mask_data, time_index, image_size);
+        auto binary_mask = convert_mask_to_binary(mask_data, TimeFrameIndex(time_index), image_size);
         auto whiskers = whisker_tracker.trace_with_mask(image_data, binary_mask, image_size.height, image_size.width);
 
         whisker_lines.reserve(whiskers.size());
@@ -189,7 +191,7 @@ std::vector<std::vector<Line2D>> WhiskerTracingOperation::trace_multiple_images(
 
         for (size_t i = 0; i < images.size(); ++i) {
             int const time_idx = (i < time_indices.size()) ? time_indices[i] : 0;
-            auto binary_mask = convert_mask_to_binary(mask_data, time_idx, image_size);
+            auto binary_mask = convert_mask_to_binary(mask_data, TimeFrameIndex(time_idx), image_size);
             masks.push_back(std::move(binary_mask));
         }
 
@@ -320,14 +322,16 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
 
         // Define the producer logic as a lambda function.
         auto producer = [&](size_t frame_idx) -> std::optional<MediaFrame> {
+            assert(frame_idx <= static_cast<size_t>(std::numeric_limits<int>::max()));
+            int const frame = static_cast<int>(frame_idx);
             std::vector<uint8_t> image_data;
             try {
                 // Lock the mutex before accessing media_data
                 std::lock_guard<std::mutex> lock(media_data_mutex);
                 if (params->use_processed_data) {
-                    image_data = media_data->getProcessedData8(frame_idx);
+                    image_data = media_data->getProcessedData8(frame);
                 } else {
-                    image_data = media_data->getRawData8(frame_idx);
+                    image_data = media_data->getRawData8(frame);
                 }
             } catch (std::exception const & e) {
                 std::cerr << "Error producing frame " << frame_idx << ": " << e.what() << std::endl;
@@ -337,7 +341,7 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
             if (image_data.empty()) {
                 return std::nullopt;// Can happen if a frame is invalid
             }
-            return MediaFrame{std::move(image_data), static_cast<int>(frame_idx)};
+            return MediaFrame{std::move(image_data), frame};
         };
 
         // Define the consumer logic as a lambda function.

@@ -41,7 +41,7 @@ public:
      * @brief Construct an empty composite extractor
      */
     CompositeFeatureExtractor() = default;
-    
+
     /**
      * @brief Construct a composite extractor from a list of extractors
      * 
@@ -49,7 +49,7 @@ public:
      */
     explicit CompositeFeatureExtractor(std::vector<std::unique_ptr<IFeatureExtractor<DataType>>> extractors)
         : extractors_(std::move(extractors)) {}
-    
+
     /**
      * @brief Add a feature extractor to the chain
      * 
@@ -60,7 +60,7 @@ public:
     void addExtractor(std::unique_ptr<IFeatureExtractor<DataType>> extractor) {
         extractors_.push_back(std::move(extractor));
     }
-    
+
     /**
      * @brief Extract concatenated filter features from all extractors
      * 
@@ -69,29 +69,29 @@ public:
      * @param data The raw data object to extract features from
      * @return Concatenated feature vector from all extractors
      */
-    Eigen::VectorXd getFilterFeatures(DataType const& data) const override {
+    Eigen::VectorXd getFilterFeatures(DataType const & data) const override {
         if (extractors_.empty()) {
             return Eigen::VectorXd(0);
         }
-        
+
         // Calculate total size needed
         int total_size = 0;
-        for (auto const& extractor : extractors_) {
+        for (auto const & extractor: extractors_) {
             total_size += extractor->getFilterFeatures(data).size();
         }
-        
+
         // Concatenate features
         Eigen::VectorXd result(total_size);
         int offset = 0;
-        for (auto const& extractor : extractors_) {
+        for (auto const & extractor: extractors_) {
             Eigen::VectorXd features = extractor->getFilterFeatures(data);
             result.segment(offset, features.size()) = features;
             offset += features.size();
         }
-        
+
         return result;
     }
-    
+
     /**
      * @brief Extract all features from all extractors
      * 
@@ -102,23 +102,23 @@ public:
      * @param data The raw data object to extract features from
      * @return FeatureCache with all features from all extractors
      */
-    FeatureCache getAllFeatures(DataType const& data) const override {
+    FeatureCache getAllFeatures(DataType const & data) const override {
         FeatureCache cache;
-        
+
         // Add the composite filter features
         cache[getFilterFeatureName()] = getFilterFeatures(data);
-        
+
         // Add individual extractor features
-        for (auto const& extractor : extractors_) {
+        for (auto const & extractor: extractors_) {
             auto extractor_cache = extractor->getAllFeatures(data);
-            for (auto const& [key, value] : extractor_cache) {
+            for (auto const & [key, value]: extractor_cache) {
                 cache[key] = value;
             }
         }
-        
+
         return cache;
     }
-    
+
     /**
      * @brief Get the name identifier for composite filter features
      * 
@@ -127,7 +127,7 @@ public:
     std::string getFilterFeatureName() const override {
         return "composite_features";
     }
-    
+
     /**
      * @brief Create initial filter state from first observation
      * 
@@ -141,48 +141,46 @@ public:
      * @param data The raw data object to initialize from
      * @return FilterState with concatenated state and block-diagonal covariance
      */
-    FilterState getInitialState(DataType const& data) const override {
+    FilterState getInitialState(DataType const & data) const override {
         if (extractors_.empty()) {
             return FilterState{
-                .state_mean = Eigen::VectorXd(0),
-                .state_covariance = Eigen::MatrixXd(0, 0)
-            };
+                    .state_mean = Eigen::VectorXd(0),
+                    .state_covariance = Eigen::MatrixXd(0, 0)};
         }
-        
+
         // Get initial states from all extractors
         std::vector<FilterState> individual_states;
-        int total_state_size = 0;
-        
-        for (auto const& extractor : extractors_) {
+        Eigen::Index total_state_size = 0;
+
+        for (auto const & extractor: extractors_) {
             auto state = extractor->getInitialState(data);
             individual_states.push_back(state);
             total_state_size += state.state_mean.size();
         }
-        
+
         // Concatenate state means
         Eigen::VectorXd combined_mean(total_state_size);
-        int offset = 0;
-        for (auto const& state : individual_states) {
-            int size = state.state_mean.size();
+        Eigen::Index offset = 0;
+        for (auto const & state: individual_states) {
+            Eigen::Index const size = state.state_mean.size();
             combined_mean.segment(offset, size) = state.state_mean;
             offset += size;
         }
-        
+
         // Create block-diagonal covariance matrix
         Eigen::MatrixXd combined_cov = Eigen::MatrixXd::Zero(total_state_size, total_state_size);
         offset = 0;
-        for (auto const& state : individual_states) {
-            int size = state.state_covariance.rows();
+        for (auto const & state: individual_states) {
+            Eigen::Index const size = state.state_covariance.rows();
             combined_cov.block(offset, offset, size, size) = state.state_covariance;
             offset += size;
         }
-        
+
         return FilterState{
-            .state_mean = combined_mean,
-            .state_covariance = combined_cov
-        };
+                .state_mean = combined_mean,
+                .state_covariance = combined_cov};
     }
-    
+
     /**
      * @brief Clone this composite extractor
      * 
@@ -193,12 +191,12 @@ public:
     std::unique_ptr<IFeatureExtractor<DataType>> clone() const override {
         std::vector<std::unique_ptr<IFeatureExtractor<DataType>>> cloned_extractors;
         cloned_extractors.reserve(extractors_.size());
-        for (auto const& extractor : extractors_) {
+        for (auto const & extractor: extractors_) {
             cloned_extractors.push_back(extractor->clone());
         }
         return std::make_unique<CompositeFeatureExtractor<DataType>>(std::move(cloned_extractors));
     }
-    
+
     /**
      * @brief Get the number of extractors in this composite
      * 
@@ -207,7 +205,7 @@ public:
     size_t getExtractorCount() const {
         return extractors_.size();
     }
-    
+
     /**
      * @brief Get metadata for the composite feature
      * 
@@ -221,21 +219,20 @@ public:
     FeatureMetadata getMetadata() const override {
         int total_measurement_size = 0;
         int total_state_size = 0;
-        
-        for (auto const& extractor : extractors_) {
+
+        for (auto const & extractor: extractors_) {
             auto metadata = extractor->getMetadata();
             total_measurement_size += metadata.measurement_size;
             total_state_size += metadata.state_size;
         }
-        
+
         return FeatureMetadata{
-            .name = "composite_features",
-            .measurement_size = total_measurement_size,
-            .state_size = total_state_size,
-            .temporal_type = FeatureTemporalType::CUSTOM
-        };
+                .name = "composite_features",
+                .measurement_size = total_measurement_size,
+                .state_size = total_state_size,
+                .temporal_type = FeatureTemporalType::CUSTOM};
     }
-    
+
     /**
      * @brief Get metadata for all child extractors
      * 
@@ -246,12 +243,12 @@ public:
     std::vector<FeatureMetadata> getChildMetadata() const {
         std::vector<FeatureMetadata> metadata_list;
         metadata_list.reserve(extractors_.size());
-        for (auto const& extractor : extractors_) {
+        for (auto const & extractor: extractors_) {
             metadata_list.push_back(extractor->getMetadata());
         }
         return metadata_list;
     }
-    
+
     /**
      * @brief Configuration for cross-feature covariance in initial state
      * 
@@ -263,12 +260,12 @@ public:
         /// Correlation coefficient between features (-1 to 1)
         /// Example: position-length correlation when camera clips
         std::map<std::pair<int, int>, double> feature_correlations;
-        
+
         /// State-level covariance entries (for fine-grained control)
         /// Maps (state_index_1, state_index_2) -> covariance value
         std::map<std::pair<int, int>, double> state_covariances;
     };
-    
+
     /**
      * @brief Set cross-feature covariance configuration
      * 
@@ -283,7 +280,7 @@ public:
     void setCrossCovarianceConfig(CrossCovarianceConfig config) {
         cross_cov_config_ = std::move(config);
     }
-    
+
     /**
      * @brief Create initial filter state with optional cross-feature covariance
      * 
@@ -295,82 +292,82 @@ public:
      * @param data The raw data object to initialize from
      * @return FilterState with full covariance (including off-diagonal terms)
      */
-    FilterState getInitialStateWithCrossCovariance(DataType const& data) const {
+    FilterState getInitialStateWithCrossCovariance(DataType const & data) const {
         // Get base state with block-diagonal covariance
         FilterState base_state = getInitialState(data);
-        
-        if (cross_cov_config_.feature_correlations.empty() && 
+
+        if (cross_cov_config_.feature_correlations.empty() &&
             cross_cov_config_.state_covariances.empty()) {
-            return base_state;  // No cross-covariance requested
+            return base_state;// No cross-covariance requested
         }
-        
+
         // Apply cross-feature correlations
         auto metadata_list = getChildMetadata();
         std::vector<int> feature_state_offsets;
         int offset = 0;
-        for (auto const& meta : metadata_list) {
+        for (auto const & meta: metadata_list) {
             feature_state_offsets.push_back(offset);
             offset += meta.state_size;
         }
-        
+
         // Add feature-level correlations (position components of different features)
-        for (auto const& [feature_pair, correlation] : cross_cov_config_.feature_correlations) {
+        for (auto const & [feature_pair, correlation]: cross_cov_config_.feature_correlations) {
             int feat_i = feature_pair.first;
             int feat_j = feature_pair.second;
-            
-            if (feat_i >= static_cast<int>(metadata_list.size()) || 
+
+            if (feat_i >= static_cast<int>(metadata_list.size()) ||
                 feat_j >= static_cast<int>(metadata_list.size())) {
-                continue;  // Invalid feature indices
+                continue;// Invalid feature indices
             }
-            
-            auto const& meta_i = metadata_list[feat_i];
-            auto const& meta_j = metadata_list[feat_j];
-            
+
+            auto const & meta_i = metadata_list[feat_i];
+            auto const & meta_j = metadata_list[feat_j];
+
             int offset_i = feature_state_offsets[feat_i];
             int offset_j = feature_state_offsets[feat_j];
-            
+
             // Apply correlation to position components
             // For KINEMATIC features: position is first components
             // For STATIC features: the value itself is the position
             int pos_dim_i = (meta_i.temporal_type == FeatureTemporalType::KINEMATIC_2D) ? 2 : meta_i.measurement_size;
             int pos_dim_j = (meta_j.temporal_type == FeatureTemporalType::KINEMATIC_2D) ? 2 : meta_j.measurement_size;
-            
+
             for (int pi = 0; pi < pos_dim_i; ++pi) {
                 for (int pj = 0; pj < pos_dim_j; ++pj) {
                     int si = offset_i + pi;
                     int sj = offset_j + pj;
-                    
+
                     // Covariance = correlation * sqrt(var_i * var_j)
                     double std_i = std::sqrt(base_state.state_covariance(si, si));
                     double std_j = std::sqrt(base_state.state_covariance(sj, sj));
                     double cov = correlation * std_i * std_j;
-                    
+
                     base_state.state_covariance(si, sj) = cov;
-                    base_state.state_covariance(sj, si) = cov;  // Symmetric
+                    base_state.state_covariance(sj, si) = cov;// Symmetric
                 }
             }
         }
-        
+
         // Add explicit state-level covariances
-        for (auto const& [state_pair, cov_value] : cross_cov_config_.state_covariances) {
+        for (auto const & [state_pair, cov_value]: cross_cov_config_.state_covariances) {
             int si = state_pair.first;
             int sj = state_pair.second;
-            
-            if (si < base_state.state_covariance.rows() && 
+
+            if (si < base_state.state_covariance.rows() &&
                 sj < base_state.state_covariance.cols()) {
                 base_state.state_covariance(si, sj) = cov_value;
-                base_state.state_covariance(sj, si) = cov_value;  // Symmetric
+                base_state.state_covariance(sj, si) = cov_value;// Symmetric
             }
         }
-        
+
         return base_state;
     }
-    
+
 private:
     std::vector<std::unique_ptr<IFeatureExtractor<DataType>>> extractors_;
     CrossCovarianceConfig cross_cov_config_;
 };
 
-} // namespace StateEstimation
+}// namespace StateEstimation
 
-#endif // STATE_ESTIMATION_COMPOSITE_FEATURE_EXTRACTOR_HPP
+#endif// STATE_ESTIMATION_COMPOSITE_FEATURE_EXTRACTOR_HPP

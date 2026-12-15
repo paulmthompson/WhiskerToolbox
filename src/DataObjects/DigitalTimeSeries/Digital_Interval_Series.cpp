@@ -27,7 +27,7 @@ EntityId ensureIntervalEntityId(EntityRegistry & registry,
     return registry.ensureId(data_key,
                              EntityKind::IntervalEntity,
                              interval.start,
-                             interval.end.getValue());
+                             static_cast<int>(interval.end.getValue()));
 }
 
 }// namespace
@@ -225,9 +225,10 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
     owning->sort();
 
     if (inherited_id != EntityId{0} && _identity_registry) {
+        assert(new_interval.end.getValue() >= 0 && new_interval.end.getValue() <= INT_MAX);
         _identity_registry->rebindKey(inherited_id,
                                       TimeFrameIndex{new_interval.start},
-                                      new_interval.end.getValue());
+                                      static_cast<int>(new_interval.end.getValue()));
     }
 
     return new_interval;

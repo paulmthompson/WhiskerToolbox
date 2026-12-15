@@ -91,7 +91,7 @@ bool save(std::string const & parent_dir,
     for (auto const & [time, entity_id, line]: line_data->flattened_data()) {
 
         // Generate filename with zero-padded frame number
-        std::string const padded_frame = pad_frame_id(static_cast<int>(time.getValue()), format.frame_id_padding.value);
+        std::string const padded_frame = pad_frame_id(time.getValue(), format.frame_id_padding.value);
         auto const target_path = std::filesystem::path(parent_dir) / (padded_frame + ".csv");
 
         // Check if file exists and handle according to overwrite setting

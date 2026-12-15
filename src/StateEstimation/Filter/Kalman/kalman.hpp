@@ -94,7 +94,7 @@ private:
     Eigen::MatrixXd A, C, Q, R, P, K, P0;
 
     // System dimensions
-    int m, n;
+    Eigen::Index m, n;
 
     // Initial and current time
     double t0, t;

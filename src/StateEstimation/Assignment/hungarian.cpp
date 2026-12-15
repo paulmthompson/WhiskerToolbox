@@ -102,15 +102,15 @@ void step1(std::vector<std::vector<T>> & matrix,
     }
 
     // process cols
-    int sz = matrix.size();// square matrix is granted
-    for (int j = 0; j < sz; ++j) {
+    std::size_t const sz = matrix.size();// square matrix is granted
+    for (std::size_t j = 0; j < sz; ++j) {
         T minval = std::numeric_limits<T>::max();
-        for (int i = 0; i < sz; ++i) {
+        for (std::size_t i = 0; i < sz; ++i) {
             minval = std::min(minval, matrix[i][j]);
         }
 
         if (minval > 0) {
-            for (int i = 0; i < sz; ++i) {
+            for (std::size_t i = 0; i < sz; ++i) {
                 matrix[i][j] -= minval;
             }
         }
@@ -141,10 +141,10 @@ void step2(std::vector<std::vector<T>> const & matrix,
            std::vector<int> & RowCover,
            std::vector<int> & ColCover,
            int & step) {
-    int sz = matrix.size();
+    std::size_t const sz = matrix.size();
 
-    for (int r = 0; r < sz; ++r)
-        for (int c = 0; c < sz; ++c)
+    for (std::size_t r = 0; r < sz; ++r)
+        for (std::size_t c = 0; c < sz; ++c)
             if (matrix[r][c] == 0)
                 if (RowCover[r] == 0 && ColCover[c] == 0) {
                     M[r][c] = 1;
@@ -167,11 +167,11 @@ void step2(std::vector<std::vector<T>> const & matrix,
 void step3(std::vector<std::vector<int>> const & M,
            std::vector<int> & ColCover,
            int & step) {
-    int sz = M.size();
-    int colcount = 0;
+    std::size_t const sz = M.size();
+    std::size_t colcount = 0;
 
-    for (int r = 0; r < sz; ++r)
-        for (int c = 0; c < sz; ++c)
+    for (std::size_t r = 0; r < sz; ++r)
+        for (std::size_t c = 0; c < sz; ++c)
             if (M[r][c] == 1)
                 ColCover[c] = 1;
 
@@ -193,9 +193,9 @@ void find_a_zero(int & row,
                  std::vector<std::vector<T>> const & matrix,
                  std::vector<int> const & RowCover,
                  std::vector<int> const & ColCover) {
-    int r = 0;
-    int c = 0;
-    int sz = matrix.size();
+    std::size_t r = 0;
+    std::size_t c = 0;
+    std::size_t const sz = matrix.size();
     bool done = false;
     row = -1;
     col = -1;
@@ -204,8 +204,8 @@ void find_a_zero(int & row,
         c = 0;
         while (true) {
             if (matrix[r][c] == 0 && RowCover[r] == 0 && ColCover[c] == 0) {
-                row = r;
-                col = c;
+                row = static_cast<int>(r);
+                col = static_cast<int>(c);
                 done = true;
             }
             c += 1;
@@ -403,9 +403,9 @@ void step6(std::vector<std::vector<T>> & matrix,
     T minval = std::numeric_limits<T>::max();
     find_smallest(minval, matrix, RowCover, ColCover);
 
-    int sz = matrix.size();
-    for (int r = 0; r < sz; r++)
-        for (int c = 0; c < sz; c++) {
+    std::size_t const sz = matrix.size();
+    for (std::size_t r = 0; r < sz; r++)
+        for (std::size_t c = 0; c < sz; c++) {
             if (RowCover[r] == 1)
                 matrix[r][c] += minval;
             if (ColCover[c] == 0)

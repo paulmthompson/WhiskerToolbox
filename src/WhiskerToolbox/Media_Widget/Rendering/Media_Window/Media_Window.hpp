@@ -309,7 +309,7 @@ protected:
 
 private:
     std::shared_ptr<DataManager> _data_manager;
-    int _data_manager_observer_id{-1}; ///< DataManager observer callback ID for cleanup
+    int _data_manager_observer_id{-1};///< DataManager observer callback ID for cleanup
     QWidget * _parent_widget = nullptr;
     GroupManager * _group_manager = nullptr;
     MediaWidgetState * _media_widget_state = nullptr;// Non-owning pointer for state sync
@@ -478,7 +478,7 @@ signals:
 template<typename DisplayOptionsT>
 QRgb plot_color_with_alpha(DisplayOptionsT const * opts) {
     auto color = QColor(QString::fromStdString(opts->hex_color()));
-    auto output_color = qRgba(color.red(), color.green(), color.blue(), std::lround(opts->alpha() * 255.0f));
+    auto output_color = qRgba(color.red(), color.green(), color.blue(), qRound(opts->alpha() * 255.0f));
     return output_color;
 }
 

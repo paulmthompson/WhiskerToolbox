@@ -24,7 +24,7 @@ class MaskData;
  * @brief Converts mask data to a binary mask image sized to the media frame.
  */
 std::vector<uint8_t> convert_mask_to_binary(MaskData const * mask_data,
-                                            int time_index,
+                                            TimeFrameIndex time_index,
                                             ImageSize const & image_size);
 
 /**

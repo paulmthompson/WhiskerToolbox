@@ -1,6 +1,7 @@
 #ifndef STRING_MANIP_HPP
 #define STRING_MANIP_HPP
 
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <regex>
@@ -37,7 +38,7 @@ inline std::string remove_extension(std::string const & filename) {
  * @param pad_digits
  * @return
  */
-inline std::string pad_frame_id(int const number_to_pad, int const pad_digits) {
+inline std::string pad_frame_id(int64_t const number_to_pad, int const pad_digits) {
     std::stringstream ss;
     ss << std::setw(pad_digits) << std::setfill('0') << number_to_pad;
 

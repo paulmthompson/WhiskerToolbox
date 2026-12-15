@@ -14,8 +14,8 @@
 
 #include <algorithm>
 #include <chrono>
-#include <functional>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -141,8 +141,8 @@ public:
                     for (size_t i = 0; i < n; ++i) {
                         // Baseline: previous smoothed if available; otherwise this iteration's forward state
                         FilterState const & baseline = prev_smoothed_histories && prev_smoothed_histories->count(gid) && (*prev_smoothed_histories)[gid].forward_states.size() == n
-                                                       ? (*prev_smoothed_histories)[gid].forward_states[i]
-                                                       : forward_histories[gid].forward_states[i];
+                                                               ? (*prev_smoothed_histories)[gid].forward_states[i]
+                                                               : forward_histories[gid].forward_states[i];
                         auto const & cur = hist.forward_states[i];
                         double dx = cur.state_mean(0) - baseline.state_mean(0);
                         double dy = cur.state_mean(1) - baseline.state_mean(1);
@@ -365,16 +365,16 @@ private:
                         // For forward prediction record, use the initialized state as the prediction at this anchor
                         anchor_predicted = init_state;
                         if (_logger) {
-                            _logger->debug("frame {} anchor init: group={} entity={}", 
-                                f.getValue(), 
-                                static_cast<unsigned long long>(group_id), 
-                                static_cast<unsigned long long>(entity_id.id));
+                            _logger->debug("frame {} anchor init: group={} entity={}",
+                                           f.getValue(),
+                                           static_cast<unsigned long long>(group_id),
+                                           static_cast<unsigned long long>(entity_id.id));
                         }
                     } else {
                         // Predict before fusing the anchor; this is what we will validate against the anchor
                         auto pred = track->_filter->predict();
                         anchor_predicted = pred;
-                        
+
                         // CRITICAL: Check if this prediction would actually assign to the ground truth entity
                         // This must be done BEFORE we fuse the anchor measurement
                         std::vector<Observation> anchor_obs;
@@ -385,7 +385,7 @@ private:
                             anchor_obs.push_back({eid});
                             anchor_cache[eid] = _feature_extractor->getAllFeatures(*data);
                         }
-                        
+
                         bool has_mismatch = false;
                         Assignment anchor_asn = _assigner->solve({{group_id, pred}}, anchor_obs, anchor_cache);
                         if (!anchor_asn.observation_to_prediction.empty()) {
@@ -403,7 +403,7 @@ private:
                                 _anchor_mismatches[f].insert(group_id);
                             }
                         }
-                        
+
                         // If there's a mismatch, re-initialize the filter at the anchor
                         // This ensures the anchor strongly influences the smoothing backward
                         if (has_mismatch) {
@@ -411,10 +411,10 @@ private:
                             auto init_state = _feature_extractor->getInitialState(*obs);
                             track->_filter->initialize(init_state);
                             if (_logger) {
-                                _logger->debug("frame {} anchor REINITIALIZED due to mismatch: group={} entity={}", 
-                                              f.getValue(), 
-                                              static_cast<unsigned long long>(group_id), 
-                                              static_cast<unsigned long long>(entity_id.id));
+                                _logger->debug("frame {} anchor REINITIALIZED due to mismatch: group={} entity={}",
+                                               f.getValue(),
+                                               static_cast<unsigned long long>(group_id),
+                                               static_cast<unsigned long long>(entity_id.id));
                             }
                         } else {
                             // Normal update when prediction matches ground truth
@@ -422,10 +422,10 @@ private:
                             track->_filter->update(pred, m);
                         }
                         if (_logger) {
-                            _logger->debug("frame {} anchor update: group={} entity={}", 
-                                f.getValue(), 
-                                static_cast<unsigned long long>(group_id), 
-                                static_cast<unsigned long long>(entity_id.id));
+                            _logger->debug("frame {} anchor update: group={} entity={}",
+                                           f.getValue(),
+                                           static_cast<unsigned long long>(group_id),
+                                           static_cast<unsigned long long>(entity_id.id));
                         }
                     }
 
@@ -450,10 +450,10 @@ private:
             std::unordered_map<GroupId, size_t> pred_index_by_group;
             for (auto & [group_id, track]: _tracks) {
                 if (!track || !track->_active) continue;
-                
+
                 FilterState pred;
                 bool used_smoothed = false;
-                
+
                 // Try to get prediction from previous iteration's smoothed trajectory
                 // Strategy: Predict from the PREVIOUS frame's smoothed state.
                 // This uses the refined trajectory to make a better prediction into the current frame.
@@ -461,10 +461,10 @@ private:
                     auto it_hist = prev_smoothed_histories->find(group_id);
                     if (it_hist != prev_smoothed_histories->end()) {
                         auto const & hist = it_hist->second;
-                        
+
                         // Find the index for the current frame `f` in the history
                         auto current_frame_it = std::find(hist.frames.begin(), hist.frames.end(), f);
-                        
+
                         // Check if the current frame is in the history and not the first one
                         if (current_frame_it != hist.frames.end() && current_frame_it != hist.frames.begin()) {
                             size_t current_idx = std::distance(hist.frames.begin(), current_frame_it);
@@ -474,7 +474,7 @@ private:
                             if ((f - prev_frame_in_hist).getValue() <= 2) {
                                 // Get the index of the previous frame in the history
                                 size_t prev_idx = current_idx - 1;
-                                
+
                                 // Predict from the previous smoothed state
                                 auto const & prev_smoothed_state = hist.forward_states[prev_idx];
                                 auto tmp_filter = _filter_prototype->clone();
@@ -496,7 +496,7 @@ private:
                 if (!used_smoothed) {
                     pred = track->_filter->predict();
                 }
-                
+
                 if (updated_groups_this_frame.find(group_id) == updated_groups_this_frame.end()) {
                     pred_index_by_group[group_id] = preds.size();
                     preds.push_back({group_id, pred});
@@ -518,7 +518,7 @@ private:
                         auto const eid = std::get<1>(item);
                         auto const * data = std::get<0>(item);
 
-                        _logger->debug("  entity {} at", 
+                        _logger->debug("  entity {} at",
                                        static_cast<unsigned long long>(eid));
                     }
                 }
@@ -587,8 +587,8 @@ private:
 
                 Assignment asn = _assigner->solve(preds_for_solver, obs, cache);
                 for (auto const & [obs_idx, pred_idx]: asn.observation_to_prediction) {
-                    auto const & chosen_obs = obs[static_cast<size_t>(obs_idx)];
-                    size_t original_index = orig_pred_indices[static_cast<size_t>(pred_idx)];
+                    auto const & chosen_obs = obs[obs_idx];
+                    size_t original_index = orig_pred_indices[pred_idx];
                     auto const & chosen_pred = preds[original_index];
 
                     auto & track = _tracks[chosen_pred.group_id];
@@ -657,7 +657,7 @@ private:
                           std::map<TimeFrameIndex, FrameBucket> const & frame_lookup,
                           EntityGroupManager & group_manager,
                           GroundTruthMap const & ground_truth) {
-        bool all_consistent = true;  // Require BOTH anchor and frame consistency
+        bool all_consistent = true;// Require BOTH anchor and frame consistency
 
         // First check: were there any anchor mismatches detected during forward pass?
         if (!_anchor_mismatches.empty()) {
@@ -675,10 +675,10 @@ private:
 
         // Strategy: For each frame, predict from the PREVIOUS smoothed state (not the current one!)
         // Then check if that prediction would have assigned to the same entity as the forward pass.
-        // This is critical because the smoothed state AT a frame has already incorporated the 
+        // This is critical because the smoothed state AT a frame has already incorporated the
         // measurement from that frame, so it's biased. We need the prediction INTO the frame.
         for (auto const & [group_id, hist]: smoothed_histories) {
-            for (size_t i = 1; i < hist.frames.size(); ++i) { // Start at 1, need previous frame
+            for (size_t i = 1; i < hist.frames.size(); ++i) {// Start at 1, need previous frame
                 TimeFrameIndex frame = hist.frames[i];
                 auto const & bucket = getOrEmpty(frame_lookup, frame);
                 if (bucket.empty()) continue;
@@ -695,7 +695,7 @@ private:
                 // Check the gap between this frame and previous frame
                 TimeFrameIndex prev_frame = hist.frames[i - 1];
                 int gap = (frame - prev_frame).getValue();
-                
+
                 // Skip consistency check if gap is too large (e.g., after blackout)
                 // Can't reliably predict across large gaps for consistency checking
                 if (gap > 2) {
@@ -727,9 +727,9 @@ private:
                 // What would the smoothed prediction assign to?
                 Assignment asn = _assigner->solve({{group_id, predicted_state}}, obs, cache);
                 if (asn.observation_to_prediction.empty()) continue;
-                
+
                 EntityId smoothed_picked = obs[asn.observation_to_prediction.begin()->first].entity_id;
-                
+
                 if (smoothed_picked != *forward_assigned) {
                     all_consistent = false;
                     if (_logger) {
@@ -757,7 +757,7 @@ private:
                 auto idx_it = std::find(hist.frames.begin(), hist.frames.end(), frame);
                 if (idx_it == hist.frames.end()) continue;
                 size_t idx = static_cast<size_t>(std::distance(hist.frames.begin(), idx_it));
-                
+
                 // Check 1: Use the forward prediction captured at anchor (before measurement update)
                 auto const & predicted = hist.forward_predictions[idx];
 
@@ -769,11 +769,11 @@ private:
                     obs.push_back({eid});
                     cache[eid] = _feature_extractor->getAllFeatures(*data);
                 }
-                
+
                 Assignment asn = _assigner->solve({{group_id, predicted}}, obs, cache);
                 if (asn.observation_to_prediction.empty()) continue;
                 EntityId picked = obs[asn.observation_to_prediction.begin()->first].entity_id;
-                
+
                 if (picked != true_entity) {
                     all_consistent = false;
                     if (_logger) {
@@ -791,7 +791,7 @@ private:
                                        static_cast<unsigned long long>(true_entity.id));
                     }
                 }
-                
+
                 // Check 2: Validate that SMOOTHED state from previous frame predicts correctly to anchor
                 // This catches cases where forward pass picks wrong entity just before anchor
                 if (idx > 0) {
@@ -799,7 +799,7 @@ private:
                     auto tmp_filter = _filter_prototype->clone();
                     tmp_filter->initialize(prev_smoothed);
                     auto smoothed_prediction = tmp_filter->predict();
-                    
+
                     Assignment smoothed_asn = _assigner->solve({{group_id, smoothed_prediction}}, obs, cache);
                     if (!smoothed_asn.observation_to_prediction.empty()) {
                         EntityId smoothed_picked = obs[smoothed_asn.observation_to_prediction.begin()->first].entity_id;

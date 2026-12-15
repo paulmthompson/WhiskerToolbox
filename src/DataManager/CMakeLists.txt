@@ -211,7 +211,9 @@ target_include_directories(DataManager PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>" # State Estimation
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
-        "${iir_SOURCE_DIR}"   
+    )
+target_include_directories(DataManager SYSTEM PUBLIC
+        "${iir_SOURCE_DIR}"
     )
 
 target_link_libraries(DataManager PUBLIC NEURALYZER_GEOMETRY)

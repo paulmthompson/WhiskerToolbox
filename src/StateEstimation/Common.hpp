@@ -8,6 +8,7 @@
 #include <Eigen/Dense>
 
 #include <any>
+#include <cstddef>
 #include <map>
 #include <vector>
 
@@ -43,10 +44,10 @@ struct Observation {
 /// @brief The result of the assignment process.
 struct Assignment {
     // Maps Observation index to Prediction index.
-    std::map<int, int> observation_to_prediction;
+    std::map<std::size_t, std::size_t> observation_to_prediction;
 
     // Cost information for each assignment (for identity confidence tracking)
-    std::map<int, double> assignment_costs;
+    std::map<std::size_t, double> assignment_costs;
 
     // Maximum cost threshold used for this assignment
     double cost_threshold = 1.0;

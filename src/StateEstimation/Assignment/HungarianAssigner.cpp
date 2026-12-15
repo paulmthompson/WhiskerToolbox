@@ -3,6 +3,7 @@
 #include "Assignment/hungarian.hpp"// Correctly include your Munkres implementation
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace StateEstimation {
@@ -21,31 +22,31 @@ double calculateMahalanobisDistanceSq(Eigen::VectorXd const & observation,
         predicted_covariance.rows() != predicted_mean.size() ||
         predicted_covariance.cols() != predicted_mean.size() ||
         observation.size() != H.rows()) {
-        return 1e10;  // Large but finite cost to avoid assertion and discourage assignment
+        return 1e10;// Large but finite cost to avoid assertion and discourage assignment
     }
     Eigen::VectorXd innovation = observation - (H * predicted_mean);
     Eigen::MatrixXd innovation_covariance = H * predicted_covariance * H.transpose() + R;
-    
+
     // Use LLT (Cholesky) decomposition for positive definite matrices
     // This is more numerically stable than direct matrix inversion
     Eigen::LLT<Eigen::MatrixXd> llt(innovation_covariance);
-    
+
     if (llt.info() == Eigen::Success) {
         // Solve: innovation_covariance^-1 * innovation
         Eigen::VectorXd solved = llt.solve(innovation);
         double dist_sq = innovation.transpose() * solved;
-        
+
         // Sanity check: distance should be non-negative
         if (std::isfinite(dist_sq) && dist_sq >= 0.0) {
             return dist_sq;
         }
     }
-    
+
     // Fallback: use pseudo-inverse for ill-conditioned/singular matrices
     // This can happen with strong cross-feature correlations
-    Eigen::JacobiSVD<Eigen::MatrixXd> svd(innovation_covariance, 
+    Eigen::JacobiSVD<Eigen::MatrixXd> svd(innovation_covariance,
                                           Eigen::ComputeThinU | Eigen::ComputeThinV);
-    
+
     // Filter out near-zero singular values to handle near-singular matrices
     double tolerance = 1e-10 * svd.singularValues()(0);
     Eigen::VectorXd inv_singular_values = svd.singularValues();
@@ -56,19 +57,19 @@ double calculateMahalanobisDistanceSq(Eigen::VectorXd const & observation,
             inv_singular_values(i) = 0.0;
         }
     }
-    
+
     // Compute pseudo-inverse: V * Σ^-1 * U^T
-    Eigen::MatrixXd pseudo_inv = svd.matrixV() * 
-                                 inv_singular_values.asDiagonal() * 
+    Eigen::MatrixXd pseudo_inv = svd.matrixV() *
+                                 inv_singular_values.asDiagonal() *
                                  svd.matrixU().transpose();
-    
+
     double dist_sq = innovation.transpose() * pseudo_inv * innovation;
-    
+
     // Return a large but finite distance if still invalid
     if (!std::isfinite(dist_sq) || dist_sq < 0.0) {
         return 1e10;
     }
-    
+
     return dist_sq;
 }
 }// namespace
@@ -140,7 +141,7 @@ Assignment HungarianAssigner::solve(
     // 3. Format the results
     Assignment result;
     result.cost_threshold = max_assignment_distance_;
-    
+
     for (size_t i = 0; i < assignment_matrix.size(); ++i) {
         for (size_t j = 0; j < assignment_matrix[i].size(); ++j) {
             // A value of 1 in the assignment matrix indicates a match
@@ -160,17 +161,17 @@ Assignment HungarianAssigner::solve(
     // Fallback for single-prediction case: if solver produced no assignment, pick the best observation greedily
     if (result.observation_to_prediction.empty() && predictions.size() == 1 && !observations.empty()) {
         // Select the observation row with the minimal cost
-        int best_row = -1;
+        std::optional<std::size_t> best_row;
         int best_cost = std::numeric_limits<int>::max();
         for (size_t i = 0; i < best_cost_for_row.size(); ++i) {
             if (best_cost_for_row[i] < best_cost && best_col_for_row[i] != -1) {
                 best_cost = best_cost_for_row[i];
-                best_row = static_cast<int>(i);
+                best_row = i;
             }
         }
-        if (best_row != -1) {
-            result.observation_to_prediction[best_row] = 0;
-            result.assignment_costs[best_row] = static_cast<double>(best_cost) / cost_scaling_factor;
+        if (best_row.has_value()) {
+            result.observation_to_prediction[*best_row] = 0;
+            result.assignment_costs[*best_row] = static_cast<double>(best_cost) / cost_scaling_factor;
         }
     }
 

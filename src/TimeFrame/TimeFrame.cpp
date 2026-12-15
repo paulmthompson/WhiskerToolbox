@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>// For int64_t
 #include <iostream>
+#include <utility>
 
 TimeFrame::TimeFrame(std::vector<int> const & times) {
     _times.reserve(times.size());
@@ -11,6 +12,10 @@ TimeFrame::TimeFrame(std::vector<int> const & times) {
     }
     _total_frame_count = static_cast<int>(times.size());
 }
+
+TimeFrame::TimeFrame(std::vector<ClockTicks> times)
+    : _times(std::move(times)),
+      _total_frame_count(static_cast<int>(_times.size())) {}
 
 ClockTicks TimeFrame::getTimeAtIndex(TimeFrameIndex index) const {
     if (index < TimeFrameIndex(0) || static_cast<size_t>(index.getValue()) >= _times.size()) {

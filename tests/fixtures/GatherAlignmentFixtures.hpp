@@ -119,11 +119,11 @@ inline constexpr int kSpikeSamplesPerEventIndex = 60;
                 ClockTicks(event_index + post_window)});
     }
 
-    std::vector<int> boundary_times;
+    std::vector<ClockTicks> boundary_times;
     boundary_times.reserve(absolute_windows.size() * 2);
     for (auto const & window: absolute_windows) {
-        boundary_times.push_back(window.start.getValue());
-        boundary_times.push_back(window.end.getValue());
+        boundary_times.push_back(window.start);
+        boundary_times.push_back(window.end);
     }
 
     std::ranges::sort(boundary_times);
@@ -133,8 +133,8 @@ inline constexpr int kSpikeSamplesPerEventIndex = 60;
     std::vector<TimeFrameInterval> windows;
     windows.reserve(absolute_windows.size());
     for (auto const & window: absolute_windows) {
-        auto const start = std::ranges::lower_bound(boundary_times, window.start.getValue());
-        auto const end = std::ranges::lower_bound(boundary_times, window.end.getValue());
+        auto const start = std::ranges::lower_bound(boundary_times, window.start);
+        auto const end = std::ranges::lower_bound(boundary_times, window.end);
         windows.push_back(TimeFrameInterval{
                 TimeFrameIndex(std::distance(boundary_times.begin(), start)),
                 TimeFrameIndex(std::distance(boundary_times.begin(), end))});
@@ -142,7 +142,7 @@ inline constexpr int kSpikeSamplesPerEventIndex = 60;
 
     return DigitalIntervalSeries::createOverlapping(
             std::move(windows),
-            std::make_shared<TimeFrame>(boundary_times));
+            std::make_shared<TimeFrame>(std::move(boundary_times)));
 }
 
 enum class TestIntervalAlignmentPoint {

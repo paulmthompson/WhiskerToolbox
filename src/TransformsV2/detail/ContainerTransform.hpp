@@ -2,7 +2,7 @@
 #define NEURALYZER_V2_CONTAINER_TRANSFORM_HPP
 
 #include "core/ElementRegistry.hpp"
-#include "detail/ExtractElement.hpp"        // extractElement
+#include "detail/ExtractElement.hpp"// extractElement
 #include "extension/ElementTransform.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
@@ -139,13 +139,8 @@ std::shared_ptr<OutContainer> applyTimeGroupedTransform(
             }
         }
 
-        // Create output container
-        std::map<int, OutElement> output_map;
-        for (size_t i = 0; i < time_indices.size(); ++i) {
-            output_map[time_indices[i].getValue()] = output_values[i];
-        }
-
-        auto output = std::make_shared<AnalogTimeSeries>(output_map);
+        // Create output container directly from parallel vectors (avoids O(N log N) map + 64->32->64 narrowing)
+        auto output = std::make_shared<AnalogTimeSeries>(std::move(output_values), std::move(time_indices));
         output->setTimeFrame(input.getTimeFrame());
 
         return output;

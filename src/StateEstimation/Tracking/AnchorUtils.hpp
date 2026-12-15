@@ -1,8 +1,8 @@
 #ifndef STATEESTIMATION_TRACKING_ANCHOR_UTILS_HPP
 #define STATEESTIMATION_TRACKING_ANCHOR_UTILS_HPP
 
-#include "Tracking/Tracklet.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Tracking/Tracklet.hpp"
 
 #include <algorithm>
 #include <map>
@@ -158,7 +158,7 @@ inline std::vector<GroundTruthSegment> extractGroundTruthSegments(GroundTruthMap
         for (size_t i = 0; i < anchors.size() - 1; ++i) {
             // Only produce segments when there are unlabeled frames between anchors
             // i.e., skip pairs on consecutive frames (no work to assign)
-            int const gap = (anchors[i + 1].first - anchors[i].first).getValue();
+            int64_t const gap = (anchors[i + 1].first - anchors[i].first).getValue();
             if (gap <= 1) continue;
 
             GroundTruthSegment segment;
@@ -380,11 +380,11 @@ resolveOverlappingAnchorNodes(std::vector<MetaNode> const & meta_nodes_trimmed,
     }
 
     TimeFrameIndex const overlap_start = (start_node.start_frame < end_node.start_frame)
-                                         ? end_node.start_frame
-                                         : start_node.start_frame;
+                                                 ? end_node.start_frame
+                                                 : start_node.start_frame;
     TimeFrameIndex const overlap_end = (start_node.end_frame < end_node.end_frame)
-                                       ? start_node.end_frame
-                                       : end_node.end_frame;
+                                               ? start_node.end_frame
+                                               : end_node.end_frame;
 
     auto make_node_from_members = [](MetaNode const & src, std::vector<NodeInfo> && members) -> std::optional<MetaNode> {
         if (members.empty()) return std::nullopt;
@@ -403,7 +403,7 @@ resolveOverlappingAnchorNodes(std::vector<MetaNode> const & meta_nodes_trimmed,
     // Split start node
     std::vector<NodeInfo> start_prefix_members;
     std::vector<NodeInfo> start_overlap_members;
-    for (auto const & ni : start_node.members) {
+    for (auto const & ni: start_node.members) {
         if (ni.frame < overlap_start) {
             start_prefix_members.push_back(ni);
         } else if (ni.frame <= overlap_end) {
@@ -414,7 +414,7 @@ resolveOverlappingAnchorNodes(std::vector<MetaNode> const & meta_nodes_trimmed,
     // Split end node
     std::vector<NodeInfo> end_overlap_members;
     std::vector<NodeInfo> end_suffix_members;
-    for (auto const & ni : end_node.members) {
+    for (auto const & ni: end_node.members) {
         if (ni.frame < overlap_start) {
             // discard
         } else if (ni.frame <= overlap_end) {

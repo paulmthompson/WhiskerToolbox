@@ -72,7 +72,7 @@ namespace {
     return line;
 }
 
-} // namespace
+}// namespace
 
 std::shared_ptr<LineData> line_resample(
         LineData const * line_data,
@@ -99,7 +99,7 @@ std::shared_ptr<LineData> line_resample(
             params.polynomial_order);
 
     auto resampled_line_map = std::map<TimeFrameIndex, std::vector<Line2D>>();
-    int const total_lines = line_data->getTotalEntryCount();
+    std::size_t const total_lines = line_data->getTotalEntryCount();
     if (total_lines == 0) {
         if (progressCallback) {
             progressCallback(100);
@@ -108,7 +108,7 @@ std::shared_ptr<LineData> line_resample(
         return result_line_data;
     }
 
-    int processed_lines = 0;
+    std::size_t processed_lines = 0;
     if (progressCallback) {
         progressCallback(0);
     }
@@ -122,7 +122,7 @@ std::shared_ptr<LineData> line_resample(
         processed_lines++;
         if (progressCallback && total_lines > 0) {
             int const current_progress =
-                    static_cast<int>((static_cast<double>(processed_lines) / total_lines) * 100.0);
+                    static_cast<int>((static_cast<double>(processed_lines) / static_cast<double>(total_lines)) * 100.0);
             progressCallback(current_progress);
         }
 

@@ -967,7 +967,7 @@ void MediaLine_Widget::_detectEdges() {
 
     auto const current_position = _state->current_position;
     auto const current_time = current_position.convertTo(media->getTimeFrame().get());
-    auto frame_data = media->getProcessedData(current_time.getValue());
+    auto frame_data = media->getProcessedData(static_cast<int>(current_time.getValue()));
 
     // Convert raw frame data to cv::Mat
     /*

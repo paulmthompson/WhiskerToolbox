@@ -21,7 +21,7 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsO
         return nullptr;
     }
 
-    std::vector<int> derived_times;
+    std::vector<ClockTicks> derived_times;
     derived_times.reserve(options.interval_series->size());
 
     auto const & intervals = options.interval_series->view();
@@ -31,7 +31,7 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsO
                                               ? interval.value().start
                                               : interval.value().end;
 
-        derived_times.push_back(time_value.getValue());
+        derived_times.push_back(time_value);
     }
 
     std::cout << "Created derived TimeFrame with " << derived_times.size()
@@ -39,7 +39,7 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromIntervalsO
               << " intervals (using " << (options.edge == IntervalEdge::START ? "start" : "end")
               << " edge)" << std::endl;
 
-    return std::make_shared<TimeFrame>(derived_times);
+    return std::make_shared<TimeFrame>(std::move(derived_times));
 }
 
 std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOptions const & options) {
@@ -57,19 +57,19 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOpti
         return nullptr;
     }
 
-    std::vector<int> derived_times;
+    std::vector<ClockTicks> derived_times;
     derived_times.reserve(options.event_series->size());
 
     for (std::size_t i = 0; i < options.event_series->size(); ++i) {
         auto const stored_index = options.event_series->getStoredEvent(i);
-        derived_times.push_back(static_cast<int>(options.source_timeframe->getTimeAtIndex(stored_index).getValue()));
+        derived_times.push_back(options.source_timeframe->getTimeAtIndex(stored_index));
     }
 
     std::cout << "Created derived TimeFrame with " << derived_times.size()
               << " time points from " << options.event_series->size()
               << " events" << std::endl;
 
-    return std::make_shared<TimeFrame>(derived_times);
+    return std::make_shared<TimeFrame>(std::move(derived_times));
 }
 
 std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsamplingOptions const & options) {
@@ -87,17 +87,17 @@ std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsampli
 
     if (n <= 1) {
         // Empty or single-entry: return a copy (no interpolation possible)
-        std::vector<int> times;
+        std::vector<ClockTicks> times;
         times.reserve(static_cast<size_t>(n));
         for (int i = 0; i < n; ++i) {
-            times.push_back(options.source_timeframe->getTimeAtIndex(TimeFrameIndex(i)).getValue());
+            times.push_back(options.source_timeframe->getTimeAtIndex(TimeFrameIndex(i)));
         }
-        return std::make_shared<TimeFrame>(times);
+        return std::make_shared<TimeFrame>(std::move(times));
     }
 
     int const factor = options.upsampling_factor;
     auto const output_size = static_cast<size_t>((n - 1) * factor + 1);
-    std::vector<int> upsampled_times;
+    std::vector<ClockTicks> upsampled_times;
     upsampled_times.reserve(output_size);
 
     for (int i = 0; i < n - 1; ++i) {
@@ -110,13 +110,13 @@ std::shared_ptr<TimeFrame> createUpsampledTimeFrame(DerivedTimeFrameFromUpsampli
                     static_cast<double>(t_curr.getValue()) +
                     static_cast<double>(j) * (static_cast<double>(t_next.getValue()) - static_cast<double>(t_curr.getValue())) /
                             static_cast<double>(factor);
-            upsampled_times.push_back(static_cast<int>(std::round(interpolated)));
+            upsampled_times.emplace_back(static_cast<int64_t>(std::round(interpolated)));
         }
     }
 
     // Add the final time point
     upsampled_times.push_back(
-            options.source_timeframe->getTimeAtIndex(TimeFrameIndex(n - 1)).getValue());
+            options.source_timeframe->getTimeAtIndex(TimeFrameIndex(n - 1)));
 
-    return std::make_shared<TimeFrame>(upsampled_times);
+    return std::make_shared<TimeFrame>(std::move(upsampled_times));
 }

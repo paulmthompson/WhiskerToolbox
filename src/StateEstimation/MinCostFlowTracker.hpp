@@ -393,7 +393,7 @@ private:
             for (int j = 0; j < num_meta; ++j) {
                 MetaNode const & to = meta_nodes_trimmed[static_cast<size_t>(j)];
                 if (to.start_frame <= from.end_frame) continue;
-                int const steps = (to.start_frame - from.end_frame).getValue();
+                int64_t const steps = (to.start_frame - from.end_frame).getValue();
                 if (steps <= 0 || steps > kMaxHorizon) continue;
 
                 FilterState predicted_state;
@@ -401,29 +401,29 @@ private:
                     auto temp_filter = _filter_prototype->clone();
                     // Coerce end_state if needed
                     FilterState init_state = from.end_state;
-                    int const target_dim = static_cast<int>(temp_filter->getState().state_mean.size());
-                    if (static_cast<int>(init_state.state_mean.size()) != target_dim ||
+                    Eigen::Index const target_dim = temp_filter->getState().state_mean.size();
+                    if (init_state.state_mean.size() != target_dim ||
                         init_state.state_covariance.rows() != target_dim ||
                         init_state.state_covariance.cols() != target_dim) {
                         FilterState coerced;
                         coerced.state_mean = Eigen::VectorXd::Zero(target_dim);
-                        int const copy_dim = std::min<int>(target_dim, static_cast<int>(init_state.state_mean.size()));
+                        Eigen::Index const copy_dim = std::min(target_dim, init_state.state_mean.size());
                         if (copy_dim > 0) coerced.state_mean.head(copy_dim) = init_state.state_mean.head(copy_dim);
                         coerced.state_covariance = Eigen::MatrixXd::Zero(target_dim, target_dim);
-                        int const cr = std::min<int>(target_dim, init_state.state_covariance.rows());
-                        int const cc = std::min<int>(target_dim, init_state.state_covariance.cols());
+                        Eigen::Index const cr = std::min(target_dim, init_state.state_covariance.rows());
+                        Eigen::Index const cc = std::min(target_dim, init_state.state_covariance.cols());
                         if (cr > 0 && cc > 0) {
-                            int const b = std::min(cr, cc);
+                            Eigen::Index const b = std::min(cr, cc);
                             coerced.state_covariance.topLeftCorner(b, b) = init_state.state_covariance.topLeftCorner(b, b);
                         }
                         constexpr double kPadVar = 1e6;
-                        for (int d = 0; d < target_dim; ++d) {
+                        for (Eigen::Index d = 0; d < target_dim; ++d) {
                             if (coerced.state_covariance(d, d) <= 0.0) coerced.state_covariance(d, d) = kPadVar;
                         }
                         init_state = std::move(coerced);
                     }
                     temp_filter->initialize(init_state);
-                    for (int s = 0; s < steps; ++s) {
+                    for (int64_t s = 0; s < steps; ++s) {
                         predicted_state = temp_filter->predict();
                     }
                 }
@@ -431,7 +431,7 @@ private:
                 DataType const * to_start_data = findEntity(frame_lookup.at(to.start_frame), to.start_entity);
                 if (!to_start_data) continue;
                 Eigen::VectorXd obs = _feature_extractor->getFilterFeatures(*to_start_data);
-                double const dist = _transition_cost_function(predicted_state, obs, steps);
+                double const dist = _transition_cost_function(predicted_state, obs, static_cast<int>(steps));
                 int64_t const arc_cost = static_cast<int64_t>(dist * _cost_scale_factor);
                 arcs.push_back({i, j, 1, arc_cost});
             }
@@ -751,7 +751,7 @@ private:
                                            f.getValue(), ambiguous_chain_indices.size(), _cheap_assignment_threshold);
 
                             // Check if we can run N-scan
-                            int frames_ahead = (end_frame - f).getValue();
+                            int64_t const frames_ahead = (end_frame - f).getValue();
                             if (frames_ahead < _n_scan_depth) {
                                 _logger->debug("  N-scan SKIPPED: need {} frames ahead, only have {} (end_frame={})",
                                                _n_scan_depth, frames_ahead, end_frame.getValue());
@@ -762,8 +762,8 @@ private:
                     // If there are ambiguous chains, run N-scan for ALL of them FIRST, then assign globally
                     std::map<size_t, std::pair<std::vector<NodeInfo>, double>> n_scan_results;// chain_idx -> (path, total_cost)
                     // Variable-depth lookahead: allow shorter depth near tail
-                    int frames_ahead_var = (end_frame - f).getValue();
-                    int allowable_depth = std::min(_n_scan_depth, frames_ahead_var + 1);
+                    int64_t const frames_ahead_var = (end_frame - f).getValue();
+                    int const allowable_depth = static_cast<int>(std::min<int64_t>(_n_scan_depth, frames_ahead_var + 1));
                     if (!ambiguous_chain_indices.empty() && allowable_depth >= 1) {
                         if (_logger) {
                             _logger->debug("  Running N-scan with depth={} (need {} future frames, have {})",
@@ -1573,7 +1573,7 @@ private:
                     filter->initialize(_feature_extractor->getInitialState(*data));
                 } else {
                     TimeFrameIndex prev_frame = path[i - 1].frame;
-                    int num_steps = (node.frame - prev_frame).getValue();
+                    int64_t const num_steps = (node.frame - prev_frame).getValue();
 
                     if (num_steps <= 0) {
                         if (_logger) _logger->error("Invalid num_steps in smoothing: {}", num_steps);
@@ -1583,7 +1583,7 @@ private:
                     // Multi-step prediction: call predict() for each frame step
                     // The last predict() call will set the filter's internal state to the predicted state
                     FilterState pred = filter->getState();// Initialize with current state
-                    for (int step = 0; step < num_steps; ++step) {
+                    for (int64_t step = 0; step < num_steps; ++step) {
                         pred = filter->predict();
                     }
                     // Now filter's internal state is at 'pred', and we update it with the measurement

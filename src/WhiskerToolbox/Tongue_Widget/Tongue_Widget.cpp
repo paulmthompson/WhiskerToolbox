@@ -16,7 +16,9 @@
 #include <QPushButton>
 #include <opencv2/opencv.hpp>
 
+#include <cassert>
 #include <iostream>
+#include <limits>
 #include <string>
 
 
@@ -68,7 +70,9 @@ void Tongue_Widget::_startGrabCut() {
     }
 
     auto const current_time = _state->current_position.index;
-    auto media_data = media->getProcessedData8(current_time.getValue());
+    assert(current_time.getValue() >= 0 && current_time.getValue() <= std::numeric_limits<int>::max());
+    int const frame = static_cast<int>(current_time.getValue());
+    auto media_data = media->getProcessedData8(frame);
 
 
     bool const is_gray = media->getFormat() == MediaData::DisplayFormat::Gray;
@@ -84,6 +88,6 @@ void Tongue_Widget::_startGrabCut() {
     }
 
     _grabcut_widget->setup(img, _state->current_position);
-    _state->addProcessedFrame(current_time.getValue());
+    _state->addProcessedFrame(frame);
     _grabcut_widget->openWidget();
 }

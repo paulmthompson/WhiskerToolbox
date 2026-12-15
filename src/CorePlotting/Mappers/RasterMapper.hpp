@@ -11,6 +11,7 @@
 #include "Entity/EntityTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <ranges>
 #include <vector>
@@ -56,7 +57,7 @@ namespace RasterMapper {
         DigitalEventSeries const & series,
         SeriesLayout const & layout,
         [[maybe_unused]] TimeFrame const & time_frame,
-        int ref_abs_time) {
+        int64_t ref_abs_time) {
     float const y_center = layout.y_transform.offset;
 
     return series.view() | std::views::transform([y_center, ref_abs_time](auto const & event_with_id) {
@@ -83,12 +84,12 @@ namespace RasterMapper {
         DigitalEventSeries const & series,
         SeriesLayout const & layout,
         [[maybe_unused]] TimeFrame const & time_frame,
-        int ref_abs_time,
-        int window_before,
-        int window_after) {
+        int64_t ref_abs_time,
+        int64_t window_before,
+        int64_t window_after) {
     float const y_center = layout.y_transform.offset;
-    int const window_start = ref_abs_time - window_before;
-    int const window_end = ref_abs_time + window_after;
+    int64_t const window_start = ref_abs_time - window_before;
+    int64_t const window_end = ref_abs_time + window_after;
 
     // Single transform that computes abs_time once, then filters and maps
     return series.view() | std::views::transform([y_center, ref_abs_time, window_start, window_end](auto const & event_with_id) -> std::optional<MappedElement> {
@@ -111,7 +112,7 @@ namespace RasterMapper {
  */
 struct TrialConfig {
     DigitalEventSeries const * series;///< Event series for this trial
-    int ref_abs_time;                 ///< Reference time in absolute time units
+    int64_t ref_abs_time;             ///< Reference time in absolute time units
     SeriesLayout layout;              ///< Layout (Y position) for this trial
 };
 
@@ -167,8 +168,8 @@ struct TrialConfig {
 [[nodiscard]] inline std::vector<MappedElement> mapTrialsInWindow(
         std::vector<TrialConfig> const & trials,
         TimeFrame const & time_frame,
-        int window_before,
-        int window_after) {
+        int64_t window_before,
+        int64_t window_after) {
     std::vector<MappedElement> result;
 
     for (auto const & trial: trials) {
@@ -257,7 +258,7 @@ struct TrialConfig {
         DigitalEventSeries const & series,
         SeriesLayout const & layout,
         TimeFrame const & time_frame,
-        int ref_abs_time) {
+        int64_t ref_abs_time) {
     std::vector<MappedElement> result;
     result.reserve(series.size());
 

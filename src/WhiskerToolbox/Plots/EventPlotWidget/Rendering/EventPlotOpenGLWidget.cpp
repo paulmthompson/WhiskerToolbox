@@ -652,7 +652,7 @@ void EventPlotOpenGLWidget::rebuildScene() {
             auto const * trial_layout = _layout_response.findLayout(layout_key);
             if (!trial_layout) continue;
 
-            auto ref_abs_time = static_cast<int>(sd.gathered.alignmentTimeAt(trial).getValue());
+            auto const ref_abs_time = sd.gathered.alignmentTimeAt(trial).getValue();
 
             auto mapped = CorePlotting::RasterMapper::mapEventsInWindow(
                     *trial_view,

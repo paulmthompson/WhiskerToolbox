@@ -22,6 +22,8 @@ target_include_directories(DataManagerNumpy PRIVATE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..>"
     $<INSTALL_INTERFACE:include>
+)
+target_include_directories(DataManagerNumpy SYSTEM PRIVATE
     "${npy_SOURCE_DIR}/include"  # For libnpy header-only library
 )
 

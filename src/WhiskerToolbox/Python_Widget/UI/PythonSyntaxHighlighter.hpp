@@ -35,6 +35,7 @@ private:
     void _setupFormats();
     void _setupRules();
     void _highlightMultilineStrings(QString const & text);
+    void _setFormatRange(qsizetype start, qsizetype length, QTextCharFormat const & format);
 
     std::vector<HighlightRule> _rules;
 
@@ -45,7 +46,7 @@ private:
     QTextCharFormat _comment_format;
     QTextCharFormat _number_format;
     QTextCharFormat _decorator_format;
-    QTextCharFormat _special_format;  // self, True, False, None
+    QTextCharFormat _special_format;// self, True, False, None
     QTextCharFormat _function_def_format;
 
     // Multi-line string delimiters
@@ -53,4 +54,4 @@ private:
     QRegularExpression _triple_double;
 };
 
-#endif // PYTHON_SYNTAX_HIGHLIGHTER_HPP
+#endif// PYTHON_SYNTAX_HIGHLIGHTER_HPP

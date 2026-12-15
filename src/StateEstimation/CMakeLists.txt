@@ -59,7 +59,7 @@ target_include_directories(StateEstimation PUBLIC
 )
 
 if(ENABLE_ORTOOLS)
-    target_include_directories(StateEstimation PRIVATE
+    target_include_directories(StateEstimation SYSTEM PRIVATE
         "$<BUILD_INTERFACE:${ortools_SOURCE_DIR}>"  # For ortools includes
     )
 endif()
