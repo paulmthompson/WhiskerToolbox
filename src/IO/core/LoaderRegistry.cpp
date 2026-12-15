@@ -95,10 +95,10 @@ LoadResult LoaderRegistry::trySave(std::string const & format,
 }
 
 bool LoaderRegistry::isFormatSupported(std::string const & format, DM_DataType dataType) const {
-    return std::any_of(m_loaders.begin(), m_loaders.end(),
-                       [&](auto const & loader) {
-                           return loader->supportsFormat(format, dataType);
-                       });
+    return std::ranges::any_of(m_loaders,
+                               [&](auto const & loader) {
+                                   return loader->supportsFormat(format, dataType);
+                               });
 }
 
 BatchLoadResult LoaderRegistry::tryLoadBatch(std::string const & format,
@@ -155,11 +155,11 @@ BatchLoadResult LoaderRegistry::tryLoadBatch(std::string const & format,
 }
 
 bool LoaderRegistry::isBatchLoadingSupported(std::string const & format, DM_DataType dataType) const {
-    return std::any_of(m_loaders.begin(), m_loaders.end(),
-                       [&](auto const & loader) {
-                           return loader->supportsFormat(format, dataType) &&
-                                  loader->supportsBatchLoading(format, dataType);
-                       });
+    return std::ranges::any_of(m_loaders,
+                               [&](auto const & loader) {
+                                   return loader->supportsFormat(format, dataType) &&
+                                          loader->supportsBatchLoading(format, dataType);
+                               });
 }
 
 std::vector<std::string> LoaderRegistry::getSupportedFormats(DM_DataType dataType) const {
@@ -232,6 +232,74 @@ std::vector<LoaderInfo> LoaderRegistry::getSupportedLoadFormats(DM_DataType data
         }
     }
     return filtered;
+}
+
+std::optional<std::string> LoaderRegistry::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    if (!config.is_object() && !config.is_null()) {
+        return "Load config must be a JSON object";
+    }
+
+    std::optional<std::string> first_error;
+    bool matched_any = false;
+    for (auto const & loader: m_loaders) {
+        if (!loader->supportsFormat(format, dataType)) {
+            continue;
+        }
+        matched_any = true;
+        auto err = loader->validateLoadConfig(format, dataType, config);
+        if (!err.has_value()) {
+            return std::nullopt;
+        }
+        if (!first_error.has_value()) {
+            first_error = std::move(err);
+        }
+    }
+
+    if (!matched_any) {
+        return "No registered loader supports format '" + format +
+               "' for data type " + std::to_string(static_cast<int>(dataType));
+    }
+    return first_error;
+}
+
+std::optional<std::string> LoaderRegistry::validateSaveConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    if (!config.is_object() && !config.is_null()) {
+        return "Save config must be a JSON object";
+    }
+
+    std::optional<std::string> saver_error;
+    std::optional<std::string> fallback_error;
+    bool matched_any = false;
+
+    for (auto const & loader: m_loaders) {
+        if (!loader->supportsFormat(format, dataType)) {
+            continue;
+        }
+        matched_any = true;
+        auto err = loader->validateSaveConfig(format, dataType, config);
+        if (!err.has_value()) {
+            return std::nullopt;
+        }
+
+        bool const advertises_saver = !loader->getSaverInfo().empty();
+        if (advertises_saver && !saver_error.has_value()) {
+            saver_error = std::move(err);
+        } else if (!fallback_error.has_value()) {
+            fallback_error = std::move(err);
+        }
+    }
+
+    if (!matched_any) {
+        return "No registered loader supports saving format '" + format +
+               "' for data type " + std::to_string(static_cast<int>(dataType));
+    }
+    return saver_error.has_value() ? saver_error : fallback_error;
 }
 
 LoaderRegistry & LoaderRegistry::getInstance() {

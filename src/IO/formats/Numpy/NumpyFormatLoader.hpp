@@ -49,12 +49,28 @@ public:
      */
     std::string getLoaderName() const override;
 
+    /**
+     * @brief Dry-run validate a Numpy load config without opening any files
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
+    /**
+     * @brief Dry-run validate a Numpy save config without creating any files
+     */
+    [[nodiscard]] std::optional<std::string> validateSaveConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     /**
      * @brief Load TensorData from .npy file using existing functionality
      */
-    LoadResult loadTensorDataNumpy(std::string const & filepath,
-                                   nlohmann::json const & config) const;
+    static LoadResult loadTensorDataNumpy(std::string const & filepath,
+                                   nlohmann::json const & config) ;
 };
 
 #endif// NUMPY_FORMAT_LOADER_HPP

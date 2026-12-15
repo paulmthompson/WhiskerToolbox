@@ -104,6 +104,13 @@ std::string HDF5FormatLoader::getLoaderName() const {
     return "HDF5FormatLoader";
 }
 
+std::optional<std::string> HDF5FormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return HDF5Loader::validateLoadConfig(*this, format, dataType, config);
+}
+
 LoadResult HDF5FormatLoader::loadMaskDataHDF5(std::string const & filepath,
                                               nlohmann::json const & config) {
     try {

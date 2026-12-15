@@ -5,6 +5,7 @@
 
 #include "Spike2PythonFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "PythonEngine.hpp"
 #include "Spike2PythonFormatLoader_Schema.hpp"
 
@@ -255,6 +256,14 @@ std::vector<LoaderInfo> Spike2PythonFormatLoader::getLoaderInfo() const {
              .file_filter = kSpike2Filter,
              .is_directory = false},
     };
+}
+
+std::optional<std::string> Spike2PythonFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<Spike2SonPyLoadFormat>(
+            *this, format, dataType, config, "Spike2SonPyLoader");
 }
 
 BatchLoadResult Spike2PythonFormatLoader::loadFromPythonPayload(std::string const & filepath,

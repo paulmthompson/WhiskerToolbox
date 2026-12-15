@@ -50,6 +50,11 @@ public:
     std::string getLoaderName() const override;
 
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
+
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
 };
 
 #endif// FILENAME_TIME_FRAME_LOADER_HPP

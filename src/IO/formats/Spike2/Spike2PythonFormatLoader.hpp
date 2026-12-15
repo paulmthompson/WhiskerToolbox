@@ -65,6 +65,11 @@ public:
 
     [[nodiscard]] std::vector<LoaderInfo> getLoaderInfo() const override;
 
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const override;
+
 private:
     [[nodiscard]] BatchLoadResult loadFromPythonPayload(std::string const & filepath,
                                                         DM_DataType dataType,

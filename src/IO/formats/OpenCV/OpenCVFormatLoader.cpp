@@ -1,5 +1,6 @@
 #include "OpenCVFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "CoreUtilities/json_reflection.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "ParameterSchema/ExtractParameterSchema.hpp"
@@ -52,8 +53,8 @@ LoadResult OpenCVFormatLoader::save(std::string const & filepath,
         // Accept case-insensitive image_format strings (e.g. "png" -> "PNG")
         if (obj.contains("image_format") && obj["image_format"].is_string()) {
             std::string fmt_str = obj["image_format"].get<std::string>();
-            std::transform(fmt_str.begin(), fmt_str.end(), fmt_str.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            std::ranges::transform(fmt_str, fmt_str.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             obj["image_format"] = fmt_str;
         }
 
@@ -83,6 +84,29 @@ LoadResult OpenCVFormatLoader::save(std::string const & filepath,
 
 std::string OpenCVFormatLoader::getLoaderName() const {
     return "OpenCVFormatLoader";
+}
+
+std::optional<std::string> OpenCVFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<ImageMaskLoadFormat>(
+            *this, format, dataType, config, "OpenCV image mask load");
+}
+
+std::optional<std::string> OpenCVFormatLoader::validateSaveConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    nlohmann::json obj = config.is_object() ? config : nlohmann::json::object();
+    if (obj.contains("image_format") && obj["image_format"].is_string()) {
+        std::string fmt_str = obj["image_format"].get<std::string>();
+        std::ranges::transform(fmt_str, fmt_str.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        obj["image_format"] = fmt_str;
+    }
+    return io::validateSaveConfig<ImageMaskSaveFormat>(
+            *this, format, dataType, obj, "OpenCV image mask save");
 }
 
 std::vector<LoaderInfo> OpenCVFormatLoader::getLoaderInfo() const {

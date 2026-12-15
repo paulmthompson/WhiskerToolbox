@@ -4,6 +4,7 @@
 #include "IFormatLoader.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,32 @@ public:
      * @return Filtered vector of SaverInfo
      */
     [[nodiscard]] std::vector<SaverInfo> getSupportedSaveFormats(DM_DataType dataType) const;
+
+    /**
+     * @brief Dry-run validate a load configuration against registered loaders (no file I/O).
+     *
+     * @param format Format string (e.g., "csv", "binary", "hdf5")
+     * @param dataType Type of data being loaded
+     * @param config JSON configuration object
+     * @return std::nullopt if any matching loader accepts the config, or a diagnostic error string
+     */
+    [[nodiscard]] std::optional<std::string> validateLoadConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const;
+
+    /**
+     * @brief Dry-run validate a save configuration against registered loaders (no file I/O).
+     *
+     * @param format Format string (e.g., "csv", "capnp", "numpy", "image")
+     * @param dataType Type of data being saved
+     * @param config JSON configuration object
+     * @return std::nullopt if any matching saver accepts the config, or a diagnostic error string
+     */
+    [[nodiscard]] std::optional<std::string> validateSaveConfig(
+            std::string const & format,
+            DM_DataType dataType,
+            nlohmann::json const & config) const;
 
     /**
      * @brief Get singleton instance

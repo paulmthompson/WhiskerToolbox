@@ -1,5 +1,6 @@
 #include "CapnProtoFormatLoader.hpp"
 
+#include "../../core/FormatConfigValidation.hpp"
 #include "Lines/Line_Data.hpp"
 #include "linedata/Line_Data_Binary.hpp"
 #include "linedata/Line_Data_Binary_Schema.hpp"
@@ -62,6 +63,36 @@ std::string CapnProtoFormatLoader::getLoaderName() const {
     return "CapnProtoLoader";
 }
 
+std::optional<std::string> CapnProtoFormatLoader::validateLoadConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateLoadConfig<CapnProtoLineFormat>(
+            *this, format, dataType, config, "CapnProtoLoader",
+            [&config](CapnProtoLineFormat const &) -> std::optional<std::string> {
+                if (!config.is_object()) {
+                    return std::nullopt;
+                }
+                if (config.contains("image_width") &&
+                    (!config["image_width"].is_number_integer() || config["image_width"].get<int>() <= 0)) {
+                    return "CapnProtoLoader validation failed: image_width must be a positive integer";
+                }
+                if (config.contains("image_height") &&
+                    (!config["image_height"].is_number_integer() || config["image_height"].get<int>() <= 0)) {
+                    return "CapnProtoLoader validation failed: image_height must be a positive integer";
+                }
+                return std::nullopt;
+            });
+}
+
+std::optional<std::string> CapnProtoFormatLoader::validateSaveConfig(
+        std::string const & format,
+        DM_DataType dataType,
+        nlohmann::json const & config) const {
+    return io::validateSaveConfig<CapnProtoLineFormat>(
+            *this, format, dataType, config, "CapnProtoLoader save");
+}
+
 std::vector<LoaderInfo> CapnProtoFormatLoader::getLoaderInfo() const {
     return {
             {.format = "capnp",
@@ -114,7 +145,7 @@ LoadResult CapnProtoFormatLoader::loadLineDataCapnProto(std::string const & file
         if (config.contains("image_width") && config.contains("image_height")) {
             int const width = config["image_width"];
             int const height = config["image_height"];
-            line_data->setImageSize(ImageSize{width, height});
+            line_data->setImageSize(ImageSize{.width = width, .height = height});
         }
 
         return LoadResult(std::move(line_data));

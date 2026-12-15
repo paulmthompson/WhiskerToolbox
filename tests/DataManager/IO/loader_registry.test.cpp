@@ -2012,3 +2012,275 @@ TEST_CASE("Binary and Filename TimeFrame loaders work via LoaderRegistry",
 
     std::filesystem::remove_all(tmp_dir);
 }
+
+TEST_CASE("LoaderRegistry dry-run validateLoadConfig and validateSaveConfig across formats",
+          "[LoaderRegistry][IO][validation]") {
+    auto const & registry = LoaderRegistry::getInstance();
+
+    SECTION("Rejects non-object config and unsupported formats") {
+        auto const bad_type = registry.validateLoadConfig(
+                "csv", DM_DataType::Points, nlohmann::json::array({1, 2}));
+        REQUIRE(bad_type.has_value());
+
+        auto const bad_save_type = registry.validateSaveConfig(
+                "csv", DM_DataType::Points, nlohmann::json(42));
+        REQUIRE(bad_save_type.has_value());
+
+        auto const unknown_load = registry.validateLoadConfig(
+                "no_such_format", DM_DataType::Analog, nlohmann::json::object());
+        REQUIRE(unknown_load.has_value());
+        CHECK(unknown_load->find("no_such_format") != std::string::npos);
+
+        auto const unknown_save = registry.validateSaveConfig(
+                "no_such_format", DM_DataType::Analog, nlohmann::json::object());
+        REQUIRE(unknown_save.has_value());
+        CHECK(unknown_save->find("no_such_format") != std::string::npos);
+    }
+
+    SECTION("CSV load and save validation") {
+        // Valid loads across types/layouts
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::Points,
+                                    nlohmann::json{{"csv_layout", "simple"},
+                                                   {"frame_column", 0},
+                                                   {"x_column", 1},
+                                                   {"y_column", 2}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "dlc_csv", DM_DataType::Points,
+                                    nlohmann::json{{"likelihood_threshold", 0.5}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::Line, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv_multi", DM_DataType::Line, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::Analog, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::DigitalEvent, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv_multi", DM_DataType::DigitalEvent, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::DigitalInterval, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv_binary_state", DM_DataType::Time,
+                                    nlohmann::json{{"header_lines_to_skip", 0},
+                                                   {"time_column", 0},
+                                                   {"delimiter", ","}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::Mask, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "csv", DM_DataType::Tensor, nlohmann::json::object())
+                            .has_value());
+
+        // Invalid loads caught without touching disk
+        CHECK(registry.validateLoadConfig(
+                              "csv", DM_DataType::Points,
+                              nlohmann::json{{"frame_column", -1}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "csv", DM_DataType::Analog,
+                              nlohmann::json{{"has_header", "not_a_bool"}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "csv_binary_state", DM_DataType::Time,
+                              nlohmann::json{{"header_lines_to_skip", -5}})
+                      .has_value());
+
+        // Valid saves
+        CHECK_FALSE(registry.validateSaveConfig(
+                                    "csv", DM_DataType::Analog,
+                                    nlohmann::json{{"save_header", true}, {"precision", 2}})
+                            .has_value());
+        CHECK_FALSE(registry.validateSaveConfig(
+                                    "csv", DM_DataType::Points,
+                                    nlohmann::json{{"save_header", true}, {"precision", 2}})
+                            .has_value());
+        CHECK_FALSE(registry.validateSaveConfig(
+                                    "csv", DM_DataType::Line,
+                                    nlohmann::json{{"save_type", "single"}})
+                            .has_value());
+        CHECK_FALSE(registry.validateSaveConfig(
+                                    "csv", DM_DataType::Line,
+                                    nlohmann::json{{"save_type", "multi"}})
+                            .has_value());
+
+        // Invalid saves
+        CHECK(registry.validateSaveConfig(
+                              "csv", DM_DataType::Line,
+                              nlohmann::json{{"save_type", "invalid_mode"}})
+                      .has_value());
+        CHECK(registry.validateSaveConfig(
+                              "csv", DM_DataType::Analog,
+                              nlohmann::json{{"precision", -1}})
+                      .has_value());
+        CHECK(registry.validateSaveConfig(
+                              "csv_binary_state", DM_DataType::Time, nlohmann::json::object())
+                      .has_value());
+        CHECK(registry.validateSaveConfig(
+                              "dlc_csv", DM_DataType::Points, nlohmann::json::object())
+                      .has_value());
+    }
+
+    SECTION("Binary and BinaryLength load validation and read-only save rejection") {
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "binary", DM_DataType::Analog,
+                                    nlohmann::json{{"header_size", 0}, {"num_channels", 2}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "uint16", DM_DataType::DigitalEvent,
+                                    nlohmann::json{{"channel", 1}, {"header_size", 14}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "binary", DM_DataType::Time,
+                                    nlohmann::json{{"header_size_bytes", 14},
+                                                   {"channel", 1},
+                                                   {"transition_type", "falling"}})
+                            .has_value());
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "uint16_length", DM_DataType::Time,
+                                    nlohmann::json{{"header_size_bytes", 4}, {"data_type_bytes", 2}})
+                            .has_value());
+
+        // Invalid binary configs
+        CHECK(registry.validateLoadConfig(
+                              "binary", DM_DataType::Analog,
+                              nlohmann::json{{"num_channels", 0}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "uint16", DM_DataType::DigitalEvent,
+                              nlohmann::json{{"channel", -1}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "uint16_length", DM_DataType::Time,
+                              nlohmann::json{{"data_type_bytes", 3}})
+                      .has_value());
+
+        // Saving is unsupported for binary Analog/Time
+        CHECK(registry.validateSaveConfig("binary", DM_DataType::Analog, nlohmann::json::object())
+                      .has_value());
+        CHECK(registry.validateSaveConfig("uint16_length", DM_DataType::Time, nlohmann::json::object())
+                      .has_value());
+    }
+
+    SECTION("FilenameTimeFrame load validation and read-only save rejection") {
+        CHECK_FALSE(registry.validateLoadConfig(
+                                    "filename", DM_DataType::Time,
+                                    nlohmann::json{{"file_extension", ".jpg"},
+                                                   {"regex_pattern", R"(frame_(\d+)\.jpg)"},
+                                                   {"mode", "found_values"}})
+                            .has_value());
+
+        CHECK(registry.validateLoadConfig(
+                              "filename", DM_DataType::Time,
+                              nlohmann::json{{"mode", "not_a_mode"}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "filename", DM_DataType::Time,
+                              nlohmann::json{{"regex_pattern", ""}})
+                      .has_value());
+        CHECK(registry.validateLoadConfig(
+                              "filename", DM_DataType::Time,
+                              nlohmann::json{{"regex_pattern", "([unclosed"}})
+                      .has_value());
+        CHECK(registry.validateSaveConfig("filename", DM_DataType::Time, nlohmann::json::object())
+                      .has_value());
+    }
+
+    SECTION("Numpy load and save validation") {
+        CHECK_FALSE(registry.validateLoadConfig("numpy", DM_DataType::Tensor, nlohmann::json::object())
+                            .has_value());
+        CHECK_FALSE(registry.validateSaveConfig("numpy", DM_DataType::Tensor, nlohmann::json::object())
+                            .has_value());
+    }
+
+    if (registry.isFormatSupported("hdf5", DM_DataType::Mask)) {
+        SECTION("HDF5 load validation and read-only save rejection") {
+            CHECK_FALSE(registry.validateLoadConfig(
+                                        "hdf5", DM_DataType::Mask,
+                                        nlohmann::json{{"frame_key", "frames"},
+                                                       {"x_key", "x"},
+                                                       {"y_key", "y"},
+                                                       {"width", 640},
+                                                       {"height", 480}})
+                                .has_value());
+            CHECK_FALSE(registry.validateLoadConfig(
+                                        "hdf5", DM_DataType::DigitalEvent,
+                                        nlohmann::json{{"data_key", "ttl"}, {"channel", 0}})
+                                .has_value());
+            CHECK_FALSE(registry.validateLoadConfig(
+                                        "hdf5", DM_DataType::Analog,
+                                        nlohmann::json{{"time_key", "t"}, {"value_key", "v"}})
+                                .has_value());
+            CHECK_FALSE(registry.validateLoadConfig(
+                                        "hdf5", DM_DataType::Time,
+                                        nlohmann::json{{"data_key", "ttl"}, {"time_layout", "identity"}})
+                                .has_value());
+
+            // Invalid HDF5 configs caught dry-run
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::Mask,
+                                  nlohmann::json{{"width", 0}})
+                          .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::DigitalEvent,
+                                  nlohmann::json{{"data_key", "ttl"}, {"time_key", "t"}})
+                          .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::DigitalEvent, nlohmann::json::object())
+                          .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::DigitalInterval, nlohmann::json::object())
+                          .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::Time,
+                                  nlohmann::json{{"data_key", "ttl"}, {"sweep_row", -1}})
+                          .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "hdf5", DM_DataType::Analog,
+                                  nlohmann::json{{"time_key", "t"},
+                                                 {"value_key", "v"},
+                                                 {"scale_divide", true},
+                                                 {"scale", 0.0}})
+                          .has_value());
+            CHECK(registry.validateSaveConfig("hdf5", DM_DataType::Mask, nlohmann::json::object())
+                          .has_value());
+        }
+    }
+
+    if (registry.isFormatSupported("capnp", DM_DataType::Line)) {
+        SECTION("CapnProto load and save validation") {
+            CHECK_FALSE(registry.validateLoadConfig("capnp", DM_DataType::Line, nlohmann::json::object())
+                                .has_value());
+            CHECK_FALSE(registry.validateSaveConfig("capnp", DM_DataType::Line, nlohmann::json::object())
+                                .has_value());
+            CHECK(registry.validateLoadConfig(
+                                  "capnp", DM_DataType::Line,
+                                  nlohmann::json{{"image_width", -10}})
+                          .has_value());
+        }
+    }
+
+    if (registry.isFormatSupported("image", DM_DataType::Mask)) {
+        SECTION("OpenCV image mask load and save validation") {
+            CHECK_FALSE(registry.validateLoadConfig("image", DM_DataType::Mask, nlohmann::json::object())
+                                .has_value());
+            CHECK_FALSE(registry.validateSaveConfig(
+                                        "image", DM_DataType::Mask,
+                                        nlohmann::json{{"image_format", "png"}})
+                                .has_value());
+            CHECK(registry.validateSaveConfig(
+                                  "image", DM_DataType::Mask,
+                                  nlohmann::json{{"image_format", "NOT_A_FORMAT"}})
+                          .has_value());
+        }
+    }
+}

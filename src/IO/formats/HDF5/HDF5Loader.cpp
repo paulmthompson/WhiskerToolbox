@@ -1,4 +1,5 @@
 #include "HDF5Loader.hpp"
+#include "../../core/FormatConfigValidation.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "CoreGeometry/ImageSize.hpp"
 #include "CoreGeometry/lines.hpp"
@@ -115,6 +116,81 @@ LoadResult HDF5Loader::loadData(
         return LoadResult("Unsupported data type for HDF5 loader");
     } catch (std::exception const & e) {
         return LoadResult("HDF5 loading error: " + std::string(e.what()));
+    }
+}
+
+std::optional<std::string> HDF5Loader::validateLoadConfig(
+        IFormatLoader const & loader,
+        std::string const & format,
+        DM_DataType data_type,
+        nlohmann::json const & config) {
+    using enum DM_DataType;
+    switch (data_type) {
+        case Mask:
+            return io::validateLoadConfig<HDF5MaskLoadFormat>(
+                    loader, format, data_type, normalizeImageSizeConfig(config), "HDF5MaskLoader");
+        case Line:
+            return io::validateLoadConfig<HDF5LineLoadFormat>(
+                    loader, format, data_type, normalizeImageSizeConfig(config), "HDF5LineLoader");
+        case DigitalEvent:
+            return io::validateLoadConfig<HDF5DigitalEventLoadFormat>(
+                    loader, format, data_type, config, "HDF5DigitalEventLoader",
+                    [](HDF5DigitalEventLoadFormat const & fmt) -> std::optional<std::string> {
+                        bool const has_bitpacked = !fmt.data_key.empty();
+                        bool const has_parallel = !fmt.time_key.empty() || !fmt.event_key.empty();
+                        if (has_bitpacked && has_parallel) {
+                            return "HDF5 DigitalEvent loader: specify either 'data_key' (bit-packed) or "
+                                   "'time_key'/'event_key' (parallel arrays), not both";
+                        }
+                        if (has_bitpacked) {
+                            return std::nullopt;
+                        }
+                        if (fmt.time_key.empty()) {
+                            return "HDF5 DigitalEvent loader requires 'time_key' (or 'data_key') in config";
+                        }
+                        if (fmt.event_key.empty()) {
+                            return "HDF5 DigitalEvent loader requires 'event_key' in config";
+                        }
+                        if (fmt.scale_divide && fmt.scale == 0.0) {
+                            return "HDF5 DigitalEvent loader: 'scale' must be non-zero when scale_divide is true";
+                        }
+                        return std::nullopt;
+                    });
+        case DigitalInterval:
+            return io::validateLoadConfig<HDF5DigitalIntervalLoadFormat>(
+                    loader, format, data_type, config, "HDF5DigitalIntervalLoader",
+                    [](HDF5DigitalIntervalLoadFormat const & fmt) -> std::optional<std::string> {
+                        if (fmt.data_key.empty()) {
+                            return "HDF5 bit-packed DigitalInterval loader requires 'data_key' in config";
+                        }
+                        return std::nullopt;
+                    });
+        case Time:
+            return io::validateLoadConfig<HDF5TimeFrameLoadFormat>(
+                    loader, format, data_type, config, "HDF5TimeFrameLoader",
+                    [](HDF5TimeFrameLoadFormat const & fmt) -> std::optional<std::string> {
+                        if (fmt.data_key.empty()) {
+                            return "HDF5 identity TimeFrame loader requires 'data_key' in config";
+                        }
+                        return std::nullopt;
+                    });
+        case Analog:
+            return io::validateLoadConfig<HDF5AnalogLoadFormat>(
+                    loader, format, data_type, config, "HDF5AnalogLoader",
+                    [](HDF5AnalogLoadFormat const & fmt) -> std::optional<std::string> {
+                        if (fmt.time_key.empty()) {
+                            return "HDF5 Analog loader requires 'time_key' in config";
+                        }
+                        if (fmt.value_key.empty()) {
+                            return "HDF5 Analog loader requires 'value_key' in config";
+                        }
+                        if (fmt.scale_divide && fmt.scale == 0.0) {
+                            return "HDF5 Analog loader: 'scale' must be non-zero when scale_divide is true";
+                        }
+                        return std::nullopt;
+                    });
+        default:
+            return "Unsupported data type for HDF5 loader";
     }
 }
 
