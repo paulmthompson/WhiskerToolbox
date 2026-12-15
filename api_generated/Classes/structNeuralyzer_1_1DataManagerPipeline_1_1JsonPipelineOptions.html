@@ -367,6 +367,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#variable-m_stop_on_command_error" id="toc-variable-m_stop_on_command_error" class="nav-link" data-scroll-target="#variable-m_stop_on_command_error">variable m_stop_on_command_error</a></li>
   <li><a href="#variable-m_run_save_phase" id="toc-variable-m_run_save_phase" class="nav-link" data-scroll-target="#variable-m_run_save_phase">variable m_run_save_phase</a></li>
   <li><a href="#variable-m_stop_on_save_error" id="toc-variable-m_stop_on_save_error" class="nav-link" data-scroll-target="#variable-m_stop_on_save_error">variable m_stop_on_save_error</a></li>
+  <li><a href="#variable-m_cli_vars" id="toc-variable-m_cli_vars" class="nav-link" data-scroll-target="#variable-m_cli_vars">variable m_cli_vars</a></li>
+  <li><a href="#variable-m_params_file_vars" id="toc-variable-m_params_file_vars" class="nav-link" data-scroll-target="#variable-m_params_file_vars">variable m_params_file_vars</a></li>
+  <li><a href="#variable-m_output_dir" id="toc-variable-m_output_dir" class="nav-link" data-scroll-target="#variable-m_output_dir">variable m_output_dir</a></li>
+  <li><a href="#variable-m_allow_env_fallback" id="toc-variable-m_allow_env_fallback" class="nav-link" data-scroll-target="#variable-m_allow_env_fallback">variable m_allow_env_fallback</a></li>
+  <li><a href="#variable-m_fail_on_missing_vars" id="toc-variable-m_fail_on_missing_vars" class="nav-link" data-scroll-target="#variable-m_fail_on_missing_vars">variable m_fail_on_missing_vars</a></li>
+  <li><a href="#variable-m_emit_resolved_json_path" id="toc-variable-m_emit_resolved_json_path" class="nav-link" data-scroll-target="#variable-m_emit_resolved_json_path">variable m_emit_resolved_json_path</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -429,6 +435,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-stop-on-save-error">m_stop_on_save_error</a></strong> <br>Stop on the first failed save command.</td>
 </tr>
+<tr class="even">
+<td>std::map&lt; std::string, std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-cli-vars">m_cli_vars</a></strong> <br>CLI –var key=value overrides.</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; nlohmann::json &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-params-file-vars">m_params_file_vars</a></strong> <br>Optional flat key-&gt;scalar JSON object from –params-file.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-output-dir">m_output_dir</a></strong> <br>Optional output directory (overrides ${output_dir} and resolves relative saves[].path).</td>
+</tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-allow-env-fallback">m_allow_env_fallback</a></strong> <br>Fall back to OS environment variables at lowest precedence.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-fail-on-missing-vars">m_fail_on_missing_vars</a></strong> <br>Fail in Resolve phase when non-scoped ${var} placeholders remain unresolved.</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structNeuralyzer_1_1DataManagerPipeline_1_1JsonPipelineOptions.html#variable-m-emit-resolved-json-path">m_emit_resolved_json_path</a></strong> <br>Optional destination path to emit resolved pipeline JSON with provenance.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -458,8 +488,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="variable-m_stop_on_save_error">variable m_stop_on_save_error</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="va">m_stop_on_save_error</span> <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Stop on the first failed save command.</p>
+</section>
+<section id="variable-m_cli_vars" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_cli_vars">variable m_cli_vars</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>map<span class="op">&lt;</span> <span class="bu">std::</span>string<span class="op">,</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="va">m_cli_vars</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>CLI –var key=value overrides.</p>
+</section>
+<section id="variable-m_params_file_vars" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_params_file_vars">variable m_params_file_vars</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> nlohmann<span class="op">::</span>json <span class="op">&gt;</span> <span class="va">m_params_file_vars</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional flat key-&gt;scalar JSON object from –params-file.</p>
+</section>
+<section id="variable-m_output_dir" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_output_dir">variable m_output_dir</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="va">m_output_dir</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional output directory (overrides ${output_dir} and resolves relative saves[].path).</p>
+</section>
+<section id="variable-m_allow_env_fallback" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_allow_env_fallback">variable m_allow_env_fallback</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="va">m_allow_env_fallback</span> <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Fall back to OS environment variables at lowest precedence.</p>
+</section>
+<section id="variable-m_fail_on_missing_vars" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_fail_on_missing_vars">variable m_fail_on_missing_vars</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="va">m_fail_on_missing_vars</span> <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Fail in Resolve phase when non-scoped ${var} placeholders remain unresolved.</p>
+</section>
+<section id="variable-m_emit_resolved_json_path" class="level3">
+<h3 class="anchored" data-anchor-id="variable-m_emit_resolved_json_path">variable m_emit_resolved_json_path</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> <span class="va">m_emit_resolved_json_path</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional destination path to emit resolved pipeline JSON with provenance.</p>
 <hr>
-<p>Updated on 2026-12-15 at 13:47:53 +0000</p>
+<p>Updated on 2026-12-15 at 14:56:40 +0000</p>
 
 
 </section>

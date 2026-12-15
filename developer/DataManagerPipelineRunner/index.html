@@ -361,6 +361,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
   <li><a href="#source-locations" id="toc-source-locations" class="nav-link" data-scroll-target="#source-locations">Source Locations</a></li>
   <li><a href="#execution-model" id="toc-execution-model" class="nav-link" data-scroll-target="#execution-model">Execution Model</a></li>
+  <li><a href="#unified-variable-path-resolution" id="toc-unified-variable-path-resolution" class="nav-link" data-scroll-target="#unified-variable-path-resolution">Unified Variable &amp; Path Resolution</a>
+  <ul class="collapse">
+  <li><a href="#precedence-order-lowest-to-highest" id="toc-precedence-order-lowest-to-highest" class="nav-link" data-scroll-target="#precedence-order-lowest-to-highest">Precedence Order (Lowest to Highest)</a></li>
+  <li><a href="#typed-substitution-normalization-rules" id="toc-typed-substitution-normalization-rules" class="nav-link" data-scroll-target="#typed-substitution-normalization-rules">Typed Substitution &amp; Normalization Rules</a></li>
+  <li><a href="#provenance-emitted-json-re-runnability" id="toc-provenance-emitted-json-re-runnability" class="nav-link" data-scroll-target="#provenance-emitted-json-re-runnability">Provenance &amp; Emitted JSON Re-Runnability</a></li>
+  </ul></li>
   <li><a href="#json-configuration" id="toc-json-configuration" class="nav-link" data-scroll-target="#json-configuration">JSON Configuration</a>
   <ul class="collapse">
   <li><a href="#legacy-array-root" id="toc-legacy-array-root" class="nav-link" data-scroll-target="#legacy-array-root">Legacy array root</a></li>
@@ -368,11 +374,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </ul></li>
   <li><a href="#library-api" id="toc-library-api" class="nav-link" data-scroll-target="#library-api">Library API</a>
   <ul class="collapse">
-  <li><a href="#key-types" id="toc-key-types" class="nav-link" data-scroll-target="#key-types">Key types</a></li>
+  <li><a href="#key-types-and-functions" id="toc-key-types-and-functions" class="nav-link" data-scroll-target="#key-types-and-functions">Key types and functions</a></li>
   </ul></li>
   <li><a href="#cli" id="toc-cli" class="nav-link" data-scroll-target="#cli">CLI</a></li>
-  <li><a href="#command-registration" id="toc-command-registration" class="nav-link" data-scroll-target="#command-registration">Command Registration</a></li>
-  <li><a href="#static-registration-and-linking" id="toc-static-registration-and-linking" class="nav-link" data-scroll-target="#static-registration-and-linking">Static Registration and Linking</a></li>
+  <li><a href="#lazy-pythonengine-initialization" id="toc-lazy-pythonengine-initialization" class="nav-link" data-scroll-target="#lazy-pythonengine-initialization">Lazy <code>PythonEngine</code> Initialization</a></li>
+  <li><a href="#command-registration-build-version-tracking" id="toc-command-registration-build-version-tracking" class="nav-link" data-scroll-target="#command-registration-build-version-tracking">Command Registration &amp; Build Version Tracking</a></li>
   <li><a href="#relationship-to-other-systems" id="toc-relationship-to-other-systems" class="nav-link" data-scroll-target="#relationship-to-other-systems">Relationship to Other Systems</a></li>
   <li><a href="#testing" id="toc-testing" class="nav-link" data-scroll-target="#testing">Testing</a></li>
   </ul>
@@ -408,8 +414,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="overview" class="level2">
 <h2 class="anchored" data-anchor-id="overview">Overview</h2>
-<p><code>DataManagerPipelineRunner</code> is a Qt-free executable for running batch neural data workflows from a single JSON file. A typical pipeline loads data into a <code>DataManager</code>, runs legacy transformations and/or command-sequence operations, then saves selected outputs to disk.</p>
-<p>The executable is a thin composition root around the reusable <code>JsonPipelineRunner</code> library in <code>src/DataManager/JsonPipeline/</code>. Tests and other headless tools can call <code>runJsonPipeline()</code> or <code>runJsonPipelineFile()</code> directly without linking the CLI target.</p>
+<p><code>DataManagerPipelineRunner</code> is a Qt-free executable for running batch neural data workflows from a single JSON file. A typical pipeline resolves variables and relative paths, loads data into a <code>DataManager</code>, runs legacy transformations and/or command-sequence operations, and saves selected outputs to disk.</p>
+<p>The executable is a thin composition root around the reusable <code>JsonPipelineRunner</code> library in <code>src/DataManager/JsonPipeline/</code>. Tests and other headless tools can call <code>resolveJsonPipeline()</code>, <code>runJsonPipeline()</code>, or <code>runJsonPipelineFile()</code> directly without linking the CLI target.</p>
 <p>For end-user examples and CLI invocation, see the <a href="../../user_guide/data_manager/json_pipeline_runner.html">JSON Pipeline Runner user guide</a>.</p>
 </section>
 <section id="source-locations" class="level2">
@@ -431,22 +437,32 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>CLI executable</td>
 <td><code>src/DataManagerPipelineRunner/</code></td>
-<td>Parses arguments, registers domain commands, runs pipeline</td>
+<td>Parses CLI flags, lazy-initializes <code>PythonEngine</code>, registers domain commands, runs pipeline</td>
 </tr>
 <tr class="even">
 <td>Pipeline library</td>
 <td><code>src/DataManager/JsonPipeline/</code></td>
-<td>Qt-free <code>runJsonPipeline()</code> / <code>runJsonPipelineFile()</code> API</td>
+<td>Qt-free <code>resolveJsonPipeline()</code>, provenance emission, <code>runJsonPipeline()</code>, <code>runJsonPipelineFile()</code></td>
 </tr>
 <tr class="odd">
-<td>Unit tests</td>
-<td><code>tests/DataManager/JsonPipelineRunner.test.cpp</code></td>
-<td>Catch2 coverage of library behavior</td>
+<td>Build version info</td>
+<td><code>src/CoreUtilities/include/CoreUtilities/NeuralyzerVersion.hpp</code></td>
+<td>Build-time <code>Neuralyzer::version()</code> and <code>Neuralyzer::gitSha()</code> (via <code>cmake/GenerateVersionSource.cmake</code>)</td>
 </tr>
 <tr class="even">
-<td>CLI smoke tests</td>
+<td>Unit tests</td>
+<td><code>tests/DataManager/JsonPipelineRunner.test.cpp</code></td>
+<td>Catch2 coverage of variable resolution, path baking, provenance, and pipeline phases</td>
+</tr>
+<tr class="odd">
+<td>Fuzz tests</td>
+<td><code>tests/fuzz/unit/DataManager/JsonPipeline/fuzz_json_pipeline_resolver.cpp</code></td>
+<td>Google FuzzTest property suite (JSON-vs-CLI parity, JSON safety, idempotence, precedence, scoping)</td>
+</tr>
+<tr class="even">
+<td>CLI integration tests</td>
 <td><code>tests/DataManagerPipelineRunner/</code></td>
-<td>ctest integration against the built executable</td>
+<td>Cross-platform CTest integration against the built executable (Linux, macOS, Windows)</td>
 </tr>
 </tbody>
 </table>
@@ -454,129 +470,190 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="execution-model" class="level2">
 <h2 class="anchored" data-anchor-id="execution-model">Execution Model</h2>
-<p>Pipelines run in up to three phases, controlled by <code>JsonPipelineOptions</code>:</p>
-<pre><code>┌─────────────────────┐     ┌──────────────────┐     ┌─────────────┐
-│ Load &amp; Transform    │ ──► │ commands[]       │ ──► │ saves[]     │
-│ (legacy JSON loader)│     │ (CommandSequence)│     │ (SaveData)  │
-└─────────────────────┘     └──────────────────┘     └─────────────┘</code></pre>
+<p>Pipelines run in up to four stages, controlled by <code>JsonPipelineOptions</code>:</p>
+<pre><code>┌──────────────────┐     ┌─────────────────────┐     ┌──────────────────┐     ┌─────────────┐
+│ Resolve          │ ──► │ Load &amp; Transform    │ ──► │ commands[]       │ ──► │ saves[]     │
+│ (vars &amp; paths)   │     │ (legacy JSON loader)│     │ (CommandSequence)│     │ (SaveData)  │
+└──────────────────┘     └─────────────────────┘     └──────────────────┘     └─────────────┘</code></pre>
 <ol type="1">
-<li><strong>Load and transform</strong> — Normalizes the config and delegates to <code>load_data_from_json_config()</code>. This reuses the existing DataManager JSON loader, including legacy transformation steps embedded in the <code>data</code> array.</li>
+<li><strong>Resolve</strong> (<code>resolveJsonPipeline()</code>) — Performs a single upfront, iterative AST-level variable substitution pass across <code>data[]</code>, <code>transformations</code>, <code>commands[]</code>, and <code>saves[]</code>, tracks <code>ForEachKey</code> scoped runtime variables and legacy <code>transformations.metadata.variables</code>, bakes relative paths into self-contained paths, and optionally writes the resolved config with <code>"provenance"</code> metadata (<code>--emit-resolved-json</code>).</li>
+<li><strong>Load and transform</strong> — Normalizes the already-resolved config (<code>normalizeForLegacyLoad()</code>, forwarding <code>"loops"</code>, <code>"python"</code>, and <code>"clocks"</code>) and delegates to <code>load_data_from_json_config()</code>.</li>
 <li><strong>Commands</strong> — Parses the root-level <code>commands</code> array into a <code>commands::CommandSequenceDescriptor</code> and executes it through <code>commands::executeSequence()</code>.</li>
-<li><strong>Saves</strong> — Executes each root-level <code>saves[]</code> entry through <code>commands::executeSingleCommand("SaveData", ...)</code>, with variable substitution and path resolution.</li>
+<li><strong>Saves</strong> — Executes each root-level <code>saves[]</code> entry through <code>commands::executeSingleCommand("SaveData", ...)</code>, resolving relative paths against <code>--output-dir</code> (or config directory fallback).</li>
 </ol>
 <p>Phases can be skipped with CLI flags (<code>--no-load-transform</code>, <code>--no-commands</code>, <code>--no-saves</code>). Command and save phases can continue after individual failures when <code>--continue-on-command-error</code> or <code>--continue-on-save-error</code> is set.</p>
-<p>On failure, <code>JsonPipelineResult</code> reports the failing phase (<code>parse</code>, <code>normalize</code>, <code>load_and_transform</code>, <code>command</code>, or <code>save</code>), a human-readable <code>m_error_message</code>, and — for command failures — <code>m_failed_command_index</code>.</p>
+<p>On failure, <code>JsonPipelineResult</code> reports the failing phase (<code>parse</code>, <code>resolve</code>, <code>normalize</code>, <code>load_and_transform</code>, <code>command</code>, or <code>save</code>), a human-readable <code>m_error_message</code>, <code>m_missing_vars</code>, and — for command failures — <code>m_failed_command_index</code>.</p>
+</section>
+<section id="unified-variable-path-resolution" class="level2">
+<h2 class="anchored" data-anchor-id="unified-variable-path-resolution">Unified Variable &amp; Path Resolution</h2>
+<p><code>resolveJsonPipeline()</code> replaces the former diverging variable substitution paths (<code>DataManager.cpp</code>, V1 <code>TransformPipeline</code>, <code>Commands/VariableSubstitution.cpp</code>) with one consistent upfront stage.</p>
+<section id="precedence-order-lowest-to-highest" class="level3">
+<h3 class="anchored" data-anchor-id="precedence-order-lowest-to-highest">Precedence Order (Lowest to Highest)</h3>
+<ol type="1">
+<li>OS environment variables (<code>std::getenv</code>, when <code>m_allow_env_fallback</code> is <code>true</code> — lazy lookup on demand)</li>
+<li>Legacy <code>transformations.metadata.variables</code> (scoped to <code>transformations</code> only)</li>
+<li>Template root <code>"variables"</code></li>
+<li><code>--params-file</code> flat key-to-scalar JSON object (<code>m_params_file_vars</code>)</li>
+<li>CLI <code>--var</code> / <code>--set</code> overrides (<code>m_cli_vars</code>)</li>
+<li><code>--output-dir</code> (<code>m_output_dir</code>, always bound as a normalized string path for <code>${output_dir}</code>)</li>
+</ol>
+</section>
+<section id="typed-substitution-normalization-rules" class="level3">
+<h3 class="anchored" data-anchor-id="typed-substitution-normalization-rules">Typed Substitution &amp; Normalization Rules</h3>
+<ul>
+<li><strong>Strict RFC 8259 scalar coercion</strong>: When a standalone JSON string value is <code>"${var}"</code>, valid JSON numbers (<code>0</code>, <code>42</code>, <code>-1.25</code>, <code>1e-3</code>), booleans (<code>true</code>, <code>false</code>), and <code>null</code> become typed JSON values uniformly across JSON and CLI sources. Leading-zero digit strings such as <code>"0424"</code>, <code>"007"</code>, or <code>"-01"</code> are <strong>not</strong> valid RFC 8259 numbers and remain JSON strings.</li>
+<li><strong>Embedded interpolation</strong>: Strings with surrounding text (e.g.&nbsp;<code>"whisker_${whisker_id}"</code>) always remain JSON strings. Object keys containing <code>${...}</code> are never modified.</li>
+<li><strong>Cross-platform path safety</strong>: Backslashes (<code>\</code>) in all resolved string variable values are normalized to forward slashes (<code>/</code>), and AST assignment lets <code>nlohmann::json</code> handle escaping cleanly.</li>
+<li><strong>Single-pass &amp; scoped variables</strong>: Variable values containing <code>${...}</code> are not recursively re-expanded. Loop variables declared in <code>ForEachKey</code> (<code>parameters.variable</code>, including nested <code>ForEachKey</code> blocks) are tracked as scoped runtime variables — left intact for runtime execution and never reported in <code>m_missing_vars</code>.</li>
+<li><strong>Missing-variable policy</strong>: Strict by default (<code>m_fail_on_missing_vars = true</code>), failing in <code>JsonPipelinePhase::Resolve</code> with a sorted, deduplicated list of missing variable names. Pass <code>--allow-unbound-vars</code> (or set <code>m_fail_on_missing_vars = false</code>) to proceed permissively while still populating <code>m_missing_vars</code>.</li>
+<li><strong>Relative path baking</strong>: Relative <code>data[].filepath</code>, <code>LoadData.filepath</code>, <code>RunTransformsV2Pipeline.pipeline_path</code>, and <code>RunTransformsV2PipelineAtTime.pipeline_path</code> are resolved against <code>m_base_path</code>; relative <code>SaveData.path</code> and <code>saves[].path</code> are resolved against <code>m_output_dir</code> (falling back to <code>m_base_path</code>). Paths containing unresolved <code>${...}</code> placeholders (e.g., inside <code>ForEachKey</code>) are preserved.</li>
+</ul>
+</section>
+<section id="provenance-emitted-json-re-runnability" class="level3">
+<h3 class="anchored" data-anchor-id="provenance-emitted-json-re-runnability">Provenance &amp; Emitted JSON Re-Runnability</h3>
+<p><code>buildResolvedPipelineWithProvenance()</code> / <code>writeResolvedPipelineJson()</code> attach a top-level <code>"provenance"</code> object:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"provenance"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"neuralyzer_version"</span><span class="fu">:</span> <span class="st">"0.5.0"</span><span class="fu">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"git_sha"</span><span class="fu">:</span> <span class="st">"12c9ad30aa"</span><span class="fu">,</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"source_template"</span><span class="fu">:</span> <span class="st">"/path/to/template.json"</span><span class="fu">,</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"timestamp_utc"</span><span class="fu">:</span> <span class="st">"2026-12-15T14:30:00Z"</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Because variables and relative paths are baked into <code>m_resolved_config</code> and <code>JsonPipelineRunner</code> accepts and ignores <code>"provenance"</code>, any emitted JSON file can be re-executed directly from any working directory via <code>DataManagerPipelineRunner &lt;resolved_pipeline.json&gt;</code>.</p>
+</section>
 </section>
 <section id="json-configuration" class="level2">
 <h2 class="anchored" data-anchor-id="json-configuration">JSON Configuration</h2>
 <p>The runner accepts two root shapes:</p>
 <section id="legacy-array-root" class="level3">
 <h3 class="anchored" data-anchor-id="legacy-array-root">Legacy array root</h3>
-<p>An array is passed unchanged to <code>load_data_from_json_config()</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ot">[</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"data_type"</span><span class="fu">:</span> <span class="st">"points"</span><span class="fu">,</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"filepath"</span><span class="fu">:</span> <span class="st">"nose.csv"</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ot">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>An array is passed through path resolution to <code>load_data_from_json_config()</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ot">[</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">{</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"data_type"</span><span class="fu">:</span> <span class="st">"points"</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"filepath"</span><span class="fu">:</span> <span class="st">"nose.csv"</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">}</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="ot">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="object-root-recommended" class="level3">
 <h3 class="anchored" data-anchor-id="object-root-recommended">Object root (recommended)</h3>
-<p>An object with optional <code>variables</code>, <code>loops</code>, <code>data</code>, <code>transformations</code>, <code>commands</code>, and <code>saves</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"variables"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"session"</span><span class="fu">:</span> <span class="st">"/data/session_001"</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"data"</span><span class="fu">:</span> <span class="ot">[</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"data_type"</span><span class="fu">:</span> <span class="st">"points"</span><span class="fu">,</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"filepath"</span><span class="fu">:</span> <span class="st">"${session}/nose.csv"</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span><span class="fu">,</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"transformations"</span><span class="fu">:</span> <span class="fu">{</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"steps"</span><span class="fu">:</span> <span class="ot">[]</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"commands"</span><span class="fu">:</span> <span class="ot">[]</span><span class="fu">,</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"saves"</span><span class="fu">:</span> <span class="ot">[</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"data_key"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"path"</span><span class="fu">:</span> <span class="st">"${session}/outputs/nose.csv"</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>An object with optional <code>variables</code>, <code>loops</code>, <code>python</code>, <code>clocks</code>, <code>data</code>, <code>transformations</code>, <code>commands</code>, <code>saves</code>, and <code>provenance</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode json code-with-copy"><code class="sourceCode json"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"variables"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"session"</span><span class="fu">:</span> <span class="st">"/data/session_001"</span><span class="fu">,</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"angle_precision"</span><span class="fu">:</span> <span class="dv">2</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"data"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"data_type"</span><span class="fu">:</span> <span class="st">"points"</span><span class="fu">,</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"name"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"filepath"</span><span class="fu">:</span> <span class="st">"${session}/nose.csv"</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"transformations"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="dt">"steps"</span><span class="fu">:</span> <span class="ot">[]</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">},</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"commands"</span><span class="fu">:</span> <span class="ot">[]</span><span class="fu">,</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>  <span class="dt">"saves"</span><span class="fu">:</span> <span class="ot">[</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    <span class="fu">{</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"data_key"</span><span class="fu">:</span> <span class="st">"nose"</span><span class="fu">,</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"format"</span><span class="fu">:</span> <span class="st">"csv"</span><span class="fu">,</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"path"</span><span class="fu">:</span> <span class="st">"${output_dir}/nose.csv"</span><span class="fu">,</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>      <span class="dt">"format_options"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>        <span class="dt">"precision"</span><span class="fu">:</span> <span class="st">"${angle_precision}"</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>      <span class="fu">}</span></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>    <span class="fu">}</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>  <span class="ot">]</span></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Normalization rules</strong> (<code>normalizeForLegacyLoad()</code>):</p>
 <ul>
 <li>A root-level <code>transformations</code> object is appended to the legacy <code>data</code> array as <code>{ "transformations": ... }</code>.</li>
-<li>Root <code>variables</code> are copied into the normalized loader config.</li>
-<li>Root <code>loops</code> are copied into the normalized loader config for <code>{loop_var}</code> expansion in <code>data</code> entries (see <a href="../../developer/DataManager/utils/JsonDataLoadExpansion.html">JsonDataLoadExpansion</a>).</li>
-<li>An object with only <code>commands</code> and/or <code>saves</code> (no <code>data</code>) is valid — useful for command-only or save-only workflows.</li>
-</ul>
-<p><strong>Path resolution:</strong></p>
-<ul>
-<li><code>data[].filepath</code> follows existing DataManager JSON loader semantics (relative to the config file directory when loaded from a file).</li>
-<li><code>saves[].path</code> values are resolved relative to the directory containing the pipeline JSON file, then passed to <code>SaveData</code>.</li>
-</ul>
-<p><strong>Variables:</strong></p>
-<ul>
-<li>Top-level <code>variables</code> must be string-valued.</li>
-<li><code>${name}</code> substitution is applied to command sequences and save descriptors via <code>commands::substituteVariables()</code>.</li>
+<li>Root <code>loops</code>, <code>python</code>, and <code>clocks</code> are forwarded to the legacy loader (see <a href="../../developer/DataManager/utils/JsonDataLoadExpansion.html">JsonDataLoadExpansion</a>).</li>
+<li>Root <code>variables</code> are <strong>not</strong> re-forwarded to the legacy loader after <code>resolveJsonPipeline()</code> so single-pass substitution is preserved.</li>
+<li>Root <code>provenance</code> is accepted and ignored during execution.</li>
+<li>An object with only <code>commands</code> and/or <code>saves</code> (no <code>data</code>) is valid.</li>
 </ul>
 </section>
 </section>
 <section id="library-api" class="level2">
 <h2 class="anchored" data-anchor-id="library-api">Library API</h2>
-<p>Namespace: <code>WhiskerToolbox::DataManagerPipeline</code></p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"JsonPipeline/JsonPipelineRunner.hpp"</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>DataManager data_manager<span class="op">;</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> WhiskerToolbox<span class="op">::</span>DataManagerPipeline<span class="op">::</span>runJsonPipelineFile<span class="op">(</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>        data_manager<span class="op">,</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>        <span class="st">"pipeline.json"</span><span class="op">);</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>result<span class="op">.</span><span class="va">m_success</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="co">// result.m_failed_phase, result.m_error_message</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<section id="key-types" class="level3">
-<h3 class="anchored" data-anchor-id="key-types">Key types</h3>
+<p>Namespace: <code>Neuralyzer::DataManagerPipeline</code></p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"JsonPipeline/JsonPipelineRunner.hpp"</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>DataManager data_manager<span class="op">;</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>Neuralyzer<span class="op">::</span>DataManagerPipeline<span class="op">::</span>JsonPipelineOptions options<span class="op">;</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>options<span class="op">.</span><span class="va">m_cli_vars</span> <span class="op">=</span> <span class="op">{{</span><span class="st">"whisker_id"</span><span class="op">,</span> <span class="st">"0"</span><span class="op">},</span> <span class="op">{</span><span class="st">"upsampling_factor"</span><span class="op">,</span> <span class="st">"4"</span><span class="op">}};</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>options<span class="op">.</span><span class="va">m_output_dir</span> <span class="op">=</span> <span class="st">"/data/session_001/outputs"</span><span class="op">;</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>options<span class="op">.</span><span class="va">m_emit_resolved_json_path</span> <span class="op">=</span> <span class="st">"/data/session_001/outputs/resolved_pipeline.json"</span><span class="op">;</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> result <span class="op">=</span> Neuralyzer<span class="op">::</span>DataManagerPipeline<span class="op">::</span>runJsonPipelineFile<span class="op">(</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>        data_manager<span class="op">,</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>        <span class="st">"pipeline.json"</span><span class="op">,</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>        options<span class="op">);</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(!</span>result<span class="op">.</span><span class="va">m_success</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    <span class="co">// result.m_failed_phase, result.m_error_message, result.m_missing_vars</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="key-types-and-functions" class="level3">
+<h3 class="anchored" data-anchor-id="key-types-and-functions">Key types and functions</h3>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 40%">
-<col style="width: 60%">
+<col style="width: 47%">
+<col style="width: 52%">
 </colgroup>
 <thead>
 <tr class="header">
-<th>Type</th>
+<th>Symbol</th>
 <th>Purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
+<td><code>ResolvePipelineOptions</code></td>
+<td>CLI vars, params-file object, <code>output_dir</code>, <code>base_path</code>, env fallback &amp; strict missing-var toggles</td>
+</tr>
+<tr class="even">
+<td><code>ResolvedPipelineResult</code></td>
+<td><code>m_success</code>, <code>m_error_message</code>, <code>m_resolved_config</code>, <code>m_resolved_vars</code>, <code>m_missing_vars</code></td>
+</tr>
+<tr class="odd">
 <td><code>JsonPipelineOptions</code></td>
-<td>Phase toggles and stop-on-error behavior</td>
+<td>Phase toggles, stop-on-error flags, variable/path override options, emit path</td>
 </tr>
 <tr class="even">
 <td><code>JsonPipelineResult</code></td>
-<td><code>m_success</code>, <code>m_failed_phase</code>, <code>m_error_message</code>, <code>m_loaded_data</code>, <code>m_command_affected_keys</code>, <code>m_failed_command_index</code>, <code>m_saved_paths</code></td>
+<td><code>m_success</code>, <code>m_failed_phase</code>, <code>m_error_message</code>, <code>m_loaded_data</code>, <code>m_command_affected_keys</code>, <code>m_failed_command_index</code>, <code>m_saved_paths</code>, <code>m_missing_vars</code></td>
 </tr>
 <tr class="odd">
 <td><code>JsonPipelinePhase</code></td>
-<td><code>Parse</code>, <code>Normalize</code>, <code>LoadAndTransform</code>, <code>Command</code>, <code>Save</code></td>
+<td><code>None</code>, <code>Parse</code>, <code>Resolve</code>, <code>Normalize</code>, <code>LoadAndTransform</code>, <code>Command</code>, <code>Save</code></td>
 </tr>
 <tr class="even">
+<td><code>resolveJsonPipeline()</code></td>
+<td>Pure in-memory variable &amp; relative path resolution</td>
+</tr>
+<tr class="odd">
+<td><code>loadParamsFile()</code></td>
+<td>Load and validate a flat key-to-scalar JSON parameters file</td>
+</tr>
+<tr class="even">
+<td><code>buildResolvedPipelineWithProvenance()</code> / <code>writeResolvedPipelineJson()</code></td>
+<td>Attach build provenance and serialize resolved JSON</td>
+</tr>
+<tr class="odd">
 <td><code>runJsonPipeline()</code></td>
 <td>Run from an in-memory <code>nlohmann::json</code> value and explicit <code>base_path</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runJsonPipelineFile()</code></td>
 <td>Read config from disk; <code>base_path</code> is the config file’s parent directory</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>phaseToString()</code></td>
 <td>Stable diagnostic string for a phase enum value</td>
 </tr>
@@ -587,8 +664,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="cli" class="level2">
 <h2 class="anchored" data-anchor-id="cli">CLI</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">DataManagerPipelineRunner</span> <span class="pp">[</span><span class="ss">options</span><span class="pp">]</span> <span class="op">&lt;</span>pipeline.json<span class="op">&gt;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">DataManagerPipelineRunner</span> <span class="pp">[</span><span class="ss">options</span><span class="pp">]</span> [<span class="op">&lt;</span>pipeline.json<span class="op">&gt;</span> <span class="kw">|</span> <span class="ex">--pipeline</span> <span class="op">&lt;</span>pipeline.json<span class="op">&gt;</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>Option</th>
@@ -601,22 +682,58 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Print usage and exit <code>0</code></td>
 </tr>
 <tr class="even">
+<td><code>--version</code></td>
+<td>Print Neuralyzer version and git SHA and exit <code>0</code></td>
+</tr>
+<tr class="odd">
+<td><code>--json</code></td>
+<td>Emit machine-readable JSON output (e.g.&nbsp;with <code>--version</code>)</td>
+</tr>
+<tr class="even">
+<td><code>--pipeline &lt;path&gt;</code></td>
+<td>Pipeline JSON path (alternative to positional path; mutually exclusive)</td>
+</tr>
+<tr class="odd">
+<td><code>--var &lt;key=value&gt;</code></td>
+<td>Override a pipeline variable (repeatable; splits on first <code>=</code>)</td>
+</tr>
+<tr class="even">
+<td><code>--set &lt;key=value&gt;</code></td>
+<td>Alias for <code>--var &lt;key=value&gt;</code></td>
+</tr>
+<tr class="odd">
+<td><code>--params-file &lt;path.json&gt;</code></td>
+<td>Load flat key-to-scalar JSON variable overrides</td>
+</tr>
+<tr class="even">
+<td><code>--output-dir &lt;dir&gt;</code></td>
+<td>Create directory if needed, bind <code>${output_dir}</code>, and resolve relative <code>saves[].path</code> against it</td>
+</tr>
+<tr class="odd">
+<td><code>--emit-resolved-json [path]</code></td>
+<td>Write resolved JSON with provenance (defaults to <code>&lt;output-dir&gt;/resolved_pipeline.json</code>)</td>
+</tr>
+<tr class="even">
+<td><code>--allow-unbound-vars</code></td>
+<td>Do not fail in the resolve phase when non-scoped <code>${var}</code> placeholders remain unresolved</td>
+</tr>
+<tr class="odd">
 <td><code>--no-load-transform</code></td>
 <td>Skip load/transform phase</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--no-commands</code></td>
 <td>Skip <code>commands[]</code> phase</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--continue-on-command-error</code></td>
 <td>Continue after failed commands</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--no-saves</code></td>
 <td>Skip <code>saves[]</code> phase</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>--continue-on-save-error</code></td>
 <td>Continue after failed saves</td>
 </tr>
@@ -624,6 +741,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <p><strong>Exit codes:</strong></p>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 40%">
+<col style="width: 60%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>Code</th>
@@ -633,36 +754,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><code>0</code></td>
-<td>Pipeline succeeded</td>
+<td>Pipeline succeeded (or <code>--help</code> / <code>--version</code>)</td>
 </tr>
 <tr class="even">
 <td><code>1</code></td>
-<td>Pipeline failed or unhandled exception</td>
+<td>Pipeline/params-file/resolve/execution failure or unhandled exception</td>
 </tr>
 <tr class="odd">
 <td><code>2</code></td>
-<td>Invalid CLI arguments</td>
+<td>Invalid CLI arguments (e.g.&nbsp;missing <code>=</code> in <code>--var</code>, both <code>--pipeline</code> and positional path)</td>
 </tr>
 </tbody>
 </table>
 <p>On success, the CLI prints loaded entry count, command-affected key count, and saved output paths. On failure, it prints the failed phase and error message to stderr.</p>
 </section>
-<section id="command-registration" class="level2">
-<h2 class="anchored" data-anchor-id="command-registration">Command Registration</h2>
-<p><code>JsonPipelineRunner</code> calls <code>commands::register_core_commands()</code> internally before executing command and save phases. Domain commands are <strong>not</strong> registered by the library — callers must register them at the composition root to avoid circular library dependencies.</p>
-<p><code>DataManagerPipelineRunner/main.cpp</code> registers:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>commands<span class="op">::</span>register_core_commands<span class="op">();</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>WhiskerToolbox<span class="op">::</span>DataSynthesizer<span class="op">::</span>register_datasynthesizer_commands<span class="op">();</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>WhiskerToolbox<span class="op">::</span>Transforms<span class="op">::</span>V2<span class="op">::</span>register_transformsv2_commands<span class="op">();</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>dl<span class="op">::</span>register_deeplearning_commands<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Pipelines that use <code>SynthesizeData</code>, TransformsV2 commands, or DeepLearning commands require this startup registration. See <a href="../../developer/Commands/synthesize_data.html">SynthesizeData</a> and <a href="../../developer/transforms_v2/command_registration.html">TransformsV2 Command Registration</a>.</p>
+<section id="lazy-pythonengine-initialization" class="level2">
+<h2 class="anchored" data-anchor-id="lazy-pythonengine-initialization">Lazy <code>PythonEngine</code> Initialization</h2>
+<p><code>main.cpp</code> wraps embedded CPython in <code>LazyPythonRuntime</code> rather than constructing <code>PythonEngine</code> unconditionally:</p>
+<ul>
+<li><code>--help</code>, <code>--version</code>, and pipelines without a top-level <code>"python"</code> block or <code>"spike2"</code> loader skip CPython initialization entirely.</li>
+<li>Pipelines with a top-level <code>"python"</code> block lazily construct <code>PythonEngine</code> inside the registered <code>setJsonPythonEnvironmentConfigurator</code> callback.</li>
+<li>When <code>ENABLE_SPIKE2_SONPY</code> is enabled and the pipeline references <code>"spike2"</code>, <code>Spike2PythonFormatLoader</code> is registered on demand.</li>
+</ul>
 </section>
-<section id="static-registration-and-linking" class="level2">
-<h2 class="anchored" data-anchor-id="static-registration-and-linking">Static Registration and Linking</h2>
-<p><code>MediaData</code> and <code>DataSynthesizer</code> rely on file-scope static registration. The CLI uses whole-archive linking so headless builds see the same factory registrations as the GUI:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cmake code-with-copy"><code class="sourceCode cmake"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Linux — src/DataManagerPipelineRunner/CMakeLists.txt</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>-<span class="fu">Wl,--whole-archive MediaData DataSynthesizer -Wl,--no-whole-archive</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The executable also links <code>TransformsV2</code> and <code>DeepLearning</code> for domain command dispatch. Transform algorithm registration (<code>ElementRegistry</code>) still requires whole-archive linking of <code>TransformsV2</code> when commands delegate to registered transforms at runtime — the same constraint as the GUI executable.</p>
+<section id="command-registration-build-version-tracking" class="level2">
+<h2 class="anchored" data-anchor-id="command-registration-build-version-tracking">Command Registration &amp; Build Version Tracking</h2>
+<p><code>JsonPipelineRunner</code> calls <code>commands::register_core_commands()</code> internally before executing command and save phases. Domain commands are registered at the CLI composition root (<code>main.cpp</code>):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>commands<span class="op">::</span>register_core_commands<span class="op">();</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>Neuralyzer<span class="op">::</span>DataSynthesizer<span class="op">::</span>register_datasynthesizer_commands<span class="op">();</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>Neuralyzer<span class="op">::</span>Transforms<span class="op">::</span>V2<span class="op">::</span>register_transformsv2_commands<span class="op">();</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>dl<span class="op">::</span>register_deeplearning_commands<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>MediaData</code>, <code>DataSynthesizer</code>, and <code>TransformsV2</code> use file-scope static registration and are linked with <code>--whole-archive</code> / <code>/WHOLEARCHIVE</code> / <code>-force_load</code> so headless builds match GUI registrations.</p>
+<p>Build version and git SHA metadata (<code>Neuralyzer::version()</code>, <code>Neuralyzer::gitSha()</code>) are generated into <code>CoreUtilities</code> via <code>add_custom_command(OUTPUT ... DEPFILE ...)</code> tracking <code>.git/HEAD</code>, the active branch ref, and <code>packed-refs</code>, so unchanged builds report <code>ninja: no work to do.</code> with zero recompilation.</p>
 </section>
 <section id="relationship-to-other-systems" class="level2">
 <h2 class="anchored" data-anchor-id="relationship-to-other-systems">Relationship to Other Systems</h2>
@@ -695,44 +818,61 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="testing" class="level2">
 <h2 class="anchored" data-anchor-id="testing">Testing</h2>
-<p><strong>Library tests</strong> (<code>tests/DataManager/JsonPipelineRunner.test.cpp</code>):</p>
+<p><strong>Catch2 unit tests</strong> (<code>tests/DataManager/JsonPipelineRunner.test.cpp</code> &amp; <code>src/Commands/Core/VariableSubstitution.test.cpp</code>):</p>
 <ul>
-<li>Object-root and legacy array config loading</li>
-<li>Root-level <code>transformations</code> normalization</li>
-<li><code>saves[]</code> execution and relative path resolution</li>
-<li>Command sequence execution and failure reporting</li>
-<li>Normalize-phase validation errors</li>
+<li>Strict RFC 8259 typed substitution, JSON/<code>--params-file</code>/CLI <code>--var</code> parity, and 5-tier precedence</li>
+<li>Special character escaping, backslash normalization, and object-key safety</li>
+<li>Strict vs.&nbsp;permissive (<code>--allow-unbound-vars</code>) missing-variable handling</li>
+<li>Nested <code>ForEachKey</code> scoped variables, legacy <code>transformations.metadata.variables</code>, <code>{loop_var}</code> preservation, and legacy array configs</li>
+<li>Relative path baking (<code>data[]</code>, <code>LoadData</code>, <code>SaveData</code>, <code>RunTransformsV2Pipeline</code>, <code>RunTransformsV2PipelineAtTime</code>, <code>saves[]</code>) and emitted JSON provenance round-trip from another directory</li>
+<li>Top-level <code>"clocks"</code> and <code>"python"</code> forwarding through <code>normalizeForLegacyLoad()</code></li>
 </ul>
-<p>Run targeted tests:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> linux-clang-release <span class="at">--output-on-failure</span> <span class="at">-R</span> <span class="st">"JsonPipelineRunner"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><strong>CLI smoke tests</strong> (<code>tests/DataManagerPipelineRunner/</code>, Linux only):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> linux-clang-release <span class="at">--output-on-failure</span> <span class="at">-R</span> <span class="st">"^(test_data_manager_all|test_commands_all)$"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>FuzzTest property suite</strong> (<code>tests/fuzz/unit/DataManager/JsonPipeline/fuzz_json_pipeline_resolver.cpp</code>, Linux Clang with <code>ENABLE_FUZZ_TESTING=ON</code>):</p>
+<ul>
+<li><code>FuzzJsonVsCliVarParity</code>, <code>FuzzSubstitutionJsonSafety</code>, <code>FuzzEmittedPipelineIdempotence</code>, <code>FuzzPrecedenceOrdering</code>, <code>FuzzForEachKeyScopeIsolation</code>, <code>FuzzStrictRfc8259LeadingZeros</code></li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> linux-clang-release <span class="at">--output-on-failure</span> <span class="at">-R</span> <span class="st">"fuzz_json_pipeline_resolver"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Cross-platform CLI integration tests</strong> (<code>tests/DataManagerPipelineRunner/</code>, enabled on Linux, macOS, and Windows with <code>ENVIRONMENT_MODIFICATION</code> DLL path setup on Windows):</p>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 25%">
-<col style="width: 33%">
-<col style="width: 41%">
+<col style="width: 37%">
+<col style="width: 62%">
 </colgroup>
 <thead>
 <tr class="header">
 <th>Test</th>
-<th>Config</th>
-<th>Expected</th>
+<th>Coverage</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td><code>DataManagerPipelineRunner_success_empty_pipeline</code></td>
-<td><code>{ "commands": [] }</code></td>
-<td>Exit <code>0</code></td>
+<td>Empty command sequence exits <code>0</code></td>
 </tr>
 <tr class="even">
 <td><code>DataManagerPipelineRunner_failure_missing_save_key</code></td>
-<td>Save of nonexistent key</td>
-<td>Exit nonzero (<code>WILL_FAIL</code>)</td>
+<td>Missing save key fails (<code>WILL_FAIL</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>DataManagerPipelineRunner_run_transformsv2_sinc_pipeline</code></td>
+<td>TransformsV2 sub-pipeline execution</td>
+</tr>
+<tr class="even">
+<td><code>DataManagerPipelineRunner_whisker_kinematics_multiphase</code></td>
+<td>Multi-phase load → V1 transforms → V2 commands → CSV saves</td>
+</tr>
+<tr class="odd">
+<td><code>DataManagerPipelineRunner_version_json</code></td>
+<td><code>--version</code> and <code>--version --json</code> output verification</td>
+</tr>
+<tr class="even">
+<td><code>DataManagerPipelineRunner_cli_flags</code></td>
+<td><code>--pipeline</code>, <code>--var</code>/<code>--set</code>, <code>--params-file</code>, <code>--output-dir</code>, <code>--emit-resolved-json</code> round-trip, exit code <code>2</code> syntax checks, missing-var failure</td>
 </tr>
 </tbody>
 </table>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> linux-clang-release <span class="at">--output-on-failure</span> <span class="at">-R</span> <span class="st">"DataManagerPipelineRunner_"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">ctest</span> <span class="at">--preset</span> linux-clang-release <span class="at">--output-on-failure</span> <span class="at">-R</span> <span class="st">"DataManagerPipelineRunner_"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>
