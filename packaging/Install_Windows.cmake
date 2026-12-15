@@ -98,16 +98,25 @@ set(EXTRA_DLLS
 
 )
 
-set(TORCH_DLLS
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/asmjit.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/c10.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/fbgemm.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/libiomp5md.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/libiompstubs5md.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/torch.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/torch_cpu.dll"
-        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/uv.dll"
-)
+if (ENABLE_NEURALYZER_CUDA)
+    file(GLOB TORCH_DLLS CONFIGURE_DEPENDS
+        "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/*.dll"
+    )
+
+else()
+
+    set(TORCH_DLLS
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/asmjit.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/c10.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/fbgemm.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/libiomp5md.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/libiompstubs5md.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/torch.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/torch_cpu.dll"
+            "${CMAKE_BINARY_DIR}/_deps/torch-src/lib/uv.dll"
+    )
+
+endif()
 
 set(ABSEIL_DLLS
     "${CMAKE_BINARY_DIR}/bin/abseil_dll.dll"

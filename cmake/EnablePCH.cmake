@@ -76,6 +76,7 @@ macro(_whiskertoolbox_ensure_pch_host)
             target_compile_options(_whiskertoolbox_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
             target_compile_options(_whiskertoolbox_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
+            apply_msvc_analyze_options(_whiskertoolbox_pch_host)
         endif()
 
         target_precompile_headers(_whiskertoolbox_pch_host PRIVATE
@@ -110,6 +111,7 @@ macro(_whiskertoolbox_ensure_qt_pch_host)
             target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
             target_compile_options(_whiskertoolbox_qt_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
+            apply_msvc_analyze_options(_whiskertoolbox_qt_pch_host)
         endif()
 
         target_precompile_headers(_whiskertoolbox_qt_pch_host PRIVATE
@@ -137,6 +139,7 @@ macro(_whiskertoolbox_ensure_test_pch_host)
             target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
             target_compile_options(_whiskertoolbox_test_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
+            apply_msvc_analyze_options(_whiskertoolbox_test_pch_host)
         endif()
 
         target_precompile_headers(_whiskertoolbox_test_pch_host PRIVATE
@@ -169,6 +172,7 @@ macro(_whiskertoolbox_ensure_qt_test_pch_host)
             target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
         elseif(MSVC)
             target_compile_options(_whiskertoolbox_qt_test_pch_host PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
+            apply_msvc_analyze_options(_whiskertoolbox_qt_test_pch_host)
         endif()
 
         target_precompile_headers(_whiskertoolbox_qt_test_pch_host PRIVATE

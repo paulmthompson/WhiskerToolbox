@@ -156,6 +156,41 @@ if("${MSVC_WARNINGS}" STREQUAL "")
     endif()
   endif()
 
+option(ENABLE_MSVC_ANALYZE "Enable MSVC static code analysis (/analyze + EspXEngine)" OFF)
+set(MSVC_ANALYZE_MAX_PATHS "1024" CACHE STRING "Maximum control-flow paths per function for MSVC /analyze:max_paths")
+set(MSVC_ANALYZE_RULESET "${CMAKE_SOURCE_DIR}/tools/static_analysis/msvc/deep.ruleset" CACHE FILEPATH "Path to MSVC .ruleset XML file for /analyze:ruleset")
+
+if(MSVC AND ENABLE_MSVC_ANALYZE)
+    set(MSVC_ANALYZE_OPTIONS
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze>
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze:WX->
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze:external->
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze:max_paths${MSVC_ANALYZE_MAX_PATHS}>
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze:log:format:sarif>
+        $<$<COMPILE_LANGUAGE:CXX>:/analyze:autolog:ext.sarif>
+        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:/analyze:plugin EspXEngine.dll>"
+        "$<$<COMPILE_LANGUAGE:CXX>:SHELL:/external:I \"${CMAKE_BINARY_DIR}/_deps\">"
+        $<$<COMPILE_LANGUAGE:CXX>:/external:W0>
+    )
+    if(MSVC_ANALYZE_RULESET AND EXISTS "${MSVC_ANALYZE_RULESET}")
+        list(APPEND MSVC_ANALYZE_OPTIONS
+            "$<$<COMPILE_LANGUAGE:CXX>:SHELL:/analyze:ruleset \"${MSVC_ANALYZE_RULESET}\">"
+        )
+        message(STATUS "MSVC static analysis: ENABLED (ruleset: ${MSVC_ANALYZE_RULESET}, max_paths: ${MSVC_ANALYZE_MAX_PATHS})")
+    else()
+        message(WARNING "MSVC static analysis: ENABLED, but ruleset not found at '${MSVC_ANALYZE_RULESET}'; falling back to MSVC defaults")
+    endif()
+endif()
+
+# Applies MSVC static analysis options PRIVATE to a compiled target.
+# Kept separate from MSVC_WARNINGS so INTERFACE_LIBRARY targets never propagate
+# /analyze:plugin EspXEngine.dll twice (which triggers fatal error C1260).
+function(apply_msvc_analyze_options target_name)
+    if(MSVC AND ENABLE_MSVC_ANALYZE AND MSVC_ANALYZE_OPTIONS)
+        target_compile_options(${target_name} PRIVATE ${MSVC_ANALYZE_OPTIONS})
+    endif()
+endfunction()
+
   if("${GCC_WARNINGS}" STREQUAL "")
      set(GCC_WARNINGS
          -Wall
@@ -260,6 +295,7 @@ function(set_target_compiler_warnings target_name)
       target_compile_options(${target_name} PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
     elseif(MSVC)
       target_compile_options(${target_name} PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
+      apply_msvc_analyze_options(${target_name})
     endif()
   endif()
 

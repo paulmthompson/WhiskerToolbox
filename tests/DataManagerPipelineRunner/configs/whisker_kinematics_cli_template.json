@@ -1,0 +1,152 @@
+{
+  "variables": {
+    "angle_precision": 2,
+    "curvature_precision": 6
+  },
+  "data": [
+    {
+      "filepath": "whisker_kinematics_time.csv",
+      "data_type": "time",
+      "name": "time",
+      "format": "csv_binary_state",
+      "header_lines_to_skip": 0,
+      "time_column": 0,
+      "delimiter": ",",
+      "sampling_rate": 1.0
+    },
+    {
+      "filepath": "whisker_${whisker_id}.csv",
+      "data_type": "line",
+      "format": "csv",
+      "name": "whisker_${whisker_id}",
+      "clock": "time"
+    }
+  ],
+  "transformations": {
+    "metadata": {
+      "name": "Whisker kinematics parameterized CLI template",
+      "version": "1.0"
+    },
+    "steps": [
+      {
+        "step_id": "whisker_${whisker_id}_base_angle",
+        "transform_name": "Calculate Line Angle",
+        "phase": 0,
+        "input_key": "whisker_${whisker_id}",
+        "output_key": "whisker_${whisker_id}_base_angle",
+        "parameters": {
+          "position": 0.0,
+          "window": 0.2,
+          "method": "Direct Points",
+          "polynomial_order": 3,
+          "axis_x_x": "${axis_x_x}",
+          "axis_x_y": "${axis_x_y}",
+          "axis_y_x": "${axis_y_x}",
+          "axis_y_y": "${axis_y_y}"
+        }
+      },
+      {
+        "step_id": "whisker_${whisker_id}_follicle_xy",
+        "transform_name": "Extract Point from Line",
+        "phase": 0,
+        "input_key": "whisker_${whisker_id}",
+        "output_key": "whisker_${whisker_id}_follicle_xy",
+        "parameters": {
+          "method": "Direct",
+          "position": 0.0,
+          "polynomial_order": 3,
+          "use_interpolation": false
+        }
+      }
+    ]
+  },
+  "commands": [
+    {
+      "command_name": "UpsampleTimeFrame",
+      "parameters": {
+        "source_time_key": "time",
+        "output_time_key": "time_4x",
+        "upsampling_factor": "${upsampling_factor}",
+        "overwrite": true
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}",
+        "output_key": "whisker_${whisker_id}_curvature",
+        "pipeline_path": "curvature_pipeline.json"
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}_base_angle",
+        "output_key": "whisker_${whisker_id}_base_angle_4x",
+        "output_time_key": "time_4x",
+        "pipeline_path": "sinc_upsample_pipeline.json"
+      }
+    },
+    {
+      "command_name": "RunTransformsV2Pipeline",
+      "parameters": {
+        "input_key": "whisker_${whisker_id}_curvature",
+        "output_key": "whisker_${whisker_id}_curvature_4x",
+        "output_time_key": "time_4x",
+        "pipeline_path": "sinc_upsample_pipeline.json"
+      }
+    }
+  ],
+  "saves": [
+    {
+      "data_key": "whisker_${whisker_id}_base_angle",
+      "format": "csv",
+      "path": "base_angle.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": "${angle_precision}"
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_follicle_xy",
+      "format": "csv",
+      "path": "follicle_xy.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,X,Y",
+        "precision": "${angle_precision}"
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_curvature",
+      "format": "csv",
+      "path": "curvature.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": "${curvature_precision}"
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_base_angle_4x",
+      "format": "csv",
+      "path": "base_angle_4x.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": "${angle_precision}"
+      }
+    },
+    {
+      "data_key": "whisker_${whisker_id}_curvature_4x",
+      "format": "csv",
+      "path": "curvature_4x.csv",
+      "format_options": {
+        "save_header": true,
+        "header": "Time,Data",
+        "precision": "${curvature_precision}"
+      }
+    }
+  ]
+}

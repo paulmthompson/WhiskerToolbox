@@ -1,0 +1,20 @@
+/**
+ * @file NeuralyzerVersion.cpp
+ * @brief Generated build-time version and git commit metadata definitions.
+ */
+
+#include "CoreUtilities/NeuralyzerVersion.hpp"
+
+#include <string_view>
+
+namespace Neuralyzer {
+
+std::string_view version() noexcept {
+    return "@NEURALYZER_VERSION@";
+}
+
+std::string_view gitSha() noexcept {
+    return "@NEURALYZER_GIT_SHA@";
+}
+
+}// namespace Neuralyzer

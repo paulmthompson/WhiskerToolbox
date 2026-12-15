@@ -12,12 +12,12 @@ namespace commands {
 
 namespace {
 
-/// @brief Check if a string represents a valid JSON number (integer or float).
+/// @brief Check if a string represents a valid RFC 8259 JSON number (integer or float).
+/// Rejects leading zeros such as "0424", "007", or "-01" so digit-only identifiers remain strings.
 bool isJsonNumber(std::string const & s) {
     if (s.empty()) {
         return false;
     }
-    // Try to match: optional minus, digits, optional decimal part, optional exponent
     auto it = s.begin();
     if (*it == '-') {
         ++it;
@@ -25,8 +25,16 @@ bool isJsonNumber(std::string const & s) {
     if (it == s.end() || !std::isdigit(static_cast<unsigned char>(*it))) {
         return false;
     }
-    while (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
+    if (*it == '0') {
         ++it;
+        // RFC 8259: a leading zero may NOT be followed by another digit
+        if (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
+            return false;
+        }
+    } else {
+        while (it != s.end() && std::isdigit(static_cast<unsigned char>(*it))) {
+            ++it;
+        }
     }
     if (it != s.end() && *it == '.') {
         ++it;

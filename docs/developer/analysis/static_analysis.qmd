@@ -87,14 +87,14 @@ in the same commit as the fixes so regressions are caught immediately.
 
 Rather than enabling blanket `-Werror` (which breaks builds whenever a compiler upgrade adds an unrelated style warning), `cmake/CompilerWarnings.cmake` enforces explicit **per-flag** `-Werror=<flag>` / `/we<num>` rules gated by `ENABLE_WARNING_FLOOR` (default `ON`). Every promoted flag has been verified at **0 warnings** across `src/` and `tests/` before promotion.
 
-- **Clang (38 promoted `-Werror=<flag>` checks):**
-  `-Werror=return-type`, `-Werror=uninitialized`, `-Werror=sometimes-uninitialized`, `-Werror=init-self`, `-Werror=null-dereference`, `-Werror=return-stack-address`, `-Werror=dangling`, `-Werror=dangling-gsl`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=inconsistent-missing-override`, `-Werror=reorder-ctor`, `-Werror=dangling-else`, `-Werror=format`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-assign`, `-Werror=self-move`, `-Werror=switch`, `-Werror=implicit-fallthrough`, `-Werror=unused-result`, `-Werror=float-conversion`, `-Werror=instantiation-after-specialization`, `-Werror=unused-but-set-variable`, `-Werror=misleading-indentation`, `-Werror=mismatched-tags`, `-Werror=deprecated-declarations`, `-Werror=implicit-float-conversion` *(with `-Wno-error=implicit-int-float-conversion` until `int → float` conversions are cleaned up)*, `-Werror=unused-function`, `-Werror=unused-variable`, `-Werror=unused-local-typedef`, `-Werror=old-style-cast`, `-Werror=shadow`, `-Werror=unused-lambda-capture`, `-Werror=sign-compare`, `-Werror=implicit-int-conversion` *(with `-Wno-error=shorten-64-to-32` until `64 → 32` narrowing is cleaned up)*
-- **GCC (25 promoted `-Werror=<flag>` checks):**
-  `-Werror=return-type`, `-Werror=init-self`, `-Werror=return-local-addr`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=reorder`, `-Werror=dangling-else`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-move`, `-Werror=switch`, `-Werror=implicit-fallthrough`, `-Werror=unused-result`, `-Werror=unused-but-set-variable`, `-Werror=misleading-indentation`, `-Werror=mismatched-tags`, `-Werror=deprecated-declarations`, `-Werror=float-conversion`, `-Werror=unused-function`, `-Werror=unused-variable`, `-Werror=unused-local-typedefs`, `-Werror=old-style-cast`, `-Werror=sign-compare` *(GCC `-Werror=shadow` is intentionally held on Clang-only because GCC flags constructor member-initializers like `Foo(int dt) : dt(dt) {}`)*
+- **Clang (53 promoted `-Werror=<flag>` checks):**
+  `-Werror=return-type`, `-Werror=uninitialized`, `-Werror=sometimes-uninitialized`, `-Werror=init-self`, `-Werror=null-dereference`, `-Werror=return-stack-address`, `-Werror=dangling`, `-Werror=dangling-gsl`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=inconsistent-missing-override`, `-Werror=reorder-ctor`, `-Werror=dangling-else`, `-Werror=format`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-assign`, `-Werror=self-move`, `-Werror=switch`, `-Werror=implicit-fallthrough`, `-Werror=unused-result`, `-Werror=float-conversion`, `-Werror=instantiation-after-specialization`, `-Werror=unused-but-set-variable`, `-Werror=misleading-indentation`, `-Werror=mismatched-tags`, `-Werror=deprecated-declarations`, `-Werror=implicit-float-conversion` *(with `-Wno-error=implicit-int-float-conversion` until `int → float` conversions are cleaned up)*, `-Werror=unused-function`, `-Werror=unused-variable`, `-Werror=unused-local-typedef`, `-Werror=old-style-cast`, `-Werror=shadow`, `-Werror=unused-lambda-capture`, `-Werror=sign-compare`, `-Werror=implicit-int-conversion`, `-Werror=shorten-64-to-32`, `-Werror=unused-parameter`, `-Werror=cast-qual`, `-Werror=conditional-uninitialized`, `-Werror=for-loop-analysis`, `-Werror=range-loop-construct`, `-Werror=string-conversion`, `-Werror=unreachable-code-break`, `-Werror=undef`, `-Werror=deprecated-copy-with-user-provided-dtor`, `-Werror=unreachable-code-return`, `-Werror=comma`, `-Werror=zero-as-null-pointer-constant`, `-Werror=suggest-override`, `-Werror=extra-semi`
+- **GCC (31 promoted `-Werror=<flag>` checks):**
+  `-Werror=return-type`, `-Werror=init-self`, `-Werror=return-local-addr`, `-Werror=non-virtual-dtor`, `-Werror=delete-non-virtual-dtor`, `-Werror=overloaded-virtual`, `-Werror=reorder`, `-Werror=dangling-else`, `-Werror=format-security`, `-Werror=pessimizing-move`, `-Werror=redundant-move`, `-Werror=self-move`, `-Werror=switch`, `-Werror=implicit-fallthrough`, `-Werror=unused-result`, `-Werror=unused-but-set-variable`, `-Werror=misleading-indentation`, `-Werror=mismatched-tags`, `-Werror=deprecated-declarations`, `-Werror=float-conversion`, `-Werror=unused-function`, `-Werror=unused-variable`, `-Werror=unused-local-typedefs`, `-Werror=old-style-cast`, `-Werror=sign-compare`, `-Werror=unused-parameter`, `-Werror=cast-qual`, `-Werror=undef`, `-Werror=zero-as-null-pointer-constant`, `-Werror=suggest-override`, `-Werror=extra-semi` *(GCC `-Werror=shadow` is intentionally held on Clang-only because GCC flags constructor member-initializers like `Foo(int dt) : dt(dt) {}`)*
 - **MSVC (2 promoted `/we<num>` checks):**
   `/we4289` (nonstandard `for`-loop scope), `/we4715` (not all control paths return a value)
 
-Use `tools/static_analysis/warning_audit.py` (or `./tools/static_analysis/run_floor.sh warnings`) to inventory remaining advisory warnings via `-fsyntax-only` without invalidating the build cache, drill into a single flag with `--flag -W<name>`, drive it to 0, and promote `-Werror=<flag>` in `cmake/CompilerWarnings.cmake` in the same commit.
+Use `tools/static_analysis/warning_audit.py` (or `./tools/static_analysis/run_floor.sh warnings`) to inventory remaining advisory warnings via `-fsyntax-only` without invalidating the build cache, drill into a single flag with `--flag=-W<name>`, drive it to 0, and promote `-Werror=<flag>` in `cmake/CompilerWarnings.cmake` in the same commit. See [Compiler Warning Floor — Remaining Bulk Flags Breakdown](warning_floor_bulk_breakdown.qmd) for the folder-level work breakdown of the 4 remaining bulk flags.
 
 #### Running the floor
 
@@ -118,7 +118,7 @@ From the repository root (with `CodeChecker` on `PATH` or installed in a conda e
 ./tools/static_analysis/run_floor.sh all
 
 # Drill into a specific compiler warning flag to drive it to 0:
-python3 tools/static_analysis/warning_audit.py --flag -Wunused-parameter
+python3 tools/static_analysis/warning_audit.py --flag=-Wimplicit-int-float-conversion
 ```
 
 Override defaults with environment variables if needed (for example, `BUILD_DIR=out/build/Clang/Debug JOBS=6 ./tools/static_analysis/run_floor.sh tidy`).
@@ -128,6 +128,37 @@ Override defaults with environment variables if needed (for example, `BUILD_DIR=
 - **PCH compatibility:** When CodeChecker disables default compiler warnings (`-Wno-everything` / `-Wno-deprecated`), Clang toggles its predefined `__DEPRECATED` macro off and rejects `.pch` files built without `-Wno-deprecated`. `tidyargs.txt` (`--extra-arg=-Wdeprecated`) and `saargs.txt` (`-Wdeprecated`) restore `__DEPRECATED` cleanly and are harmless on non-PCH builds.
 - **Test files and `bugprone-unchecked-optional-access`:** Catch2's `REQUIRE(opt.has_value())` does not expand to a `[[noreturn]]` path, so Clang's dataflow engine treats subsequent `*opt` / `opt->` accesses in tests as unchecked. Production code is checked strictly via `skipfile_prod.txt`.
 - **Memory usage on 16 GiB hosts:** `JOBS=4` is the default to avoid excessive RAM usage on heavy Qt/libtorch/mlpack translation units.
+
+### MSVC Static Code Analysis (`/analyze` + C++ Core Check)
+
+On Windows, deep static analysis is configured via the dedicated `windows-msvc-analyze` CMake preset (or your local `my-msvc-analyze` user preset), building into `out/build/MSVC/Analyze` so the primary Qt Creator build directory (`out/build/MSVC/Release`) stays untouched.
+
+#### What it runs
+
+When `ENABLE_MSVC_ANALYZE=ON`, [CompilerWarnings.cmake](../../../cmake/CompilerWarnings.cmake) applies the following flags `PRIVATE` to all project targets (and matching shared PCH host targets in [EnablePCH.cmake](../../../cmake/EnablePCH.cmake)), while skipping third-party FetchContent builds under `external/`:
+
+- `/analyze` with `/analyze:plugin EspXEngine.dll` (PREfast dataflow engine + C++ Core Check Lifetime, Smart Pointer, STL, Arithmetic, Bounds, and Concurrency checkers).
+- `/analyze:ruleset tools/static_analysis/msvc/deep.ruleset` — portable, repo-owned ruleset enabling high-signal bug checks (`C6xxx`, `C261xx`, `C268xx`, `C264xx` bug rules, `C28xxx`, `C33xxx`) while omitting noisy GSL style rules.
+- `/analyze:max_paths1024` (configurable via `-DMSVC_ANALYZE_MAX_PATHS=<N>`, default 4× MSVC's `256` path budget).
+- `/analyze:external-` paired with `/external:I <build>/_deps` and `/external:W0` to suppress warnings from Qt, vcpkg, and FetchContent headers.
+- `/analyze:log:format:sarif` and `/analyze:autolog:ext.sarif` to emit per-TU SARIF 2.1.0 logs alongside `.obj` files (safe for parallel Ninja builds).
+
+The `windows-msvc-analyze` preset compiles in **Release (`/O2 /Ob2`) with `assert()` enabled** (omitting `/DNDEBUG` so MSVC's analyzer honors runtime precondition assertions while linking against Release `/MD` libraries), with `ENABLE_NEURALYZER_CUDA=OFF` and `BUILD_TESTING=OFF`.
+
+#### Running locally
+
+In Antigravity / VS Code with the CMake Tools extension, select the **`my-msvc-analyze`** configure and build preset (or **`windows-msvc-analyze`** in CI / Developer PowerShell):
+
+```powershell
+# Configure and build a single target or the whole project:
+cmake --preset my-msvc-analyze
+cmake --build --preset my-msvc-analyze --target DataManager
+
+# Summarize and deduplicate SARIF findings across src/:
+python tools/static_analysis/msvc/summarize_sarif.py
+python tools/static_analysis/msvc/summarize_sarif.py --module DataManager --list
+python tools/static_analysis/msvc/summarize_sarif.py --merge-out out/build/MSVC/Analyze/merged.sarif
+```
 
 ### Include What you Use (IWYU)
 

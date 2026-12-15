@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "step_id": "step_1",
+      "transform_name": "CalculateLineCurvature",
+      "parameters": {
+        "position": 0.5,
+        "method": "PolynomialFit",
+        "polynomial_order": 3,
+        "fitting_window_percentage": 0.9
+      }
+    },
+    {
+      "step_id": "step_2",
+      "transform_name": "SumReduction"
+    }
+  ]
+}

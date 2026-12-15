@@ -289,3 +289,116 @@ TEST_CASE("executeSequence JSON round-trip with variables",
     REQUIRE_FALSE(result.result.success);
     REQUIRE(result.result.error_message.find("Key not found") != std::string::npos);
 }
+
+TEST_CASE("substituteVariables preserves quotes on leading-zero digit strings while unquoting RFC 8259 numbers",
+          "[commands][variable-substitution]") {
+    std::map<std::string, std::string> const vars = {
+            {"session", "0424"},
+            {"padded", "007"},
+            {"neg_padded", "-01"},
+            {"zero", "0"},
+            {"int_val", "42"},
+            {"neg_float", "-1.5"},
+            {"sci", "1e-3"},
+            {"flag", "true"}};
+
+    auto const input =
+            R"({"session": "${session}", "padded": "${padded}", "neg_padded": "${neg_padded}", "zero": "${zero}", "int_val": "${int_val}", "neg_float": "${neg_float}", "sci": "${sci}", "flag": "${flag}"})";
+
+    auto const result = substituteVariables(input, vars);
+    auto const parsed = rfl::json::read<rfl::Generic>(result);
+    REQUIRE(parsed);
+
+    CHECK(result.find(R"("session": "0424")") != std::string::npos);
+    CHECK(result.find(R"("padded": "007")") != std::string::npos);
+    CHECK(result.find(R"("neg_padded": "-01")") != std::string::npos);
+    CHECK(result.find(R"("zero": 0)") != std::string::npos);
+    CHECK(result.find(R"("int_val": 42)") != std::string::npos);
+    CHECK(result.find(R"("neg_float": -1.5)") != std::string::npos);
+    CHECK(result.find(R"("sci": 1e-3)") != std::string::npos);
+    CHECK(result.find(R"("flag": true)") != std::string::npos);
+}
+
+TEST_CASE("resolveSequenceRelativePaths and relativizeSequencePaths handle RunTransformsV2Pipeline and RunTransformsV2PipelineAtTime",
+          "[commands][sequence]") {
+    auto const json_str = R"({
+        "commands": [
+            {
+                "command_name": "RunTransformsV2Pipeline",
+                "parameters": {
+                    "input_key": "w0",
+                    "output_key": "w0_curv",
+                    "pipeline_path": "pipelines/curvature.json"
+                }
+            },
+            {
+                "command_name": "RunTransformsV2PipelineAtTime",
+                "parameters": {
+                    "input_key": "w0",
+                    "output_key": "w0_curv_t",
+                    "time": 10,
+                    "pipeline_path": "pipelines/at_time.json"
+                }
+            },
+            {
+                "command_name": "ForEachKey",
+                "parameters": {
+                    "items": ["w0", "w1"],
+                    "variable": "item",
+                    "commands": [
+                        {
+                            "command_name": "RunTransformsV2Pipeline",
+                            "parameters": {
+                                "input_key": "${item}",
+                                "output_key": "${item}_out",
+                                "pipeline_path": "pipelines/nested.json"
+                            }
+                        },
+                        {
+                            "command_name": "RunTransformsV2Pipeline",
+                            "parameters": {
+                                "input_key": "${item}",
+                                "output_key": "${item}_tpl",
+                                "pipeline_path": "${item}/tpl.json"
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    })";
+
+    auto const parsed = rfl::json::read<CommandSequenceDescriptor>(json_str);
+    REQUIRE(parsed);
+
+    std::filesystem::path const base_dir = "/tmp/wt_seq_base";
+    auto const resolved = resolveSequenceRelativePaths(parsed.value(), base_dir);
+
+    auto const extract_path = [](CommandDescriptor const & d) -> std::string {
+        REQUIRE(d.parameters.has_value());
+        auto const s = rfl::json::write(d.parameters.value());
+        auto const pos = s.find(R"("pipeline_path":")");
+        REQUIRE(pos != std::string::npos);
+        auto const start = pos + std::string(R"("pipeline_path":")").size();
+        auto const end = s.find('"', start);
+        REQUIRE(end != std::string::npos);
+        return s.substr(start, end - start);
+    };
+
+    CHECK(extract_path(resolved.commands[0]) == "/tmp/wt_seq_base/pipelines/curvature.json");
+    CHECK(extract_path(resolved.commands[1]) == "/tmp/wt_seq_base/pipelines/at_time.json");
+
+    REQUIRE(resolved.commands[2].parameters.has_value());
+    auto const nested_str = rfl::json::write(resolved.commands[2].parameters.value());
+    CHECK(nested_str.find("/tmp/wt_seq_base/pipelines/nested.json") != std::string::npos);
+    CHECK(nested_str.find("${item}/tpl.json") != std::string::npos);
+
+    // Round-trip back via relativizeSequencePaths
+    auto const relativized = relativizeSequencePaths(resolved, base_dir);
+    CHECK(extract_path(relativized.commands[0]) == "pipelines/curvature.json");
+    CHECK(extract_path(relativized.commands[1]) == "pipelines/at_time.json");
+    REQUIRE(relativized.commands[2].parameters.has_value());
+    auto const rel_nested_str = rfl::json::write(relativized.commands[2].parameters.value());
+    CHECK(rel_nested_str.find("\"pipeline_path\":\"pipelines/nested.json\"") != std::string::npos);
+    CHECK(rel_nested_str.find("\"pipeline_path\":\"${item}/tpl.json\"") != std::string::npos);
+}

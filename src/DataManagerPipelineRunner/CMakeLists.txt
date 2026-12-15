@@ -2,6 +2,7 @@ add_executable(DataManagerPipelineRunner
         main.cpp
 )
 
+target_link_libraries(DataManagerPipelineRunner PRIVATE CoreUtilities)
 target_link_libraries(DataManagerPipelineRunner PRIVATE DataManager)
 target_link_libraries(DataManagerPipelineRunner PRIVATE Commands)
 target_link_libraries(DataManagerPipelineRunner PRIVATE DeepLearning)
