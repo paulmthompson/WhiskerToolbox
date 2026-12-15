@@ -10,6 +10,7 @@
 #ifndef NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP
 #define NEURALYZER_V2_RANGE_REDUCTION_REGISTRY_REGISTRATION_HPP
 
+#include "ParameterSchema/ExtractParameterSchema.hpp"
 #include "RangeReductionRegistry.hpp"
 
 #include <rfl/DefaultIfMissing.hpp>
@@ -87,20 +88,40 @@ void RangeReductionRegistry::registerParamHandling(std::string const & name) {
             throw std::runtime_error("Failed to parse reduction parameters: " +
                                      std::string(params.error().what()));
         }
+        if (auto err = parameter_schema::detail::validateFields(*params)) {
+            throw std::runtime_error("Invalid reduction parameters: " + *err);
+        }
         return std::make_unique<TypedRangeReductionParamExecutor<Element, Scalar, Params>>(
                 reduction, std::move(*params));
     };
 
     // Register parameter deserializer (by params_type for lookup via metadata)
     auto params_type_index = std::type_index(typeid(Params));
-    if (param_deserializers_.find(params_type_index) == param_deserializers_.end()) {
-        param_deserializers_[params_type_index] = [](std::string const & json) -> std::any {
+    if (param_deserializers_with_error_.find(params_type_index) == param_deserializers_with_error_.end()) {
+        auto diag_deserializer = [](std::string const & json) -> ParamDeserializationResult {
             auto result = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
             if (!result) {
-                throw std::runtime_error("Failed to parse parameters: " +
-                                         std::string(result.error().what()));
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::string(result.error().what())};
             }
-            return std::any{std::move(*result)};
+            if (auto err = parameter_schema::detail::validateFields(*result)) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = std::move(*err)};
+            }
+            return ParamDeserializationResult{
+                    .value = std::any{std::move(*result)},
+                    .error = {}};
+        };
+
+        param_deserializers_with_error_[params_type_index] = diag_deserializer;
+        param_deserializers_[params_type_index] = [diag_deserializer](std::string const & json) -> std::any {
+            auto res = diag_deserializer(json);
+            if (!res.has_value()) {
+                throw std::runtime_error("Failed to parse parameters: " + res.error);
+            }
+            return std::move(res.value);
         };
     }
 

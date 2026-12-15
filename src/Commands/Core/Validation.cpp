@@ -108,7 +108,6 @@ ValidationResult validateSequence(
         }
 
         // Apply variable substitution to parameters
-        rfl::Generic resolved_params;
         std::string resolved_json;
         bool has_unresolved = false;
 
@@ -157,20 +156,17 @@ ValidationResult validateSequence(
                 result.valid = false;
                 continue;
             }
-            resolved_params = std::move(*parsed);
         }
 
-        // Check 2: Deserialization — skip if unresolved variables would cause
-        //           false negatives (the ${...} string won't match expected types)
+        // Check 2: Deserialization & field constraint validation — skip if unresolved
+        //          variables would cause false negatives (the ${...} string won't match expected types)
         if (has_unresolved) {
             continue;
         }
 
-        auto cmd = createCommand(resolved_name, resolved_params);
-        if (!cmd) {
-            result.errors.push_back(
-                    prefix +
-                    ": parameters failed to deserialize into expected struct");
+        std::string const params_to_validate = resolved_json.empty() ? "{}" : resolved_json;
+        if (auto param_error = validateCommandParameters(resolved_name, params_to_validate)) {
+            result.errors.push_back(prefix + ": " + *param_error);
             result.valid = false;
             continue;
         }

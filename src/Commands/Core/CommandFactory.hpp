@@ -62,6 +62,20 @@ std::unique_ptr<ICommand> createCommandFromJson(
         std::string const & params_json);
 
 /**
+ * @brief Validate JSON parameters for a command without executing it.
+ *
+ * Delegates to CommandRegistry::validateParameters(), preserving rfl::Error
+ * diagnostics and running parameter_schema::detail::validateFields().
+ *
+ * @param name Registered command name.
+ * @param params_json JSON parameter string for the command.
+ * @return std::nullopt if valid, or a descriptive error message on failure.
+ */
+[[nodiscard]] std::optional<std::string> validateCommandParameters(
+        std::string const & name,
+        std::string const & params_json);
+
+/**
  * @brief Return metadata for all registered commands.
  *
  * Each entry includes the command's name, description, category,

@@ -38,6 +38,15 @@ namespace commands {
 using CommandCreator = std::function<std::unique_ptr<ICommand>(std::string const &)>;
 
 /**
+ * @brief Type-erased command parameter validator.
+ *
+ * Takes a JSON parameter string and returns std::nullopt on success, or a
+ * human-readable diagnostic message describing the first deserialization or
+ * field-constraint failure.
+ */
+using CommandParamValidator = std::function<std::optional<std::string>(std::string const &)>;
+
+/**
  * @brief Singleton registry mapping command name strings to creator functions and metadata.
  *
  * Replaces the hardcoded if-else chain in CommandFactory. Libraries register their
@@ -58,15 +67,20 @@ public:
     static CommandRegistry & instance();
 
     /**
-     * @brief Register a command with its creator function and metadata.
+     * @brief Register a command with its creator function, metadata, and optional parameter validator.
      *
      * @param name Unique command name string (must not be empty).
      * @param creator Callable that deserializes JSON and constructs the command.
      * @param info Static metadata for the command.
+     * @param validator Optional callable that validates JSON parameters and returns an error string on failure.
      * @pre name must not already be registered (asserts in debug builds).
      * @pre name must not be empty (asserts in debug builds).
      */
-    void registerCommand(std::string name, CommandCreator creator, CommandInfo info);
+    void registerCommand(
+            std::string name,
+            CommandCreator creator,
+            CommandInfo info,
+            CommandParamValidator validator = {});
 
     /**
      * @brief Check if a command name has been registered.
@@ -82,9 +96,35 @@ public:
      * @param name Registered command name.
      * @param params_json Normalized JSON parameter string for the command.
      * @return The constructed command, or nullptr if @p name is unknown or @p params_json
-     *         fails to parse.
+     *         fails to parse or validate.
      */
     [[nodiscard]] std::unique_ptr<ICommand> create(
+            std::string const & name,
+            std::string const & params_json) const;
+
+    /**
+     * @brief Create a command instance, preserving detailed deserialization and validation errors.
+     *
+     * @param name Registered command name.
+     * @param params_json JSON parameter string for the command.
+     * @return rfl::Result containing the constructed command, or an rfl::Error with field-level diagnostics.
+     */
+    [[nodiscard]] rfl::Result<std::unique_ptr<ICommand>> createWithResult(
+            std::string const & name,
+            std::string const & params_json) const;
+
+    /**
+     * @brief Validate JSON parameters for a command without executing or constructing it.
+     *
+     * Runs JSON number normalization, reflect-cpp deserialization (preserving rfl::Error
+     * messages including field names, type errors, and rfl::Validator failures), and
+     * parameter_schema::detail::validateFields() for FieldTypes constraints.
+     *
+     * @param name Registered command name.
+     * @param params_json JSON parameter string for the command.
+     * @return std::nullopt if valid, or a descriptive error message on failure.
+     */
+    [[nodiscard]] std::optional<std::string> validateParameters(
             std::string const & name,
             std::string const & params_json) const;
 
@@ -111,6 +151,15 @@ public:
     [[nodiscard]] std::size_t size() const;
 
     /**
+     * @brief Remove a single registered command by name.
+     *
+     * Intended for RAII test isolation only — not for production use.
+     *
+     * @param name Command name to remove (no-op if not registered).
+     */
+    void unregisterCommand(std::string const & name);
+
+    /**
      * @brief Remove all registered commands.
      *
      * Intended for test isolation only — not for production use.
@@ -129,6 +178,7 @@ private:
     struct Entry {
         CommandCreator creator;
         CommandInfo info;
+        CommandParamValidator validator;
     };
 
     std::unordered_map<std::string, Entry> _commands;
@@ -173,9 +223,23 @@ void registerTypedCommand(
                 if (!p) {
                     return nullptr;
                 }
+                if (parameter_schema::detail::validateFields(*p).has_value()) {
+                    return nullptr;
+                }
                 return std::make_unique<CommandT>(std::move(*p));
             },
-            std::move(info));
+            std::move(info),
+            [](std::string const & params_json) -> std::optional<std::string> {
+                auto const json = normalizeJsonNumbers(params_json);
+                auto p = rfl::json::read<Params, rfl::DefaultIfMissing>(json);
+                if (!p) {
+                    return std::string(p.error().what());
+                }
+                if (auto err = parameter_schema::detail::validateFields(*p)) {
+                    return err;
+                }
+                return std::nullopt;
+            });
 }
 
 }// namespace commands

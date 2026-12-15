@@ -1,11 +1,16 @@
 // Unit tests for V2 Pipeline Loader
 // Tests JSON loading, validation, and error handling
 
+#include "ParameterSchema/FieldTypes.hpp"
 #include "TransformsV2/algorithms/MaskArea/MaskArea.hpp"
+#include "TransformsV2/core/ElementRegistryRegistration.hpp"
+#include "TransformsV2/core/RangeReductionRegistryRegistration.hpp"
+#include "TransformsV2/io/ParameterIO.hpp"
 #include "TransformsV2/io/PipelineLoader.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <rfl/Validator.hpp>
 #include <rfl/json.hpp>
 
 using namespace Neuralyzer::Transforms::V2;
@@ -536,4 +541,166 @@ TEST_CASE("Pipeline with no steps and no range reduction is rejected", "[pipelin
     auto result = loadPipelineFromJson(json);
     REQUIRE_FALSE(result);
     REQUIRE(std::string(result.error().what()).find("at least one step or a range reduction") != std::string::npos);
+}
+
+// ============================================================================
+// Detailed Parameter Validation Diagnostics (Step 2.1)
+// ============================================================================
+
+namespace {
+
+struct ConstrainedV2TestParams {
+    rfl::Validator<int, rfl::Minimum<1>> window = 1;
+    parameter_schema::NonNegativeInt offset{0};
+    parameter_schema::PositiveInt stride{1};
+};
+
+}// namespace
+
+TEST_CASE("ElementRegistry and PipelineLoader preserve rfl::Error and FieldTypes diagnostics",
+          "[pipeline][json][validation]") {
+    SECTION("Out-of-range rfl::Validator on CalculateMaskArea names scale_factor") {
+        auto & reg = ElementRegistry::instance();
+        auto const res = reg.deserializeParametersWithError(
+                "CalculateMaskArea", R"({"scale_factor": -1.0})");
+        REQUIRE_FALSE(res.has_value());
+        INFO(res.error);
+        CHECK(res.error.find("scale_factor") != std::string::npos);
+
+        auto const val_err = reg.validateParametersJson(
+                "CalculateMaskArea", R"({"scale_factor": -1.0})");
+        REQUIRE(val_err.has_value());
+        CHECK(val_err->find("scale_factor") != std::string::npos);
+
+        auto const io_res = loadParametersForTransformWithResult(
+                "CalculateMaskArea", R"({"scale_factor": -1.0})");
+        REQUIRE_FALSE(io_res);
+        CHECK(std::string(io_res.error().what()).find("scale_factor") != std::string::npos);
+
+        std::string const pipeline_json = R"({
+            "steps": [
+                {
+                    "step_id": "area_step",
+                    "transform_name": "CalculateMaskArea",
+                    "parameters": {"scale_factor": -1.0}
+                }
+            ]
+        })";
+        auto const loaded = loadPipelineFromJson(pipeline_json);
+        REQUIRE_FALSE(loaded);
+        INFO(loaded.error().what());
+        CHECK(std::string(loaded.error().what()).find("scale_factor") != std::string::npos);
+    }
+
+    SECTION("Invalid parameter type on CalculateMaskArea names scale_factor") {
+        std::string const pipeline_json = R"({
+            "steps": [
+                {
+                    "step_id": "area_step",
+                    "transform_name": "CalculateMaskArea",
+                    "parameters": {"scale_factor": "not_a_float"}
+                }
+            ]
+        })";
+        auto const loaded = loadPipelineFromJson(pipeline_json);
+        REQUIRE_FALSE(loaded);
+        INFO(loaded.error().what());
+        CHECK(std::string(loaded.error().what()).find("scale_factor") != std::string::npos);
+    }
+
+    SECTION("Isolated ElementRegistry validates rfl::Validator and ParameterSchema FieldTypes") {
+        ElementRegistry local_reg;
+        local_reg.registerTransform<float, float, ConstrainedV2TestParams>(
+                "ConstrainedScalar",
+                [](float const & x, ConstrainedV2TestParams const & p) -> float {
+                    return x * static_cast<float>(p.stride.value);
+                });
+
+        CHECK_FALSE(local_reg.validateParametersJson(
+                                     "ConstrainedScalar",
+                                     R"({"window": 3, "offset": 0, "stride": 2})")
+                            .has_value());
+
+        auto const bad_window = local_reg.validateParametersJson(
+                "ConstrainedScalar", R"({"window": 0, "offset": 0, "stride": 2})");
+        REQUIRE(bad_window.has_value());
+        INFO(*bad_window);
+        CHECK(bad_window->find("window") != std::string::npos);
+
+        auto const bad_offset = local_reg.validateParametersJson(
+                "ConstrainedScalar", R"({"window": 1, "offset": -3, "stride": 2})");
+        REQUIRE(bad_offset.has_value());
+        INFO(*bad_offset);
+        CHECK(bad_offset->find("offset") != std::string::npos);
+
+        auto const bad_stride = local_reg.validateParametersJson(
+                "ConstrainedScalar", R"({"window": 1, "offset": 0, "stride": 0})");
+        REQUIRE(bad_stride.has_value());
+        INFO(*bad_stride);
+        CHECK(bad_stride->find("stride") != std::string::npos);
+
+        auto const bad_type = local_reg.validateParametersJson(
+                "ConstrainedScalar", R"({"window": "wrong", "offset": 0, "stride": 1})");
+        REQUIRE(bad_type.has_value());
+        INFO(*bad_type);
+        CHECK(bad_type->find("window") != std::string::npos);
+    }
+}
+
+TEST_CASE("RangeReductionRegistry and PipelineLoader preserve rfl::Error and FieldTypes diagnostics",
+          "[pipeline][json][range_reduction][validation]") {
+    SECTION("Invalid parameter type on EventCountInWindow surfaces field name through PipelineLoader") {
+        std::string const pipeline_json = R"({
+            "steps": [],
+            "range_reduction": {
+                "reduction_name": "EventCountInWindow",
+                "parameters": {
+                    "window_start": "not_a_number",
+                    "window_end": 100.0
+                }
+            }
+        })";
+        auto const loaded = loadPipelineFromJson(pipeline_json);
+        REQUIRE_FALSE(loaded);
+        INFO(loaded.error().what());
+        CHECK(std::string(loaded.error().what()).find("window_start") != std::string::npos);
+    }
+
+    SECTION("Isolated RangeReductionRegistry validates rfl::Validator, FieldTypes, and types") {
+        RangeReductionRegistry local_reg;
+        local_reg.registerReduction<float, float, ConstrainedV2TestParams>(
+                "ConstrainedReduce",
+                [](std::span<float const> vals, ConstrainedV2TestParams const & p) -> float {
+                    return vals.empty() ? 0.0f : vals.front() * static_cast<float>(p.stride.value);
+                });
+
+        CHECK_FALSE(local_reg.validateParametersJson(
+                                     "ConstrainedReduce",
+                                     R"({"window": 2, "offset": 1, "stride": 3})")
+                            .has_value());
+
+        auto const bad_window = local_reg.validateParametersJson(
+                "ConstrainedReduce", R"({"window": 0, "offset": 0, "stride": 1})");
+        REQUIRE(bad_window.has_value());
+        INFO(*bad_window);
+        CHECK(bad_window->find("window") != std::string::npos);
+
+        auto const bad_offset = local_reg.validateParametersJson(
+                "ConstrainedReduce", R"({"window": 1, "offset": -1, "stride": 1})");
+        REQUIRE(bad_offset.has_value());
+        INFO(*bad_offset);
+        CHECK(bad_offset->find("offset") != std::string::npos);
+
+        auto const bad_stride = local_reg.validateParametersJson(
+                "ConstrainedReduce", R"({"window": 1, "offset": 0, "stride": 0})");
+        REQUIRE(bad_stride.has_value());
+        INFO(*bad_stride);
+        CHECK(bad_stride->find("stride") != std::string::npos);
+
+        auto const bad_type = local_reg.validateParametersJson(
+                "ConstrainedReduce", R"({"window": "bad_type", "offset": 0, "stride": 1})");
+        REQUIRE(bad_type.has_value());
+        INFO(*bad_type);
+        CHECK(bad_type->find("window") != std::string::npos);
+    }
 }

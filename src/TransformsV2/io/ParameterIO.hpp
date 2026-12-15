@@ -31,7 +31,7 @@ namespace Neuralyzer::Transforms::V2::Examples {
  * ```
  */
 template<typename ParamsT>
-rfl::Result<ParamsT> loadParametersFromJson(std::string const& json_str) {
+rfl::Result<ParamsT> loadParametersFromJson(std::string const & json_str) {
     return rfl::json::read<ParamsT, rfl::DefaultIfMissing>(json_str);
 }
 
@@ -43,15 +43,15 @@ rfl::Result<ParamsT> loadParametersFromJson(std::string const& json_str) {
  * @return Result containing parameters or error
  */
 template<typename ParamsT>
-rfl::Result<ParamsT> loadParametersFromFile(std::string const& file_path) {
+rfl::Result<ParamsT> loadParametersFromFile(std::string const & file_path) {
     std::ifstream file(file_path);
     if (!file.is_open()) {
         return rfl::error("Cannot open file: " + file_path);
     }
-    
+
     std::string json_str((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
-    
+
     return loadParametersFromJson<ParamsT>(json_str);
 }
 
@@ -63,7 +63,7 @@ rfl::Result<ParamsT> loadParametersFromFile(std::string const& file_path) {
  * @return JSON string representation
  */
 template<typename ParamsT>
-std::string saveParametersToJson(ParamsT const& params) {
+std::string saveParametersToJson(ParamsT const & params) {
     return rfl::json::write(params);
 }
 
@@ -77,22 +77,22 @@ std::string saveParametersToJson(ParamsT const& params) {
  * @return true if saved successfully
  */
 template<typename ParamsT>
-bool saveParametersToFile(ParamsT const& params, 
-                          std::string const& file_path,
+bool saveParametersToFile(ParamsT const & params,
+                          std::string const & file_path,
                           bool pretty_print = true) {
     try {
         std::ofstream file(file_path);
         if (!file.is_open()) {
             return false;
         }
-        
+
         std::string json_str;
         if (pretty_print) {
-            json_str = rfl::json::write(params);  // rfl uses indentation by default
+            json_str = rfl::json::write(params);// rfl uses indentation by default
         } else {
             json_str = rfl::json::write(params);
         }
-        
+
         file << json_str;
         return true;
     } catch (...) {
@@ -119,9 +119,20 @@ bool saveParametersToFile(ParamsT const& params,
  *     // use params...\n * }\n * ```
  */
 std::any loadParametersForTransform(
-    std::string const& transform_name,
-    std::string const& json_str);
+        std::string const & transform_name,
+        std::string const & json_str);
 
-} // namespace Neuralyzer::Transforms::V2::Examples
+/**
+ * @brief Load and validate parameters for a transform, preserving field-level error diagnostics.
+ *
+ * @param transform_name Name of the transform (must be registered)
+ * @param json_str JSON string containing parameters
+ * @return rfl::Result containing typed std::any parameters or a detailed rfl::Error message
+ */
+[[nodiscard]] rfl::Result<std::any> loadParametersForTransformWithResult(
+        std::string const & transform_name,
+        std::string const & json_str);
 
-#endif // NEURALYZER_V2_PARAMETER_IO_HPP
+}// namespace Neuralyzer::Transforms::V2::Examples
+
+#endif// NEURALYZER_V2_PARAMETER_IO_HPP

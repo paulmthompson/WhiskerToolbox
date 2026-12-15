@@ -43,11 +43,13 @@
  * @see ElementRegistry.hpp for parallel element transform registry
  */
 
+#include "ParamDeserializationResult.hpp"
 #include "extension/RangeReductionTypes.hpp"
 
 #include <any>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -458,6 +460,82 @@ public:
     }
 
     /**
+     * @brief Deserialize and validate reduction parameters from JSON, preserving error diagnostics.
+     *
+     * Preserves field-level rfl::Error messages (type mismatches, rfl::Validator failures) and
+     * parameter_schema::detail::validateFields() diagnostics.
+     *
+     * @param reduction_name Name of the reduction
+     * @param json_str JSON string containing parameters
+     * @return ParamDeserializationResult containing typed parameters or a descriptive error string
+     */
+    [[nodiscard]] ParamDeserializationResult deserializeParametersWithError(
+            std::string const & reduction_name,
+            std::string const & json_str) const {
+        auto const * meta = getMetadata(reduction_name);
+        if (!meta) {
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "Range reduction '" + reduction_name + "' not found in registry"};
+        }
+
+        if (auto diag_it = param_deserializers_with_error_.find(meta->params_type);
+            diag_it != param_deserializers_with_error_.end()) {
+            try {
+                return diag_it->second(json_str);
+            } catch (std::exception const & e) {
+                return ParamDeserializationResult{.value = {}, .error = e.what()};
+            } catch (...) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = "Unknown exception while deserializing parameters for reduction '" +
+                                 reduction_name + "'"};
+            }
+        }
+
+        auto it = param_deserializers_.find(meta->params_type);
+        if (it == param_deserializers_.end()) {
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "No parameter deserializer registered for reduction '" + reduction_name + "'"};
+        }
+
+        try {
+            auto value = it->second(json_str);
+            if (!value.has_value()) {
+                return ParamDeserializationResult{
+                        .value = {},
+                        .error = "Failed to deserialize parameters for reduction '" + reduction_name + "'"};
+            }
+            return ParamDeserializationResult{.value = std::move(value), .error = {}};
+        } catch (std::exception const & e) {
+            return ParamDeserializationResult{.value = {}, .error = e.what()};
+        } catch (...) {
+            return ParamDeserializationResult{
+                    .value = {},
+                    .error = "Unknown exception while deserializing parameters for reduction '" +
+                             reduction_name + "'"};
+        }
+    }
+
+    /**
+     * @brief Validate JSON parameters for a range reduction without creating an executor.
+     *
+     * @param reduction_name Name of the reduction
+     * @param json_str JSON string containing parameters
+     * @return std::nullopt if valid, or a descriptive error string on failure
+     */
+    [[nodiscard]] std::optional<std::string> validateParametersJson(
+            std::string const & reduction_name,
+            std::string const & json_str) const {
+        auto res = deserializeParametersWithError(reduction_name, json_str);
+        if (res.has_value()) {
+            return std::nullopt;
+        }
+        return res.error;
+    }
+
+    /**
      * @brief Deserialize parameters from JSON string
      *
      * Looks up the reduction's parameter type and uses the registered deserializer.
@@ -469,24 +547,8 @@ public:
     std::any deserializeParameters(
             std::string const & reduction_name,
             std::string const & json_str) const {
-        // Get metadata to find parameter type
-        auto const * meta = getMetadata(reduction_name);
-        if (!meta) {
-            return std::any{};// Reduction not found
-        }
-
-        // Look up deserializer for this parameter type
-        auto it = param_deserializers_.find(meta->params_type);
-        if (it == param_deserializers_.end()) {
-            return std::any{};// No deserializer registered
-        }
-
-        // Deserialize
-        try {
-            return it->second(json_str);
-        } catch (...) {
-            return std::any{};// Deserialization failed
-        }
+        auto res = deserializeParametersWithError(reduction_name, json_str);
+        return res.has_value() ? std::move(res.value) : std::any{};
     }
 
     // ========================================================================
@@ -544,6 +606,10 @@ private:
     // Parameter deserializers (params_type -> deserializer function)
     std::unordered_map<std::type_index, std::function<std::any(std::string const &)>>
             param_deserializers_;
+
+    // Diagnostic parameter deserializers preserving rfl::Error / validateFields() messages
+    std::unordered_map<std::type_index, std::function<ParamDeserializationResult(std::string const &)>>
+            param_deserializers_with_error_;
 
     // Type triple to name mapping
     std::unordered_map<ReductionTypeTriple, std::string, ReductionTypeTripleHash> type_to_name_;
