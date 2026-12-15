@@ -109,9 +109,9 @@ public:
 
 // Convenience macros for registration
 #define REGISTER_MEDIA_TYPE(type, creator_func) \
-    static MediaTypeRegistrar<MediaData::MediaType::type> type##_registrar(creator_func);
+    static MediaTypeRegistrar<MediaData::MediaType::type> type##_registrar(creator_func)
 
 #define REGISTER_MEDIA_LOADER(dm_type, loader_func) \
-    static MediaLoaderRegistrar<DM_DataType::dm_type> dm_type##_loader_registrar(loader_func);
+    static MediaLoaderRegistrar<DM_DataType::dm_type> dm_type##_loader_registrar(loader_func)
 
 #endif// NEURALYZER_MEDIA_DATA_FACTORY_HPP

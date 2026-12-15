@@ -553,14 +553,14 @@ bool DataManager::setTime(TimeKey const & key, std::shared_ptr<TimeFrame> timefr
 
 std::shared_ptr<TimeFrame> DataManager::getTime() {
     return _times[TimeKey("time")];
-};
+}
 
 std::shared_ptr<TimeFrame> DataManager::getTime(TimeKey const & key) {
     if (_times.find(key) != _times.end()) {
         return _times[key];
     }
     return nullptr;
-};
+}
 
 bool DataManager::removeTime(TimeKey const & key) {
     if (_times.find(key) == _times.end()) {

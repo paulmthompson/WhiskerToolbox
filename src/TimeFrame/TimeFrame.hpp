@@ -13,7 +13,7 @@ public:
     TimeFrame() = default;
     explicit TimeFrame(std::vector<int> const & times);
 
-    [[nodiscard]] int getTotalFrameCount() const { return _total_frame_count; };
+    [[nodiscard]] int getTotalFrameCount() const { return _total_frame_count; }
 
     [[nodiscard]] ClockTicks getTimeAtIndex(TimeFrameIndex index) const;
 

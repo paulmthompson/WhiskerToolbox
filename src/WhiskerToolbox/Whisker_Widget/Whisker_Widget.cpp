@@ -220,7 +220,7 @@ Whisker_Widget::Whisker_Widget(std::shared_ptr<DataManager> data_manager,
     dl_model = std::make_unique<dl::SCM>();
 
     _setupConnections();
-};
+}
 
 Whisker_Widget::~Whisker_Widget() {
     if (_data_manager && _data_manager_observer_id >= 0) {

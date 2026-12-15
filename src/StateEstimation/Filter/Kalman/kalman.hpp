@@ -86,8 +86,8 @@ public:
     /**
   * Return the current state and time.
   */
-    Eigen::VectorXd state() { return x_hat; };
-    double time() { return t; };
+    Eigen::VectorXd state() { return x_hat; }
+    double time() { return t; }
 
 private:
     // Matrices for computation

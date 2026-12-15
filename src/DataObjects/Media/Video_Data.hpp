@@ -39,7 +39,7 @@ public:
      */
     [[nodiscard]] int FindNearestSnapFrame(int frame_id) const;
 
-    int getFrameIndexFromNumber(int frame_id) override { return frame_id; };
+    int getFrameIndexFromNumber(int frame_id) override { return frame_id; }
 
 protected:
     void doLoadMedia(std::string const & name) override;

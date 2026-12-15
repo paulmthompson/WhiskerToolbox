@@ -13,7 +13,7 @@
 class DataManager;
 namespace Ui {
 class Grabcut_Widget;
-};
+}
 
 class Grabcut_Widget : public QMainWindow {
     Q_OBJECT

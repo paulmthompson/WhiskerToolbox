@@ -298,7 +298,7 @@ public:
 
     [[nodiscard]] DM_DataType getType(std::string const & key) const;
 
-    void setOutputPath(std::string const & output_path) { _output_path = output_path; };
+    void setOutputPath(std::string const & output_path) { _output_path = output_path; }
 
     [[nodiscard]] std::string const & getOutputPath() const {
         return _output_path;

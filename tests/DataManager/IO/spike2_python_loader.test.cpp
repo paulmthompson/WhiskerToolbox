@@ -30,7 +30,7 @@ std::string helperPath() {
     return (std::filesystem::current_path() / "resources" / "python").string();
 }
 
-};// namespace
+}// namespace
 
 TEST_CASE("Spike2PythonFormatLoader converts fake analog payload", "[io][spike2]") {
     Spike2PythonFormatLoader const loader(engine());

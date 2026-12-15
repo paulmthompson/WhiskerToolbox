@@ -15,11 +15,11 @@ MediaData::MediaData() {
         ImageProcessing::registerOpenCVProcessor();
         opencv_registered = true;
     }
-    
+
     // Default to OpenCV processor
     setImageProcessor("opencv");
 #endif
-};
+}
 
 MediaData::~MediaData() = default;
 
@@ -37,17 +37,17 @@ void MediaData::setFormat(DisplayFormat const format) {
             break;
     }
     _resizeDataStorage();
-};
+}
 
 void MediaData::updateHeight(int const height) {
     _height = height;
     _resizeDataStorage();
-};
+}
 
 void MediaData::updateWidth(int const width) {
     _width = width;
     _resizeDataStorage();
-};
+}
 
 void MediaData::LoadMedia(std::string const & name) {
     doLoadMedia(name);
@@ -68,7 +68,7 @@ std::vector<uint8_t> const & MediaData::getRawData8(int const frame_number) {
         return std::get<MediaStorage::ImageData8>(_rawData);
     } else {
         // Convert from 32-bit to 8-bit
-        auto const& float_data = std::get<MediaStorage::ImageData32>(_rawData);
+        auto const & float_data = std::get<MediaStorage::ImageData32>(_rawData);
         _convertTo8Bit(float_data, _temp_8bit_buffer);
         return _temp_8bit_buffer;
     }
@@ -83,13 +83,13 @@ std::vector<float> const & MediaData::getRawData32(int const frame_number) {
         return std::get<MediaStorage::ImageData32>(_rawData);
     } else {
         // Convert from 8-bit to 32-bit
-        auto const& uint8_data = std::get<MediaStorage::ImageData8>(_rawData);
+        auto const & uint8_data = std::get<MediaStorage::ImageData8>(_rawData);
         _convertTo32Bit(uint8_data, _temp_32bit_buffer);
         return _temp_32bit_buffer;
     }
 }
 
-MediaData::DataStorage const& MediaData::getRawDataVariant(int const frame_number) {
+MediaData::DataStorage const & MediaData::getRawDataVariant(int const frame_number) {
     if (frame_number != _last_loaded_frame) {
         LoadFrame(frame_number);
     }
@@ -109,7 +109,7 @@ std::vector<uint8_t> MediaData::getProcessedData8(int const frame_number) {
         return std::get<MediaStorage::ImageData8>(_processedData);
     } else {
         // Convert from 32-bit to 8-bit
-        auto const& float_data = std::get<MediaStorage::ImageData32>(_processedData);
+        auto const & float_data = std::get<MediaStorage::ImageData32>(_processedData);
         std::vector<uint8_t> result;
         _convertTo8Bit(float_data, result);
         return result;
@@ -129,7 +129,7 @@ std::vector<float> MediaData::getProcessedData32(int const frame_number) {
         return std::get<MediaStorage::ImageData32>(_processedData);
     } else {
         // Convert from 8-bit to 32-bit
-        auto const& uint8_data = std::get<MediaStorage::ImageData8>(_processedData);
+        auto const & uint8_data = std::get<MediaStorage::ImageData8>(_processedData);
         std::vector<float> result;
         _convertTo32Bit(uint8_data, result);
         return result;
@@ -174,7 +174,7 @@ void MediaData::setRawData(MediaStorage::ImageData32 data) {
 
 
 // ImageProcessor-based methods
-bool MediaData::setImageProcessor(std::string const& processor_name) {
+bool MediaData::setImageProcessor(std::string const & processor_name) {
     auto new_processor = ImageProcessing::ProcessorRegistry::createProcessor(processor_name);
     if (new_processor) {
         _image_processor = std::move(new_processor);
@@ -193,7 +193,7 @@ std::string MediaData::getImageProcessorName() const {
     return _processor_name;
 }
 
-void MediaData::addProcessingStep(std::string const& key, std::function<void(void*)> processor) {
+void MediaData::addProcessingStep(std::string const & key, std::function<void(void *)> processor) {
     if (_image_processor) {
         _image_processor->addProcessingStep(key, std::move(processor));
         _processData();
@@ -201,7 +201,7 @@ void MediaData::addProcessingStep(std::string const& key, std::function<void(voi
     }
 }
 
-void MediaData::removeProcessingStep(std::string const& key) {
+void MediaData::removeProcessingStep(std::string const & key) {
     if (_image_processor) {
         _image_processor->removeProcessingStep(key);
         _processData();
@@ -217,7 +217,7 @@ void MediaData::clearProcessingSteps() {
     }
 }
 
-bool MediaData::hasProcessingStep(std::string const& key) const {
+bool MediaData::hasProcessingStep(std::string const & key) const {
     return _image_processor ? _image_processor->hasProcessingStep(key) : false;
 }
 
@@ -235,7 +235,7 @@ void MediaData::setBitDepth(BitDepth depth) {
 }
 
 void MediaData::_processData() {
-    _processedData = _rawData;  // Copy raw data to processed data
+    _processedData = _rawData;// Copy raw data to processed data
 
     // Use ImageProcessor system if available
     if (_image_processor && _image_processor->getProcessingStepCount() > 0) {
@@ -246,7 +246,7 @@ void MediaData::_processData() {
     _last_processed_frame = _last_loaded_frame;
 }
 
-void MediaData::_convertTo8Bit(MediaStorage::ImageData32 const& source, MediaStorage::ImageData8& target) const {
+void MediaData::_convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) const {
     target.resize(source.size());
     for (size_t i = 0; i < source.size(); ++i) {
         // Clamp to [0, 255] range and convert to uint8_t
@@ -255,7 +255,7 @@ void MediaData::_convertTo8Bit(MediaStorage::ImageData32 const& source, MediaSto
     }
 }
 
-void MediaData::_convertTo32Bit(MediaStorage::ImageData8 const& source, MediaStorage::ImageData32& target) const {
+void MediaData::_convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) const {
     target.resize(source.size());
     for (size_t i = 0; i < source.size(); ++i) {
         target[i] = static_cast<float>(source[i]);
@@ -264,10 +264,10 @@ void MediaData::_convertTo32Bit(MediaStorage::ImageData8 const& source, MediaSto
 
 void MediaData::_resizeDataStorage() {
     int const new_size = _height * _width * _display_format_bytes;
-    
+
     // Only resize if size or bit depth has actually changed
     bool needs_resize = false;
-    
+
     if (_bit_depth == BitDepth::Bit8) {
         if (!MediaStorage::is8Bit(_rawData) || std::get<MediaStorage::ImageData8>(_rawData).size() != static_cast<size_t>(new_size)) {
             _rawData = MediaStorage::ImageData8(static_cast<size_t>(new_size));
@@ -287,7 +287,7 @@ void MediaData::_resizeDataStorage() {
             needs_resize = true;
         }
     }
-    
+
     // Only resize temp buffers if something actually changed
     if (needs_resize) {
         _temp_8bit_buffer.resize(static_cast<size_t>(new_size));

@@ -46,7 +46,6 @@ struct EventPlotAxisOptions {
     bool show_y_axis = true;          ///< Whether to show Y axis
     bool show_grid = false;           ///< Whether to show grid lines
 };
-;
 
 /**
  * @brief Options for plotting an event series in the raster plot

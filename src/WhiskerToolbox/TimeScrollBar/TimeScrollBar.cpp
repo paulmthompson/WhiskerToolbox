@@ -143,7 +143,7 @@ TimeScrollBar::TimeScrollBar(QWidget * parent)
     _timer = new QTimer(this);
 
     _setupConnections();
-};
+}
 
 TimeScrollBar::~TimeScrollBar() {
     // Remove DataManager observer if registered

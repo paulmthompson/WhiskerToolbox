@@ -383,7 +383,7 @@ public:
 
     // ========== Getters ==========
 
-    [[nodiscard]] size_t size() const { return _storage.size(); };
+    [[nodiscard]] size_t size() const { return _storage.size(); }
 
     /**
      * @brief Get the interval layout fixed at construction.

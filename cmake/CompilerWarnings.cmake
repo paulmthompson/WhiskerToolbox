@@ -93,6 +93,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=comma
             -Werror=zero-as-null-pointer-constant
             -Werror=suggest-override
+            # Wave 4b: stray semicolons after member function definitions
+            -Werror=extra-semi
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -222,6 +224,8 @@ if("${MSVC_WARNINGS}" STREQUAL "")
              -Werror=undef
              -Werror=zero-as-null-pointer-constant
              -Werror=suggest-override
+             # Wave 4b: stray semicolons after member function definitions
+             -Werror=extra-semi
          )
      else()
          set(GCC_WARNING_FLOOR "")

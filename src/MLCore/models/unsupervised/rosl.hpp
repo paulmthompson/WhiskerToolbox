@@ -49,7 +49,7 @@ namespace rosl
       sampleL = 0;
       sampleH = 0;
       precision = static_cast<uint32_t>(std::abs(std::log10(tol)) + 3); // Will print 3 decimal places
-    };
+    }
 
     ROSL(const double lambda,
          const double tol,
@@ -64,7 +64,7 @@ namespace rosl
                                    sampleH(sampleH)
     {
       precision = static_cast<uint32_t>(std::abs(std::log10(tol)) + 3); // Will print 3 decimal places
-    };
+    }
 
     ~ROSL()
     {
@@ -73,7 +73,7 @@ namespace rosl
       B.reset();
       E_.reset();
       C.reset();
-    };
+    }
 
     void InexactALM_ROSL(const arma::Mat<T> &X, arma::Mat<T> &A, arma::Mat<T> &E)
     {
@@ -141,7 +141,7 @@ namespace rosl
                  "\nFinal error:      ", stopCrit);
 
       return;
-    };
+    }
 
     void InexactALM_RLR(const arma::Mat<T> &X, arma::Mat<T> &A, arma::Mat<T> &E)
     {
@@ -213,7 +213,7 @@ namespace rosl
                  "\nFinal error:      ", stopCrit);
 
       return;
-    };
+    }
 
     arma::Mat<T> D, B; // Basis and dictionary are public
 
@@ -286,7 +286,7 @@ namespace rosl
       A = D * B;
 
       return;
-    };
+    }
 
     template <typename Arg, typename... Args>
     void print(std::ostream &out, Arg &&arg, Args &&... args)

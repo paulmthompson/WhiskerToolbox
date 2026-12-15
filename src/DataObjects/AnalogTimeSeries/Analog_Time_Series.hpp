@@ -294,7 +294,7 @@ public:
 
     // ========== Getting Data ==========
 
-    [[nodiscard]] size_t getNumSamples() const { return _data_storage.size(); };
+    [[nodiscard]] size_t getNumSamples() const { return _data_storage.size(); }
 
     /**
      * @brief Get a span over the analog data values
@@ -315,7 +315,7 @@ public:
      * @perf_time N
      * @perf_alloc zero
      */
-    [[nodiscard]] std::span<float const> getAnalogTimeSeries() const { return _data_storage.getSpan(); };
+    [[nodiscard]] std::span<float const> getAnalogTimeSeries() const { return _data_storage.getSpan(); }
 
     /**
      * @brief Get a span (view) of data values within a TimeFrameIndex range

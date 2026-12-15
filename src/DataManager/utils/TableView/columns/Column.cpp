@@ -8,7 +8,7 @@
 template<SupportedColumnType T>
 Column<T>::Column(std::string name, std::unique_ptr<IColumnComputer<T>> computer)
     : m_name(std::move(name)),
-      m_computer(std::move(computer)){};
+      m_computer(std::move(computer)) {}
 
 template<SupportedColumnType T>
 std::vector<T> const & Column<T>::getValues(TableView * table) {

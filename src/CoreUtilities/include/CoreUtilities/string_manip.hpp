@@ -18,7 +18,7 @@ inline std::string extract_numbers_from_string(std::string const & input) {
     //std::cout << output << std::endl;
 
     return output;
-};
+}
 
 //https://stackoverflow.com/questions/6417817/easy-way-to-remove-extension-from-a-filename
 inline std::string remove_extension(std::string const & filename) {
