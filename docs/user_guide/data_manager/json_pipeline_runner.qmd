@@ -21,10 +21,24 @@ DataManagerPipelineRunner --version
 DataManagerPipelineRunner --version --json
 ```
 
+Validate a pipeline or parameterized template statically without reading input data files or creating output directories:
+
+```bash
+# Validate a concrete run (fails if any ${var} is unbound)
+DataManagerPipelineRunner --validate --json --pipeline template.json --params-file params.json --var whisker_id=0
+
+# Lint a parameterized template in CI without binding runtime variables
+DataManagerPipelineRunner --validate --allow-unbound-vars --json template.json
+
+# Emit machine-readable inputs, sub-pipelines, and outputs manifest for workflow managers (DVC / Snakemake)
+DataManagerPipelineRunner --describe-io --pipeline template.json --params-file params.json --var whisker_id=0 --output-dir ./outputs
+DataManagerPipelineRunner --dry-run --json --pipeline template.json --params-file params.json --var whisker_id=0 --output-dir ./outputs
+```
+
 **Exit codes:**
 
-- `0`: Pipeline succeeded (or `--help` / `--version`).
-- `1`: Pipeline parsing, variable resolution, loading, command execution, or saving failed.
+- `0`: Pipeline succeeded (or `--help` / `--version` / `--validate` / `--describe-io` passed).
+- `1`: Pipeline parsing, validation, variable resolution, loading, command execution, or saving failed.
 - `2`: Invalid command-line arguments (for example, malformed `--var` without `=` or passing both `--pipeline` and a positional path).
 
 ## Parameterized Templates & CLI Overrides
@@ -221,10 +235,70 @@ Use `RunTransformsV2Pipeline` in `commands` to run a saved TransformsV2 pipeline
 
 For transforms that change sample count (for example `SincInterpolation`), register an upsampled `TimeFrame` first (for example with `UpsampleTimeFrame`) and pass `output_time_key`.
 
+## Schema Version & Static Validation (`--validate`)
+
+Add `"schema_version": 2` at the root of new pipeline templates to enable strict schema checks:
+
+- Rejects unknown top-level keys (allowed: `schema_version`, `variables`, `loops`, `python`, `clocks`, `data`, `transformations`, `commands`, `saves`, `provenance`, `metadata`).
+- Rejects unknown keys in `saves[]` entries (allowed: `data_key`, `format`, `path`, `format_options`, `backup_existing`, `backup_suffix`), catching typos or misplaced options such as `"upsample"`.
+- Rejects `saves[].data_key` entries that are never produced by `data[]`, `transformations`, or `commands[]` (unless a dynamic producer such as `ForEachKey` or a multi-output batch loader is present).
+- Legacy pipelines without `"schema_version"` (or with `"schema_version": 1`) remain lenient for full backward compatibility.
+
+When invoked with `--validate --json`, `DataManagerPipelineRunner` skips `PythonEngine` startup, routes all diagnostic logs to `stderr`, and writes strictly structured JSON to `stdout`:
+
+```json
+{
+  "valid": true,
+  "schema_version": 2,
+  "errors": [],
+  "warnings": [],
+  "missing_vars": []
+}
+```
+
+Validation checks loader/saver format support and config schemas (`LoaderRegistry::validateLoadConfig()` / `validateSaveConfig()`), clock declarations, V1 transform names and step IDs, command names and parameter constraints, and nested `RunTransformsV2Pipeline` sub-pipeline JSON files including `TypeChainResolver` container compatibility — all without opening data files or creating `--output-dir`.
+
+## Machine-Readable I/O Introspection (`--describe-io` / `--dry-run --json`)
+
+Workflow engines (such as DVC or Snakemake) and CI sync tests can query the exact deduplicated POSIX inputs, sub-pipelines, and outputs of a pipeline without parsing JSON templates manually:
+
+```bash
+DataManagerPipelineRunner --describe-io \
+  --pipeline templates/whisker_kinematics.json \
+  --params-file session_params.json \
+  --var whisker_id=0 \
+  --output-dir data/processed/session_01
+```
+
+`--describe-io` (and its `--dry-run --json` alias) skips `PythonEngine` initialization, creates no directories, routes all diagnostic logs to `stderr`, and emits strictly valid JSON on `stdout`:
+
+```json
+{
+  "neuralyzer_version": "0.5.0",
+  "git_sha": "a1b2c3d",
+  "schema_version": 2,
+  "valid": true,
+  "inputs": [".../ttl.bin", ".../whisker_0.csv", ".../curvature_pipeline.json", ".../sinc_upsample_pipeline.json"],
+  "outputs": [".../base_angle.csv", ".../curvature_4x.csv"],
+  "missing_vars": [],
+  "dynamic_io": false,
+  "dynamic_patterns": [],
+  "errors": [],
+  "warnings": []
+}
+```
+
+- Expands `loops` in `data[]` and statically known `ForEachKey` arrays automatically.
+- Excludes synthetic TimeFrame entries (`"format": "derived"` / `"max_value"`) from `inputs`.
+- Sets `"dynamic_io": true` and lists unresolved path templates in `"dynamic_patterns"` whenever a `ForEachKey` loop or unbound variable (under `--allow-unbound-vars`) prevents static path expansion.
+
 ## CLI Option Reference
 
 ```bash
 DataManagerPipelineRunner --version [--json]
+DataManagerPipelineRunner --validate [--allow-unbound-vars] [--json] [--params-file params.json] [--var key=value] template.json
+DataManagerPipelineRunner --describe-io [--allow-unbound-vars] [--params-file params.json] [--var key=value] [--output-dir out] template.json
+DataManagerPipelineRunner --dry-run [--json] [--allow-unbound-vars] [--params-file params.json] [--var key=value] [--output-dir out] template.json
 DataManagerPipelineRunner --pipeline template.json --params-file params.json --var key=value --output-dir out --emit-resolved-json
 DataManagerPipelineRunner --allow-unbound-vars template.json
 DataManagerPipelineRunner --no-load-transform pipeline.json
