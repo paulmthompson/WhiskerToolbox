@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <regex>
@@ -31,8 +32,11 @@ void assignIdentityTimeFrameForStoredEvents(DigitalEventSeries & series) {
     for (std::size_t i = 0; i < series.size(); ++i) {
         max_index = std::max(max_index, series.getStoredEvent(i).getValue());
     }
+    if (max_index < 0 || max_index >= std::numeric_limits<int>::max()) {
+        return;
+    }
 
-    std::vector<int> times(static_cast<std::size_t>(max_index + 1));
+    std::vector<int> times(static_cast<std::size_t>(max_index) + 1);
     std::iota(times.begin(), times.end(), 0);
     series.setTimeFrame(std::make_shared<TimeFrame>(times));
 }

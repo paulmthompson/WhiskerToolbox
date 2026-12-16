@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <limits>
 
 namespace dl {
 
@@ -65,10 +66,14 @@ torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> const & image, Im
 
 void SCM::_create_memory_tensors() {
     auto const image_size = ImageSize{.width = _width, .height = _height};
+    if (memory_frames < 0) {
+        return;
+    }
+    std::size_t const slot_count = static_cast<std::size_t>(memory_frames) + 1;
 
-    auto memory_frame_tensor_list = std::vector<torch::Tensor>(memory_frames + 1);
-    auto memory_label_tensor_list = std::vector<torch::Tensor>(memory_frames + 1);
-    auto mask_vector = std::vector<float>(memory_frames + 1);
+    auto memory_frame_tensor_list = std::vector<torch::Tensor>(slot_count);
+    auto memory_label_tensor_list = std::vector<torch::Tensor>(slot_count);
+    auto mask_vector = std::vector<float>(slot_count);
     for (auto & memory_pair: _memory) {
         memory_frame_tensor_list[memory_pair.first] = convert_image_vec_to_tensor(memory_pair.second.memory_frame, image_size);
 

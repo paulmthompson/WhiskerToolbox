@@ -122,7 +122,11 @@ std::vector<float> SincInterpolator::upsample(
     }
 
     size_t const in_len = data.size();
-    size_t const out_len = (in_len - 1) * static_cast<size_t>(upsampling_factor) + 1;
+    auto const factor = static_cast<size_t>(upsampling_factor);
+    if (in_len - 1 > (std::numeric_limits<size_t>::max() - 1) / factor) {
+        return {};
+    }
+    size_t const out_len = (in_len - 1) * factor + 1;
 
     std::vector<float> result(out_len);
     double const step = 1.0 / static_cast<double>(upsampling_factor);

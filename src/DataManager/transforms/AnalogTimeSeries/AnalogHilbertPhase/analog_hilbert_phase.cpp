@@ -121,19 +121,19 @@ std::vector<float> createHannWindow(size_t length) {
 struct SubChunk {
     std::vector<float> values;
     std::vector<TimeFrameIndex> times;
-    size_t valid_start_idx{0};  // Index where valid (non-edge) data starts
-    size_t valid_end_idx{0};    // Index where valid (non-edge) data ends (exclusive)
-    TimeFrameIndex output_start{TimeFrameIndex(0)}; // Time corresponding to valid_start_idx
+    size_t valid_start_idx{0};                     // Index where valid (non-edge) data starts
+    size_t valid_end_idx{0};                       // Index where valid (non-edge) data ends (exclusive)
+    TimeFrameIndex output_start{TimeFrameIndex(0)};// Time corresponding to valid_start_idx
 };
 
 std::vector<SubChunk> splitIntoOverlappingChunks(
-    std::vector<float> const & values,
-    std::vector<TimeFrameIndex> const & times,
-    size_t maxChunkSize,
-    double overlapFraction) {
-    
+        std::vector<float> const & values,
+        std::vector<TimeFrameIndex> const & times,
+        size_t maxChunkSize,
+        double overlapFraction) {
+
     std::vector<SubChunk> subchunks;
-    
+
     if (values.empty() || maxChunkSize == 0 || values.size() <= maxChunkSize) {
         // No need to split - return single chunk with full validity
         SubChunk single;
@@ -145,15 +145,15 @@ std::vector<SubChunk> splitIntoOverlappingChunks(
         subchunks.push_back(std::move(single));
         return subchunks;
     }
-    
+
     // Calculate overlap size and step size
     size_t overlap_size = static_cast<size_t>(static_cast<double>(maxChunkSize) * std::clamp(overlapFraction, 0.0, 0.5));
     size_t step_size = maxChunkSize - overlap_size;
-    size_t edge_discard = overlap_size / 2; // Discard this many samples from each edge
-    
+    size_t edge_discard = overlap_size / 2;// Discard this many samples from each edge
+
     for (size_t start_idx = 0; start_idx < values.size(); start_idx += step_size) {
         size_t end_idx = std::min(start_idx + maxChunkSize, values.size());
-        
+
         // Copy data for this sub-chunk
         std::vector<float> sub_values;
         std::vector<TimeFrameIndex> sub_times;
@@ -163,7 +163,7 @@ std::vector<SubChunk> splitIntoOverlappingChunks(
             sub_values.push_back(values[i]);
             sub_times.push_back(times[i]);
         }
-        
+
         // Determine valid region (exclude edges where windowing causes artifacts)
         size_t valid_start_idx = 0;
         size_t valid_end_idx = 0;
@@ -180,24 +180,24 @@ std::vector<SubChunk> splitIntoOverlappingChunks(
             valid_start_idx = edge_discard;
             valid_end_idx = sub_values.size() - edge_discard;
         }
-        
+
         TimeFrameIndex output_start_time = sub_times[valid_start_idx];
-        
+
         SubChunk sub;
         sub.values = std::move(sub_values);
         sub.times = std::move(sub_times);
         sub.valid_start_idx = valid_start_idx;
         sub.valid_end_idx = valid_end_idx;
         sub.output_start = output_start_time;
-        
+
         subchunks.push_back(std::move(sub));
-        
+
         // If we've reached the end, stop
         if (end_idx >= values.size()) {
             break;
         }
     }
-    
+
     return subchunks;
 }
 
@@ -210,30 +210,38 @@ std::unique_ptr<IFilter> createBandpassFilter(HilbertPhaseParams const & params)
     if (!params.applyBandpassFilter) {
         return nullptr;
     }
-    
+
     // Create zero-phase Butterworth bandpass filter with runtime order dispatch
     switch (params.filterOrder) {
-        case 1: return FilterFactory::createButterworthBandpass<1>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 2: return FilterFactory::createButterworthBandpass<2>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 3: return FilterFactory::createButterworthBandpass<3>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 4: return FilterFactory::createButterworthBandpass<4>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 5: return FilterFactory::createButterworthBandpass<5>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 6: return FilterFactory::createButterworthBandpass<6>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 7: return FilterFactory::createButterworthBandpass<7>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
-        case 8: return FilterFactory::createButterworthBandpass<8>(
-            params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 1:
+            return FilterFactory::createButterworthBandpass<1>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 2:
+            return FilterFactory::createButterworthBandpass<2>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 3:
+            return FilterFactory::createButterworthBandpass<3>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 4:
+            return FilterFactory::createButterworthBandpass<4>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 5:
+            return FilterFactory::createButterworthBandpass<5>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 6:
+            return FilterFactory::createButterworthBandpass<6>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 7:
+            return FilterFactory::createButterworthBandpass<7>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+        case 8:
+            return FilterFactory::createButterworthBandpass<8>(
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
         default:
-            std::cerr << "Warning: Invalid filter order " << params.filterOrder 
+            std::cerr << "Warning: Invalid filter order " << params.filterOrder
                       << ", defaulting to order 4" << std::endl;
             return FilterFactory::createButterworthBandpass<4>(
-                params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
+                    params.filterLowFreq, params.filterHighFreq, params.samplingRate, true);
     }
 }
 
@@ -246,26 +254,26 @@ std::unique_ptr<IFilter> createBandpassFilter(HilbertPhaseParams const & params)
  * @return Processed output (phase or amplitude)
  */
 std::vector<float> applyHilbertTransform(
-    std::vector<float> const & signal,
-    HilbertPhaseParams::OutputType outputType,
-    bool applyWindow,
-    IFilter * filter = nullptr) {
-    
+        std::vector<float> const & signal,
+        HilbertPhaseParams::OutputType outputType,
+        bool applyWindow,
+        IFilter * filter = nullptr) {
+
     if (signal.empty()) {
         return {};
     }
-    
+
     // Convert to arma::vec
     arma::vec arma_signal(signal.size());
     std::copy(signal.begin(), signal.end(), arma_signal.begin());
-    
+
     // Apply bandpass filter first if provided
     if (filter != nullptr) {
         std::vector<float> filter_buffer(signal.begin(), signal.end());
         filter->process(std::span<float>(filter_buffer.data(), filter_buffer.size()));
         std::copy(filter_buffer.begin(), filter_buffer.end(), arma_signal.begin());
     }
-    
+
     // Apply window if requested
     if (applyWindow && signal.size() > 1) {
         auto window = createHannWindow(signal.size());
@@ -273,27 +281,27 @@ std::vector<float> applyHilbertTransform(
             arma_signal(i) *= static_cast<double>(window[i]);
         }
     }
-    
+
     // Perform FFT
     arma::cx_vec X = arma::fft(arma_signal).eval();
-    
+
     // Create analytic signal by zeroing negative frequencies
     arma::uword const n = X.n_elem;
     arma::uword const halfway = (n + 1) / 2;
-    
+
     // Zero out negative frequencies
     for (arma::uword i = halfway; i < n; ++i) {
         X(i) = std::complex<double>(0.0, 0.0);
     }
-    
+
     // Double the positive frequencies (except DC and Nyquist if present)
     for (arma::uword i = 1; i < halfway; ++i) {
         X(i) *= 2.0;
     }
-    
+
     // Compute inverse FFT to get the analytic signal
     arma::cx_vec const analytic_signal = arma::ifft(X).eval();
-    
+
     // Extract either phase or amplitude
     arma::vec output_values;
     if (outputType == HilbertPhaseParams::OutputType::Phase) {
@@ -301,7 +309,7 @@ std::vector<float> applyHilbertTransform(
     } else {
         output_values = arma::abs(analytic_signal);
     }
-    
+
     // Convert back to standard vector
     return arma::conv_to<std::vector<float>>::from(output_values);
 }
@@ -332,60 +340,63 @@ std::vector<float> processChunk(DataChunk const & chunk, HilbertPhaseParams cons
         }
     }
 
-    // If all values were NaN, return empty vector
+    // If all values were NaN, return empty/zero vector
     if (clean_values.empty()) {
+        if (chunk.output_end <= chunk.output_start) {
+            return {};
+        }
         return std::vector<float>(static_cast<size_t>(chunk.output_end.getValue() - chunk.output_start.getValue()), 0.0f);
     }
 
     // Check if we need to split into smaller chunks for efficiency
     bool useWindowedProcessing = phaseParams.maxChunkSize > 0 && clean_values.size() > phaseParams.maxChunkSize;
-    
+
     // Create bandpass filter if requested (shared across all sub-chunks)
     auto filter = createBandpassFilter(phaseParams);
-    
+
     std::vector<float> result_values;
-    
+
     if (useWindowedProcessing) {
         // Split into overlapping sub-chunks
-        std::cout << "  Using windowed processing with " << phaseParams.maxChunkSize 
+        std::cout << "  Using windowed processing with " << phaseParams.maxChunkSize
                   << " samples per window, " << (phaseParams.overlapFraction * 100.0) << "% overlap" << std::endl;
-        
+
         if (filter) {
             std::cout << "  Applying " << filter->getName() << " bandpass filter" << std::endl;
         }
-        
-        auto subchunks = splitIntoOverlappingChunks(clean_values, clean_times, 
-                                                     phaseParams.maxChunkSize, 
-                                                     phaseParams.overlapFraction);
-        
+
+        auto subchunks = splitIntoOverlappingChunks(clean_values, clean_times,
+                                                    phaseParams.maxChunkSize,
+                                                    phaseParams.overlapFraction);
+
         std::cout << "  Split into " << subchunks.size() << " sub-chunks" << std::endl;
-        
+
         // Process each sub-chunk and collect valid results
         std::vector<float> all_results;
         std::vector<TimeFrameIndex> all_result_times;
-        
-        for (auto const & subchunk : subchunks) {
+
+        for (auto const & subchunk: subchunks) {
             // Reset filter state for each sub-chunk (zero-phase filter handles this internally)
             if (filter) {
                 filter->reset();
             }
-            
+
             // Apply Hilbert transform to this sub-chunk
-            auto sub_result = applyHilbertTransform(subchunk.values, 
-                                                    phaseParams.outputType, 
+            auto sub_result = applyHilbertTransform(subchunk.values,
+                                                    phaseParams.outputType,
                                                     phaseParams.useWindowing,
                                                     filter.get());
-            
+
             // Extract only the valid portion (excluding edges)
             for (size_t i = subchunk.valid_start_idx; i < subchunk.valid_end_idx; ++i) {
                 all_results.push_back(sub_result[i]);
                 all_result_times.push_back(subchunk.times[i]);
             }
         }
-        
+
         result_values = std::move(all_results);
         clean_times = std::move(all_result_times);
-        
+
     } else {
         // Process entire chunk at once (original behavior for small chunks)
         if (filter) {
@@ -399,6 +410,9 @@ std::vector<float> processChunk(DataChunk const & chunk, HilbertPhaseParams cons
     // Create output vector for this chunk and handle interpolation for small gaps
 
     // Create output vector for this chunk only
+    if (chunk.output_end <= chunk.output_start) {
+        return {};
+    }
     auto chunk_size = static_cast<size_t>(chunk.output_end.getValue() - chunk.output_start.getValue());
     std::vector<float> output_data(chunk_size, 0.0f);
 

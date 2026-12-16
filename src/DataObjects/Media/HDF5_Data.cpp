@@ -26,7 +26,11 @@ void HDF5Data::doLoadMedia(std::string const & name) {
 
     H5::DataSpace const dataspace = dataset.getSpace();
     int const n_dims = dataspace.getSimpleExtentNdims();
-    std::vector<hsize_t> dims(n_dims);
+    if (n_dims < 3) {
+        std::cerr << "HDF5Data::doLoadMedia: expected at least 3 dimensions, got " << n_dims << std::endl;
+        return;
+    }
+    std::vector<hsize_t> dims(static_cast<std::size_t>(n_dims));
     dataspace.getSimpleExtentDims(dims.data());
 
     std::cout << "n_dims: " << dims.size() << '\n';
@@ -67,4 +71,3 @@ void HDF5Data::doLoadFrame(int frame_id) {
 std::string HDF5Data::GetFrameID(int frame_id) const {
     return std::to_string(frame_id);
 }
-

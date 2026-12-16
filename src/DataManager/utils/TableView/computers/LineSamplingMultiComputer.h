@@ -1,11 +1,12 @@
 #ifndef LINE_SAMPLING_MULTI_COMPUTER_H
 #define LINE_SAMPLING_MULTI_COMPUTER_H
 
-#include "utils/TableView/interfaces/IMultiColumnComputer.h"
-#include "Lines/Line_Data.hpp"
 #include "CoreGeometry/line_geometry.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Lines/Line_Data.hpp"
+#include "utils/TableView/interfaces/IMultiColumnComputer.h"
 
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,10 +39,10 @@ public:
         std::vector<TimeFrameIndex> indices;
         std::vector<std::optional<int>> entityIdx;
         if (!plan.getRows().empty()) {
-            auto const& rows = plan.getRows();
+            auto const & rows = plan.getRows();
             indices.reserve(rows.size());
             entityIdx.reserve(rows.size());
-            for (auto const& r : rows) {
+            for (auto const & r: rows) {
                 indices.push_back(r.timeIndex);
                 entityIdx.push_back(r.entityIndex);
             }
@@ -52,24 +53,30 @@ public:
             auto const & intervals = plan.getIntervals();
             indices.reserve(intervals.size());
             entityIdx.reserve(intervals.size());
-            for (auto const & interval : intervals) {
+            for (auto const & interval: intervals) {
                 indices.push_back(interval.start);
                 entityIdx.emplace_back(std::nullopt);
             }
         }
 
         size_t const rowCount = indices.size();
-        int const positions = m_segments + 1;
-        int const outputs = positions * 2; // x then y per position
+        if (m_segments < 0) {
+            return {};
+        }
+        std::size_t const positions = static_cast<std::size_t>(m_segments) + 1;
+        if (positions > std::numeric_limits<std::size_t>::max() / 2) {
+            return {};
+        }
+        std::size_t const outputs = positions * 2;// x then y per position
 
-        std::vector<std::vector<double>> results(static_cast<size_t>(outputs));
-        for (auto & vec : results) {
+        std::vector<std::vector<double>> results(outputs);
+        for (auto & vec: results) {
             vec.resize(rowCount);
         }
 
         // Precompute fractional positions
         std::vector<float> fractions;
-        fractions.reserve(static_cast<size_t>(positions));
+        fractions.reserve(positions);
         for (int i = 0; i <= m_segments; ++i) {
             fractions.push_back(static_cast<float>(i) / static_cast<float>(m_segments));
         }
@@ -83,7 +90,7 @@ public:
 
         for (size_t r = 0; r < rowCount; ++r) {
             TimeFrameIndex const tfIndex = indices[r];
-            
+
             // Get all entries (Line2D + EntityId pairs) at this time
             auto entity_ids = m_lineSource->getEntityIdsAtTime(tfIndex, *targetTF);
             auto lines = m_lineSource->getAtTime(tfIndex, *targetTF);
@@ -91,9 +98,9 @@ public:
 
             if (lines.empty()) {
                 // No lines at this timestamp - fill with zeros
-                for (int p = 0; p < positions; ++p) {
-                    results[static_cast<size_t>(2 * p)][r] = 0.0;
-                    results[static_cast<size_t>(2 * p + 1)][r] = 0.0;
+                for (std::size_t p = 0; p < positions; ++p) {
+                    results[2 * p][r] = 0.0;
+                    results[2 * p + 1][r] = 0.0;
                 }
                 entityIds.push_back(EntityId(0));
                 continue;
@@ -102,16 +109,16 @@ public:
             // Select the appropriate entry based on entity index
             int const entry_index = entityIdx[r].value_or(0);
             auto const & line = lines[static_cast<size_t>(std::min(entry_index, static_cast<int>(lines.size()) - 1))];
-            
+
             entityIds.push_back(entity_ids[static_cast<size_t>(std::min(entry_index, static_cast<int>(entity_ids.size()) - 1))]);
-            for (int p = 0; p < positions; ++p) {
-                auto optPoint = point_at_fractional_position(line, fractions[static_cast<size_t>(p)], true);
+            for (std::size_t p = 0; p < positions; ++p) {
+                auto optPoint = point_at_fractional_position(line, fractions[p], true);
                 if (optPoint.has_value()) {
-                    results[static_cast<size_t>(2 * p)][r] = static_cast<double>(optPoint->x);
-                    results[static_cast<size_t>(2 * p + 1)][r] = static_cast<double>(optPoint->y);
+                    results[2 * p][r] = static_cast<double>(optPoint->x);
+                    results[2 * p + 1][r] = static_cast<double>(optPoint->y);
                 } else {
-                    results[static_cast<size_t>(2 * p)][r] = 0.0;
-                    results[static_cast<size_t>(2 * p + 1)][r] = 0.0;
+                    results[2 * p][r] = 0.0;
+                    results[2 * p + 1][r] = 0.0;
                 }
             }
         }
@@ -153,6 +160,4 @@ private:
     int m_segments;
 };
 
-#endif // LINE_SAMPLING_MULTI_COMPUTER_H
-
-
+#endif// LINE_SAMPLING_MULTI_COMPUTER_H

@@ -10,6 +10,7 @@
 #include "TransformsV2/core/ComputeContext.hpp"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace Neuralyzer::Transforms::V2::Examples {
@@ -78,7 +79,10 @@ std::shared_ptr<AnalogTimeSeries> sincInterpolation(
     auto const boundary = toCoreMathBoundary(params.boundary_mode);
 
     // Output size: (N-1) * factor + 1
-    auto const m_total = static_cast<int64_t>((n - 1) * factor + 1);
+    if (n - 1 > (std::numeric_limits<int64_t>::max() - 1) / static_cast<int64_t>(factor)) {
+        return nullptr;
+    }
+    int64_t const m_total = (n - 1) * static_cast<int64_t>(factor) + 1;
     std::vector<float> output(static_cast<size_t>(m_total));
 
     // Progress reporting interval (report ~20 times)

@@ -12,6 +12,7 @@
 #include <cassert>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -48,7 +49,7 @@ inline std::vector<T> readBinaryFile(BinaryAnalogOptions const & options) {
     }
 
     std::streampos const file_size = file.tellg();
-    if (file_size < static_cast<std::streamoff>(options.header_size_bytes)) {
+    if (file_size < 0 || file_size < static_cast<std::streamoff>(options.header_size_bytes)) {
         std::cout << "File size is smaller than header size: " << options.file_path << std::endl;
         return std::vector<T>();
     }
@@ -93,7 +94,7 @@ inline std::vector<std::vector<T>> readBinaryFileMultiChannel(BinaryAnalogOption
     }
 
     std::streampos const file_size_bytes = file.tellg();
-    if (file_size_bytes < static_cast<std::streamoff>(options.header_size_bytes)) {
+    if (file_size_bytes < 0 || file_size_bytes < static_cast<std::streamoff>(options.header_size_bytes)) {
         std::cout << "File size is smaller than header size" << std::endl;
         return std::vector<std::vector<T>>();
     }
@@ -120,6 +121,10 @@ inline std::vector<std::vector<T>> readBinaryFileMultiChannel(BinaryAnalogOption
     // Chunk size of 10000 time samples balances memory usage and syscall overhead
     // For 32 channels of int16, this is 640KB per chunk - fits comfortably in L2/L3 cache
     constexpr size_t CHUNK_TIME_SAMPLES = 10000;
+    if (options.num_channels > std::numeric_limits<size_t>::max() / CHUNK_TIME_SAMPLES) {
+        std::cout << "Requested channel count overflows chunk buffer size" << std::endl;
+        return std::vector<std::vector<T>>();
+    }
     std::vector<T> chunk_buffer(CHUNK_TIME_SAMPLES * options.num_channels);
 
     size_t time_offset = 0;

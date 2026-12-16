@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -203,6 +204,9 @@ bool save(std::string const & filepath,
             }
             case RowType::Interval: {
                 // 2D int64 array (N, 2) with [start, end] per row
+                if (num_rows > std::numeric_limits<std::size_t>::max() / 2) {
+                    throw std::overflow_error("Interval row count overflows allocation size");
+                }
                 auto intervals = rows.intervals();
                 std::vector<int64_t> row_labels(num_rows * 2);
                 for (std::size_t i = 0; i < num_rows; ++i) {

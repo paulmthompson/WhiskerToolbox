@@ -270,15 +270,18 @@ void Export_Video_Widget::_exportVideo() {
         auto content_audio = _convertEventsToAudioTrack(content_start_frame, content_end_frame, video_fps, audio_sample_rate);
 
         // Calculate total audio length including title frames
-        int const title_samples = static_cast<int>((static_cast<float>(title_frames_total) / static_cast<float>(video_fps)) * audio_sample_rate);
-        int const total_samples = title_samples + static_cast<int>(content_audio.size());
+        std::size_t const title_samples =
+                (title_frames_total > 0 && video_fps > 0 && audio_sample_rate > 0)
+                        ? static_cast<std::size_t>((static_cast<float>(title_frames_total) / static_cast<float>(video_fps)) * static_cast<float>(audio_sample_rate))
+                        : 0;
+        std::size_t const total_samples = title_samples + content_audio.size();
 
         // Create final audio track with silence for title frames
         std::vector<float> audio_track(total_samples, 0.0f);
 
         // Fill in silence for title frames (already initialized to 0.0)
         // Copy content audio after title frames
-        std::copy(content_audio.begin(), content_audio.end(), audio_track.begin() + title_samples);
+        std::copy(content_audio.begin(), content_audio.end(), audio_track.begin() + static_cast<std::ptrdiff_t>(title_samples));
 
         std::cout << "Audio track: " << title_samples << " title samples + " << content_audio.size() << " content samples = " << total_samples << " total samples" << std::endl;
 
@@ -708,11 +711,18 @@ std::vector<float> Export_Video_Widget::_generateClickAudio(float click_duration
 }
 
 std::vector<float> Export_Video_Widget::_convertEventsToAudioTrack(int start_frame, int end_frame, int video_fps, int audio_sample_rate) const {
+    if (video_fps <= 0 || audio_sample_rate <= 0 || end_frame < start_frame) {
+        return {};
+    }
+
     // Calculate total duration in seconds
     float const duration_seconds = static_cast<float>(end_frame - start_frame + 1) / static_cast<float>(video_fps);
-    int const total_samples = static_cast<int>(duration_seconds * audio_sample_rate);
+    int const total_samples = static_cast<int>(duration_seconds * static_cast<float>(audio_sample_rate));
+    if (total_samples <= 0) {
+        return {};
+    }
 
-    std::vector<float> audio_track(total_samples, 0.0f);
+    std::vector<float> audio_track(static_cast<std::size_t>(total_samples), 0.0f);
 
     if (!ui->audio_output_groupbox->isChecked()) {
         return audio_track;// Return silent track if audio is disabled

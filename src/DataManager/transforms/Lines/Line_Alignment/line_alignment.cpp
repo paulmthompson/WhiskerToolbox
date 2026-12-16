@@ -24,14 +24,15 @@ Point2D<float> calculate_fwhm_center(Point2D<float> const & vertex,
                                      std::vector<T> const & image_data,
                                      ImageSize const & image_size,
                                      FWHMApproach /*approach*/) {
-    if (width <= 0) {
-        return vertex;// Return original vertex if no width
+    if (width <= 0 || perpendicular_range < 0) {
+        return vertex;// Return original vertex if no width or invalid range
     }
 
+    auto const profile_len = static_cast<std::size_t>(perpendicular_range) + 1;
     std::vector<Point2D<float>> center_points;
     std::vector<float> intensities;
-    std::vector<T> profile = std::vector<T>(perpendicular_range + 1, 0);
-    std::vector<float> distances = std::vector<float>(perpendicular_range + 1, 0);
+    std::vector<T> profile(profile_len, 0);
+    std::vector<float> distances(profile_len, 0.0f);
 
     // Sample multiple points along the width of the analysis strip
     for (int w = -width / 2; w <= width / 2; ++w) {
@@ -159,7 +160,7 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
                                       std::vector<T> const & image_data,
                                       ImageSize const & image_size,
                                       FWHMApproach /*approach*/) {
-    if (width <= 0) {
+    if (width <= 0 || perpendicular_range < 0) {
         // Return a line with just the original vertex repeated
         Line2D debug_line;
         debug_line.push_back(vertex);
@@ -168,13 +169,14 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
         return debug_line;
     }
 
+    auto const profile_len = static_cast<std::size_t>(perpendicular_range) + 1;
     std::vector<Point2D<float>> left_extents;
     std::vector<Point2D<float>> right_extents;
     std::vector<Point2D<float>> max_points;
     std::vector<float> intensities;
 
-    std::vector<T> profile = std::vector<T>(perpendicular_range + 1, 0);
-    std::vector<float> distances = std::vector<float>(perpendicular_range + 1, 0);
+    std::vector<T> profile(profile_len, 0);
+    std::vector<float> distances(profile_len, 0.0f);
 
     // Sample multiple points along the width of the analysis strip
     for (int w = -width / 2; w <= width / 2; ++w) {
