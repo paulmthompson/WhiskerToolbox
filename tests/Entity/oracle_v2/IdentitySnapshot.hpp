@@ -17,16 +17,29 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityId.hpp"
+#include "Entity/EntityTypes.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class DataManager;
 
 namespace Neuralyzer::Entity::OracleV2 {
+
+/**
+ * @brief Return the expected discrete EntityKind for @p data_type, or std::nullopt for non-discrete types.
+ */
+[[nodiscard]] std::optional<EntityKind> expectedEntityKind(DM_DataType data_type) noexcept;
+
+/**
+ * @brief Return true when @p data_type stores per-element EntityIds (Points, Line, Mask, DigitalEvent, DigitalInterval).
+ */
+[[nodiscard]] bool isDiscreteEntityBearingType(DM_DataType data_type) noexcept;
 
 /**
  * @brief Snapshot of a single discrete entity inside a container or TimeFrame clock.
@@ -93,11 +106,29 @@ struct GroupIdentitySnapshot {
 };
 
 /**
+ * @brief Compact direct-indexed snapshot of a single EntityRegistry slot.
+ *
+ * Owner data_key strings are interned per IdentitySnapshot in
+ * IdentitySnapshot::interned_registry_keys so capturing large registries
+ * avoids per-slot std::string heap allocations.
+ */
+struct RegistrySlotSnapshot {
+    bool registered{false};
+    bool alive{false};
+    EntityKind kind{EntityKind::PointEntity};
+    std::int32_t owner_key_index{-1};
+    std::int64_t time_value{0};
+    std::int32_t local_index{0};
+
+    [[nodiscard]] bool operator==(RegistrySlotSnapshot const &) const noexcept = default;
+};
+
+/**
  * @brief Options controlling captureIdentitySnapshot().
  */
 struct SnapshotCaptureOptions {
     /// Scan allocated EntityIds 1..max_id via read-only EntityRegistry::get()/isAlive()
-    /// to populate registry live/tombstoned sets and registered TimeEntity slots.
+    /// to populate registry live/tombstoned sets, slot descriptors, and registered TimeEntity slots.
     bool scan_registry_history{true};
 };
 
@@ -121,7 +152,25 @@ struct IdentitySnapshot {
     /// Highest EntityId ever allocated in EntityRegistry at capture time.
     EntityId max_allocated_entity_id{0};
 
-    [[nodiscard]] bool operator==(IdentitySnapshot const &) const noexcept = default;
+    /// Interned data_key table referenced by RegistrySlotSnapshot::owner_key_index.
+    std::vector<std::string> interned_registry_keys;
+
+    /// Direct EntityId-indexed registry slot descriptors (index == id.id; empty if registry scan disabled).
+    std::vector<RegistrySlotSnapshot> registry_slots_by_id;
+
+    [[nodiscard]] RegistrySlotSnapshot const * findRegistrySlot(EntityId id) const noexcept;
+    [[nodiscard]] std::string_view registryOwnerKey(EntityId id) const noexcept;
+    std::int32_t internRegistryKey(std::string_view key);
+    void setRegistrySlotOwnerKey(EntityId id, std::string_view new_owner_key);
+
+    /**
+     * @brief Recompute derived sorted ID vectors, duplicate flags, and registry live/tombstoned sets.
+     *
+     * Useful after mutating container elements or registry_slots_by_id in synthetic tests.
+     */
+    void rebuildDerivedIndexes();
+
+    [[nodiscard]] bool operator==(IdentitySnapshot const & other) const noexcept;
 };
 
 /**

@@ -195,8 +195,153 @@ bool sameOrderedEntityIdSequence(
 
 }// namespace
 
+std::optional<EntityKind> expectedEntityKind(DM_DataType data_type) noexcept {
+    switch (data_type) {
+        case DM_DataType::Points:
+            return EntityKind::PointEntity;
+        case DM_DataType::Line:
+            return EntityKind::LineEntity;
+        case DM_DataType::Mask:
+            return EntityKind::MaskEntity;
+        case DM_DataType::DigitalEvent:
+            return EntityKind::EventEntity;
+        case DM_DataType::DigitalInterval:
+            return EntityKind::IntervalEntity;
+        case DM_DataType::Video:
+        case DM_DataType::Images:
+        case DM_DataType::Analog:
+        case DM_DataType::RaggedAnalog:
+        case DM_DataType::Tensor:
+        case DM_DataType::Time:
+        case DM_DataType::Unknown:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+bool isDiscreteEntityBearingType(DM_DataType data_type) noexcept {
+    return expectedEntityKind(data_type).has_value();
+}
+
 bool ContainerIdentitySnapshot::containsEntity(EntityId id) const noexcept {
     return std::ranges::binary_search(sorted_unique_ids, id);
+}
+
+RegistrySlotSnapshot const * IdentitySnapshot::findRegistrySlot(EntityId id) const noexcept {
+    if (id.id >= registry_slots_by_id.size()) {
+        return nullptr;
+    }
+    RegistrySlotSnapshot const & slot = registry_slots_by_id[id.id];
+    return slot.registered ? &slot : nullptr;
+}
+
+std::string_view IdentitySnapshot::registryOwnerKey(EntityId id) const noexcept {
+    RegistrySlotSnapshot const * slot = findRegistrySlot(id);
+    if (slot == nullptr || slot->owner_key_index < 0 ||
+        static_cast<std::size_t>(slot->owner_key_index) >= interned_registry_keys.size()) {
+        return {};
+    }
+    return interned_registry_keys[static_cast<std::size_t>(slot->owner_key_index)];
+}
+
+std::int32_t IdentitySnapshot::internRegistryKey(std::string_view key) {
+    for (std::size_t i = 0; i < interned_registry_keys.size(); ++i) {
+        if (interned_registry_keys[i] == key) {
+            return static_cast<std::int32_t>(i);
+        }
+    }
+    interned_registry_keys.emplace_back(key);
+    return static_cast<std::int32_t>(interned_registry_keys.size() - 1U);
+}
+
+void IdentitySnapshot::setRegistrySlotOwnerKey(EntityId id, std::string_view new_owner_key) {
+    if (id == EntityId{0}) {
+        return;
+    }
+    if (id.id >= registry_slots_by_id.size()) {
+        registry_slots_by_id.resize(static_cast<std::size_t>(id.id) + 1U);
+    }
+    std::int32_t const key_idx = internRegistryKey(new_owner_key);
+    RegistrySlotSnapshot & slot = registry_slots_by_id[id.id];
+    slot.registered = true;
+    slot.owner_key_index = key_idx;
+}
+
+void IdentitySnapshot::rebuildDerivedIndexes() {
+    std::vector<EntityId> owning_live_accum;
+    for (auto & [_, c_snap]: containers_by_key) {
+        if (isDiscreteEntityBearingType(c_snap.data_type)) {
+            c_snap.element_count = c_snap.elements.size();
+        }
+        finalizeSortedIds(c_snap);
+        if (c_snap.is_owning && !c_snap.sorted_unique_ids.empty()) {
+            owning_live_accum.insert(
+                    owning_live_accum.end(),
+                    c_snap.sorted_unique_ids.begin(),
+                    c_snap.sorted_unique_ids.end());
+        }
+    }
+    std::ranges::sort(owning_live_accum);
+    auto const uniq_live = std::ranges::unique(owning_live_accum);
+    owning_live_accum.erase(uniq_live.begin(), uniq_live.end());
+    sorted_owning_container_live_ids = std::move(owning_live_accum);
+
+    for (auto & [_, g_snap]: groups_by_id) {
+        std::ranges::sort(g_snap.sorted_member_ids);
+        auto const uniq_grp = std::ranges::unique(g_snap.sorted_member_ids);
+        g_snap.sorted_member_ids.erase(uniq_grp.begin(), uniq_grp.end());
+    }
+
+    if (!registry_slots_by_id.empty()) {
+        sorted_registry_live_ids.clear();
+        sorted_registry_tombstoned_ids.clear();
+        max_allocated_entity_id = EntityId{0};
+        for (std::size_t raw = 1; raw < registry_slots_by_id.size(); ++raw) {
+            RegistrySlotSnapshot const & slot = registry_slots_by_id[raw];
+            if (!slot.registered) {
+                continue;
+            }
+            EntityId const id{static_cast<std::uint64_t>(raw)};
+            max_allocated_entity_id = id;
+            if (slot.alive) {
+                sorted_registry_live_ids.push_back(id);
+            } else {
+                sorted_registry_tombstoned_ids.push_back(id);
+            }
+        }
+    }
+}
+
+bool IdentitySnapshot::operator==(IdentitySnapshot const & other) const noexcept {
+    if (containers_by_key != other.containers_by_key ||
+        clocks_by_key != other.clocks_by_key ||
+        groups_by_id != other.groups_by_id ||
+        sorted_owning_container_live_ids != other.sorted_owning_container_live_ids ||
+        sorted_registry_live_ids != other.sorted_registry_live_ids ||
+        sorted_registry_tombstoned_ids != other.sorted_registry_tombstoned_ids ||
+        max_allocated_entity_id != other.max_allocated_entity_id ||
+        registry_slots_by_id.size() != other.registry_slots_by_id.size()) {
+        return false;
+    }
+    for (std::size_t raw = 0; raw < registry_slots_by_id.size(); ++raw) {
+        RegistrySlotSnapshot const & a = registry_slots_by_id[raw];
+        RegistrySlotSnapshot const & b = other.registry_slots_by_id[raw];
+        if (a.registered != b.registered) {
+            return false;
+        }
+        if (!a.registered) {
+            continue;
+        }
+        EntityId const id{static_cast<std::uint64_t>(raw)};
+        if (a.alive != b.alive ||
+            a.kind != b.kind ||
+            a.time_value != b.time_value ||
+            a.local_index != b.local_index ||
+            registryOwnerKey(id) != other.registryOwnerKey(id)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool SnapshotDiff::isIdentityNoOp() const noexcept {
@@ -374,14 +519,31 @@ IdentitySnapshot captureIdentitySnapshot(
     // 4. Read-only scan of allocated EntityRegistry slots 1..M (monotonic gap-free ID counter)
     if (options.scan_registry_history) {
         if (EntityRegistry const * reg = dm.getEntityRegistry()) {
+            std::size_t const reserve_hint =
+                    snap.sorted_owning_container_live_ids.empty()
+                            ? 16U
+                            : static_cast<std::size_t>(snap.sorted_owning_container_live_ids.back().id) + 8U;
+            snap.registry_slots_by_id.reserve(reserve_hint);
+            snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{});// Slot 0 sentinel
+
             for (std::uint64_t raw = 1;; ++raw) {
                 EntityId const id{raw};
                 auto const desc_opt = reg->get(id);
                 if (!desc_opt.has_value()) {
                     break;
                 }
+                bool const alive = reg->isAlive(id);
+                std::int32_t const key_idx = snap.internRegistryKey(desc_opt->data_key);
+                snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{
+                        .registered = true,
+                        .alive = alive,
+                        .kind = desc_opt->kind,
+                        .owner_key_index = key_idx,
+                        .time_value = desc_opt->time_value,
+                        .local_index = desc_opt->local_index});
+
                 snap.max_allocated_entity_id = id;
-                if (reg->isAlive(id)) {
+                if (alive) {
                     snap.sorted_registry_live_ids.push_back(id);
                     if (desc_opt->kind == EntityKind::TimeEntity) {
                         if (auto const clock_it = snap.clocks_by_key.find(desc_opt->data_key);
@@ -398,6 +560,10 @@ IdentitySnapshot captureIdentitySnapshot(
                 } else {
                     snap.sorted_registry_tombstoned_ids.push_back(id);
                 }
+            }
+
+            if (snap.max_allocated_entity_id == EntityId{0}) {
+                snap.registry_slots_by_id.clear();
             }
 
             for (auto & [_, clock_snap]: snap.clocks_by_key) {

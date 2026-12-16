@@ -1296,3 +1296,77 @@ TEST_CASE("ShadowOracle TDD Gate [Step 1.3 Bug D] - DigitalEventSeries removeEve
     CHECK(dm.getEntityRegistry()->isAlive(id_20));
     CHECK_FALSE(report.ok());
 }
+
+TEST_CASE("ShadowOracle TDD Gate [Step 1.3 Bug F] - DigitalEventSeries moveByEntityIds onto occupied timestamp orphans source event",
+          "[entity][state_machine][tdd_gap]") {
+    commands::CommandGuard const command_guard;
+    DataManager dm;
+    dm.setData<DigitalEventSeries>("events_src", TimeKey("time"));
+    dm.setData<DigitalEventSeries>("events_dst", TimeKey("time"));
+    auto events_src = dm.getData<DigitalEventSeries>("events_src");
+    auto events_dst = dm.getData<DigitalEventSeries>("events_dst");
+
+    // Both containers hold a distinct event at timestamp t = 20
+    events_src->addEvent(TimeFrameIndex{20});
+    events_dst->addEvent(TimeFrameIndex{20});
+    EntityId const id_src_20 = events_src->getStoredEntityId(0);
+    EntityId const id_dst_20 = events_dst->getStoredEntityId(0);
+    REQUIRE(id_src_20 != id_dst_20);
+
+    std::size_t const moved = events_src->moveByEntityIds(*events_dst, {id_src_20}, NotifyObservers::No);
+
+    // TDD Gate for Step 1.3 (Bug F uncovered via Bucket 4 PartitionTransfer conservation analysis):
+    // Today target.addEvent(20, id_src_20) silently rejects the duplicate timestamp, yet moveByEntityIds
+    // still removes id_src_20 from events_src, calls rebindDataKey(id_src_20, "events_dst"), and returns 1—
+    // leaving id_src_20 alive in EntityRegistry as an orphaned ghost entity owned by neither container!
+    //
+    // Confirmed Step 1.3 semantic: skip / leave colliding events in source by default (preserving
+    // PartitionTransfer conservation). When Step 1.3 lands, flip assertions to:
+    //   CHECK(moved == 0);
+    //   CHECK(events_src->size() == 1);
+    //   CHECK(events_src->getStoredEntityId(0) == id_src_20);
+    //   CHECK(dm.getEntityRegistry()->get(id_src_20)->data_key == "events_src");
+    CHECK(moved == 1);
+    CHECK(events_src->size() == 0);
+    REQUIRE(events_dst->size() == 1);
+    CHECK(events_dst->getStoredEntityId(0) == id_dst_20);
+    CHECK(dm.getEntityRegistry()->isAlive(id_src_20));
+    auto const desc_src = dm.getEntityRegistry()->get(id_src_20);
+    REQUIRE(desc_src.has_value());
+    if (desc_src.has_value()) {
+        CHECK(desc_src->data_key == "events_dst");
+    }
+}
+
+TEST_CASE("ShadowOracle TDD Gate [Step 1.3 Bug G] - DigitalIntervalSeries setEventAtTime(false) split leaves sentinel EntityId{0} and omits markDeleted",
+          "[entity][state_machine][tdd_gap]") {
+    commands::CommandGuard const command_guard;
+    DataManager dm;
+    dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
+    auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
+    REQUIRE(intervals != nullptr);
+
+    intervals->addEvent(TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{30}});
+    REQUIRE(intervals->size() == 1);
+    EntityId const id_orig = intervals->getStoredEntityId(0);
+    REQUIRE(id_orig != EntityId{0});
+
+    // Clearing frame t = 20 splits [10, 30] into [10, 19] and [21, 30]
+    intervals->setEventAtTime(TimeFrameIndex{20}, false);
+    REQUIRE(intervals->size() == 2);
+
+    auto const report = validateEntityInvariants(dm);
+
+    // TDD Gate for Step 1.3 (Bug G uncovered via Bucket 5 CoalesceOrBranch audit):
+    // Digital_Interval_Series.cpp:361-363 removes id_orig without markDeleted(id_orig) and inserts both
+    // split pieces with sentinel EntityId{0}!
+    // When Step 1.3 lands, flip assertions to:
+    //   CHECK_FALSE(dm.getEntityRegistry()->isAlive(id_orig));
+    //   CHECK(intervals->getStoredEntityId(0) != EntityId{0});
+    //   CHECK(intervals->getStoredEntityId(1) != EntityId{0});
+    //   CHECK(report.ok());
+    CHECK(intervals->getStoredEntityId(0) == EntityId{0});
+    CHECK(intervals->getStoredEntityId(1) == EntityId{0});
+    CHECK(dm.getEntityRegistry()->isAlive(id_orig));
+    CHECK_FALSE(report.ok());
+}

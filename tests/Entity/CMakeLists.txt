@@ -60,6 +60,8 @@ add_executable(test_entity_state_machine
     test_entity_lineage_state_machine.cpp
     oracle_v2/IdentitySnapshot.cpp
     oracle_v2/IdentitySnapshot.test.cpp
+    oracle_v2/IdentityContractVerifier.cpp
+    oracle_v2/IdentityContractVerifier.test.cpp
 )
 
 target_link_libraries(test_entity_state_machine PRIVATE
