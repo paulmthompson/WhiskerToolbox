@@ -1491,9 +1491,15 @@ std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & 
                 continue;
             }
 
+            if (max_index < start_value) {
+                std::cerr << "Error: start_value (" << start_value << ") exceeds max_index ("
+                          << max_index << ") for TimeFrame '" << name << "'" << std::endl;
+                continue;
+            }
+
             // Create TimeFrame with values from start_value to max_index
             std::vector<int> time_values;
-            int const num_values = static_cast<int>(max_index) - start_value + 1;
+            auto const num_values = static_cast<std::size_t>(max_index - start_value + 1);
             time_values.reserve(num_values);
             for (int i = start_value; i <= static_cast<int>(max_index); ++i) {
                 time_values.push_back(i);

@@ -358,14 +358,20 @@ std::vector<Point2D<uint32_t>> extract_line_pixels(
 
     auto const height = image_size.height;
     auto const width = image_size.width;
+    if (height <= 0 || width <= 0) {
+        return {};
+    }
+
+    auto const h = static_cast<std::size_t>(height);
+    auto const w = static_cast<std::size_t>(width);
 
     // Extract coordinates of the line pixels
     std::vector<Point2D<uint32_t>> line_pixels;
-    line_pixels.reserve(width * height / 10);// Reserve space to avoid reallocations
+    line_pixels.reserve(w * h / 10);// Reserve space to avoid reallocations
 
-    for (size_t row = 0; row < static_cast<size_t>(height); ++row) {
-        for (size_t col = 0; col < static_cast<size_t>(width); ++col) {
-            if (binary_img[row * static_cast<size_t>(width) + col] > 0) {
+    for (std::size_t row = 0; row < h; ++row) {
+        for (std::size_t col = 0; col < w; ++col) {
+            if (binary_img[row * w + col] > 0) {
                 line_pixels.emplace_back(static_cast<uint32_t>(col), static_cast<uint32_t>(row));
             }
         }

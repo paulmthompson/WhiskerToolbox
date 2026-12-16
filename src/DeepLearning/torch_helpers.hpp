@@ -11,6 +11,8 @@
 #include <torch/cuda.h>         // torch::cuda::is_available
 #include <torch/script.h>
 
+#include <cassert>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -54,13 +56,18 @@ inline std::shared_ptr<torch::jit::Module> load_torchscript_model(std::string co
 }
 
 inline at::Tensor create_tensor_from_gray8(std::vector<uint8_t> const & image, ImageSize const image_size) {
+    assert(image_size.height >= 0 && image_size.width >= 0 &&
+           "create_tensor_from_gray8: image dimensions must be non-negative");
     auto tensor = at::empty(
             {image_size.height, image_size.width, 1},
             at::TensorOptions()
                     .dtype(at::kByte)
                     .device(at::kCPU));
 
-    std::memcpy(tensor.data_ptr(), image.data(), tensor.numel() * sizeof(at::kByte));
+    std::size_t const num_bytes = tensor.nbytes();
+    assert(image.size() >= num_bytes &&
+           "create_tensor_from_gray8: image buffer smaller than tensor size");
+    std::memcpy(tensor.data_ptr(), image.data(), num_bytes);
     tensor = tensor.permute({2, 0, 1});
     tensor = tensor.unsqueeze(0);
     return tensor;

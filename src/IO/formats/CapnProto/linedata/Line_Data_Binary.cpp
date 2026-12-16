@@ -35,7 +35,7 @@ bool save(std::string const & filepath,
             return false;
         }
 
-        outfile.write(message_chars.begin(), message_chars.size());
+        outfile.write(message_chars.begin(), static_cast<std::streamsize>(message_chars.size()));
 
         if (outfile.fail()) {
             std::cerr << "Error: Failed to write all data to file: " << target_path << std::endl;
@@ -66,11 +66,12 @@ std::shared_ptr<LineData> load(std::string const & filepath,
         std::streamsize const size = infile.tellg();
         infile.seekg(0, std::ios::beg);
 
-        if (size == 0) {
-            std::cerr << "Error: File is empty: " << filepath << std::endl;
+        if (size <= 0) {
+            std::cerr << "Error: File is empty or unreadable: " << filepath << std::endl;
             return nullptr;
         }
-        if (size % sizeof(capnp::word) != 0) {
+        auto const byte_size = static_cast<std::size_t>(size);
+        if (byte_size % sizeof(capnp::word) != 0) {
             std::cerr << "Error: File size "
                       << size
                       << " is not a multiple of Cap'n Proto word size ("
@@ -80,7 +81,7 @@ std::shared_ptr<LineData> load(std::string const & filepath,
             return nullptr;
         }
 
-        kj::Array<capnp::word> words = kj::heapArray<capnp::word>(size / sizeof(capnp::word));
+        kj::Array<capnp::word> words = kj::heapArray<capnp::word>(byte_size / sizeof(capnp::word));
         if (!infile.read(reinterpret_cast<char *>(words.begin()), size)) {
             std::cerr << "Error: Failed to read all data from file: " << filepath << std::endl;
             infile.close();

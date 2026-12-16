@@ -199,7 +199,13 @@ void MemoryMappedAnalogDataStorage::_openAndMapFile() {
         throw std::runtime_error("Failed to get file size: " + _config.file_path.string());
     }
 
-    _mapped_size = sb.st_size;
+    if (sb.st_size <= 0) {
+        close(_file_descriptor);
+        _file_descriptor = -1;
+        throw std::runtime_error("Cannot memory map empty or invalid file: " + _config.file_path.string());
+    }
+
+    _mapped_size = static_cast<std::size_t>(sb.st_size);
 
     _mapped_data = mmap(
             nullptr,

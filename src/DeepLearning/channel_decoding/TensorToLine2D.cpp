@@ -78,6 +78,11 @@ void validateTensorToLine2DInput(at::Tensor const & tensor, DecoderContext const
     }
 }
 
+[[nodiscard]] constexpr std::size_t gridIndex(int const x, int const y, int const w) {
+    assert(x >= 0 && y >= 0 && w > 0);
+    return static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+}
+
 /**
  * @brief Zhang-Suen thinning algorithm.
  *
@@ -89,16 +94,17 @@ void zhang_suen_thinning(std::vector<uint8_t> & grid, int const w, int const h) 
 
     auto at = [&](int x, int y) -> uint8_t {
         if (x < 0 || x >= w || y < 0 || y >= h) return 0;
-        return grid[y * w + x];
+        return grid[gridIndex(x, y, w)];
     };
 
     while (changed) {
         changed = false;
 
-        std::vector<int> to_remove;
+        std::vector<std::size_t> to_remove;
         for (int y = 1; y < h - 1; ++y) {
             for (int x = 1; x < w - 1; ++x) {
-                if (grid[y * w + x] == 0) continue;
+                auto const idx = gridIndex(x, y, w);
+                if (grid[idx] == 0) continue;
 
                 uint8_t const p2 = at(x, y - 1);
                 uint8_t const p3 = at(x + 1, y - 1);
@@ -126,10 +132,10 @@ void zhang_suen_thinning(std::vector<uint8_t> & grid, int const w, int const h) 
                 if (p2 * p4 * p6 != 0) continue;
                 if (p4 * p6 * p8 != 0) continue;
 
-                to_remove.push_back(y * w + x);
+                to_remove.push_back(idx);
             }
         }
-        for (int const idx: to_remove) {
+        for (std::size_t const idx: to_remove) {
             grid[idx] = 0;
             changed = true;
         }
@@ -137,7 +143,8 @@ void zhang_suen_thinning(std::vector<uint8_t> & grid, int const w, int const h) 
         to_remove.clear();
         for (int y = 1; y < h - 1; ++y) {
             for (int x = 1; x < w - 1; ++x) {
-                if (grid[y * w + x] == 0) continue;
+                auto const idx = gridIndex(x, y, w);
+                if (grid[idx] == 0) continue;
 
                 uint8_t const p2 = at(x, y - 1);
                 uint8_t const p3 = at(x + 1, y - 1);
@@ -165,10 +172,10 @@ void zhang_suen_thinning(std::vector<uint8_t> & grid, int const w, int const h) 
                 if (p2 * p4 * p8 != 0) continue;
                 if (p2 * p6 * p8 != 0) continue;
 
-                to_remove.push_back(y * w + x);
+                to_remove.push_back(idx);
             }
         }
-        for (int const idx: to_remove) {
+        for (std::size_t const idx: to_remove) {
             grid[idx] = 0;
             changed = true;
         }
@@ -186,7 +193,7 @@ std::pair<int, int> find_endpoint(std::vector<uint8_t> const & grid, int const w
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            if (grid[y * w + x] == 0) continue;
+            if (grid[gridIndex(x, y, w)] == 0) continue;
 
             if (any_pixel.first < 0) {
                 any_pixel = {x, y};
@@ -198,7 +205,7 @@ std::pair<int, int> find_endpoint(std::vector<uint8_t> const & grid, int const w
                     if (dx == 0 && dy == 0) continue;
                     int const nx = x + dx;
                     int const ny = y + dy;
-                    if (nx >= 0 && nx < w && ny >= 0 && ny < h && grid[ny * w + nx] != 0) {
+                    if (nx >= 0 && nx < w && ny >= 0 && ny < h && grid[gridIndex(nx, ny, w)] != 0) {
                         ++neighbors;
                     }
                 }
@@ -221,11 +228,13 @@ std::vector<std::pair<int, int>> trace_skeleton(std::vector<uint8_t> & grid,
                                                 int const w, int const h,
                                                 std::pair<int, int> const start) {
     std::vector<std::pair<int, int>> path;
-    if (start.first < 0) return path;
+    if (start.first < 0 || start.second < 0 || start.first >= w || start.second >= h) {
+        return path;
+    }
 
     int cx = start.first;
     int cy = start.second;
-    grid[cy * w + cx] = 0;
+    grid[gridIndex(cx, cy, w)] = 0;
     path.emplace_back(cx, cy);
 
     bool found = true;
@@ -237,13 +246,16 @@ std::vector<std::pair<int, int>> trace_skeleton(std::vector<uint8_t> & grid,
         for (int i = 0; i < 8; ++i) {
             int const nx = cx + dx_order[i];
             int const ny = cy + dy_order[i];
-            if (nx >= 0 && nx < w && ny >= 0 && ny < h && grid[ny * w + nx] != 0) {
-                grid[ny * w + nx] = 0;
-                path.emplace_back(nx, ny);
-                cx = nx;
-                cy = ny;
-                found = true;
-                break;
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                auto const next_idx = gridIndex(nx, ny, w);
+                if (grid[next_idx] != 0) {
+                    grid[next_idx] = 0;
+                    path.emplace_back(nx, ny);
+                    cx = nx;
+                    cy = ny;
+                    found = true;
+                    break;
+                }
             }
         }
     }
@@ -287,11 +299,11 @@ Line2D TensorToLine2D::decode(at::Tensor const & tensor,
     auto const w = ctx.width;
     auto accessor = channel.accessor<float, 2>();
 
-    std::vector<uint8_t> grid(static_cast<size_t>(h * w), 0);
+    std::vector<uint8_t> grid(static_cast<std::size_t>(h) * static_cast<std::size_t>(w), 0);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             if (accessor[y][x] > params.threshold) {
-                grid[y * w + x] = 1;
+                grid[gridIndex(x, y, w)] = 1;
             }
         }
     }

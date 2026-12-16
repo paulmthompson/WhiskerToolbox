@@ -75,14 +75,19 @@ public:
             } else {
                 // Lines exist at this timestamp
                 // Prefer direct entity access if entity index is present
-                if (auto const opt_entity_idx = entityIdx[r]; opt_entity_idx.has_value()) {
-                    auto const entity_index = *opt_entity_idx;
-                    entityIds.push_back(this_time_entityIds[entity_index]);
+                if (auto const opt_entity_idx = entityIdx[r];
+                    opt_entity_idx.has_value() && *opt_entity_idx >= 0) {
+                    auto const entity_index = static_cast<std::size_t>(*opt_entity_idx);
+                    if (entity_index < this_time_entityIds.size()) {
+                        entityIds.push_back(this_time_entityIds[entity_index]);
+                    } else {
+                        entityIds.push_back(EntityId(0));
+                    }
 
                     // Get the specific line at this entity index
                     auto lines_view = m_lineSource->getAtTime(tfIndex, *targetTF);
                     std::vector<Line2D> lines(lines_view.begin(), lines_view.end());
-                    if (entity_index < static_cast<int>(lines.size())) {
+                    if (entity_index < lines.size()) {
                         results.push_back(calc_length(lines[entity_index]));
                     } else {
                         results.push_back(0.0f);

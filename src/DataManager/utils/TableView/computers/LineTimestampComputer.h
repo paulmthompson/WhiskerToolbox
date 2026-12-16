@@ -74,8 +74,14 @@ public:
             } else {
                 // Lines exist at this timestamp
                 // Prefer direct entity access if entity index is present
-                if (auto const opt_entity_idx = entityIdx[r]; opt_entity_idx.has_value()) {
-                    entityIds.push_back(this_time_entityIds[*opt_entity_idx]);
+                if (auto const opt_entity_idx = entityIdx[r];
+                    opt_entity_idx.has_value() && *opt_entity_idx >= 0) {
+                    auto const entity_index = static_cast<std::size_t>(*opt_entity_idx);
+                    if (entity_index < this_time_entityIds.size()) {
+                        entityIds.push_back(this_time_entityIds[entity_index]);
+                    } else {
+                        entityIds.push_back(EntityId(0));
+                    }
                 } else {
                     // Use first entity if no specific entity index
                     entityIds.push_back(this_time_entityIds[0]);

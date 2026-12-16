@@ -94,18 +94,18 @@ SceneBuilder & SceneBuilder::buildSpatialIndex(BoundingBox const & bounds) {
             if (!batch.entity_ids.empty()) {
                 // Find line index for this vertex
                 int vertex_index = static_cast<int>(i / 2);
-                int line_index = 0;
+                std::size_t line_index = 0;
                 int accumulated_vertices = 0;
 
-                for (size_t j = 0; j < batch.line_vertex_counts.size(); ++j) {
+                for (std::size_t j = 0; j < batch.line_vertex_counts.size(); ++j) {
                     accumulated_vertices += batch.line_vertex_counts[j];
                     if (vertex_index < accumulated_vertices) {
-                        line_index = static_cast<int>(j);
+                        line_index = j;
                         break;
                     }
                 }
 
-                if (line_index < static_cast<int>(batch.entity_ids.size())) {
+                if (line_index < batch.entity_ids.size()) {
                     entity_id = batch.entity_ids[line_index];
                 }
             }
@@ -163,10 +163,10 @@ void SceneBuilder::buildSpatialIndexFromPending() {
     _scene.spatial_index = std::make_unique<QuadTree<EntityId>>(_bounds.value());
 
     // Insert all pending positions
-    for (auto const & insert : _pending_spatial_inserts) {
+    for (auto const & insert: _pending_spatial_inserts) {
         _scene.spatial_index->insert(insert.x, insert.y, insert.entity_id);
     }
-    
+
     // Verify all points were inserted - if this fails, points are outside bounds
     assert(_scene.spatial_index->size() == _pending_spatial_inserts.size() &&
            "SceneBuilder: Not all points inserted into spatial index - check bounds vs coordinates");
@@ -177,7 +177,7 @@ RenderableScene SceneBuilder::build() {
     if (_has_discrete_elements && !_pending_spatial_inserts.empty()) {
         buildSpatialIndexFromPending();
     }
-    
+
     // Diagnostic: if we have discrete elements, we MUST have a spatial index
     assert((!_has_discrete_elements || _pending_spatial_inserts.empty() || _scene.spatial_index != nullptr) &&
            "SceneBuilder::build(): discrete elements added but spatial index is null");
@@ -189,7 +189,7 @@ RenderableScene SceneBuilder::build() {
     _scene.entity_to_series_key = _entity_to_series_key;
 
     // Apply selection flags to all rectangle batches
-    for (auto & batch : _scene.rectangle_batches) {
+    for (auto & batch: _scene.rectangle_batches) {
         batch.selection_flags.resize(batch.entity_ids.size(), 0);
         for (size_t i = 0; i < batch.entity_ids.size(); ++i) {
             if (_selected_entities.contains(batch.entity_ids[i])) {

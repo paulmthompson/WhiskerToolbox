@@ -83,17 +83,19 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
 }
 
 Image mask_to_binary_image(Mask2D const & mask, ImageSize image_size) {
-    std::vector<uint8_t> image_data(static_cast<size_t>(image_size.width * image_size.height), 0);
+    if (image_size.width <= 0 || image_size.height <= 0) {
+        return {{}, image_size};
+    }
+
+    auto const w = static_cast<std::size_t>(image_size.width);
+    auto const h = static_cast<std::size_t>(image_size.height);
+    std::vector<uint8_t> image_data(w * h, 0);
 
     // Set mask points to 1 in the binary image
     for (auto const & point: mask) {
-        int const x = static_cast<int>(point.x);
-        int const y = static_cast<int>(point.y);
-
-        // Check bounds
-        if (x >= 0 && x < image_size.width &&
-            y >= 0 && y < image_size.height) {
-            image_data[y * image_size.width + x] = 1;
+        if (point.x < static_cast<uint32_t>(image_size.width) &&
+            point.y < static_cast<uint32_t>(image_size.height)) {
+            image_data[static_cast<std::size_t>(point.y) * w + static_cast<std::size_t>(point.x)] = 1;
         }
     }
 
@@ -140,39 +142,47 @@ Mask2D resize_mask(Mask2D const & mask, ImageSize const & source_size, ImageSize
         return mask;
     }
 
+    auto const src_w = static_cast<std::size_t>(source_size.width);
+    auto const src_h = static_cast<std::size_t>(source_size.height);
+    auto const dst_w = static_cast<std::size_t>(dest_size.width);
+    auto const dst_h = static_cast<std::size_t>(dest_size.height);
+
     // Create a binary image from the mask
-    std::vector<uint8_t> source_image(static_cast<size_t>(source_size.width * source_size.height), 0);
+    std::vector<uint8_t> source_image(src_w * src_h, 0);
 
     // Set mask pixels to 1
     for (auto const & point: mask) {
         if (point.x < static_cast<uint32_t>(source_size.width) &&
             point.y < static_cast<uint32_t>(source_size.height)) {
-            source_image[point.y * source_size.width + point.x] = 1;
+            source_image[static_cast<std::size_t>(point.y) * src_w + static_cast<std::size_t>(point.x)] = 1;
         }
     }
 
     // Create the destination image
-    std::vector<uint8_t> dest_image(static_cast<size_t>(dest_size.width * dest_size.height), 0);
+    std::vector<uint8_t> dest_image(dst_w * dst_h, 0);
 
     // Perform nearest neighbor interpolation
     for (int dest_y = 0; dest_y < dest_size.height; ++dest_y) {
         int const source_y =
                 map_dest_to_source(dest_y, source_size.height, dest_size.height);
+        auto const dst_row = static_cast<std::size_t>(dest_y) * dst_w;
+        auto const src_row = static_cast<std::size_t>(source_y) * src_w;
 
         for (int dest_x = 0; dest_x < dest_size.width; ++dest_x) {
             int const source_x =
                     map_dest_to_source(dest_x, source_size.width, dest_size.width);
 
-            dest_image[dest_y * dest_size.width + dest_x] =
-                    source_image[source_y * source_size.width + source_x];
+            dest_image[dst_row + static_cast<std::size_t>(dest_x)] =
+                    source_image[src_row + static_cast<std::size_t>(source_x)];
         }
     }
 
     // Extract the new mask points from the resized binary image
     Mask2D resized_mask;
     for (int y = 0; y < dest_size.height; ++y) {
+        auto const row_offset = static_cast<std::size_t>(y) * dst_w;
         for (int x = 0; x < dest_size.width; ++x) {
-            if (dest_image[y * dest_size.width + x] > 0) {
+            if (dest_image[row_offset + static_cast<std::size_t>(x)] > 0) {
                 resized_mask.push_back({static_cast<uint32_t>(x), static_cast<uint32_t>(y)});
             }
         }

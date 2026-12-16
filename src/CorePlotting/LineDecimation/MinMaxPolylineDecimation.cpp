@@ -131,12 +131,20 @@ void emitBucketInt(std::vector<float> & merged, BucketAcc const & acc) {
         int const vertex_count,
         int const bucket_count,
         bool const is_integer_time) {
+    if (vertex_count <= 0) {
+        return {};
+    }
+    auto const copyRaw = [&]() -> std::vector<float> {
+        auto const raw = xy.first(static_cast<std::size_t>(vertex_count) * 2U);
+        return {raw.begin(), raw.end()};
+    };
+
     if (vertex_count < 2 || bucket_count <= 0) {
-        return {xy.begin(), xy.begin() + static_cast<size_t>(vertex_count) * 2U};
+        return copyRaw();
     }
 
     if (vertex_count <= 2 * bucket_count + 2) {
-        return {xy.begin(), xy.begin() + static_cast<size_t>(vertex_count) * 2U};
+        return copyRaw();
     }
 
     int const B = bucket_count;
@@ -192,7 +200,7 @@ void emitBucketInt(std::vector<float> & merged, BucketAcc const & acc) {
         appendPairDedupeInt(merged, lx, ly);
 
         if (merged.size() < 4U) {
-            return {xy.begin(), xy.begin() + static_cast<size_t>(vertex_count) * 2U};
+            return copyRaw();
         }
         return merged;
     }
@@ -248,7 +256,7 @@ void emitBucketInt(std::vector<float> & merged, BucketAcc const & acc) {
     appendPairDedupeFloat(merged, lx, ly);
 
     if (merged.size() < 4U) {
-        return {xy.begin(), xy.begin() + static_cast<size_t>(vertex_count) * 2U};
+        return copyRaw();
     }
     return merged;
 }

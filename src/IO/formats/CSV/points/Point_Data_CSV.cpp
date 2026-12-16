@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
 
@@ -204,9 +205,10 @@ load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format) {
     }
 
     // Map column index to unique bodypart index
-    std::vector<int> col_to_bodypart_idx(bodyparts.size(), -1);
+    constexpr auto kInvalidBodypart = std::numeric_limits<std::size_t>::max();
+    std::vector<std::size_t> col_to_bodypart_idx(bodyparts.size(), kInvalidBodypart);
     std::vector<std::string> unique_bodyparts;
-    std::map<std::string, int> bodypart_name_to_idx;
+    std::map<std::string, std::size_t> bodypart_name_to_idx;
 
     for (size_t i = 0; i < bodyparts.size(); ++i) {
         if (static_cast<int>(i) == frame_column) continue;
@@ -215,7 +217,7 @@ load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format) {
         if (bp.empty()) continue;
 
         if (bodypart_name_to_idx.find(bp) == bodypart_name_to_idx.end()) {
-            bodypart_name_to_idx[bp] = static_cast<int>(unique_bodyparts.size());
+            bodypart_name_to_idx[bp] = unique_bodyparts.size();
             unique_bodyparts.push_back(bp);
         }
         col_to_bodypart_idx[i] = bodypart_name_to_idx[bp];
@@ -272,22 +274,23 @@ load_dlc_csv(std::string const & filepath, DLCPointLoadFormat const & format) {
                     std::from_chars(ptr, ptr_end, frame_val);
                     frame_no = TimeFrameIndex(frame_val);
                 } else if (col_no < dims.size() && col_no < bodyparts.size()) {
-                    int bp_idx = col_to_bodypart_idx[col_no];
-                    if (bp_idx >= 0) {
+                    std::size_t const bp_idx = col_to_bodypart_idx[col_no];
+                    if (bp_idx != kInvalidBodypart) {
                         std::string const & coord_type = dims[col_no];
 
                         float val = 0.0f;
                         std::from_chars(ptr, ptr_end, val);
 
+                        auto & rp = row_points[bp_idx];
                         if (coord_type == "x") {
-                            row_points[bp_idx].point.x = val;
-                            row_points[bp_idx].has_x = true;
+                            rp.point.x = val;
+                            rp.has_x = true;
                         } else if (coord_type == "y") {
-                            row_points[bp_idx].point.y = val;
-                            row_points[bp_idx].has_y = true;
+                            rp.point.y = val;
+                            rp.has_y = true;
                         } else if (coord_type == "likelihood") {
-                            row_points[bp_idx].likelihood = val;
-                            row_points[bp_idx].has_likelihood = true;
+                            rp.likelihood = val;
+                            rp.has_likelihood = true;
                         }
                     }
                 }

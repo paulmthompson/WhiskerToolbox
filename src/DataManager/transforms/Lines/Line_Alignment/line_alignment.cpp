@@ -44,11 +44,11 @@ Point2D<float> calculate_fwhm_center(Point2D<float> const & vertex,
                 vertex.y + width_dir.y * static_cast<float>(w)};
 
         // Sample intensity profile along the perpendicular direction
-        profile.assign(perpendicular_range + 1, 0);
-        distances.assign(perpendicular_range + 1, 0);
+        profile.assign(profile_len, 0);
+        distances.assign(profile_len, 0.0f);
 
         // Sample up to perpendicular_range pixels in each direction along the perpendicular
-        int index = 0;
+        std::size_t index = 0;
         for (int d = -perpendicular_range / 2; d <= perpendicular_range / 2; ++d) {
             Point2D<float> sample_point = {
                     sample_start.x + perpendicular_dir.x * static_cast<float>(d),
@@ -188,11 +188,11 @@ Line2D calculate_fwhm_profile_extents(Point2D<float> const & vertex,
                 vertex.y + width_dir.y * static_cast<float>(w)};
 
         // Sample intensity profile along the perpendicular direction
-        profile.assign(perpendicular_range + 1, 0);
-        distances.assign(perpendicular_range + 1, 0);
+        profile.assign(profile_len, 0);
+        distances.assign(profile_len, 0.0f);
 
         // Sample up to perpendicular_range pixels in each direction along the perpendicular
-        int index = 0;
+        std::size_t index = 0;
         for (int d = -perpendicular_range / 2; d <= perpendicular_range / 2; ++d) {
             Point2D<float> sample_point = {
                     sample_start.x + perpendicular_dir.x * static_cast<float>(d),

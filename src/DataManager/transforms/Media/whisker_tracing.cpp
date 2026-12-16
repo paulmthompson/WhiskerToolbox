@@ -382,10 +382,10 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
         // Execute the pipeline
         run_pipeline<MediaFrame>(
                 params->queue_size,
-                total_frame_count,
+                static_cast<std::size_t>(total_frame_count),
                 producer,
                 consumer,
-                params->batch_size,
+                static_cast<std::size_t>(params->batch_size),
                 progressCallback);
 
     } else {

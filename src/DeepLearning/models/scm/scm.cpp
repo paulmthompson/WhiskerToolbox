@@ -66,15 +66,15 @@ torch::Tensor convert_image_vec_to_tensor(std::vector<uint8_t> const & image, Im
 
 void SCM::_create_memory_tensors() {
     auto const image_size = ImageSize{.width = _width, .height = _height};
-    if (memory_frames < 0) {
-        return;
-    }
-    std::size_t const slot_count = static_cast<std::size_t>(memory_frames) + 1;
+    std::size_t const slot_count = memory_frames + 1;
 
     auto memory_frame_tensor_list = std::vector<torch::Tensor>(slot_count);
     auto memory_label_tensor_list = std::vector<torch::Tensor>(slot_count);
     auto mask_vector = std::vector<float>(slot_count);
     for (auto & memory_pair: _memory) {
+        if (memory_pair.first >= slot_count) {
+            continue;
+        }
         memory_frame_tensor_list[memory_pair.first] = convert_image_vec_to_tensor(memory_pair.second.memory_frame, image_size);
 
         auto memory_label = convert_image_vec_to_tensor(memory_pair.second.memory_label, image_size, 1, true);
@@ -135,7 +135,7 @@ Mask2D SCM::process_frame(std::vector<uint8_t> & image, ImageSize const image_si
 }
 
 void SCM::add_memory_frame(std::vector<uint8_t> memory_frame, std::vector<uint8_t> memory_label) {
-    int key_index;
+    std::size_t key_index = 0;
 
     if (_memory.empty()) {
         key_index = 0;

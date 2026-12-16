@@ -25,8 +25,16 @@ void ImageEncoder::encode(std::vector<uint8_t> const & image_data,
                                     std::to_string(num_channels));
     }
 
-    auto const expected_size =
-            static_cast<size_t>(source_size.height) * source_size.width * num_channels;
+    if (source_size.height <= 0 || source_size.width <= 0) {
+        throw std::invalid_argument(
+                "ImageEncoder: source_size dimensions must be > 0, got " +
+                std::to_string(source_size.width) + "x" +
+                std::to_string(source_size.height));
+    }
+
+    auto const expected_size = static_cast<std::size_t>(source_size.height) *
+                               static_cast<std::size_t>(source_size.width) *
+                               static_cast<std::size_t>(num_channels);
     if (image_data.size() != expected_size) {
         throw std::invalid_argument(
                 "ImageEncoder: image_data size mismatch. Expected " +
@@ -113,8 +121,16 @@ void ImageEncoder::encode(std::vector<float> const & image_data,
                                     std::to_string(num_channels));
     }
 
-    auto const expected_size =
-            static_cast<size_t>(source_size.height) * source_size.width * num_channels;
+    if (source_size.height <= 0 || source_size.width <= 0) {
+        throw std::invalid_argument(
+                "ImageEncoder: source_size dimensions must be > 0, got " +
+                std::to_string(source_size.width) + "x" +
+                std::to_string(source_size.height));
+    }
+
+    auto const expected_size = static_cast<std::size_t>(source_size.height) *
+                               static_cast<std::size_t>(source_size.width) *
+                               static_cast<std::size_t>(num_channels);
     if (image_data.size() != expected_size) {
         throw std::invalid_argument(
                 "ImageEncoder: image_data size mismatch. Expected " +

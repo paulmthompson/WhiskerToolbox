@@ -177,7 +177,7 @@ namespace rosl
       arma::Mat<T> U_, V_; // SVD variables
       arma::Col<T> S_;
       arma::uvec S_nz;
-      int sV;
+      arma::uword sV = 0;
 
       for (size_t i = 0; i < maxIter; i++)
       {
@@ -190,7 +190,7 @@ namespace rosl
         // Given D and A, apply SVD to update B
         arma::svd_econ(U_, S_, V_, D.rows(0, sampleH - 1));
         S_nz = arma::find(S_ > 0.);
-        sV = std::max(static_cast<int>(S_nz.n_elem), 1) - 1;
+        sV = (S_nz.n_elem > 0) ? (S_nz.n_elem - 1) : 0;
 
         B = V_.cols(0, sV) * arma::diagmat(1.0 / S_.subvec(0, sV)) * arma::trans(U_.cols(0, sV)) * (X + Z - E);
 
@@ -302,7 +302,7 @@ namespace rosl
     template <typename Arg, typename... Args>
     void printFixed(std::ostream &out, const uint32_t prec, Arg &&arg, Args &&... args)
     {
-      print(out, std::fixed, std::setprecision(prec), arg, args...);
+      print(out, std::fixed, std::setprecision(static_cast<int>(prec)), arg, args...);
     }
   };
 
@@ -331,7 +331,7 @@ uint32_t rosl_lrs(const arma::Mat<T> &X,
   }
   else
   {
-    arma::arma_rng::set_seed(randomSeed);
+    arma::arma_rng::set_seed(static_cast<arma::arma_rng::seed_type>(randomSeed));
   }
 
   if (subsample) // For sub-sampled ROSL+
@@ -407,7 +407,7 @@ uint32_t rosl_all(const arma::Mat<T> &X,
   }
   else
   {
-    arma::arma_rng::set_seed(randomSeed);
+    arma::arma_rng::set_seed(static_cast<arma::arma_rng::seed_type>(randomSeed));
   }
 
   if (subsample) // For sub-sampled ROSL+

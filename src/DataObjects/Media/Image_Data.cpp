@@ -127,7 +127,10 @@ void ImageData::doLoadFrame(int frame_id) {
 }
 
 std::string ImageData::GetFrameID(int frame_id) const {
-    return _image_paths[frame_id].filename().string();
+    if (frame_id < 0 || static_cast<std::size_t>(frame_id) >= _image_paths.size()) {
+        return {};
+    }
+    return _image_paths[static_cast<std::size_t>(frame_id)].filename().string();
 }
 
 int ImageData::getFrameIndexFromNumber(int frame_id) {

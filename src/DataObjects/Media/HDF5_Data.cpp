@@ -59,9 +59,20 @@ void HDF5Data::doLoadMedia(std::string const & name) {
 }
 
 void HDF5Data::doLoadFrame(int frame_id) {
-    auto start_position = frame_id * getHeight() * getWidth();
-    auto frame_data = std::vector<uint8_t>(static_cast<size_t>(getHeight() * getWidth()));
-    for (size_t i = 0; i < frame_data.size(); i++) {
+    int const height = getHeight();
+    int const width = getWidth();
+    if (frame_id < 0 || height <= 0 || width <= 0 || _max_val == 0) {
+        return;
+    }
+
+    auto const frame_pixels = static_cast<std::size_t>(height) * static_cast<std::size_t>(width);
+    auto const start_position = static_cast<std::size_t>(frame_id) * frame_pixels;
+    if (start_position + frame_pixels > _data.size()) {
+        return;
+    }
+
+    auto frame_data = std::vector<uint8_t>(frame_pixels);
+    for (std::size_t i = 0; i < frame_data.size(); i++) {
         auto normalized_data = static_cast<float>(_data[start_position + i]) / static_cast<float>(_max_val);
         frame_data[i] = static_cast<uint8_t>(normalized_data * 256.0f);
     }

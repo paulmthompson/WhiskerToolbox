@@ -253,8 +253,10 @@ kdtree_node<T>* KdTree<T>::build_tree(size_t depth, size_t a, size_t b) {
     node->point = allnodes[a].point;
   } else {
     m = (a + b) / 2;
-    std::nth_element(allnodes.begin() + a, allnodes.begin() + m,
-                     allnodes.begin() + b, compare_dimension<T>(node->cutdim));
+    std::nth_element(allnodes.begin() + static_cast<std::ptrdiff_t>(a),
+                     allnodes.begin() + static_cast<std::ptrdiff_t>(m),
+                     allnodes.begin() + static_cast<std::ptrdiff_t>(b),
+                     compare_dimension<T>(node->cutdim));
     node->point = allnodes[m].point;
     if (node->cutdim == 0)
         cutval = allnodes[m].point.x;

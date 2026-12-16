@@ -138,7 +138,7 @@ std::shared_ptr<MaskData> load(std::string const & directory_path,
 
         // Add mask to data if we have points
         if (!mask_points.empty()) {
-            mask_data->addAtTime(TimeFrameIndex(static_cast<size_t>(frame_number)),
+            mask_data->addAtTime(TimeFrameIndex(frame_number),
                                  Mask2D(std::move(mask_points)),
                                  NotifyObservers::No);
             files_loaded++;

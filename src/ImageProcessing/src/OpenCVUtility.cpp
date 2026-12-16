@@ -66,8 +66,13 @@ void convert_mat_to_vector(std::vector<uint8_t> & vec, cv::Mat & mat, ImageSize 
         return;
     }
 
+    if (mat.empty() || mat.channels() <= 0) {
+        vec.clear();
+        return;
+    }
+
     // Resize the vector to hold all the pixel data
-    vec.resize(mat.rows * mat.cols * mat.channels());
+    vec.resize(mat.total() * static_cast<std::size_t>(mat.channels()));
 
     // Copy data from the matrix to the vector
     std::memcpy(vec.data(), mat.data, vec.size());
