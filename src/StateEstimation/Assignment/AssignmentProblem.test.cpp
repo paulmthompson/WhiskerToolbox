@@ -2,10 +2,14 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "Assignment/AssignmentProblem.hpp"
+#include "Assignment/hungarian.hpp"
 #include "Features/FeatureVector.hpp"
 
 #include <Eigen/Dense>
 
+#include <algorithm>
+#include <limits>
+#include <numeric>
 #include <set>
 
 using namespace StateEstimation;
@@ -456,5 +460,158 @@ TEST_CASE("StateEstimation - Assignment - Assignment with custom cost function",
         REQUIRE(result.assignments.size() == 1);
         REQUIRE(result.assignments[0] == 0);
         REQUIRE_THAT(result.costs[0], WithinAbs(7.0, 1e-6));// |3-0| + |4-0| = 7
+    }
+}
+
+namespace {
+
+int bruteForceOptimalCost(std::vector<std::vector<int>> const & cost) {
+    std::size_t const rows = cost.size();
+    std::size_t const cols = cost.front().size();
+    bool const transpose = rows > cols;
+    std::size_t const n_small = transpose ? cols : rows;
+    std::size_t const n_large = transpose ? rows : cols;
+
+    std::vector<std::size_t> perm(n_large);
+    std::iota(perm.begin(), perm.end(), std::size_t{0});
+
+    int best = std::numeric_limits<int>::max();
+    do {
+        int sum = 0;
+        for (std::size_t i = 0; i < n_small; ++i) {
+            sum += transpose ? cost[perm[i]][i] : cost[i][perm[i]];
+        }
+        best = std::min(best, sum);
+    } while (std::next_permutation(perm.begin(), perm.end()));
+
+    return best;
+}
+
+void verifyMunkresAssignment(std::vector<std::vector<int>> const & cost,
+                             std::vector<std::vector<int>> const & assignment,
+                             int expected_cost) {
+    std::size_t const rows = cost.size();
+    std::size_t const cols = cost.front().size();
+    REQUIRE(assignment.size() == rows);
+
+    std::vector<int> row_counts(rows, 0);
+    std::vector<int> col_counts(cols, 0);
+    int total_assigned = 0;
+    int computed_cost = 0;
+
+    for (std::size_t r = 0; r < rows; ++r) {
+        REQUIRE(assignment[r].size() == cols);
+        for (std::size_t c = 0; c < cols; ++c) {
+            int const cell = assignment[r][c];
+            REQUIRE((cell == 0 || cell == 1));
+            if (cell == 1) {
+                ++row_counts[r];
+                ++col_counts[c];
+                ++total_assigned;
+                computed_cost += cost[r][c];
+            }
+        }
+    }
+
+    for (int count: row_counts) {
+        REQUIRE(count <= 1);
+    }
+    for (int count: col_counts) {
+        REQUIRE(count <= 1);
+    }
+    REQUIRE(total_assigned == static_cast<int>(std::min(rows, cols)));
+    REQUIRE(computed_cost == expected_cost);
+}
+
+}// namespace
+
+TEST_CASE("StateEstimation - Assignment - Munkres Hungarian augmenting paths", "[Assignment]") {
+    SECTION("Classic square and rectangular benchmark matrices match brute-force optimum") {
+        std::vector<std::vector<std::vector<int>>> const cases = {
+                {{25, 40, 35},
+                 {40, 60, 35},
+                 {20, 40, 25}},
+                {{64, 18, 75},
+                 {97, 60, 24},
+                 {87, 63, 15}},
+                {{80, 40, 50, 46},
+                 {40, 70, 20, 25},
+                 {30, 10, 20, 30},
+                 {35, 20, 25, 30}},
+                {{10, 19, 8, 15},
+                 {10, 18, 7, 17},
+                 {13, 16, 9, 14},
+                 {12, 19, 8, 18},
+                 {14, 17, 10, 19}},
+                {{10, 10, 13, 12, 14},
+                 {19, 18, 16, 19, 17},
+                 {8, 7, 9, 8, 10},
+                 {15, 17, 14, 18, 19}},
+                {{7, 53, 183, 439, 863, 497},
+                 {497, 383, 563, 79, 973, 287},
+                 {287, 63, 343, 169, 583, 627},
+                 {627, 343, 773, 959, 943, 767},
+                 {767, 473, 103, 699, 303, 957},
+                 {957, 703, 583, 639, 913, 287}},
+        };
+
+        for (auto const & matrix: cases) {
+            int const expected = bruteForceOptimalCost(matrix);
+
+            int const cost_only = Munkres::hungarian(matrix);
+            REQUIRE(cost_only == expected);
+
+            std::vector<std::vector<int>> assignment;
+            int const cost_with_assign = Munkres::hungarian_with_assignment(matrix, assignment);
+            REQUIRE(cost_with_assign == expected);
+            verifyMunkresAssignment(matrix, assignment, expected);
+        }
+    }
+
+    SECTION("Negative costs with allow_negatives=true match brute-force optimum") {
+        std::vector<std::vector<int>> const matrix = {
+                {-10, 5, -3, 2},
+                {-8, -12, 4, -1},
+                {3, -9, -15, 6},
+                {-4, 2, -7, -11}};
+
+        int const expected = bruteForceOptimalCost(matrix);
+        REQUIRE(Munkres::hungarian(matrix, true) == expected);
+
+        std::vector<std::vector<int>> assignment;
+        int const cost = Munkres::hungarian_with_assignment(matrix, assignment, true);
+        REQUIRE(cost == expected);
+        verifyMunkresAssignment(matrix, assignment, expected);
+    }
+
+    SECTION("20x8 rectangular matrix exercises deep augmenting paths") {
+        std::vector<std::vector<int>> const matrix = {
+                {85, 12, 36, 83, 50, 96, 12, 1},
+                {84, 35, 16, 17, 40, 94, 16, 52},
+                {14, 16, 8, 53, 14, 12, 70, 50},
+                {73, 83, 19, 44, 83, 66, 71, 18},
+                {36, 45, 29, 4, 61, 15, 70, 47},
+                {7, 14, 11, 69, 57, 32, 37, 81},
+                {9, 65, 38, 74, 87, 51, 86, 52},
+                {52, 40, 56, 10, 42, 2, 26, 36},
+                {85, 86, 36, 90, 49, 89, 41, 74},
+                {40, 67, 2, 70, 18, 5, 94, 43},
+                {85, 12, 36, 83, 50, 96, 12, 1},
+                {84, 35, 16, 17, 40, 94, 16, 52},
+                {14, 16, 8, 53, 14, 12, 70, 50},
+                {73, 83, 19, 44, 83, 66, 71, 18},
+                {36, 45, 29, 4, 61, 15, 70, 47},
+                {7, 14, 11, 69, 57, 32, 37, 81},
+                {9, 65, 38, 74, 87, 51, 86, 52},
+                {52, 40, 56, 10, 42, 2, 26, 36},
+                {85, 86, 36, 90, 49, 89, 41, 74},
+                {40, 67, 2, 70, 18, 5, 94, 43}};
+
+        int const cost_only = Munkres::hungarian(matrix);
+        std::vector<std::vector<int>> assignment;
+        int const cost_with_assign = Munkres::hungarian_with_assignment(matrix, assignment);
+
+        REQUIRE(cost_only == cost_with_assign);
+        verifyMunkresAssignment(matrix, assignment, cost_only);
     }
 }

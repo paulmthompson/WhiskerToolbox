@@ -15,16 +15,21 @@
 // Local modifications (WhiskerToolbox):
 // - Zero-initialized path_row_0 / path_col_0 in hungarian() and hungarian_with_assignment()
 //   to satisfy clangsa core.CallAndMessage.
+// - Converted internal step4/step5 row/col indices and augmenting path to std::size_t /
+//   std::optional / std::array<std::size_t, 2> to eliminate -Wsign-conversion warnings.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <iterator>
 #include <limits>
 #include <list>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 
@@ -188,54 +193,30 @@ void step3(std::vector<std::vector<int>> const & M,
 
 // Following functions to support step 4
 template<typename T>
-void find_a_zero(int & row,
-                 int & col,
-                 std::vector<std::vector<T>> const & matrix,
-                 std::vector<int> const & RowCover,
-                 std::vector<int> const & ColCover) {
-    std::size_t r = 0;
-    std::size_t c = 0;
+std::optional<std::pair<std::size_t, std::size_t>> find_a_zero(
+        std::vector<std::vector<T>> const & matrix,
+        std::vector<int> const & RowCover,
+        std::vector<int> const & ColCover) {
     std::size_t const sz = matrix.size();
-    bool done = false;
-    row = -1;
-    col = -1;
-
-    while (!done) {
-        c = 0;
-        while (true) {
+    for (std::size_t r = 0; r < sz; ++r) {
+        for (std::size_t c = 0; c < sz; ++c) {
             if (matrix[r][c] == 0 && RowCover[r] == 0 && ColCover[c] == 0) {
-                row = static_cast<int>(r);
-                col = static_cast<int>(c);
-                done = true;
+                return std::pair<std::size_t, std::size_t>{r, c};
             }
-            c += 1;
-            if (c >= sz || done)
-                break;
         }
-        r += 1;
-        if (r >= sz)
-            done = true;
     }
+    return std::nullopt;
 }
 
-bool star_in_row(int row,
-                 std::vector<std::vector<int>> const & M) {
-    bool tmp = false;
-    for (unsigned c = 0; c < M.size(); c++)
-        if (M[row][c] == 1)
-            tmp = true;
-
-    return tmp;
-}
-
-
-void find_star_in_row(int row,
-                      int & col,
-                      std::vector<std::vector<int>> const & M) {
-    col = -1;
-    for (unsigned c = 0; c < M.size(); c++)
-        if (M[row][c] == 1)
+std::optional<std::size_t> find_star_in_row(std::size_t row,
+                                            std::vector<std::vector<int>> const & M) {
+    std::optional<std::size_t> col;
+    for (std::size_t c = 0; c < M.size(); ++c) {
+        if (M[row][c] == 1) {
             col = c;
+        }
+    }
+    return col;
 }
 
 
@@ -248,25 +229,23 @@ void step4(std::vector<std::vector<T>> const & matrix,
            std::vector<std::vector<int>> & M,
            std::vector<int> & RowCover,
            std::vector<int> & ColCover,
-           int & path_row_0,
-           int & path_col_0,
+           std::size_t & path_row_0,
+           std::size_t & path_col_0,
            int & step) {
-    int row = -1;
-    int col = -1;
     bool done = false;
 
     while (!done) {
-        find_a_zero(row, col, matrix, RowCover, ColCover);
+        auto const zero = find_a_zero(matrix, RowCover, ColCover);
 
-        if (row == -1) {
+        if (!zero) {
             done = true;
             step = 6;
         } else {
+            auto const [row, col] = *zero;
             M[row][col] = 2;
-            if (star_in_row(row, M)) {
-                find_star_in_row(row, col, M);
+            if (auto const star_col = find_star_in_row(row, M)) {
                 RowCover[row] = 1;
-                ColCover[col] = 0;
+                ColCover[*star_col] = 0;
             } else {
                 done = true;
                 step = 5;
@@ -278,31 +257,38 @@ void step4(std::vector<std::vector<T>> const & matrix,
 }
 
 // Following functions to support step 5
-void find_star_in_col(int c,
-                      int & r,
-                      std::vector<std::vector<int>> const & M) {
-    r = -1;
-    for (unsigned i = 0; i < M.size(); i++)
-        if (M[i][c] == 1)
+std::optional<std::size_t> find_star_in_col(std::size_t c,
+                                            std::vector<std::vector<int>> const & M) {
+    std::optional<std::size_t> r;
+    for (std::size_t i = 0; i < M.size(); ++i) {
+        if (M[i][c] == 1) {
             r = i;
+        }
+    }
+    return r;
 }
 
-void find_prime_in_row(int r,
-                       int & c,
-                       std::vector<std::vector<int>> const & M) {
-    for (unsigned j = 0; j < M.size(); j++)
-        if (M[r][j] == 2)
+std::optional<std::size_t> find_prime_in_row(std::size_t r,
+                                             std::vector<std::vector<int>> const & M) {
+    std::optional<std::size_t> c;
+    for (std::size_t j = 0; j < M.size(); ++j) {
+        if (M[r][j] == 2) {
             c = j;
+        }
+    }
+    return c;
 }
 
-void augment_path(std::vector<std::vector<int>> & path,
-                  int path_count,
+void augment_path(std::vector<std::array<std::size_t, 2>> const & path,
+                  std::size_t path_count,
                   std::vector<std::vector<int>> & M) {
-    for (int p = 0; p < path_count; p++)
-        if (M[path[p][0]][path[p][1]] == 1)
+    for (std::size_t p = 0; p < path_count; ++p) {
+        if (M[path[p][0]][path[p][1]] == 1) {
             M[path[p][0]][path[p][1]] = 0;
-        else
+        } else {
             M[path[p][0]][path[p][1]] = 1;
+        }
+    }
 }
 
 void erase_primes(std::vector<std::vector<int>> & M) {
@@ -322,44 +308,44 @@ void erase_primes(std::vector<std::vector<int>> & M) {
   * line in the matrix.  Return to Step 3.  You may notice that Step 5 seems vaguely 
   * familiar.  It is a verbal description of the augmenting path algorithm (for solving
   * the maximal matching problem). */
-void step5(std::vector<std::vector<int>> & path,
-           int path_row_0,
-           int path_col_0,
+void step5(std::vector<std::array<std::size_t, 2>> & path,
+           std::size_t path_row_0,
+           std::size_t path_col_0,
            std::vector<std::vector<int>> & M,
            std::vector<int> & RowCover,
            std::vector<int> & ColCover,
            int & step) {
-    int r = -1;
-    int c = -1;
-    int path_count = 1;
+    std::size_t path_count = 1;
 
     path[path_count - 1][0] = path_row_0;
     path[path_count - 1][1] = path_col_0;
 
     bool done = false;
     while (!done) {
-        find_star_in_col(path[path_count - 1][1], r, M);
-        if (r > -1) {
+        if (auto const r = find_star_in_col(path[path_count - 1][1], M)) {
             path_count += 1;
             // Bounds check to prevent buffer overflow
-            if (path_count > static_cast<int>(path.size())) {
+            if (path_count > path.size()) {
                 throw std::runtime_error("Hungarian algorithm: path length exceeded maximum size");
             }
-            path[path_count - 1][0] = r;
+            path[path_count - 1][0] = *r;
             path[path_count - 1][1] = path[path_count - 2][1];
         } else {
             done = true;
         }
 
         if (!done) {
-            find_prime_in_row(path[path_count - 1][0], c, M);
+            auto const c = find_prime_in_row(path[path_count - 1][0], M);
+            if (!c) {
+                throw std::runtime_error("Hungarian algorithm: expected primed zero in row");
+            }
             path_count += 1;
             // Bounds check to prevent buffer overflow
-            if (path_count > static_cast<int>(path.size())) {
+            if (path_count > path.size()) {
                 throw std::runtime_error("Hungarian algorithm: path length exceeded maximum size");
             }
             path[path_count - 1][0] = path[path_count - 2][0];
-            path[path_count - 1][1] = c;
+            path[path_count - 1][1] = *c;
         }
     }
 
@@ -478,12 +464,12 @@ hungarian(Container<Container<T, Args...>> const & original,
     std::vector<int> RowCover(sz, 0);
     std::vector<int> ColCover(sz, 0);
 
-    int path_row_0 = 0;
-    int path_col_0 = 0;//temporary to hold the smallest uncovered value
+    std::size_t path_row_0 = 0;
+    std::size_t path_col_0 = 0;//temporary to hold the smallest uncovered value
 
     // Array for the augmenting path algorithm
     // Path can potentially alternate between starred and primed zeros up to 2*sz length
-    std::vector<std::vector<int>> path(2 * sz, std::vector<int>(2, 0));
+    std::vector<std::array<std::size_t, 2>> path(2 * sz, {0, 0});
 
     /* Now Work The Steps */
     bool done = false;
@@ -554,12 +540,12 @@ hungarian_with_assignment(Container<Container<T, Args...>> const & original,
     std::vector<int> RowCover(sz, 0);
     std::vector<int> ColCover(sz, 0);
 
-    int path_row_0 = 0;
-    int path_col_0 = 0;//temporary to hold the smallest uncovered value
+    std::size_t path_row_0 = 0;
+    std::size_t path_col_0 = 0;//temporary to hold the smallest uncovered value
 
     // Array for the augmenting path algorithm
     // Path can potentially alternate between starred and primed zeros up to 2*sz length
-    std::vector<std::vector<int>> path(2 * sz, std::vector<int>(2, 0));
+    std::vector<std::array<std::size_t, 2>> path(2 * sz, {0, 0});
 
     /* Now Work The Steps */
     bool done = false;
