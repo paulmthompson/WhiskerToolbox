@@ -351,3 +351,39 @@ target_link_options(fuzz_opencv_mask_save
 add_fuzz_test(fuzz_opencv_mask_save)
 
 endif()
+
+# Parquet AnalogTimeSeries round-trip fuzz test
+
+if(ENABLE_PARQUET)
+
+add_executable(fuzz_parquet_analog_roundtrip
+    fuzz_parquet_analog_roundtrip.cpp
+)
+
+add_fuzz_test_with_instantiations(fuzz_parquet_analog_roundtrip)
+
+target_link_libraries(fuzz_parquet_analog_roundtrip
+    PRIVATE
+        DataManager
+        DataManagerIO
+        DataManagerIO_Parquet
+        NEURALYZER_GEOMETRY
+        gtest
+        fuzztest::fuzztest
+        fuzztest::fuzztest_gtest_main
+        WhiskerToolbox::AnalogTimeSeries
+)
+
+target_compile_options(fuzz_parquet_analog_roundtrip
+    PRIVATE
+        -fsanitize=address
+)
+
+target_link_options(fuzz_parquet_analog_roundtrip
+    PRIVATE
+        -fsanitize=address
+)
+
+add_fuzz_test(fuzz_parquet_analog_roundtrip)
+
+endif()
