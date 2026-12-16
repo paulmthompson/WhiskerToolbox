@@ -386,4 +386,36 @@ target_link_options(fuzz_parquet_analog_roundtrip
 
 add_fuzz_test(fuzz_parquet_analog_roundtrip)
 
+# Parquet PointData round-trip fuzz test
+
+add_executable(fuzz_parquet_point_roundtrip
+    fuzz_parquet_point_roundtrip.cpp
+)
+
+add_fuzz_test_with_instantiations(fuzz_parquet_point_roundtrip)
+
+target_link_libraries(fuzz_parquet_point_roundtrip
+    PRIVATE
+        DataManager
+        DataManagerIO
+        DataManagerIO_Parquet
+        NEURALYZER_GEOMETRY
+        gtest
+        fuzztest::fuzztest
+        fuzztest::fuzztest_gtest_main
+        WhiskerToolbox::PointData
+)
+
+target_compile_options(fuzz_parquet_point_roundtrip
+    PRIVATE
+        -fsanitize=address
+)
+
+target_link_options(fuzz_parquet_point_roundtrip
+    PRIVATE
+        -fsanitize=address
+)
+
+add_fuzz_test(fuzz_parquet_point_roundtrip)
+
 endif()
