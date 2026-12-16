@@ -119,8 +119,8 @@ struct PCAResult {
     Eigen::Vector2d mean;
     Eigen::Vector2d primary_direction;
     Eigen::Vector2d secondary_direction;
-    double primary_variance;
-    double secondary_variance;
+    double primary_variance = 0.0;
+    double secondary_variance = 0.0;
 };
 
 PCAResult calculateLinePCA(Line2D const & line);
@@ -136,7 +136,7 @@ std::vector<double> calculateCurvature(Line2D const & line, int window_size = 3)
 struct LineFitResult {
     Eigen::Vector2d point_on_line;
     Eigen::Vector2d direction;
-    double total_residual;
+    double total_residual = 0.0;
     std::vector<double> point_residuals;
 };
 

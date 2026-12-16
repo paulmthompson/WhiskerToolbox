@@ -12,9 +12,12 @@
 
 // Helper function to calculate 2x2 eigenvalues and eigenvectors
 struct EigenResult {
-    float eigenvalue1, eigenvalue2;
-    float eigenvector1_x, eigenvector1_y;
-    float eigenvector2_x, eigenvector2_y;
+    float eigenvalue1 = 0.0f;
+    float eigenvalue2 = 0.0f;
+    float eigenvector1_x = 0.0f;
+    float eigenvector1_y = 0.0f;
+    float eigenvector2_x = 0.0f;
+    float eigenvector2_y = 0.0f;
     bool success = false;
 };
 
@@ -141,12 +144,12 @@ std::pair<Point2D<float>, Point2D<float>> extend_line_to_bbox(
     // Fallback: create a line from centroid extending in both directions
     // This might be the issue - let's make sure we extend properly along the eigenvector direction
     float extension = std::max(max_x - min_x, max_y - min_y) * 0.5f;
-    
+
     // Extend along the eigenvector direction
     Point2D<float> point1{centroid.x - extension * direction_x,
-                         centroid.y - extension * direction_y};
+                          centroid.y - extension * direction_y};
     Point2D<float> point2{centroid.x + extension * direction_x,
-                         centroid.y + extension * direction_y};
+                          centroid.y + extension * direction_y};
 
     // Clamp to bounding box to ensure points are within valid range
     point1.x = std::max(min_x, std::min(max_x, point1.x));
@@ -233,8 +236,8 @@ std::shared_ptr<LineData> calculate_mask_principal_axis(
 
         // Calculate eigenvalues and eigenvectors
         EigenResult eigen = calculate_2x2_eigen(static_cast<float>(cxx),
-                                                    static_cast<float>(cxy),
-                                                    static_cast<float>(cyy));
+                                                static_cast<float>(cxy),
+                                                static_cast<float>(cyy));
         if (!eigen.success) {
             processed_masks++;
             continue;
@@ -265,7 +268,7 @@ std::shared_ptr<LineData> calculate_mask_principal_axis(
 
         // Update progress
         int progress = static_cast<int>(
-                    std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
+                std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
         progressCallback(progress);
     }
 

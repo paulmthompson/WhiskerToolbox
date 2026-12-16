@@ -24,7 +24,7 @@ public:
 	typedef std::vector<Point_2>::iterator iterator;
 	typedef std::vector<Point_2>::const_iterator const_iterator;
 	
-	Contour () : points (), holes (), _external (true), _precomputedCC (false) {}
+	Contour () : points (), holes (), _external (true), _precomputedCC (false), _CC (false) {}
 
 	/** Get the p-th vertex of the external contour */
 	Point_2& vertex (unsigned int p) { return points[p]; }

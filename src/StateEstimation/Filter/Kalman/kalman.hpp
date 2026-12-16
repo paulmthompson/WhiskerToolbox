@@ -94,16 +94,16 @@ private:
     Eigen::MatrixXd A, C, Q, R, P, K, P0;
 
     // System dimensions
-    Eigen::Index m, n;
+    Eigen::Index m{0}, n{0};
 
     // Initial and current time
-    double t0, t;
+    double t0{0.0}, t{0.0};
 
     // Discrete time step
-    double dt;
+    double dt{0.0};
 
     // Is the filter initialized?
-    bool initialized;
+    bool initialized{false};
 
     // n-size identity
     Eigen::MatrixXd I;

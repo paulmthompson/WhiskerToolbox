@@ -16,7 +16,7 @@ class BoxIntervalStyle_Widget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit BoxIntervalStyle_Widget(QWidget *parent = nullptr);
+    explicit BoxIntervalStyle_Widget(QWidget * parent = nullptr);
     ~BoxIntervalStyle_Widget();
 
     void setActiveKey(std::string const & key);
@@ -32,10 +32,10 @@ private slots:
     void _setLocation(int location_index);
 
 private:
-    Ui::BoxIntervalStyle_Widget *ui;
+    Ui::BoxIntervalStyle_Widget * ui;
     std::shared_ptr<DataManager> _data_manager;
-    Media_Window * _scene;
+    Media_Window * _scene = nullptr;
     std::string _active_key;
 };
 
-#endif // BOXINTERVALSTYLE_WIDGET_HPP 
+#endif// BOXINTERVALSTYLE_WIDGET_HPP

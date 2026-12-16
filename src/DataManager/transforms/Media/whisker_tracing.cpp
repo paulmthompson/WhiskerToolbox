@@ -268,7 +268,7 @@ DataTypeVariant WhiskerTracingOperation::execute(DataTypeVariant const & dataVar
  */
 struct MediaFrame {
     std::vector<uint8_t> image_data;
-    int time_index;
+    int time_index = 0;
 };
 
 

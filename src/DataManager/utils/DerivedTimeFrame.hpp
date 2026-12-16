@@ -90,7 +90,7 @@ std::shared_ptr<TimeFrame> createDerivedTimeFrame(DerivedTimeFrameFromEventsOpti
  */
 struct DerivedTimeFrameFromUpsamplingOptions {
     std::shared_ptr<TimeFrame> source_timeframe;///< The source TimeFrame to upsample
-    int upsampling_factor;                      ///< Integer upsampling factor (must be > 0)
+    int upsampling_factor = 1;                  ///< Integer upsampling factor (must be > 0)
 };
 
 /**

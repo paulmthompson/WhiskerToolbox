@@ -37,21 +37,21 @@ struct SegmentComp { // for sorting edges in the sweep line (sl)
 struct SweepEvent {
 	SweepEvent () {}
 	SweepEvent (bool b, const Point_2& p, SweepEvent* other, PolygonType pt, EdgeType et = NORMAL);
-	bool left;              // is point the left endpoint of the edge (point, otherEvent->point)?
-	Point_2 point;          // point associated with the event
-	SweepEvent* otherEvent; // event associated to the other endpoint of the edge
-	PolygonType pol;        // Polygon to which the associated segment belongs to
-	EdgeType type;
+	bool left = false;                 // is point the left endpoint of the edge (point, otherEvent->point)?
+	Point_2 point;                     // point associated with the event
+	SweepEvent* otherEvent = nullptr;  // event associated to the other endpoint of the edge
+	PolygonType pol = SUBJECT;         // Polygon to which the associated segment belongs to
+	EdgeType type = NORMAL;
 	//The following fields are only used in "left" events
 	/**  Does segment (point, otherEvent->p) represent an inside-outside transition in the polygon for a vertical ray from (p.x, -infinite)? */
-	bool inOut;
-	bool otherInOut; // inOut transition for the segment from the other polygon preceding this segment in sl
+	bool inOut = false;
+	bool otherInOut = false;           // inOut transition for the segment from the other polygon preceding this segment in sl
 	std::set<SweepEvent*, SegmentComp>::iterator posSL; // Position of the event (line segment) in sl
-	SweepEvent* prevInResult; // previous segment in sl belonging to the result of the boolean operation
-	bool inResult;
-	unsigned int pos;
-	bool resultInOut;
-	unsigned int contourId;
+	SweepEvent* prevInResult = nullptr; // previous segment in sl belonging to the result of the boolean operation
+	bool inResult = false;
+	unsigned int pos = 0;
+	bool resultInOut = false;
+	unsigned int contourId = 0;
 	// member functions
 	/** Is the line segment (point, otherEvent->point) below point p */
 	bool below (const Point_2& p) const { return (left) ? signedArea (point, otherEvent->point, p) > 0 : 

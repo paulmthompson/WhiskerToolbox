@@ -460,7 +460,7 @@ enum class LaneLayoutEventPlacement {
  */
 struct LaneLayoutSeriesEntry {
     std::string key;                                                        ///< Series key in DataManager
-    LaneLayoutSeriesType type;                                              ///< Expected series type
+    LaneLayoutSeriesType type = LaneLayoutSeriesType::Analog;               ///< Expected series type
     std::string color = "#FFFFFF";                                          ///< Hex color string (e.g. "#FF0000")
     bool visible = true;                                                    ///< Whether the series should render after load
     std::optional<EventPlottingModeData> event_plotting_mode = std::nullopt;///< Optional event rendering mode

@@ -16,7 +16,7 @@ class BorderIntervalStyle_Widget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit BorderIntervalStyle_Widget(QWidget *parent = nullptr);
+    explicit BorderIntervalStyle_Widget(QWidget * parent = nullptr);
     ~BorderIntervalStyle_Widget();
 
     void setActiveKey(std::string const & key);
@@ -30,10 +30,10 @@ private slots:
     void _setBorderThickness(int thickness);
 
 private:
-    Ui::BorderIntervalStyle_Widget *ui;
+    Ui::BorderIntervalStyle_Widget * ui;
     std::shared_ptr<DataManager> _data_manager;
-    Media_Window * _scene;
+    Media_Window * _scene = nullptr;
     std::string _active_key;
 };
 
-#endif // BORDERINTERVALSTYLE_WIDGET_HPP 
+#endif// BORDERINTERVALSTYLE_WIDGET_HPP

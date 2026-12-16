@@ -359,7 +359,7 @@ public:
 
 private:
     struct Segment {
-        bool is_element_wise;
+        bool is_element_wise = false;
         std::vector<size_t> step_indices;// Indices into steps_
         std::type_index input_type = typeid(void);
         std::type_index output_type = typeid(void);

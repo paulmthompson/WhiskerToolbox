@@ -166,11 +166,11 @@ enum class FilenameTimeFrameMode {
  * @brief Options for creating TimeFrame from image folder filenames
  */
 struct FilenameTimeFrameOptions {
-    std::string folder_path;   ///< Path to the folder containing files
-    std::string file_extension;///< File extension to filter (e.g., ".jpg", ".png")
-    std::string regex_pattern; ///< Regex pattern to extract numerical values from filenames
-    FilenameTimeFrameMode mode;///< Mode for TimeFrame creation
-    bool sort_ascending = true;///< Whether to sort extracted values in ascending order
+    std::string folder_path;                                         ///< Path to the folder containing files
+    std::string file_extension;                                      ///< File extension to filter (e.g., ".jpg", ".png")
+    std::string regex_pattern;                                       ///< Regex pattern to extract numerical values from filenames
+    FilenameTimeFrameMode mode = FilenameTimeFrameMode::FOUND_VALUES;///< Mode for TimeFrame creation
+    bool sort_ascending = true;                                      ///< Whether to sort extracted values in ascending order
 };
 
 /**

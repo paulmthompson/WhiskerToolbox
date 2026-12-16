@@ -382,12 +382,12 @@ public:
      * - Time-grouped and container transforms force materialization
      */
     struct PipelineSegment {
-        size_t start_step;                  // First step index (inclusive)
-        size_t end_step;                    // Last step index (exclusive)
-        bool is_multi_input;                // First step has multiple inputs
-        std::vector<std::string> input_keys;// All input keys for this segment
-        std::string output_key;             // Output key (from last step in segment)
-        bool requires_materialization;      // True if segment contains non-fusible transform
+        size_t start_step = 0;                // First step index (inclusive)
+        size_t end_step = 0;                  // Last step index (exclusive)
+        bool is_multi_input = false;          // First step has multiple inputs
+        std::vector<std::string> input_keys;  // All input keys for this segment
+        std::string output_key;               // Output key (from last step in segment)
+        bool requires_materialization = false;// True if segment contains non-fusible transform
     };
 
     /**
