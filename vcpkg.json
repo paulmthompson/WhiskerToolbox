@@ -252,11 +252,6 @@
             "version": "0.20.0"
         },
         {
-            "name": "snappy",
-            "version": "1.1.10#1",
-            "$comment": "snappy 1.2.x MemCopy64 uses __m256i without <immintrin.h> on x86-64-v3 toolchains (vcpkg#51047)."
-        },
-        {
             "name": "thrift",
             "version": "0.23.0"
         },
