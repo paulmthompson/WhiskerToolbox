@@ -148,6 +148,63 @@ void auditGlobalSnapshotSanity(
             << " tombstoned EntityId(s) (first=" << diff.resurrected_in_registry.front().id << ")";
         addViolation(report, oss.str());
     }
+
+    // Verify no two distinct live EntityIds in EntityRegistry claim the exact same
+    // (owner_key, kind, time_value, local_index) primary tuple (catches rebindDataKey collisions)
+    if (after.sorted_registry_live_ids.size() > 1U && !after.registry_slots_by_id.empty()) {
+        struct LiveTupleRecord {
+            std::int32_t owner_key_index{-1};
+            EntityKind kind{EntityKind::PointEntity};
+            std::int64_t time_value{0};
+            std::int32_t local_index{0};
+            EntityId id{0};
+        };
+
+        std::vector<LiveTupleRecord> live_tuples;
+        live_tuples.reserve(after.sorted_registry_live_ids.size());
+        for (EntityId const id: after.sorted_registry_live_ids) {
+            if (RegistrySlotSnapshot const * slot = after.findRegistrySlot(id)) {
+                live_tuples.push_back(LiveTupleRecord{
+                        .owner_key_index = slot->owner_key_index,
+                        .kind = slot->kind,
+                        .time_value = slot->time_value,
+                        .local_index = slot->local_index,
+                        .id = id});
+            }
+        }
+
+        std::ranges::sort(live_tuples, [](LiveTupleRecord const & a, LiveTupleRecord const & b) {
+            if (a.owner_key_index != b.owner_key_index) {
+                return a.owner_key_index < b.owner_key_index;
+            }
+            if (a.kind != b.kind) {
+                return static_cast<std::uint8_t>(a.kind) < static_cast<std::uint8_t>(b.kind);
+            }
+            if (a.time_value != b.time_value) {
+                return a.time_value < b.time_value;
+            }
+            if (a.local_index != b.local_index) {
+                return a.local_index < b.local_index;
+            }
+            return a.id < b.id;
+        });
+
+        for (std::size_t i = 1; i < live_tuples.size(); ++i) {
+            LiveTupleRecord const & prev = live_tuples[i - 1U];
+            LiveTupleRecord const & curr = live_tuples[i];
+            if (prev.owner_key_index == curr.owner_key_index &&
+                prev.kind == curr.kind &&
+                prev.time_value == curr.time_value &&
+                prev.local_index == curr.local_index) {
+                std::ostringstream oss;
+                oss << "EntityRegistry live tuple collision: EntityIds " << prev.id.id << " and "
+                    << curr.id.id << " both claim live tuple (owner='"
+                    << after.registryOwnerKey(curr.id) << "', t=" << curr.time_value
+                    << ", local_index=" << curr.local_index << ")";
+                addViolation(report, oss.str());
+            }
+        }
+    }
 }
 
 /**

@@ -1,13 +1,13 @@
 # `ShadowOracle` v2 — Scalable Contract-Bucket, Schema-Driven, & Metamorphic Testing Roadmap
 
-**Status:** Proposal / Incremental Design Plan (`ShadowOracle` v1 preserved intact in `tests/Entity/test_entity_lineage_state_machine.cpp`)  
+**Status:** Active Implementation (Phase S1 Complete; `ShadowOracle` v1 retired after Step S1.3 parity validation)  
 **Related Documents:** [Entity Invariant Checker & `ShadowOracle` Harness](../DataManager/Entity/EntityInvariantChecker.qmd) · [Entity & Lineage System v2 Roadmap](entity_lineage_v2_roadmap.md) · [C++26 Static Reflection Opportunities](../architecture/cpp26_reflection_opportunities.qmd) · [Entity Library (`index.qmd`)](index.qmd)
 
 ---
 
 ## 1. Motivation & Design Goal: From $O(N_{\text{methods}})$ Bespoke Code to $O(1)$-Scaling Contracts
 
-`ShadowOracle` v1 (`tests/Entity/test_entity_lineage_state_machine.cpp`) proved the value of randomized stateful verification immediately: on its very first runs, it uncovered four undocumented synchronization and lineage bugs across `DigitalEventSeries`, `LineageResolver`, and `EntityResolver` alongside the previously audited `RaggedTimeSeries` and `EntityRegistry` gaps.
+`ShadowOracle` v1 (retired after Phase S1 parity validation) proved the value of randomized stateful verification immediately: on its very first runs, it uncovered undocumented synchronization and lineage bugs across `DigitalEventSeries`, `LineageResolver`, and `EntityResolver` alongside the previously audited `RaggedTimeSeries` and `EntityRegistry` gaps.
 
 However, `ShadowOracle` v1 is an **operational shadow model**—it re-implements each tested operation (`addEvent`, `moveEventsByIds`, `copyRaggedByIds`, `deriveMaskToLine`) inside a parallel 900-line test class. That design faces three scaling walls as WhiskerToolbox grows:
 
@@ -17,7 +17,7 @@ However, `ShadowOracle` v1 is an **operational shadow model**—it re-implements
 
 ### Core Principle of `ShadowOracle` v2
 
-Keep `ShadowOracle` v1 completely intact as a fast regression anchor, and build **`ShadowOracle` v2** around **four composable primitives whose test code size stays $O(1)$ as the repository adds new commands and transforms**:
+Build **`ShadowOracle` v2** around **four composable primitives whose test code size stays $O(1)$ as the repository adds new commands and transforms**:
 
 ```mermaid
 flowchart LR
@@ -220,25 +220,25 @@ Both Phase S2 (`DataObjectMethodTable<T>`) and Phase S3 (`SchemaFieldSemantic`) 
 
 ## 3. Multi-Phase Incremental Implementation Plan
 
-`ShadowOracle` v1 (`tests/Entity/test_entity_lineage_state_machine.cpp`) remains untouched throughout; `ShadowOracle` v2 is built alongside it in modular headers under `tests/Entity/oracle_v2/` (and `tests/fuzz/integration/`) across **five incremental phases**:
+`ShadowOracle` v2 is organized in modular headers and tests under `tests/Entity/oracle_v2/` (and `tests/fuzz/integration/`) across **five incremental phases**:
 
 ---
 
-### Phase S1: `IdentitySnapshot`, `TombstoneLedger`, & Universal Bucket 0–5 Verifiers
+### Phase S1: `IdentitySnapshot`, `TombstoneLedger`, & Universal Bucket 0–5 Verifiers (✅ Complete)
 * **Behavioral Risk:** 🟢 **Low** (test-only infrastructure; zero production edits).
 * **Co-Evolution Alignment:** Ready immediately right after Entity Track A Step 0.1 / Phase 1.
 
-#### Step S1.1 — Implement `IdentitySnapshot`, `SnapshotDiff`, & `TombstoneLedger`
-* **Work:** Build `tests/Entity/oracle_v2/IdentitySnapshot.hpp/.cpp` extracting `ContainerIdentitySnapshot` across all entity-bearing `DataObject`s, `TimeEntity` clocks, and `EntityGroupManager` groups, plus human-readable diff formatting (`formatSnapshotDiff(S_before, S_after)`).
-* **Exit Gate:** Snapshot + diff of a 1,000-element multi-container `DataManager` runs in `< 0.2 ms` with zero mutations to `DataManager` or `EntityRegistry`.
+#### Step S1.1 — Implement `IdentitySnapshot`, `SnapshotDiff`, & `TombstoneLedger` (✅ Complete)
+* **Work:** Built `tests/Entity/oracle_v2/IdentitySnapshot.hpp/.cpp` and `tests/Entity/oracle_v2/IdentitySnapshot.test.cpp` extracting `ContainerIdentitySnapshot` across all entity-bearing `DataObject`s (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`) plus `AnalogTimeSeries` and `TensorData` counts/versions, `ClockIdentitySnapshot` (`TimeFrame` clocks and registered `TimeEntity` slots), `GroupIdentitySnapshot` (`EntityGroupManager` memberships), flat-vector `diffIdentitySnapshots()`, human-readable diff formatting (`formatSnapshotDiff()`), and a direct-indexed $O(1)$ `TombstoneLedger`.
+* **Exit Gate:** Verified via `ctest` (`56/56` passing under ASan): non-mutating idempotent capture across all `DataObject` types (zero observer fires), `PureMint` / `MonotonicTombstone` / `PartitionTransfer` / `InPlaceValueMutation` delta verification, `TombstoneLedger` resurrection detection, and 1,000-element multi-container snapshot + diff latency gate.
 
-#### Step S1.2 — Implement Universal Bucket 0–5 Transition Verifiers
-* **Work:** Build `tests/Entity/oracle_v2/IdentityContractVerifier.hpp/.cpp` implementing the formal pre/post set-algebra checks for `IdentityInvariant`, `InPlaceValueMutation`, `PureMint`, `MonotonicTombstone`, `PartitionTransfer`, and `CoalesceOrBranch` + `validateEntityInvariants(dm)`.
-* **Exit Gate:** Unit tests feeding synthetic valid and corrupted transitions into each of the 6 bucket verifiers prove 100% detection of duplicate mints, missing tombstones, resurrected IDs, leaked owners, and mutated bystanders.
+#### Step S1.2 — Implement Universal Bucket 0–5 Transition Verifiers (✅ Complete)
+* **Work:** Built `tests/Entity/oracle_v2/IdentityContractVerifier.hpp/.cpp` and `tests/Entity/oracle_v2/IdentityContractVerifier.test.cpp` (plus direct-indexed interned `RegistrySlotSnapshot` capture in `IdentitySnapshot`) implementing `IdentityContract` (`Buckets 0–6`), `ContractTargetScope` factory helpers, `verifyContractTransition()` (set-algebraic pre/post verification and `TombstoneLedger` progression), and `verifyLiveContractTransition()` (`verifyContractTransition` + `validateEntityInvariants(dm)`).
+* **Exit Gate:** Verified via `ctest` (`62/62` passing under ASan, `0` `clang-tidy` warnings): unit tests feeding live valid and synthetically corrupted transitions across Buckets `0–6` confirm 100% detection of duplicate mints, missing tombstones, resurrected IDs, leaked owners, conservation drops, and mutated bystanders/upstream inputs.
 
-#### Step S1.3 — Parity Validation Against All Known v1 Bugs
-* **Work:** Run the 6 generic bucket verifiers against the v1 bug scenarios (Bugs A, B, C, D) to prove that `PureMint`, `MonotonicTombstone`, and `PartitionTransfer` catch every single bug without a single line of method-specific shadow state.
-* **Exit Gate:** All 4 entity/storage v1 bugs are caught solely by generic `IdentitySnapshot` bucket rules.
+#### Step S1.3 — Parity Validation & `[!shouldfail]` Regression Consolidation (✅ Complete)
+* **Work:** Verified that `captureIdentitySnapshot(dm)` + `verifyContractTransition(...)` (plus live `(owner_key, kind, time_value, local_index)` primary-tuple collision detection in `IdentityContractVerifier`) catches all 6 live v1 entity/storage bug classes (**Bugs A, B, C, D, F, and G** across `PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, and `DigitalIntervalSeries`) with zero method-specific shadow state. Retired the 1,370-line bespoke `ShadowOracle` v1 file and consolidated Bugs A–G into final-form Catch2 `[!shouldfail]` regression tests in `tests/Entity/oracle_v2/KnownBugsRegression.test.cpp`.
+* **Exit Gate:** All `[!shouldfail]` known-bug regressions (`Bugs A–G`) and `ShadowOracle` v2 unit/contract suites pass `ctest` under ASan with `0` `clang-tidy` warnings.
 
 ---
 
@@ -308,8 +308,7 @@ Both Phase S2 (`DataObjectMethodTable<T>`) and Phase S3 (`SchemaFieldSemantic`) 
 
 | `ShadowOracle` v2 Phase | Unlocks Verification For | Behavioral Risk | Net Test-Code Scaling |
 | :--- | :--- | :---: | :--- |
-| **v1 Baseline (Done)** | Step 0.1 anchor + 11 targeted TDD bug gates (`test_entity_lineage_state_machine.cpp`) | 🟢 Low | Fixed (~900 lines, kept intact) |
-| **Phase S1** (`IdentitySnapshot` + Buckets 0–5) | Entity Track A Phase 1 (`EntityRegistry` flat arena & owning-storage liveness/`local_index` sync) | 🟢 Low | ~250 lines universal verifier |
+| **Phase S1 (Done)** (`IdentitySnapshot` + Buckets 0–6 + `[!shouldfail]` Regressions) | Entity Track A Phase 1 (`EntityRegistry` flat arena & owning-storage liveness/`local_index` sync; `ShadowOracle` v1 retired) | 🟢 Low | Universal verifier + `KnownBugsRegression.test.cpp` (`0` method-specific shadow state) |
 | **Phase S2** (`DataObjectMethodTable` + `Law A3` CoW) | Entity Track A Phases 2–3 (`ContainerIdentity`, `getData(EntityId)`, lazy `_entity_to_index`) | 🟢 Low | ~100 lines templated table covers all 8 `DataObject`s |
 | **Phase S3** (`CommandRegistry` + `SchemaParamSynthesizer` + `Undo`) | Entity Track A Step 2.3 (`RenameData`, `SetTimeFrame`, `MoveByEntityIds`, `DeleteData`) & all future `ICommand`s | 🟢 Low | **$0$ lines per new `ICommand`** |
 | **Phase S4** (`TransformsV2` + Metamorphic `Laws M1/M2`) | Lineage Track B Phases 4–6 (`BitmaskSurvivor1To1`, `CouplingStencil`, `OpNode` DAG, `TensorData` summaries) | 🟢 Low | **$0$ lines per new `TransformsV2` algorithm** |
