@@ -1,11 +1,11 @@
 #include "TableView.h"
 
-#include "utils/TableView/adapters/DataManagerExtension.h"
-#include "utils/TableView/columns/Column.h"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "Lines/Line_Data.hpp"
-#include "utils/TableView/interfaces/IAnalogSource.h"
 #include "Points/Point_Data.hpp"
+#include "utils/TableView/adapters/DataManagerExtension.h"
+#include "utils/TableView/columns/Column.h"
+#include "utils/TableView/interfaces/IAnalogSource.h"
 #include "utils/TableView/interfaces/IRowSelector.h"
 
 
@@ -19,8 +19,12 @@
 namespace {
 
 // Utility to create an overloaded set for std::visit
-template<class... Ts> struct Overloaded : Ts... { using Ts::operator()...; };
-template<class... Ts> Overloaded(Ts...) -> Overloaded<Ts...>;
+template<class... Ts>
+struct Overloaded : Ts... {
+    using Ts::operator()...;
+};
+template<class... Ts>
+Overloaded(Ts...) -> Overloaded<Ts...>;
 
 // Visitor over IRowSelector without exposing dynamic_casts at call sites
 template<typename FInterval, typename FTimestamp, typename FIndex>
@@ -44,75 +48,72 @@ ExecutionPlan visitSelector(IRowSelector const & selector,
 ExecutionPlan makePlanFromAnalog(std::shared_ptr<IAnalogSource> const & /*analog*/,
                                  IRowSelector const & selector) {
     return visitSelector(
-        selector,
-        // Interval
-        [&](IntervalSelector const & intervalSelector) {
-            return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
-        },
-        // Timestamp
-        [&](TimestampSelector const & timestampSelector) {
-            return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
-        },
-        // Index
-        [&](IndexSelector const & indexSelector) {
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            auto const & indices = indexSelector.getIndices();
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: IndexSelector is not supported for analog data" << std::endl;
-            return ExecutionPlan(std::move(timeFrameIndices), nullptr);
-        }
-    );
+            selector,
+            // Interval
+            [&](IntervalSelector const & intervalSelector) {
+                return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
+            },
+            // Timestamp
+            [&](TimestampSelector const & timestampSelector) {
+                return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
+            },
+            // Index
+            [&](IndexSelector const & indexSelector) {
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                auto const & indices = indexSelector.getIndices();
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: IndexSelector is not supported for analog data" << std::endl;
+                return ExecutionPlan(std::move(timeFrameIndices), nullptr);
+            });
 }
 
 // Interval source -> plan
 ExecutionPlan makePlanFromInterval(std::shared_ptr<DigitalIntervalSeries> const & /*interval*/,
                                    IRowSelector const & selector) {
     return visitSelector(
-        selector,
-        [&](IntervalSelector const & intervalSelector) {
-            return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
-        },
-        [&](TimestampSelector const & timestampSelector) {
-            return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
-        },
-        [&](IndexSelector const & indexSelector) {
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            auto const & indices = indexSelector.getIndices();
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: IndexSelector is not supported for interval data" << std::endl;
-            return ExecutionPlan(std::move(timeFrameIndices), nullptr);
-        }
-    );
+            selector,
+            [&](IntervalSelector const & intervalSelector) {
+                return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
+            },
+            [&](TimestampSelector const & timestampSelector) {
+                return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
+            },
+            [&](IndexSelector const & indexSelector) {
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                auto const & indices = indexSelector.getIndices();
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: IndexSelector is not supported for interval data" << std::endl;
+                return ExecutionPlan(std::move(timeFrameIndices), nullptr);
+            });
 }
 
 // Event source -> plan
 ExecutionPlan makePlanFromEvent(std::shared_ptr<DigitalEventSeries> const & /*event*/,
                                 IRowSelector const & selector) {
     return visitSelector(
-        selector,
-        [&](IntervalSelector const & intervalSelector) {
-            return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
-        },
-        [&](TimestampSelector const & timestampSelector) {
-            return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
-        },
-        [&](IndexSelector const & indexSelector) {
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            auto const & indices = indexSelector.getIndices();
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: IndexSelector is not supported for event data" << std::endl;
-            return ExecutionPlan(std::move(timeFrameIndices), nullptr);
-        }
-    );
+            selector,
+            [&](IntervalSelector const & intervalSelector) {
+                return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
+            },
+            [&](TimestampSelector const & timestampSelector) {
+                return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
+            },
+            [&](IndexSelector const & indexSelector) {
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                auto const & indices = indexSelector.getIndices();
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: IndexSelector is not supported for event data" << std::endl;
+                return ExecutionPlan(std::move(timeFrameIndices), nullptr);
+            });
 }
 
 // Line source -> plan (needs columns and dm for entity expansion decision + ids)
@@ -121,105 +122,103 @@ ExecutionPlan makePlanFromLine(std::shared_ptr<LineData> const & lineSource,
                                std::vector<std::shared_ptr<IColumn>> const & columns,
                                DataManagerExtension & dm) {
     return visitSelector(
-        selector,
-        // IntervalSelector: legacy (no expansion)
-        [&](IntervalSelector const & intervalSelector) {
-            return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
-        },
-        // TimestampSelector: entity expansion
-        [&](TimestampSelector const & timestampSelector) {
-            auto const & timestamps = timestampSelector.getTimestamps();
-            auto timeFrame = timestampSelector.getTimeFrame();
+            selector,
+            // IntervalSelector: legacy (no expansion)
+            [&](IntervalSelector const & intervalSelector) {
+                return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
+            },
+            // TimestampSelector: entity expansion
+            [&](TimestampSelector const & timestampSelector) {
+                auto const & timestamps = timestampSelector.getTimestamps();
+                auto timeFrame = timestampSelector.getTimeFrame();
 
-            ExecutionPlan plan(std::vector<TimeFrameIndex>{}, timeFrame);
+                ExecutionPlan plan(std::vector<TimeFrameIndex>{}, timeFrame);
 
-            // Determine if table contains any non-line columns; if so include singleton rows
-            bool anyNonLineColumn = false;
-            for (auto const & col : columns) {
-                try {
-                    auto const & dep = col->getSourceDependency();
-                    auto dep_data = dm.resolveSource(dep);
-                    if (!std::holds_alternative<std::shared_ptr<LineData>>(dep_data.value())) {
-                        anyNonLineColumn = true;
-                        break;
-                    }
-                } catch (...) {
-                }
-            }
-
-            std::vector<RowId> rows;
-            rows.reserve(timestamps.size());
-            std::map<TimeFrameIndex, std::pair<size_t, size_t>> spans;
-
-            size_t cursor = 0;
-            for (auto const & t : timestamps) {
-                auto lines_view = lineSource->getAtTime(t, *timeFrame);
-                auto const count = std::ranges::distance(lines_view);
-                if (count == 0) {
-                    if (anyNonLineColumn) {
-                        spans.emplace(t, std::make_pair(cursor, static_cast<size_t>(1)));
-                        rows.push_back(RowId{t, std::nullopt});
-                        ++cursor;
-                    }
-                } else {
-                    spans.emplace(t, std::make_pair(cursor, static_cast<size_t>(count)));
-                    for (size_t i = 0; i < count; ++i) {
-                        rows.push_back(RowId{t, static_cast<int>(i)});
-                        ++cursor;
+                // Determine if table contains any non-line columns; if so include singleton rows
+                bool anyNonLineColumn = false;
+                for (auto const & col: columns) {
+                    try {
+                        auto const & dep = col->getSourceDependency();
+                        auto dep_data = dm.resolveSource(dep);
+                        if (dep_data.has_value() && !std::holds_alternative<std::shared_ptr<LineData>>(*dep_data)) {
+                            anyNonLineColumn = true;
+                            break;
+                        }
+                    } catch (...) {
                     }
                 }
-            }
 
-            plan.setRows(std::move(rows));
-            plan.setTimeToRowSpan(std::move(spans));
-            // LineData doesn't store its name, so we'd need to pass it separately
-            // For now, use empty string or a placeholder
-            plan.setSourceId(0); // Will be set by caller if needed
-            plan.setSourceKind(ExecutionPlan::DataSourceKind::Line);
-            return plan;
-        },
-        // IndexSelector: unsupported
-        [&](IndexSelector const & indexSelector) {
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            auto const & indices = indexSelector.getIndices();
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: IndexSelector is not supported for line data" << std::endl;
-            auto plan = ExecutionPlan(std::move(timeFrameIndices), nullptr);
-            plan.setSourceId(0); // Will be set by caller if needed
-            plan.setSourceKind(ExecutionPlan::DataSourceKind::Line);
-            return plan;
-        }
-    );
+                std::vector<RowId> rows;
+                rows.reserve(timestamps.size());
+                std::map<TimeFrameIndex, std::pair<size_t, size_t>> spans;
+
+                size_t cursor = 0;
+                for (auto const & t: timestamps) {
+                    auto lines_view = lineSource->getAtTime(t, *timeFrame);
+                    auto const count = std::ranges::distance(lines_view);
+                    if (count == 0) {
+                        if (anyNonLineColumn) {
+                            spans.emplace(t, std::make_pair(cursor, static_cast<size_t>(1)));
+                            rows.push_back(RowId{t, std::nullopt});
+                            ++cursor;
+                        }
+                    } else {
+                        spans.emplace(t, std::make_pair(cursor, static_cast<size_t>(count)));
+                        for (size_t i = 0; i < count; ++i) {
+                            rows.push_back(RowId{t, static_cast<int>(i)});
+                            ++cursor;
+                        }
+                    }
+                }
+
+                plan.setRows(std::move(rows));
+                plan.setTimeToRowSpan(std::move(spans));
+                // LineData doesn't store its name, so we'd need to pass it separately
+                // For now, use empty string or a placeholder
+                plan.setSourceId(0);// Will be set by caller if needed
+                plan.setSourceKind(ExecutionPlan::DataSourceKind::Line);
+                return plan;
+            },
+            // IndexSelector: unsupported
+            [&](IndexSelector const & indexSelector) {
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                auto const & indices = indexSelector.getIndices();
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: IndexSelector is not supported for line data" << std::endl;
+                auto plan = ExecutionPlan(std::move(timeFrameIndices), nullptr);
+                plan.setSourceId(0);// Will be set by caller if needed
+                plan.setSourceKind(ExecutionPlan::DataSourceKind::Line);
+                return plan;
+            });
 }
 
 // Point source -> plan (treat similar to event/interval/timestamp)
 ExecutionPlan makePlanFromPoint(std::shared_ptr<PointData> const & /*point*/,
                                 IRowSelector const & selector) {
     return visitSelector(
-        selector,
-        [&](IntervalSelector const & intervalSelector) {
-            return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
-        },
-        [&](TimestampSelector const & timestampSelector) {
-            return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
-        },
-        [&](IndexSelector const & indexSelector) {
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            auto const & indices = indexSelector.getIndices();
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: IndexSelector is not supported for point data" << std::endl;
-            return ExecutionPlan(std::move(timeFrameIndices), nullptr);
-        }
-    );
+            selector,
+            [&](IntervalSelector const & intervalSelector) {
+                return ExecutionPlan(intervalSelector.getIntervals(), intervalSelector.getTimeFrame());
+            },
+            [&](TimestampSelector const & timestampSelector) {
+                return ExecutionPlan(timestampSelector.getTimestamps(), timestampSelector.getTimeFrame());
+            },
+            [&](IndexSelector const & indexSelector) {
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                auto const & indices = indexSelector.getIndices();
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: IndexSelector is not supported for point data" << std::endl;
+                return ExecutionPlan(std::move(timeFrameIndices), nullptr);
+            });
 }
 
-} // namespace
+}// namespace
 
 TableView::TableView(std::unique_ptr<IRowSelector> rowSelector,
                      std::shared_ptr<DataManagerExtension> dataManager)
@@ -241,7 +240,7 @@ TableView::TableView(TableView && other) noexcept
       m_planCache(std::move(other.m_planCache)),
       m_direct_entity_ids(std::move(other.m_direct_entity_ids)) {}
 
-TableView & TableView::operator=(TableView && other) {
+TableView & TableView::operator=(TableView && other) noexcept {
     if (this != &other) {
         m_rowSelector = std::move(other.m_rowSelector);
         m_dataManager = std::move(other.m_dataManager);
@@ -255,14 +254,14 @@ TableView & TableView::operator=(TableView && other) {
 
 size_t TableView::getRowCount() const {
     // Prefer expanded row count if any execution plan has entity-expanded rows cached
-    for (auto const & entry : m_planCache) {
+    for (auto const & entry: m_planCache) {
         if (!entry.second.getRows().empty()) {
             return entry.second.getRows().size();
         }
     }
     // If nothing cached yet, proactively attempt expansion using a line-source dependent column
     // Find a column whose source is an ILineSource
-    for (auto const & column : m_columns) {
+    for (auto const & column: m_columns) {
         try {
             auto const & dep = column->getSourceDependency();
             // Query line source without mutating the cache in a surprising way
@@ -274,7 +273,7 @@ size_t TableView::getRowCount() const {
                 if (!plan.getRows().empty()) {
                     return plan.getRows().size();
                 }
-                break; // only expand based on the first line source column
+                break;// only expand based on the first line source column
             }
         } catch (...) {
             // Ignore and continue
@@ -307,7 +306,7 @@ std::type_info const & TableView::getColumnType(std::string const & name) const 
     if (it == m_colNameToIndex.end()) {
         throw std::runtime_error("Column '" + name + "' not found in table");
     }
-    
+
     return m_columns[it->second]->getType();
 }
 
@@ -317,13 +316,13 @@ std::type_index TableView::getColumnTypeIndex(std::string const & name) const {
 
 ColumnDataVariant TableView::getColumnDataVariant(std::string const & name) {
     auto type_index = getColumnTypeIndex(name);
-    
+
     // Dispatch from element type_index to vector type using template metaprogramming
     std::optional<ColumnDataVariant> result;
-    
+
     for_each_type<SupportedColumnElementTypes>([&](auto, auto type_instance) {
         using ElementType = std::decay_t<decltype(type_instance)>;
-        
+
         if (!result.has_value() && type_index == std::type_index(typeid(ElementType))) {
             // Found matching element type, construct the variant directly from the const ref
             result = getColumnValues<ElementType>(name);
@@ -331,10 +330,10 @@ ColumnDataVariant TableView::getColumnDataVariant(std::string const & name) {
     });
 
     if (!result.has_value()) {
-        throw std::runtime_error("Unsupported column type: " + std::string(type_index.name()) + 
-                                " for column: " + name);
+        throw std::runtime_error("Unsupported column type: " + std::string(type_index.name()) +
+                                 " for column: " + name);
     }
-    
+
     return result.value();
 }
 
@@ -437,56 +436,53 @@ ExecutionPlan TableView::generateExecutionPlan(std::string const & sourceName) {
     auto resolved = m_dataManager->resolveSource(sourceName);
     if (resolved) {
         return std::visit(
-            Overloaded{
-                [&](std::shared_ptr<IAnalogSource> const & a) {
-                    return makePlanFromAnalog(a, *m_rowSelector);
-                },
-                [&](std::shared_ptr<DigitalEventSeries> const & e) {
-                    return makePlanFromEvent(e, *m_rowSelector);
-                },
-                [&](std::shared_ptr<DigitalIntervalSeries> const & i) {
-                    return makePlanFromInterval(i, *m_rowSelector);
-                },
-                [&](std::shared_ptr<LineData> const & l) {
-                    return makePlanFromLine(l, *m_rowSelector, m_columns, *m_dataManager);
-                },
-                [&](std::shared_ptr<PointData> const & p) {
-                    return makePlanFromPoint(p, *m_rowSelector);
-                }
-            },
-            *resolved
-        );
+                Overloaded{
+                        [&](std::shared_ptr<IAnalogSource> const & a) {
+                            return makePlanFromAnalog(a, *m_rowSelector);
+                        },
+                        [&](std::shared_ptr<DigitalEventSeries> const & e) {
+                            return makePlanFromEvent(e, *m_rowSelector);
+                        },
+                        [&](std::shared_ptr<DigitalIntervalSeries> const & i) {
+                            return makePlanFromInterval(i, *m_rowSelector);
+                        },
+                        [&](std::shared_ptr<LineData> const & l) {
+                            return makePlanFromLine(l, *m_rowSelector, m_columns, *m_dataManager);
+                        },
+                        [&](std::shared_ptr<PointData> const & p) {
+                            return makePlanFromPoint(p, *m_rowSelector);
+                        }},
+                *resolved);
     }
 
     // Fallback: generate plan solely from the selector if source is unknown
     return visitSelector(
-        *m_rowSelector,
-        [&](IntervalSelector const & intervalSelector) {
-            auto const & intervals = intervalSelector.getIntervals();
-            auto timeFrame = intervalSelector.getTimeFrame();
-            std::cout << "WARNING: Data source '" << sourceName
-                      << "' not found. Generating plan from IntervalSelector only." << std::endl;
-            return ExecutionPlan(intervals, timeFrame);
-        },
-        [&](TimestampSelector const & timestampSelector) {
-            auto const & indices = timestampSelector.getTimestamps();
-            auto timeFrame = timestampSelector.getTimeFrame();
-            std::cout << "WARNING: Data source '" << sourceName
-                      << "' not found. Generating plan from TimestampSelector only." << std::endl;
-            return ExecutionPlan(indices, timeFrame);
-        },
-        [&](IndexSelector const & indexSelector) {
-            auto const & indices = indexSelector.getIndices();
-            std::vector<TimeFrameIndex> timeFrameIndices;
-            timeFrameIndices.reserve(indices.size());
-            for (size_t index : indices) {
-                timeFrameIndices.emplace_back(static_cast<int64_t>(index));
-            }
-            std::cout << "WARNING: Data source '" << sourceName
-                      << "' not found. Generating plan from IndexSelector only." << std::endl;
-            return ExecutionPlan(std::move(timeFrameIndices), nullptr);
-        }
-    );
+            *m_rowSelector,
+            [&](IntervalSelector const & intervalSelector) {
+                auto const & intervals = intervalSelector.getIntervals();
+                auto timeFrame = intervalSelector.getTimeFrame();
+                std::cout << "WARNING: Data source '" << sourceName
+                          << "' not found. Generating plan from IntervalSelector only." << std::endl;
+                return ExecutionPlan(intervals, timeFrame);
+            },
+            [&](TimestampSelector const & timestampSelector) {
+                auto const & indices = timestampSelector.getTimestamps();
+                auto timeFrame = timestampSelector.getTimeFrame();
+                std::cout << "WARNING: Data source '" << sourceName
+                          << "' not found. Generating plan from TimestampSelector only." << std::endl;
+                return ExecutionPlan(indices, timeFrame);
+            },
+            [&](IndexSelector const & indexSelector) {
+                auto const & indices = indexSelector.getIndices();
+                std::vector<TimeFrameIndex> timeFrameIndices;
+                timeFrameIndices.reserve(indices.size());
+                for (size_t index: indices) {
+                    timeFrameIndices.emplace_back(static_cast<int64_t>(index));
+                }
+                std::cout << "WARNING: Data source '" << sourceName
+                          << "' not found. Generating plan from IndexSelector only." << std::endl;
+                return ExecutionPlan(std::move(timeFrameIndices), nullptr);
+            });
 }
 
 TableViewRowDescriptor TableView::getRowDescriptor(size_t row_index) const {
@@ -504,21 +500,21 @@ std::vector<EntityId> TableView::getRowEntityIds(size_t row_index) const {
         }
         return {};
     }
-    
+
     // Final fallback: collect EntityIDs from all columns (for mixed/derived sources)
     std::set<EntityId> entity_set;
-    for (auto const & column : m_columns) {
+    for (auto const & column: m_columns) {
         //if (column->hasEntityIds()) {
-            // Use the column's getCellEntityIds method
-            auto cell_entities = column->getCellEntityIds(row_index);
-            for (EntityId entity_id : cell_entities) {
-                if (entity_id != EntityId(0)) {
-                    entity_set.insert(entity_id);
-                }
+        // Use the column's getCellEntityIds method
+        auto cell_entities = column->getCellEntityIds(row_index);
+        for (EntityId entity_id: cell_entities) {
+            if (entity_id != EntityId(0)) {
+                entity_set.insert(entity_id);
             }
+        }
         //}
     }
-    
+
     // Return the unified set of EntityIDs for this row
     return std::vector<EntityId>(entity_set.begin(), entity_set.end());
 }
@@ -528,13 +524,13 @@ bool TableView::hasEntityColumn() const {
     if (!m_direct_entity_ids.empty()) {
         return true;
     }
-    
+
     // Fallback to execution plan-based check
     size_t row_count = getRowCount();
     if (row_count == 0) {
         return false;
     }
-    
+
     // Check the first row to see if EntityIds are available
     auto entity_ids = getRowEntityIds(0);
     return !entity_ids.empty();
@@ -545,11 +541,11 @@ std::vector<std::vector<EntityId>> TableView::getEntityIds() const {
     if (!m_direct_entity_ids.empty()) {
         return m_direct_entity_ids;
     }
-    
+
     // Fallback to execution plan-based EntityIds
     std::vector<std::vector<EntityId>> all_entity_ids;
     size_t row_count = getRowCount();
-    
+
     for (size_t i = 0; i < row_count; ++i) {
         auto row_entity_ids = getRowEntityIds(i);
         if (!row_entity_ids.empty()) {
@@ -558,7 +554,7 @@ std::vector<std::vector<EntityId>> TableView::getEntityIds() const {
             all_entity_ids.push_back({});
         }
     }
-    
+
     return all_entity_ids;
 }
 
@@ -576,7 +572,7 @@ std::unique_ptr<IRowSelector> TableView::cloneRowSelectorFiltered(std::vector<si
         std::vector<size_t> const & indices = indexSelector->getIndices();
         std::vector<size_t> filtered;
         filtered.reserve(keep_indices.size());
-        for (size_t k : keep_indices) {
+        for (size_t k: keep_indices) {
             if (k < indices.size()) {
                 filtered.push_back(indices[k]);
             }
@@ -590,7 +586,7 @@ std::unique_ptr<IRowSelector> TableView::cloneRowSelectorFiltered(std::vector<si
         auto timeFrame = timestampSelector->getTimeFrame();
         std::vector<TimeFrameIndex> filtered;
         filtered.reserve(keep_indices.size());
-        for (size_t k : keep_indices) {
+        for (size_t k: keep_indices) {
             if (k < timestamps.size()) {
                 filtered.push_back(timestamps[k]);
             }
@@ -604,7 +600,7 @@ std::unique_ptr<IRowSelector> TableView::cloneRowSelectorFiltered(std::vector<si
         auto timeFrame = intervalSelector->getTimeFrame();
         std::vector<TimeFrameInterval> filtered;
         filtered.reserve(keep_indices.size());
-        for (size_t k : keep_indices) {
+        for (size_t k: keep_indices) {
             if (k < intervals.size()) {
                 filtered.push_back(intervals[k]);
             }
@@ -615,7 +611,7 @@ std::unique_ptr<IRowSelector> TableView::cloneRowSelectorFiltered(std::vector<si
     // Fallback: preserve by indices if unknown type
     std::vector<size_t> identity;
     identity.reserve(keep_indices.size());
-    for (size_t k : keep_indices) identity.push_back(k);
+    for (size_t k: keep_indices) identity.push_back(k);
     return std::make_unique<IndexSelector>(std::move(identity));
 }
 
@@ -624,12 +620,12 @@ bool TableView::hasColumnEntityIds(std::string const & columnName) const {
     if (it == m_colNameToIndex.end()) {
         return false;
     }
-    
+
     size_t columnIndex = it->second;
     if (columnIndex >= m_columns.size()) {
         return false;
     }
-    
+
     return m_columns[columnIndex]->hasEntityIds();
 }
 
@@ -638,12 +634,12 @@ ColumnEntityIds TableView::getColumnEntityIds(std::string const & columnName) co
     if (it == m_colNameToIndex.end()) {
         return {};
     }
-    
+
     size_t columnIndex = it->second;
     if (columnIndex >= m_columns.size()) {
         return {};
     }
-    
+
     return m_columns[columnIndex]->getColumnEntityIds();
 }
 
@@ -652,11 +648,11 @@ std::vector<EntityId> TableView::getCellEntityIds(std::string const & columnName
     if (it == m_colNameToIndex.end()) {
         return {};
     }
-    
+
     size_t columnIndex = it->second;
     if (columnIndex >= m_columns.size()) {
         return {};
     }
-    
+
     return m_columns[columnIndex]->getCellEntityIds(rowIndex);
 }

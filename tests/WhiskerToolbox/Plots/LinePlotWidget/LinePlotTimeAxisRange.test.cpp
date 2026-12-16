@@ -21,9 +21,22 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <array>
 #include <memory>
+#include <string>
 
 namespace {
+
+void ensureQApp() {
+    if (QApplication::instance() == nullptr) {
+        static int argc = 1;
+        static std::string app_name = "test_line_plot_widget";
+        static std::array<char *, 2> argv = {app_name.data(), nullptr};
+        // Intentionally kept alive for process lifetime: Qt does not reliably
+        // support tearing down and recreating QApplication within one process.
+        [[maybe_unused]] auto * app = new QApplication(argc, argv.data());
+    }
+}
 
 void wheelSpinBox(QDoubleSpinBox * box, int steps) {
     box->resize(120, 30);
@@ -50,8 +63,7 @@ void wheelSpinBox(QDoubleSpinBox * box, int steps) {
 // =============================================================================
 
 TEST_CASE("LinePlotState setRangeSilent does not emit stateChanged", "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto state = std::make_shared<LinePlotState>();
     QSignalSpy const state_changed_spy(state.get(), &LinePlotState::stateChanged);
@@ -64,8 +76,7 @@ TEST_CASE("LinePlotState setRangeSilent does not emit stateChanged", "[LinePlotT
 
 TEST_CASE("LinePlotState setRangeSilent does not change alignment window_size",
           "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto state = std::make_shared<LinePlotState>();
     double const initial_window = state->getWindowSize();
@@ -78,8 +89,7 @@ TEST_CASE("LinePlotState setRangeSilent does not change alignment window_size",
 }
 
 TEST_CASE("LinePlotState user rangeChanged does not change window_size", "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto state = std::make_shared<LinePlotState>();
     double const initial_window = state->getWindowSize();
@@ -96,15 +106,13 @@ TEST_CASE("LinePlotState user rangeChanged does not change window_size", "[LineP
 
 TEST_CASE("LinePlotWidget zoom updates time range spinboxes to visible range",
           "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto data_manager = std::make_shared<DataManager>();
     auto state = std::make_shared<LinePlotState>();
 
     LinePlotWidget plot_widget(data_manager);
     plot_widget.resize(800, 600);
-    plot_widget.show();
     plot_widget.setState(state);
     QApplication::processEvents();
 
@@ -122,15 +130,13 @@ TEST_CASE("LinePlotWidget zoom updates time range spinboxes to visible range",
 
 TEST_CASE("LinePlotWidget spinbox edit updates x zoom to match visible span",
           "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto data_manager = std::make_shared<DataManager>();
     auto state = std::make_shared<LinePlotState>();
 
     LinePlotWidget plot_widget(data_manager);
     plot_widget.resize(800, 600);
-    plot_widget.show();
     plot_widget.setState(state);
     QApplication::processEvents();
 
@@ -145,15 +151,13 @@ TEST_CASE("LinePlotWidget spinbox edit updates x zoom to match visible span",
 }
 
 TEST_CASE("LinePlotWidget wheel on min spinbox is reversible", "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto data_manager = std::make_shared<DataManager>();
     auto state = std::make_shared<LinePlotState>();
 
     LinePlotWidget plot_widget(data_manager);
     plot_widget.resize(800, 600);
-    plot_widget.show();
     plot_widget.setState(state);
     QApplication::processEvents();
 
@@ -169,15 +173,13 @@ TEST_CASE("LinePlotWidget wheel on min spinbox is reversible", "[LinePlotTimeAxi
 
 TEST_CASE("LinePlotWidget manual spinbox value survives after processEvents",
           "[LinePlotTimeAxisRange]") {
-    int argc = 0;
-    QApplication const app(argc, nullptr);
+    ensureQApp();
 
     auto data_manager = std::make_shared<DataManager>();
     auto state = std::make_shared<LinePlotState>();
 
     LinePlotWidget plot_widget(data_manager);
     plot_widget.resize(800, 600);
-    plot_widget.show();
     plot_widget.setState(state);
     QApplication::processEvents();
 

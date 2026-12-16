@@ -123,6 +123,12 @@ if(ENABLE_HDF5)
     target_link_libraries(DataManagerIO PRIVATE DataManagerHDF5)
 endif()
 
+if(ENABLE_PARQUET)
+    add_subdirectory(formats/Parquet)
+    target_compile_definitions(DataManagerIO PUBLIC ENABLE_PARQUET)
+    target_link_libraries(DataManagerIO PRIVATE DataManagerIO_Parquet)
+endif()
+
 if(ENABLE_CAPNPROTO)
     add_subdirectory(formats/CapnProto)
     target_compile_definitions(DataManagerIO PUBLIC ENABLE_CAPNPROTO)

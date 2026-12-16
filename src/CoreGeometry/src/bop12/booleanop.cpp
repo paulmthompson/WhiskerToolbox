@@ -241,6 +241,7 @@ bool BooleanOpImp::inResult (SweepEvent* le)
 				case (XOR):
 					return true;
 			}
+			break;
 		case SAME_TRANSITION:
 			return operation == INTERSECTION || operation == UNION;
 		case DIFFERENT_TRANSITION:

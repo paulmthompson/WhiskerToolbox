@@ -605,7 +605,11 @@ void TableDesignerWidget::onBuildTable() {
 
         // Get the data manager extension
         auto * reg = _data_manager->getTableRegistry();
-        auto data_manager_extension = reg ? reg->getDataManagerExtension() : nullptr;
+        if (!reg) {
+            updateBuildStatus("Table registry not available", true);
+            return;
+        }
+        auto data_manager_extension = reg->getDataManagerExtension();
         if (!data_manager_extension) {
             updateBuildStatus("DataManager extension not available", true);
             return;
@@ -691,7 +695,11 @@ bool TableDesignerWidget::buildTableFromTree() {
 
         // Get the data manager extension
         auto * reg = _data_manager->getTableRegistry();
-        auto data_manager_extension = reg ? reg->getDataManagerExtension() : nullptr;
+        if (!reg) {
+            updateBuildStatus("Table registry not available", true);
+            return false;
+        }
+        auto data_manager_extension = reg->getDataManagerExtension();
         if (!data_manager_extension) {
             updateBuildStatus("DataManager extension not available", true);
             return false;
@@ -1224,9 +1232,13 @@ void TableDesignerWidget::refreshTableCombo() {
 }
 
 void TableDesignerWidget::refreshRowDataSourceCombo() {
+    if (!ui->row_data_source_combo) {
+        return;
+    }
+
     // Preserve current selection if possible
     QString previous_selection;
-    if (ui->row_data_source_combo && ui->row_data_source_combo->count() > 0) {
+    if (ui->row_data_source_combo->count() > 0) {
         previous_selection = ui->row_data_source_combo->currentText();
     }
 

@@ -9,6 +9,9 @@ option(ENABLE_CAPNPROTO "Enable CapnProto serialization support for data loading
 # HDF5 data format support - MUST be before project() call
 option(ENABLE_HDF5 "Enable HDF5 support for data loading/saving" ON)
 
+# Apache Parquet data format support - MUST be before project() call
+option(ENABLE_PARQUET "Enable Apache Parquet support for data loading/saving" ON)
+
 # FFmpeg video support - MUST be before project() call
 option(ENABLE_FFMPEG "Enable FFmpeg support for video loading/saving" ON)
 
@@ -49,6 +52,13 @@ if(ENABLE_HDF5)
     message(STATUS "HDF5 support: ENABLED")
 else()
     message(STATUS "HDF5 support: DISABLED")
+endif()
+
+if(ENABLE_PARQUET)
+    list(APPEND VCPKG_MANIFEST_FEATURES "parquet")
+    message(STATUS "Parquet support: ENABLED")
+else()
+    message(STATUS "Parquet support: DISABLED")
 endif()
 
 if(ENABLE_FFMPEG)
@@ -138,6 +148,12 @@ set(CMAKE_CUDA_STANDARD 20)
 # CMake 3.18+ requires CUDA_ARCHITECTURES to be non-empty for CUDA targets.
 # "native" (CMake 3.24+) auto-detects the GPU on the build machine.
 set(CMAKE_CUDA_ARCHITECTURES all-major)
+
+# Skip PyTorch's uncached nvcc GPU-detection try_run probe on every find_package(Torch).
+# WhiskerToolbox links prebuilt LibTorch and has no local .cu targets.
+if(NOT DEFINED ENV{TORCH_CUDA_ARCH_LIST})
+    set(TORCH_CUDA_ARCH_LIST "Common" CACHE STRING "CUDA architectures for LibTorch")
+endif()
 
 include(enable_sanitizers)
 include(CompilerWarnings)

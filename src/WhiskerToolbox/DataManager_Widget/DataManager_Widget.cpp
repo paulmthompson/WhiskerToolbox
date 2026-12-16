@@ -375,10 +375,12 @@ void DataManager_Widget::_showContextMenu(QPoint const & pos) {
         return;
     }
     // Check if a context action was selected
-    for (auto const * action: actions) {
-        if (selectedAction->text() == action->display_name) {
-            action->execute(*_selection_context);
-            return;
+    if (_selection_context) {
+        for (auto const * action: actions) {
+            if (selectedAction->text() == action->display_name) {
+                action->execute(*_selection_context);
+                return;
+            }
         }
     }
 }

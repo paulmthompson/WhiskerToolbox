@@ -310,12 +310,7 @@ void ElementRegistry::registerParamDeserializerIfNeeded(
 
         // 2. Register validator to check std::any contains correct type
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-            try {
-                std::any_cast<Params const &>(params_any);
-                return true;
-            } catch (...) {
-                return false;
-            }
+            return std::any_cast<Params>(&params_any) != nullptr;
         };
     }
 
@@ -382,12 +377,7 @@ void ElementRegistry::registerContainerParamHandling(
         };
 
         param_validators_[type_idx] = [](std::any const & params_any) -> bool {
-            try {
-                std::any_cast<Params const &>(params_any);
-                return true;
-            } catch (...) {
-                return false;
-            }
+            return std::any_cast<Params>(&params_any) != nullptr;
         };
     }
 

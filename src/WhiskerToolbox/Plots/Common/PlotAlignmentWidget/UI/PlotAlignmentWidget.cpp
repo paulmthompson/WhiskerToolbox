@@ -17,7 +17,7 @@ PlotAlignmentWidget::PlotAlignmentWidget(PlotAlignmentState * state,
     : QWidget(parent),
       ui(new Ui::PlotAlignmentWidget),
       _state(state),
-      _data_manager(std::move(std::move(data_manager))),
+      _data_manager(std::move(data_manager)),
       _dm_observer_id(-1) {
     ui->setupUi(this);
 
@@ -44,7 +44,8 @@ PlotAlignmentWidget::PlotAlignmentWidget(PlotAlignmentState * state,
         _dm_observer_id = _data_manager->addObserver([this]() {
             _populateAlignmentEventComboBox();
             _updateEventCount();
-        }, "PlotAlignmentWidget");
+        },
+                                                     "PlotAlignmentWidget");
     }
 
     // Connect state signals to update UI

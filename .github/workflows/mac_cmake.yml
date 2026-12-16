@@ -38,21 +38,21 @@ jobs:
 
       - uses: seanmiddleditch/gha-setup-ninja@master
 
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        if: runner.os == 'macOS'
+        uses: Homebrew/actions/setup-homebrew@main
+
       - name: install-cmake
         uses: lukka/get-cmake@latest
         with:
-          cmakeVersion: "~3.30.0"
+          cmakeVersion: "~4.4.0"
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         if: runner.os == 'macOS'
         with:
           vcpkgGitCommitId: '9e593bb18ea69cc5095e012465dcd675a822ed0d' #2026-07-27 for libaec fix
-
-      - name: Set up Homebrew
-        id: set-up-homebrew
-        if: runner.os == 'macOS'
-        uses: Homebrew/actions/setup-homebrew@main
 
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v7
@@ -79,8 +79,9 @@ jobs:
       - name: Install nasm (ffmpeg) and autotools (python) on Mac
         if: runner.os == 'macOS'
         run: |
-          brew install nasm libomp autoconf automake autoconf-archive
+          brew install nasm libomp autoconf automake autoconf-archive bison
           echo "OpenMP_ROOT=$(brew --prefix libomp)" >> $GITHUB_ENV
+          echo "$(brew --prefix bison)/bin" >> $GITHUB_PATH
 
       - name: Configure CMake
         run: cmake --preset ${{matrix.short}}-${{matrix.compiler}}-release

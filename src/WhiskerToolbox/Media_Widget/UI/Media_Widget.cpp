@@ -575,7 +575,10 @@ bool Media_Widget::eventFilter(QObject * watched, QEvent * event) {
             QPoint const delta = mouseEvent->pos() - _last_pan_point;
             _last_pan_point = mouseEvent->pos();
 
-            if (_scene && ui->graphicsView) {
+            if (!ui->graphicsView) {
+                return false;
+            }
+            if (_scene) {
                 _updateCoordinateDisplayFromScenePos(ui->graphicsView->mapToScene(mouseEvent->pos()));
             }
 

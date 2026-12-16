@@ -28,7 +28,7 @@
 EventPlotWidget::EventPlotWidget(std::shared_ptr<DataManager> data_manager,
                                  QWidget * parent)
     : QWidget(parent),
-      _data_manager(std::move(std::move(data_manager))),
+      _data_manager(std::move(data_manager)),
       ui(new Ui::EventPlotWidget),
       _opengl_widget(nullptr),
       _axis_widget(nullptr),

@@ -447,8 +447,9 @@ void validateFieldsImpl(Params const & obj,
                 };
 
                 if constexpr (is_std_optional_v<RawFieldType>) {
-                    if (field.value()->has_value()) {
-                        checkValue(field.value()->value());
+                    auto const & opt = *field.value();
+                    if (opt.has_value()) {
+                        checkValue(*opt);
                     }
                 } else {
                     checkValue(*field.value());

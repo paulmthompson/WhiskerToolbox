@@ -29,8 +29,8 @@ EventPlotPropertiesWidget::EventPlotPropertiesWidget(std::shared_ptr<EventPlotSt
                                                      QWidget * parent)
     : QWidget(parent),
       ui(new Ui::EventPlotPropertiesWidget),
-      _state(std::move(std::move(state))),
-      _data_manager(std::move(std::move(data_manager))),
+      _state(std::move(state)),
+      _data_manager(std::move(data_manager)),
       _alignment_widget(nullptr),
       _plot_widget(nullptr),
       _range_controls(nullptr),
@@ -129,7 +129,8 @@ EventPlotPropertiesWidget::EventPlotPropertiesWidget(std::shared_ptr<EventPlotSt
     if (_data_manager) {
         _dm_observer_id = _data_manager->addObserver([this]() {
             _populateAddEventComboBox();
-        }, "EventPlotPropertiesWidget");
+        },
+                                                     "EventPlotPropertiesWidget");
     }
 
     // Connect state signals to update UI

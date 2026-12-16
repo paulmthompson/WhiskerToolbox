@@ -1881,7 +1881,8 @@ void Media_Window::_plotDigitalIntervalSeries() {
         int const square_size = interval_config->box_size;
 
         // Calculate position based on location setting
-        int start_x, start_y;
+        int start_x = 0;
+        int start_y = 0;
         switch (interval_config->location) {
             case IntervalLocation::TopLeft:
                 start_x = 0;

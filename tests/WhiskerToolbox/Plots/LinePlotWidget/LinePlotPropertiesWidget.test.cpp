@@ -24,11 +24,27 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
 
 // ==================== Helper Functions ====================
+
+namespace {
+
+void ensureQApp() {
+    if (QApplication::instance() == nullptr) {
+        static int argc = 1;
+        static std::string app_name = "test_line_plot_widget";
+        static std::array<char *, 2> argv = {app_name.data(), nullptr};
+        // Intentionally kept alive for process lifetime: Qt does not reliably
+        // support tearing down and recreating QApplication within one process.
+        [[maybe_unused]] auto * app = new QApplication(argc, argv.data());
+    }
+}
+
+}// namespace
 
 /**
  * @brief Create a test TimeFrame
@@ -46,7 +62,7 @@ static std::shared_ptr<TimeFrame> createTestTimeFrame() {
  * @brief Create a test DigitalEventSeries with some events
  */
 std::shared_ptr<DigitalEventSeries> createTestEventSeries(std::string const & /*key*/) {
-    std::vector<TimeFrameIndex> events = {
+    std::vector<TimeFrameIndex> const events = {
             TimeFrameIndex(100),
             TimeFrameIndex(200),
             TimeFrameIndex(300),
@@ -59,7 +75,7 @@ std::shared_ptr<DigitalEventSeries> createTestEventSeries(std::string const & /*
  * @brief Create a test DigitalIntervalSeries with some intervals
  */
 std::shared_ptr<DigitalIntervalSeries> createTestIntervalSeries(std::string const & /*key*/) {
-    std::vector<TimeFrameInterval> intervals = {
+    std::vector<TimeFrameInterval> const intervals = {
             TimeFrameInterval(TimeFrameIndex(100), TimeFrameIndex(200)),
             TimeFrameInterval(TimeFrameIndex(300), TimeFrameIndex(400)),
             TimeFrameInterval(TimeFrameIndex(500), TimeFrameIndex(600))};
@@ -69,15 +85,13 @@ std::shared_ptr<DigitalIntervalSeries> createTestIntervalSeries(std::string cons
 // ==================== Combo Box Population Tests ====================
 
 TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesWidget]") {
-    // Create QApplication if it doesn't exist (required for Qt widgets)
-    int argc = 0;
-    QApplication app(argc, nullptr);
+    ensureQApp();
 
     SECTION("empty combo box when no data available") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<LinePlotState>();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Find the PlotAlignmentWidget and its combo box
         auto * alignment_widget = widget.findChild<PlotAlignmentWidget *>();
@@ -108,7 +122,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Process events to allow observer callback to run
         QApplication::processEvents();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
@@ -124,7 +138,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Find the events in the combo (may have "(None)" as first item)
         bool found1 = false, found2 = false;
         for (int i = 0; i < combo->count(); ++i) {
-            QString text = combo->itemText(i);
+            QString const text = combo->itemText(i);
             if (text == "events_1") found1 = true;
             if (text == "events_2") found2 = true;
         }
@@ -152,7 +166,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Process events to allow observer callback to run
         QApplication::processEvents();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
@@ -168,7 +182,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Find the intervals in the combo (may have "(None)" as first item)
         bool found1 = false, found2 = false;
         for (int i = 0; i < combo->count(); ++i) {
-            QString text = combo->itemText(i);
+            QString const text = combo->itemText(i);
             if (text == "intervals_1") found1 = true;
             if (text == "intervals_2") found2 = true;
         }
@@ -196,7 +210,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Process events to allow observer callback to run
         QApplication::processEvents();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Process events again to ensure combo box is populated
         QApplication::processEvents();
@@ -212,7 +226,7 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
         // Find both items in the combo (may have "(None)" as first item)
         bool found_event = false, found_interval = false;
         for (int i = 0; i < combo->count(); ++i) {
-            QString text = combo->itemText(i);
+            QString const text = combo->itemText(i);
             if (text == "events_1") found_event = true;
             if (text == "intervals_1") found_interval = true;
         }
@@ -224,15 +238,13 @@ TEST_CASE("LinePlotPropertiesWidget combo box population", "[LinePlotPropertiesW
 // ==================== Observer Callback Tests ====================
 
 TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidget]") {
-    // Create QApplication if it doesn't exist (required for Qt widgets)
-    int argc = 0;
-    QApplication app(argc, nullptr);
+    ensureQApp();
 
     SECTION("combo box refreshes when data is added") {
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<LinePlotState>();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Find the PlotAlignmentWidget and its combo box
         auto * alignment_widget = widget.findChild<PlotAlignmentWidget *>();
@@ -273,7 +285,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
         auto data_manager = std::make_shared<DataManager>();
         auto state = std::make_shared<LinePlotState>();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
 
         // Find the PlotAlignmentWidget and its combo box
         auto * alignment_widget = widget.findChild<PlotAlignmentWidget *>();
@@ -304,11 +316,12 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
 
         // Verify all keys are present
         std::vector<std::string> items;
+        items.reserve(combo->count());
         for (int i = 0; i < combo->count(); ++i) {
             items.push_back(combo->itemText(i).toStdString());
         }
-        REQUIRE(std::find(items.begin(), items.end(), "events_1") != items.end());
-        REQUIRE(std::find(items.begin(), items.end(), "events_2") != items.end());
+        REQUIRE(std::ranges::find(items, "events_1") != items.end());
+        REQUIRE(std::ranges::find(items, "events_2") != items.end());
     }
 
     SECTION("combo box refreshes when data is removed") {
@@ -329,7 +342,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
         data_manager->setData<DigitalEventSeries>("events_2", event_series_2, TimeKey("time"));
         QApplication::processEvents();
 
-        LinePlotPropertiesWidget widget(state, data_manager);
+        LinePlotPropertiesWidget const widget(state, data_manager);
         QApplication::processEvents();
 
         // Find the PlotAlignmentWidget and its combo box
@@ -343,7 +356,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
         REQUIRE(combo->count() >= 3);// At least 2 events plus "(None)"
         bool found1 = false, found2 = false;
         for (int i = 0; i < combo->count(); ++i) {
-            QString text = combo->itemText(i);
+            QString const text = combo->itemText(i);
             if (text == "events_1") found1 = true;
             if (text == "events_2") found2 = true;
         }
@@ -358,7 +371,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
         REQUIRE(combo->count() >= 2);// At least 1 event plus "(None)"
         bool still_found1 = false, still_found2 = false;
         for (int i = 0; i < combo->count(); ++i) {
-            QString text = combo->itemText(i);
+            QString const text = combo->itemText(i);
             if (text == "events_1") still_found1 = true;
             if (text == "events_2") still_found2 = true;
         }
@@ -370,9 +383,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
 // ==================== Widget Destruction Tests ====================
 
 TEST_CASE("LinePlotPropertiesWidget cleanup", "[LinePlotPropertiesWidget]") {
-    // Create QApplication if it doesn't exist (required for Qt widgets)
-    int argc = 0;
-    QApplication app(argc, nullptr);
+    ensureQApp();
 
     SECTION("observer callback removed on destruction") {
         auto data_manager = std::make_shared<DataManager>();
@@ -383,7 +394,7 @@ TEST_CASE("LinePlotPropertiesWidget cleanup", "[LinePlotPropertiesWidget]") {
             auto time_frame = createTestTimeFrame();
             data_manager->setTime(TimeKey("time"), time_frame, true);
 
-            LinePlotPropertiesWidget widget(state, data_manager);
+            LinePlotPropertiesWidget const widget(state, data_manager);
 
             // Add some data to trigger observer
             auto event_series = createTestEventSeries("test_events");

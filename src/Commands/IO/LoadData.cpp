@@ -15,6 +15,7 @@
 
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <utility>
 
 #include <rfl/json.hpp>
 
@@ -221,8 +222,7 @@ CommandResult LoadData::undo(CommandContext const & ctx) {
         ctx.data_manager->deleteData(key);
     }
 
-    auto undone_keys = std::move(_loaded_keys);
-    _loaded_keys.clear();
+    auto undone_keys = std::exchange(_loaded_keys, {});
     _data_was_loaded = false;
 
     return CommandResult::ok(std::move(undone_keys));

@@ -29,8 +29,8 @@ PSTHPropertiesWidget::PSTHPropertiesWidget(std::shared_ptr<PSTHState> state,
                                            QWidget * parent)
     : QWidget(parent),
       ui(new Ui::PSTHPropertiesWidget),
-      _state(std::move(std::move(state))),
-      _data_manager(std::move(std::move(data_manager))),
+      _state(std::move(state)),
+      _data_manager(std::move(data_manager)),
       _alignment_widget(nullptr),
       _estimation_controls(nullptr),
       _scaling_controls(nullptr),
@@ -124,7 +124,8 @@ PSTHPropertiesWidget::PSTHPropertiesWidget(std::shared_ptr<PSTHState> state,
     if (_data_manager) {
         _dm_observer_id = _data_manager->addObserver([this]() {
             _populateAddEventComboBox();
-        }, "PSTHPropertiesWidget");
+        },
+                                                     "PSTHPropertiesWidget");
     }
 
     // Connect state signals to update UI
@@ -206,8 +207,8 @@ void PSTHPropertiesWidget::setPlotWidget(PSTHWidget * plot_widget) {
 
             // Add the section to the main layout (after time axis range controls)
             int const insert_index = _range_controls_section
-                                       ? ui->main_layout->indexOf(_range_controls_section) + 1
-                                       : ui->main_layout->indexOf(_alignment_widget) + 1;
+                                             ? ui->main_layout->indexOf(_range_controls_section) + 1
+                                             : ui->main_layout->indexOf(_alignment_widget) + 1;
             ui->main_layout->insertWidget(insert_index, _vertical_range_controls_section);
         }
     }

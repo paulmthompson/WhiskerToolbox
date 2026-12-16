@@ -12,7 +12,7 @@
 SpectrogramWidget::SpectrogramWidget(std::shared_ptr<DataManager> data_manager,
                                      QWidget * parent)
     : QWidget(parent),
-      _data_manager(std::move(std::move(data_manager))),
+      _data_manager(std::move(data_manager)),
       ui(new Ui::SpectrogramWidget),
       _state(nullptr) {
     ui->setupUi(this);
@@ -32,11 +32,12 @@ void SpectrogramWidget::setState(std::shared_ptr<SpectrogramState> state) {
     if (_data_manager && _dm_observer_id == -1) {
         _dm_observer_id = _data_manager->addObserver([this]() {
             _pruneRemovedKeys();
-        }, "SpectrogramWidget");
+        },
+                                                     "SpectrogramWidget");
     }
 }
 
-void SpectrogramWidget::_onTimeChanged(const TimePosition& /*position*/) {
+void SpectrogramWidget::_onTimeChanged(TimePosition const & /*position*/) {
     // Empty for now; can update spectrogram view when time changes from EditorRegistry.
 }
 

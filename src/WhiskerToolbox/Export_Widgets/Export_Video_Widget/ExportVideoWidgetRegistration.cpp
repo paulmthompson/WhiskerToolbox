@@ -62,14 +62,12 @@ void registerTypes(EditorRegistry * registry,
                                                      reg, [reg](TimePosition position) {
                                                          reg->setCurrentTime(position);
                                                      });
+                                    reg->registerState(state);
                                 }
 
                                 // Set explicit minimum size constraints
                                 widget->setMinimumSize(400, 600);
                                 widget->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Preferred);
-
-                                // Register the state
-                                reg->registerState(state);
 
                                 // Export_Video_Widget is a single widget (no view/properties split)
                                 // It goes into the "view" slot since that's what gets placed in preferred_zone

@@ -17,7 +17,7 @@
 ThreeDPlotWidget::ThreeDPlotWidget(std::shared_ptr<DataManager> data_manager,
                                    QWidget * parent)
     : QWidget(parent),
-      _data_manager(std::move(std::move(data_manager))),
+      _data_manager(std::move(data_manager)),
       ui(new Ui::ThreeDPlotWidget),
       _state(nullptr) {
     ui->setupUi(this);
@@ -48,11 +48,12 @@ void ThreeDPlotWidget::setState(std::shared_ptr<ThreeDPlotState> state) {
     if (_data_manager && _dm_observer_id == -1) {
         _dm_observer_id = _data_manager->addObserver([this]() {
             _pruneRemovedKeys();
-        }, "3DPlotWidget");
+        },
+                                                     "3DPlotWidget");
     }
 }
 
-void ThreeDPlotWidget::_onTimeChanged(const TimePosition& position) {
+void ThreeDPlotWidget::_onTimeChanged(TimePosition const & position) {
     if (!_opengl_widget || !_state || !_data_manager) {
         return;
     }

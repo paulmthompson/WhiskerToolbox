@@ -106,7 +106,7 @@ void registerTypes(EditorRegistry * registry,
     registerToolActions(keymap_manager);
 
     // Capture dependencies for lambdas
-    auto const & dm = std::move(data_manager);
+    auto const & dm = data_manager;
     auto gm = group_manager;
     auto * km = keymap_manager;
 

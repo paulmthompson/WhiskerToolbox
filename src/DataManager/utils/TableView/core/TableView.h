@@ -1,8 +1,8 @@
 #ifndef TABLE_VIEW_H
 #define TABLE_VIEW_H
 
-#include "DataManager/utils/TableView/columns/ColumnTypeInfo.hpp"
 #include "DataManager/utils/TableView/columns/Column.h"
+#include "DataManager/utils/TableView/columns/ColumnTypeInfo.hpp"
 #include "DataManager/utils/TableView/core/ExecutionPlan.h"
 #include "DataManager/utils/TableView/core/RowDescriptor.h"
 #include "DataManager/utils/TableView/interfaces/IRowSelector.h"
@@ -29,12 +29,11 @@ class TableViewBuilder;
  */
 class TableView {
 public:
-
     // Movable but not copyable
     TableView(TableView && other) noexcept;
-    TableView & operator=(TableView && other);
-    TableView(const TableView & other) = delete;
-    TableView & operator=(const TableView & other) = delete;
+    TableView & operator=(TableView && other) noexcept;
+    TableView(TableView const & other) = delete;
+    TableView & operator=(TableView const & other) = delete;
 
     /**
      * @brief Gets the number of rows in the table.
@@ -114,7 +113,7 @@ public:
      * @throws std::runtime_error if the column is not found or type not supported.
      */
     template<typename Visitor>
-    auto visitColumnData(std::string const & name, Visitor&& visitor) -> decltype(auto);
+    auto visitColumnData(std::string const & name, Visitor && visitor) -> decltype(auto);
 
     /**
      * @brief Materializes all columns in the table.
@@ -287,7 +286,7 @@ private:
 
     // Caches ExecutionPlans, keyed by data source name
     std::map<std::string, ExecutionPlan> m_planCache;
-    
+
     // Direct EntityId storage for transformed tables
     std::vector<std::vector<EntityId>> m_direct_entity_ids;
 };
@@ -316,7 +315,7 @@ auto TableView::getColumnValues(std::string const & name) -> std::vector<T> cons
 
 // Template method implementation for visitColumnData
 template<typename Visitor>
-auto TableView::visitColumnData(std::string const & name, Visitor&& visitor) -> decltype(auto) {
+auto TableView::visitColumnData(std::string const & name, Visitor && visitor) -> decltype(auto) {
     auto variant = getColumnDataVariant(name);
     return std::visit(std::forward<Visitor>(visitor), variant);
 }

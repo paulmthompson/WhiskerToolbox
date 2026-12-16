@@ -24,7 +24,7 @@ TemporalProjectionViewWidget::TemporalProjectionViewWidget(
         std::shared_ptr<DataManager> data_manager,
         QWidget * parent)
     : QWidget(parent),
-      _data_manager(std::move(std::move(data_manager))),
+      _data_manager(std::move(data_manager)),
       ui(new Ui::TemporalProjectionViewWidget),
       _opengl_widget(nullptr),
       _horizontal_axis_widget(nullptr),

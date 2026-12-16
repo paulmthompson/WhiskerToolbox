@@ -1,14 +1,14 @@
 #include "PaginatedTableModel.hpp"
 
 #include "DataManager/DataManager.hpp"
-#include "DigitalTimeSeries/Digital_Event_Series.hpp"
-#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "DataManager/utils/TableView/TableInfo.hpp"
 #include "DataManager/utils/TableView/TableRegistry.hpp"
 #include "DataManager/utils/TableView/adapters/DataManagerExtension.h"
 #include "DataManager/utils/TableView/core/TableView.h"
 #include "DataManager/utils/TableView/core/TableViewBuilder.h"
 #include "DataManager/utils/TableView/interfaces/IRowSelector.h"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 // removed duplicate include
 
 #include <QDebug>
@@ -45,10 +45,10 @@ void PaginatedTableModel::setSourceTable(std::unique_ptr<IRowSelector> row_selec
     try {
         auto * reg = _data_manager->getTableRegistry();
         auto data_manager_extension = reg ? reg->getDataManagerExtension() : nullptr;
-        if (data_manager_extension) {
+        if (reg && data_manager_extension) {
             // Create the TableViewBuilder
             TableViewBuilder builder(data_manager_extension);
-            
+
             // Create a new row selector from the row source
             if (!_row_source.isEmpty()) {
                 // Recreate the row selector from the row source
@@ -64,9 +64,9 @@ void PaginatedTableModel::setSourceTable(std::unique_ptr<IRowSelector> row_selec
                 // Create a copy of column_info with cleaned name (strip "lines:" prefix)
                 ColumnInfo cleaned_column_info = column_info;
                 if (cleaned_column_info.name.starts_with("lines:")) {
-                    cleaned_column_info.name = cleaned_column_info.name.substr(6); // Remove "lines:" prefix
+                    cleaned_column_info.name = cleaned_column_info.name.substr(6);// Remove "lines:" prefix
                 }
-                
+
                 if (!reg->addColumnToBuilder(builder, cleaned_column_info)) {
                     qDebug() << "Failed to create column:" << QString::fromStdString(cleaned_column_info.name);
                     all_columns_valid = false;
@@ -77,7 +77,7 @@ void PaginatedTableModel::setSourceTable(std::unique_ptr<IRowSelector> row_selec
             if (all_columns_valid) {
                 // Build the table
                 auto table_view = builder.build();
-                
+
                 // Use the actual column names from the built TableView
                 auto actual_column_names = table_view.getColumnNames();
                 _column_names.clear();
@@ -191,8 +191,8 @@ std::unique_ptr<IRowSelector> PaginatedTableModel::createRowSelectorFromSource(Q
 
             // Create intervals (using default capture range of 30000)
             int capture_range = 30000;
-            bool use_beginning = true; // Default to beginning
-            bool use_interval_itself = false; // Default to not using interval itself
+            bool use_beginning = true;       // Default to beginning
+            bool use_interval_itself = false;// Default to not using interval itself
 
             std::vector<TimeFrameInterval> tf_intervals;
             for (auto const & interval: intervals) {

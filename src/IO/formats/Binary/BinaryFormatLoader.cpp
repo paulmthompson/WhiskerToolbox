@@ -224,6 +224,7 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
         results.reserve(load_result.channels.size());
 
         // If tensor-backed, include the TensorData as the first result
+        bool const is_tensor_backed = (load_result.tensor != nullptr);
         if (load_result.tensor) {
             LoadResult tensor_lr(std::move(load_result.tensor));
             tensor_lr.name = "__tensor__";
@@ -238,7 +239,7 @@ BatchLoadResult BinaryFormatLoader::loadAnalogBatch(std::string const & filepath
 
         std::cout << "BinaryFormatLoader: Loaded " << results.size()
                   << " object(s) from " << filepath
-                  << (load_result.tensor ? " (tensor-backed)" : "") << std::endl;
+                  << (is_tensor_backed ? " (tensor-backed)" : "") << std::endl;
 
         return BatchLoadResult::fromVector(std::move(results));
 
