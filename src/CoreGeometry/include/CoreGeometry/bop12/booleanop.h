@@ -138,7 +138,7 @@ private:
 	void computeFields (SweepEvent* le, const std::set<SweepEvent*, SegmentComp>::iterator& prev);
 	// connect the solution edges to build the result polygon
 	void connectEdges ();
-	int nextPos (int pos, const std::vector<SweepEvent*>& resultEvents, const std::vector<bool>& processed);
+	unsigned int nextPos (unsigned int pos, const std::vector<SweepEvent*>& resultEvents, const std::vector<bool>& processed);
 
 #ifdef __STEPBYSTEP
 	bool trace;

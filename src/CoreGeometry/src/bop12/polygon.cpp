@@ -8,6 +8,8 @@
 // Local modifications (WhiskerToolbox):
 // - Value-initialized otherEvent and inOut in local SweepEvent constructor
 //   to satisfy clangsa optin.cplusplus.UninitializedObject.
+// - Typed contour/hole indices, local SweepEvent::pol, and holeOf as unsigned int
+//   (with UINT_MAX sentinel) to eliminate -Wsign-conversion warnings.
 
 #include "CoreGeometry/bop12/polygon.h"
 
@@ -150,7 +152,7 @@ std::istream& cbop::operator>> (std::istream& is, Polygon& p)
 		}
 	}
 	// read holes information
-	int contourId;
+	unsigned int contourId;
 	char aux;
 	std::string restOfLine;
 	while (is >> contourId) {
@@ -159,7 +161,7 @@ std::istream& cbop::operator>> (std::istream& is, Polygon& p)
 			break;
 		std::getline (is, restOfLine);
 		std::istringstream iss (restOfLine);
-		int hole;
+		unsigned int hole;
 		while (iss >> hole) {
 			p[contourId].addHole (hole);
 			p[hole].setExternal (false);
@@ -183,14 +185,14 @@ namespace { // start of anonymous namespace
 	struct SweepEvent {
 		Point_2 point;  // point associated with the event
 		bool left;      // is the point the left endpoint of the segment (p, other->p)?
-		int pol;        // Polygon to which the associated segment belongs to
+		unsigned int pol; // Polygon to which the associated segment belongs to
 		SweepEvent* otherEvent; // Event associated to the other endpoint of the segment
 		/**  Does the segment (p, other->p) represent an inside-outside transition in the polygon for a vertical ray from (p.x, -infinite) that crosses the segment? */
 		bool inOut;
 		std::set<SweepEvent*, SegmentComp>::iterator posSL; // Only used in "left" events. Position of the event (segment) in SL
 
 		/** Class constructor */
-		SweepEvent (const Point_2& pp, bool b, int apl) : point (pp), left (b), pol (apl), otherEvent (nullptr), inOut (false) {}
+		SweepEvent (const Point_2& pp, bool b, unsigned int apl) : point (pp), left (b), pol (apl), otherEvent (nullptr), inOut (false) {}
 		/** Return the segment associated to the SweepEvent */
 		Segment_2 segment () const { return Segment_2 (point, otherEvent->point); }
 		/** Is the line segment (point, otherEvent->point) below point p */
@@ -275,9 +277,10 @@ void Polygon::computeHoles ()
 	}
 	sort (evp.begin (), evp.end (), SweepEventComp ()); 
 
+	constexpr auto kNoParent = std::numeric_limits<unsigned int>::max();
 	std::set<SweepEvent*, SegmentComp> SL; // Status line
 	std::vector<bool> processed (ncontours (), false);
-	std::vector<int> holeOf (ncontours (), -1);
+	std::vector<unsigned int> holeOf (ncontours (), kNoParent);
 	unsigned int nprocessed = 0;
 	for (unsigned int i = 0; i < evp.size () && nprocessed < ncontours (); i++)  {
 		SweepEvent* e = evp[i];
@@ -300,7 +303,7 @@ void Polygon::computeHoles ()
 							contour (e->pol).setClockwise ();
 						else
 							contour (e->pol).setCounterClockwise ();
-					} else if (holeOf[(*prev)->pol] != -1) {
+					} else if (holeOf[(*prev)->pol] != kNoParent) {
 						holeOf[e->pol] = holeOf[(*prev)->pol];
 						contour (e->pol).setExternal (false);
 						contour (holeOf[e->pol]).addHole (e->pol);

@@ -8,11 +8,14 @@
 // Local modifications (WhiskerToolbox):
 // - Value-initialized remaining SweepEvent fields in SweepEvent::SweepEvent()
 //   to satisfy clangsa optin.cplusplus.UninitializedObject.
+// - Typed holeOf, pos, and nextPos as unsigned int (with UINT_MAX sentinel)
+//   to eliminate -Wsign-conversion warnings.
 
 #include "CoreGeometry/bop12/booleanop.h"
 
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <algorithm>
 
@@ -371,9 +374,10 @@ void BooleanOpImp::connectEdges ()
 			std::swap (resultEvents[i]->pos, resultEvents[i]->otherEvent->pos);
 	}
 
+	constexpr auto kNoParent = std::numeric_limits<unsigned int>::max();
 	std::vector<bool> processed (resultEvents.size (), false);
 	std::vector<int> depth;
-	std::vector<int> holeOf;
+	std::vector<unsigned int> holeOf;
 	for (unsigned int i = 0; i < resultEvents.size (); i++) {
 		if (processed[i])
 			continue;
@@ -381,7 +385,7 @@ void BooleanOpImp::connectEdges ()
 		Contour& contour = result.back ();
 		unsigned int contourId = result.ncontours () - 1;
 		depth.push_back (0);
-		holeOf.push_back (-1);
+		holeOf.push_back (kNoParent);
 		if (resultEvents[i]->prevInResult) {
 			unsigned int lowerContourId = resultEvents[i]->prevInResult->contourId;
 			if (!resultEvents[i]->prevInResult->resultInOut) {
@@ -396,7 +400,7 @@ void BooleanOpImp::connectEdges ()
 				contour.setExternal (false);
 			}
 		}
-		int pos = i;
+		unsigned int pos = i;
 		Point_2 initial = resultEvents[i]->point;
 		contour.add (initial);
 		while (resultEvents[pos]->otherEvent->point != initial) {
@@ -434,7 +438,7 @@ void BooleanOpImp::connectEdges ()
 	}
 }
 
-int BooleanOpImp::nextPos (int pos, const std::vector<SweepEvent*>& resultEvents, const std::vector<bool>& processed)
+unsigned int BooleanOpImp::nextPos (unsigned int pos, const std::vector<SweepEvent*>& resultEvents, const std::vector<bool>& processed)
 {
 	unsigned int newPos = pos + 1;
 	while (newPos < resultEvents.size () && resultEvents[newPos]->point == resultEvents[pos]->point) {
