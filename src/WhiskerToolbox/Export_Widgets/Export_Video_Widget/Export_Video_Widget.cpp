@@ -380,7 +380,8 @@ void Export_Video_Widget::_writeFrameToVideo(QImage const & frame) {
 
     // Create cv::Mat with explicit stride to ensure consistency
     cv::Mat const mat(convertedImage.height(), convertedImage.width(), CV_8UC3,
-                      const_cast<uchar *>(convertedImage.bits()), convertedImage.bytesPerLine());
+                      const_cast<uchar *>(convertedImage.bits()),
+                      static_cast<std::size_t>(convertedImage.bytesPerLine()));
 
     // Convert RGB to BGR for OpenCV
     cv::Mat matBGR;
@@ -435,27 +436,28 @@ void Export_Video_Widget::_removeSequence() {
 void Export_Video_Widget::_updateSequenceTable() {
     ui->sequences_table->setRowCount(static_cast<int>(_video_sequences.size()));
 
-    for (int i = 0; i < static_cast<int>(_video_sequences.size()); ++i) {
+    for (std::size_t i = 0; i < _video_sequences.size(); ++i) {
         VideoSequence const & seq = _video_sequences[i];
+        int const row = static_cast<int>(i);
 
         // Start Frame
-        ui->sequences_table->setItem(i, 0, new QTableWidgetItem(QString::number(seq.start_frame)));
+        ui->sequences_table->setItem(row, 0, new QTableWidgetItem(QString::number(seq.start_frame)));
 
         // End Frame
-        ui->sequences_table->setItem(i, 1, new QTableWidgetItem(QString::number(seq.end_frame)));
+        ui->sequences_table->setItem(row, 1, new QTableWidgetItem(QString::number(seq.end_frame)));
 
         // Has Title
-        ui->sequences_table->setItem(i, 2, new QTableWidgetItem(seq.has_title ? "Yes" : "No"));
+        ui->sequences_table->setItem(row, 2, new QTableWidgetItem(seq.has_title ? "Yes" : "No"));
 
         // Title Text (truncated for display)
         QString display_text = seq.title_text;
         if (display_text.length() > 30) {
             display_text = display_text.left(27) + "...";
         }
-        ui->sequences_table->setItem(i, 3, new QTableWidgetItem(display_text));
+        ui->sequences_table->setItem(row, 3, new QTableWidgetItem(display_text));
 
         // Title Frames
-        ui->sequences_table->setItem(i, 4, new QTableWidgetItem(QString::number(seq.title_frames)));
+        ui->sequences_table->setItem(row, 4, new QTableWidgetItem(QString::number(seq.title_frames)));
     }
 
     // Resize columns to content
@@ -656,8 +658,8 @@ void Export_Video_Widget::_onAudioSourceTableItemChanged(QTableWidgetItem * item
     int const row = item->row();
     int const column = item->column();
 
-    if (row >= 0 && row < static_cast<int>(_audio_sources.size())) {
-        AudioSource & source = _audio_sources[row];
+    if (row >= 0 && static_cast<std::size_t>(row) < _audio_sources.size()) {
+        AudioSource & source = _audio_sources[static_cast<std::size_t>(row)];
 
         if (column == 0) {// Enabled checkbox
             source.enabled = (item->checkState() == Qt::Checked);
@@ -699,7 +701,7 @@ std::vector<float> Export_Video_Widget::_generateClickAudio(float click_duration
     float const frequency = 3000.0f;   // 3 kHz — bright, percussive tick quality
     float const decay_rate = 1500.0f;  // Decay to <5% in ~2 ms
     float const biphasic_ratio = 0.35f;// Negative phase relative to positive
-    for (int i = 0; i < click_samples; ++i) {
+    for (std::size_t i = 0; i < audio_data.size(); ++i) {
         float const t = static_cast<float>(i) / static_cast<float>(sample_rate);
         float const amplitude = std::exp(-t * decay_rate);
         // Biphasic: primary fast lobe + slower opposite-polarity lobe
@@ -776,8 +778,9 @@ std::vector<float> Export_Video_Widget::_convertEventsToAudioTrack(int start_fra
                 auto click_audio = _generateClickAudio(click_duration, audio_sample_rate);
 
                 // Mix click into audio track with volume scaling
-                for (int i = 0; i < static_cast<int>(click_audio.size()) && (sample_index + i) < total_samples; ++i) {
-                    audio_track[sample_index + i] += click_audio[i] * audio_source.volume;
+                auto const start_sample = static_cast<std::size_t>(sample_index);
+                for (std::size_t i = 0; i < click_audio.size() && (start_sample + i) < audio_track.size(); ++i) {
+                    audio_track[start_sample + i] += click_audio[i] * audio_source.volume;
                 }
             }
         }

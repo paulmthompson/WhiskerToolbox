@@ -151,10 +151,11 @@ PSTHPlotOpenGLWidget::HistogramExportBundle PSTHPlotOpenGLWidget::collectHistogr
         bin_size = binning->bin_size;
     }
 
-    int const num_bins = static_cast<int>(std::ceil(window_size / bin_size));
-    if (num_bins <= 0) {
+    int const num_bins_int = static_cast<int>(std::ceil(window_size / bin_size));
+    if (num_bins_int <= 0) {
         return bundle;
     }
+    auto const num_bins = static_cast<std::size_t>(num_bins_int);
 
     auto scaling_mode = _state->scaling();
     constexpr double time_units_per_second = 1000.0;
@@ -204,9 +205,8 @@ PSTHPlotOpenGLWidget::HistogramExportBundle PSTHPlotOpenGLWidget::collectHistogr
                 }
 
                 double const bin_position = (relative_time + half_window) / bin_size;
-                int bin_index = static_cast<int>(std::floor(bin_position));
-                bin_index = std::max(0, std::min(bin_index, num_bins - 1));
-                histogram[bin_index] += 1.0;
+                int const bin_index = std::clamp(static_cast<int>(std::floor(bin_position)), 0, num_bins_int - 1);
+                histogram[static_cast<std::size_t>(bin_index)] += 1.0;
             }
 
             total_trials++;
@@ -218,8 +218,8 @@ PSTHPlotOpenGLWidget::HistogramExportBundle PSTHPlotOpenGLWidget::collectHistogr
         rate_estimate.num_trials = total_trials;
         rate_estimate.metadata.sample_spacing = bin_size;
         rate_estimate.times.reserve(num_bins);
-        for (int i = 0; i < num_bins; ++i) {
-            rate_estimate.times.push_back(-half_window + (i + 0.5) * bin_size);
+        for (std::size_t i = 0; i < num_bins; ++i) {
+            rate_estimate.times.push_back(-half_window + (static_cast<double>(i) + 0.5) * bin_size);
         }
         Neuralyzer::Plots::applyScaling(rate_estimate, scaling_mode, time_units_per_second);
 
@@ -444,11 +444,12 @@ void PSTHPlotOpenGLWidget::rebuildScene() {
     }
 
     // Calculate number of bins: from -window/2 to +window/2 with bin_size spacing
-    int const num_bins = static_cast<int>(std::ceil(window_size / bin_size));
-    if (num_bins <= 0) {
+    int const num_bins_int = static_cast<int>(std::ceil(window_size / bin_size));
+    if (num_bins_int <= 0) {
         qDebug() << "PSTHPlotOpenGLWidget: Invalid bin configuration";
         return;
     }
+    auto const num_bins = static_cast<std::size_t>(num_bins_int);
 
     // Initialize histogram bins (counts per bin)
     std::vector<double> histogram(num_bins, 0.0);
@@ -512,13 +513,10 @@ void PSTHPlotOpenGLWidget::rebuildScene() {
                 // Calculate which bin this event belongs to
                 // Bin 0 corresponds to -half_window, bin (num_bins-1) corresponds to +half_window
                 double const bin_position = (relative_time + half_window) / bin_size;
-                int bin_index = static_cast<int>(std::floor(bin_position));
-
-                // Clamp bin index to valid range
-                bin_index = std::max(0, std::min(bin_index, num_bins - 1));
+                int const bin_index = std::clamp(static_cast<int>(std::floor(bin_position)), 0, num_bins_int - 1);
 
                 // Increment the count for this bin
-                histogram[bin_index] += 1.0;
+                histogram[static_cast<std::size_t>(bin_index)] += 1.0;
             }
 
             // Track total number of trials processed
@@ -553,8 +551,8 @@ void PSTHPlotOpenGLWidget::rebuildScene() {
 
     // Build times vector (bin centers)
     rate_estimate.times.reserve(num_bins);
-    for (int i = 0; i < num_bins; ++i) {
-        double const bin_center = -half_window + (i + 0.5) * bin_size;
+    for (std::size_t i = 0; i < num_bins; ++i) {
+        double const bin_center = -half_window + (static_cast<double>(i) + 0.5) * bin_size;
         rate_estimate.times.push_back(bin_center);
     }
 

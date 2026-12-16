@@ -788,7 +788,8 @@ void Media_Window::_plotMediaData() {
                     unscaled_image = QImage(reinterpret_cast<uchar const *>(converted_16bit.data()),
                                             media->getWidth(),
                                             media->getHeight(),
-                                            media->getWidth() * sizeof(uint16_t),
+                                            static_cast<qsizetype>(media->getWidth()) *
+                                                    static_cast<qsizetype>(sizeof(uint16_t)),
                                             QImage::Format_Grayscale16)
                                              .copy();
                 }
@@ -890,6 +891,13 @@ QImage Media_Window::_combineMultipleMedia() {
             continue;// Skip non-grayscale media
         }
 
+        int const media_w = media->getWidth();
+        int const media_h = media->getHeight();
+        if (media_w <= 0 || media_h <= 0) {
+            continue;
+        }
+        auto const media_w_sz = static_cast<std::size_t>(media_w);
+
         bool const apply_colormap = media_config->colormap_active &&
                                     media_config->colormap_options.colormap != ColormapType::None;
 
@@ -904,9 +912,10 @@ QImage Media_Window::_combineMultipleMedia() {
                         media_config->colormap_options);
 
                 // Use colormap data (BGRA format from OpenCV)
-                for (int y = 0; y < media->getHeight(); ++y) {
-                    for (int x = 0; x < media->getWidth(); ++x) {
-                        int const pixel_idx = (y * media->getWidth() + x) * 4;
+                for (int y = 0; y < media_h; ++y) {
+                    auto const row_offset = static_cast<std::size_t>(y) * media_w_sz;
+                    for (int x = 0; x < media_w; ++x) {
+                        std::size_t const pixel_idx = (row_offset + static_cast<std::size_t>(x)) * 4;
 
                         uint8_t const b = colormap_data[pixel_idx];    // Blue channel
                         uint8_t const g = colormap_data[pixel_idx + 1];// Green channel
@@ -925,9 +934,10 @@ QImage Media_Window::_combineMultipleMedia() {
                 }
             } else {
                 // Use 8-bit grayscale data directly (no colormap)
-                for (int y = 0; y < media->getHeight(); ++y) {
-                    for (int x = 0; x < media->getWidth(); ++x) {
-                        int const pixel_idx = y * media->getWidth() + x;
+                for (int y = 0; y < media_h; ++y) {
+                    auto const row_offset = static_cast<std::size_t>(y) * media_w_sz;
+                    for (int x = 0; x < media_w; ++x) {
+                        std::size_t const pixel_idx = row_offset + static_cast<std::size_t>(x);
                         uint8_t const gray_value = media_data_8bit[pixel_idx];
 
                         // Get current pixel from combined image
@@ -962,9 +972,10 @@ QImage Media_Window::_combineMultipleMedia() {
                         media_config->colormap_options);
 
                 // Use colormap data (BGRA format from OpenCV)
-                for (int y = 0; y < media->getHeight(); ++y) {
-                    for (int x = 0; x < media->getWidth(); ++x) {
-                        int const pixel_idx = (y * media->getWidth() + x) * 4;
+                for (int y = 0; y < media_h; ++y) {
+                    auto const row_offset = static_cast<std::size_t>(y) * media_w_sz;
+                    for (int x = 0; x < media_w; ++x) {
+                        std::size_t const pixel_idx = (row_offset + static_cast<std::size_t>(x)) * 4;
 
                         uint8_t const b = colormap_data[pixel_idx];    // Blue channel
                         uint8_t const g = colormap_data[pixel_idx + 1];// Green channel
@@ -983,9 +994,10 @@ QImage Media_Window::_combineMultipleMedia() {
                 }
             } else {
                 // Use 32-bit float data directly (no colormap)
-                for (int y = 0; y < media->getHeight(); ++y) {
-                    for (int x = 0; x < media->getWidth(); ++x) {
-                        int const pixel_idx = y * media->getWidth() + x;
+                for (int y = 0; y < media_h; ++y) {
+                    auto const row_offset = static_cast<std::size_t>(y) * media_w_sz;
+                    for (int x = 0; x < media_w; ++x) {
+                        std::size_t const pixel_idx = row_offset + static_cast<std::size_t>(x);
                         float const float_value = media_data_32bit[pixel_idx];
                         uint8_t const gray_value = static_cast<uint8_t>(std::max(0.0f, std::min(255.0f, float_value)));
 
@@ -1554,12 +1566,16 @@ void Media_Window::_plotMaskData() {
         if (mask_config->show_outline) {
             // Create a slightly darker color for outlines
             QRgb const outline_color = plot_color;
+            uint32_t const outline_width =
+                    image_size.width > 0 ? static_cast<uint32_t>(image_size.width) : UINT32_MAX;
+            uint32_t const outline_height =
+                    image_size.height > 0 ? static_cast<uint32_t>(image_size.height) : UINT32_MAX;
 
             // For current time masks
             for (auto const & single_mask: maskData) {
                 if (!single_mask.empty()) {
                     // Generate outline mask with thickness of 2 pixels
-                    auto outline_mask = generate_outline_mask(single_mask, 2, image_size.width, image_size.height);
+                    auto outline_mask = generate_outline_mask(single_mask, 2, outline_width, outline_height);
 
                     if (!outline_mask.empty()) {
                         // Plot the outline mask using the same approach as regular masks
@@ -1572,7 +1588,7 @@ void Media_Window::_plotMaskData() {
             for (auto const & single_mask: maskData2) {
                 if (!single_mask.empty()) {
                     // Generate outline mask with thickness of 2 pixels
-                    auto outline_mask = generate_outline_mask(single_mask, 2, image_size.width, image_size.height);
+                    auto outline_mask = generate_outline_mask(single_mask, 2, outline_width, outline_height);
 
                     if (!outline_mask.empty()) {
                         // Plot the outline mask using the same approach as regular masks
@@ -1925,7 +1941,7 @@ void Media_Window::_plotDigitalIntervalSeries() {
             auto color = event_present ? plot_color : QColor(255, 255, 255, 10);// Transparent if no event
 
             auto intervalPixmap = addRect(
-                    start_x + i * square_size,
+                    start_x + static_cast<int>(i) * square_size,
                     start_y,
                     square_size,
                     square_size,
@@ -2699,6 +2715,11 @@ std::optional<MediaSelectionHit> Media_Window::_computeMaskHitAtPosition(
 
     TimeIndexAndFrame const time_index_and_frame(current_position.index, current_position.time_frame.get());
     auto const & masks = mask_data->getAtTime(time_index_and_frame);
+    auto const & entity_ids = mask_data->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
+
+    if (masks.size() != entity_ids.size()) {
+        return std::nullopt;
+    }
 
     auto const * mask_config = _media_widget_state->displayOptions().get<MaskDisplayOptions>(QString::fromStdString(mask_key));
     CoordinateMappingMode const mapping = mask_config ? mask_config->coordinate_mapping : CoordinateMappingMode::ScaleToCanvas;
@@ -2732,7 +2753,7 @@ std::optional<MediaSelectionHit> Media_Window::_computeMaskHitAtPosition(
     }
 
     return MediaSelectionHit{
-            EntityId(1000000 + current_position.index.getValue() * 1000 + static_cast<int>(best_index)),
+            entity_ids[best_index],
             mask_key,
             "mask",
             static_cast<double>(best_dist)};

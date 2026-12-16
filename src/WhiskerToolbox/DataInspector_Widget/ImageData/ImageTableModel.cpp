@@ -13,11 +13,13 @@ void ImageTableModel::setImages(ImageData const * imageData) {
 
     if (imageData) {
         int const total_frames = imageData->getTotalFrameCount();
-        _display_data.reserve(total_frames);
+        if (total_frames > 0) {
+            _display_data.reserve(static_cast<std::size_t>(total_frames));
 
-        for (int frame_index = 0; frame_index < total_frames; ++frame_index) {
-            std::string filename = imageData->GetFrameID(frame_index);
-            _display_data.push_back({frame_index, filename});
+            for (int frame_index = 0; frame_index < total_frames; ++frame_index) {
+                std::string filename = imageData->GetFrameID(frame_index);
+                _display_data.push_back({frame_index, filename});
+            }
         }
     }
 
@@ -74,8 +76,11 @@ QVariant ImageTableModel::headerData(int section, Qt::Orientation orientation, i
 }
 
 int ImageTableModel::getFrameForRow(int row) const {
-    if (row >= 0 && static_cast<size_t>(row) < _display_data.size()) {
-        return _display_data[row].frame_index;
+    if (row >= 0) {
+        auto const idx = static_cast<std::size_t>(row);
+        if (idx < _display_data.size()) {
+            return _display_data[idx].frame_index;
+        }
     }
     return -1;// Invalid row
 }

@@ -397,9 +397,9 @@ void EventPlotOpenGLWidget::mouseDoubleClickEvent(QMouseEvent * event) {
 
             // Convert relative time to absolute time
             // The alignment time is the absolute time of t=0 for this trial
-            if (trial_index >= 0 &&
-                static_cast<size_t>(trial_index) < _cached_alignment_times.size()) {
-                ClockTicks const alignment_time = _cached_alignment_times[trial_index];
+            if (trial_index >= 0 && static_cast<std::size_t>(trial_index) < _cached_alignment_times.size()) {
+                ClockTicks const alignment_time =
+                        _cached_alignment_times[static_cast<std::size_t>(trial_index)];
                 int64_t const absolute_time = Neuralyzer::Plots::absoluteTimeFromHit(
                         alignment_time.getValue(), relative_time);
 

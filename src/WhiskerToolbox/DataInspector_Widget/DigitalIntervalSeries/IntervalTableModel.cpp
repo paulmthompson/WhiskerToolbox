@@ -119,11 +119,11 @@ QVariant IntervalTableModel::data(QModelIndex const & index, int role) const {
         return QVariant{};
     }
 
-    if (index.row() >= static_cast<int>(_display_data.size())) {
+    if (index.row() < 0 || static_cast<std::size_t>(index.row()) >= _display_data.size()) {
         return QVariant{};
     }
 
-    IntervalTableRow const & row = _display_data.at(index.row());
+    IntervalTableRow const & row = _display_data.at(static_cast<std::size_t>(index.row()));
 
     switch (index.column()) {
         case 0:

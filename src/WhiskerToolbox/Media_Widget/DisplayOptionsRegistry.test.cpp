@@ -118,17 +118,17 @@ TEST_CASE("DisplayOptionsRegistry LineDisplayOptions count", "[DisplayOptionsReg
     MediaWidgetStateData data;
     DisplayOptionsRegistry registry(&data);
 
-    REQUIRE(registry.count<LineDisplayOptions>() == 0);
+    REQUIRE(registry.count<LineDisplayOptions>() == 0UZ);
 
     LineDisplayOptions opts;
     registry.set(QStringLiteral("line_1"), opts);
-    REQUIRE(registry.count<LineDisplayOptions>() == 1);
+    REQUIRE(registry.count<LineDisplayOptions>() == 1UZ);
 
     registry.set(QStringLiteral("line_2"), opts);
-    REQUIRE(registry.count<LineDisplayOptions>() == 2);
+    REQUIRE(registry.count<LineDisplayOptions>() == 2UZ);
 
     registry.remove<LineDisplayOptions>(QStringLiteral("line_1"));
-    REQUIRE(registry.count<LineDisplayOptions>() == 1);
+    REQUIRE(registry.count<LineDisplayOptions>() == 1UZ);
 }
 
 TEST_CASE("DisplayOptionsRegistry LineDisplayOptions getMutable", "[DisplayOptionsRegistry]") {
@@ -195,7 +195,7 @@ TEST_CASE("DisplayOptionsRegistry MaskDisplayOptions keys and count", "[DisplayO
     registry.set(QStringLiteral("mask_a"), opts);
     registry.set(QStringLiteral("mask_b"), opts);
 
-    REQUIRE(registry.count<MaskDisplayOptions>() == 2);
+    REQUIRE(registry.count<MaskDisplayOptions>() == 2UZ);
     REQUIRE(registry.keys<MaskDisplayOptions>().size() == 2);
 }
 
@@ -415,9 +415,9 @@ TEST_CASE("DisplayOptionsRegistry different types can use same key", "[DisplayOp
     REQUIRE(registry.get<PointDisplayOptions>(QStringLiteral("data_1"))->hex_color() == "#0000ff");
 
     // Counts should be independent
-    REQUIRE(registry.count<LineDisplayOptions>() == 1);
-    REQUIRE(registry.count<MaskDisplayOptions>() == 1);
-    REQUIRE(registry.count<PointDisplayOptions>() == 1);
+    REQUIRE(registry.count<LineDisplayOptions>() == 1UZ);
+    REQUIRE(registry.count<MaskDisplayOptions>() == 1UZ);
+    REQUIRE(registry.count<PointDisplayOptions>() == 1UZ);
 }
 
 // ==================== Overwrite Tests ====================
@@ -443,5 +443,5 @@ TEST_CASE("DisplayOptionsRegistry set overwrites existing options", "[DisplayOpt
     REQUIRE(retrieved->line_thickness == 5);
 
     // Count should still be 1
-    REQUIRE(registry.count<LineDisplayOptions>() == 1);
+    REQUIRE(registry.count<LineDisplayOptions>() == 1UZ);
 }

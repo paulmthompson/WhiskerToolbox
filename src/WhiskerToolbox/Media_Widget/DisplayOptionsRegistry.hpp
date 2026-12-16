@@ -52,6 +52,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstddef>
+
 /**
  * @brief Generic registry for all display option types
  * 
@@ -156,7 +158,7 @@ public:
      * @return Number of stored options
      */
     template<typename T>
-    [[nodiscard]] int count() const;
+    [[nodiscard]] std::size_t count() const;
 
     // === Visibility Convenience Methods ===
 
@@ -227,89 +229,149 @@ signals:
     void visibilityChanged(QString const & key, QString const & type_name, bool visible);
 
 private:
-    MediaWidgetStateData * _data;  // Non-owning pointer
+    MediaWidgetStateData * _data;// Non-owning pointer
 };
 
 // === Template Specialization Declarations ===
 
 // Type name specializations
-template<> QString DisplayOptionsRegistry::typeName<LineDisplayOptions>();
-template<> QString DisplayOptionsRegistry::typeName<MaskDisplayOptions>();
-template<> QString DisplayOptionsRegistry::typeName<PointDisplayOptions>();
-template<> QString DisplayOptionsRegistry::typeName<TensorDisplayOptions>();
-template<> QString DisplayOptionsRegistry::typeName<DigitalIntervalDisplayOptions>();
-template<> QString DisplayOptionsRegistry::typeName<MediaDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<LineDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<MaskDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<PointDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<TensorDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<DigitalIntervalDisplayOptions>();
+template<>
+QString DisplayOptionsRegistry::typeName<MediaDisplayOptions>();
 
 // set() specializations
-template<> void DisplayOptionsRegistry::set<LineDisplayOptions>(QString const & key, LineDisplayOptions const & options);
-template<> void DisplayOptionsRegistry::set<MaskDisplayOptions>(QString const & key, MaskDisplayOptions const & options);
-template<> void DisplayOptionsRegistry::set<PointDisplayOptions>(QString const & key, PointDisplayOptions const & options);
-template<> void DisplayOptionsRegistry::set<TensorDisplayOptions>(QString const & key, TensorDisplayOptions const & options);
-template<> void DisplayOptionsRegistry::set<DigitalIntervalDisplayOptions>(QString const & key, DigitalIntervalDisplayOptions const & options);
-template<> void DisplayOptionsRegistry::set<MediaDisplayOptions>(QString const & key, MediaDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<LineDisplayOptions>(QString const & key, LineDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<MaskDisplayOptions>(QString const & key, MaskDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<PointDisplayOptions>(QString const & key, PointDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<TensorDisplayOptions>(QString const & key, TensorDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<DigitalIntervalDisplayOptions>(QString const & key, DigitalIntervalDisplayOptions const & options);
+template<>
+void DisplayOptionsRegistry::set<MediaDisplayOptions>(QString const & key, MediaDisplayOptions const & options);
 
 // get() specializations
-template<> LineDisplayOptions const * DisplayOptionsRegistry::get<LineDisplayOptions>(QString const & key) const;
-template<> MaskDisplayOptions const * DisplayOptionsRegistry::get<MaskDisplayOptions>(QString const & key) const;
-template<> PointDisplayOptions const * DisplayOptionsRegistry::get<PointDisplayOptions>(QString const & key) const;
-template<> TensorDisplayOptions const * DisplayOptionsRegistry::get<TensorDisplayOptions>(QString const & key) const;
-template<> DigitalIntervalDisplayOptions const * DisplayOptionsRegistry::get<DigitalIntervalDisplayOptions>(QString const & key) const;
-template<> MediaDisplayOptions const * DisplayOptionsRegistry::get<MediaDisplayOptions>(QString const & key) const;
+template<>
+LineDisplayOptions const * DisplayOptionsRegistry::get<LineDisplayOptions>(QString const & key) const;
+template<>
+MaskDisplayOptions const * DisplayOptionsRegistry::get<MaskDisplayOptions>(QString const & key) const;
+template<>
+PointDisplayOptions const * DisplayOptionsRegistry::get<PointDisplayOptions>(QString const & key) const;
+template<>
+TensorDisplayOptions const * DisplayOptionsRegistry::get<TensorDisplayOptions>(QString const & key) const;
+template<>
+DigitalIntervalDisplayOptions const * DisplayOptionsRegistry::get<DigitalIntervalDisplayOptions>(QString const & key) const;
+template<>
+MediaDisplayOptions const * DisplayOptionsRegistry::get<MediaDisplayOptions>(QString const & key) const;
 
 // getMutable() specializations
-template<> LineDisplayOptions * DisplayOptionsRegistry::getMutable<LineDisplayOptions>(QString const & key);
-template<> MaskDisplayOptions * DisplayOptionsRegistry::getMutable<MaskDisplayOptions>(QString const & key);
-template<> PointDisplayOptions * DisplayOptionsRegistry::getMutable<PointDisplayOptions>(QString const & key);
-template<> TensorDisplayOptions * DisplayOptionsRegistry::getMutable<TensorDisplayOptions>(QString const & key);
-template<> DigitalIntervalDisplayOptions * DisplayOptionsRegistry::getMutable<DigitalIntervalDisplayOptions>(QString const & key);
-template<> MediaDisplayOptions * DisplayOptionsRegistry::getMutable<MediaDisplayOptions>(QString const & key);
+template<>
+LineDisplayOptions * DisplayOptionsRegistry::getMutable<LineDisplayOptions>(QString const & key);
+template<>
+MaskDisplayOptions * DisplayOptionsRegistry::getMutable<MaskDisplayOptions>(QString const & key);
+template<>
+PointDisplayOptions * DisplayOptionsRegistry::getMutable<PointDisplayOptions>(QString const & key);
+template<>
+TensorDisplayOptions * DisplayOptionsRegistry::getMutable<TensorDisplayOptions>(QString const & key);
+template<>
+DigitalIntervalDisplayOptions * DisplayOptionsRegistry::getMutable<DigitalIntervalDisplayOptions>(QString const & key);
+template<>
+MediaDisplayOptions * DisplayOptionsRegistry::getMutable<MediaDisplayOptions>(QString const & key);
 
 // remove() specializations
-template<> bool DisplayOptionsRegistry::remove<LineDisplayOptions>(QString const & key);
-template<> bool DisplayOptionsRegistry::remove<MaskDisplayOptions>(QString const & key);
-template<> bool DisplayOptionsRegistry::remove<PointDisplayOptions>(QString const & key);
-template<> bool DisplayOptionsRegistry::remove<TensorDisplayOptions>(QString const & key);
-template<> bool DisplayOptionsRegistry::remove<DigitalIntervalDisplayOptions>(QString const & key);
-template<> bool DisplayOptionsRegistry::remove<MediaDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<LineDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<MaskDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<PointDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<TensorDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<DigitalIntervalDisplayOptions>(QString const & key);
+template<>
+bool DisplayOptionsRegistry::remove<MediaDisplayOptions>(QString const & key);
 
 // has() specializations
-template<> bool DisplayOptionsRegistry::has<LineDisplayOptions>(QString const & key) const;
-template<> bool DisplayOptionsRegistry::has<MaskDisplayOptions>(QString const & key) const;
-template<> bool DisplayOptionsRegistry::has<PointDisplayOptions>(QString const & key) const;
-template<> bool DisplayOptionsRegistry::has<TensorDisplayOptions>(QString const & key) const;
-template<> bool DisplayOptionsRegistry::has<DigitalIntervalDisplayOptions>(QString const & key) const;
-template<> bool DisplayOptionsRegistry::has<MediaDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<LineDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<MaskDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<PointDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<TensorDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<DigitalIntervalDisplayOptions>(QString const & key) const;
+template<>
+bool DisplayOptionsRegistry::has<MediaDisplayOptions>(QString const & key) const;
 
 // keys() specializations
-template<> QStringList DisplayOptionsRegistry::keys<LineDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::keys<MaskDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::keys<PointDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::keys<TensorDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::keys<DigitalIntervalDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::keys<MediaDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<LineDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<MaskDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<PointDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<TensorDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<DigitalIntervalDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::keys<MediaDisplayOptions>() const;
 
 // enabledKeys() specializations
-template<> QStringList DisplayOptionsRegistry::enabledKeys<LineDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::enabledKeys<MaskDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::enabledKeys<PointDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::enabledKeys<TensorDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::enabledKeys<DigitalIntervalDisplayOptions>() const;
-template<> QStringList DisplayOptionsRegistry::enabledKeys<MediaDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<LineDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<MaskDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<PointDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<TensorDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<DigitalIntervalDisplayOptions>() const;
+template<>
+QStringList DisplayOptionsRegistry::enabledKeys<MediaDisplayOptions>() const;
 
 // count() specializations
-template<> int DisplayOptionsRegistry::count<LineDisplayOptions>() const;
-template<> int DisplayOptionsRegistry::count<MaskDisplayOptions>() const;
-template<> int DisplayOptionsRegistry::count<PointDisplayOptions>() const;
-template<> int DisplayOptionsRegistry::count<TensorDisplayOptions>() const;
-template<> int DisplayOptionsRegistry::count<DigitalIntervalDisplayOptions>() const;
-template<> int DisplayOptionsRegistry::count<MediaDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<LineDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<MaskDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<PointDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<TensorDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<DigitalIntervalDisplayOptions>() const;
+template<>
+std::size_t DisplayOptionsRegistry::count<MediaDisplayOptions>() const;
 
 // notifyChanged() specializations
-template<> void DisplayOptionsRegistry::notifyChanged<LineDisplayOptions>(QString const & key);
-template<> void DisplayOptionsRegistry::notifyChanged<MaskDisplayOptions>(QString const & key);
-template<> void DisplayOptionsRegistry::notifyChanged<PointDisplayOptions>(QString const & key);
-template<> void DisplayOptionsRegistry::notifyChanged<TensorDisplayOptions>(QString const & key);
-template<> void DisplayOptionsRegistry::notifyChanged<DigitalIntervalDisplayOptions>(QString const & key);
-template<> void DisplayOptionsRegistry::notifyChanged<MediaDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<LineDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<MaskDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<PointDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<TensorDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<DigitalIntervalDisplayOptions>(QString const & key);
+template<>
+void DisplayOptionsRegistry::notifyChanged<MediaDisplayOptions>(QString const & key);
 
-#endif // DISPLAY_OPTIONS_REGISTRY_HPP
+#endif// DISPLAY_OPTIONS_REGISTRY_HPP

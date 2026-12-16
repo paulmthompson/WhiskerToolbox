@@ -249,7 +249,7 @@ QStringList TableDesignerState::enabledComputerKeys() const {
 void TableDesignerState::setColumnOrder(QString const & table_id, QStringList const & column_names) {
     std::string const table_id_std = table_id.toStdString();
     std::vector<std::string> names_vec;
-    names_vec.reserve(column_names.size());
+    names_vec.reserve(static_cast<std::size_t>(column_names.size()));
     for (QString const & name: column_names) {
         names_vec.push_back(name.toStdString());
     }

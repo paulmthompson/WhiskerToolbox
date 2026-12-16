@@ -44,7 +44,10 @@ std::streambuf::int_type TerminalStreambuf::overflow(int_type ch) {
 }
 
 std::streamsize TerminalStreambuf::xsputn(char const * s, std::streamsize count) {
-    m_buffer.append(s, count);
+    if (count <= 0) {
+        return 0;
+    }
+    m_buffer.append(s, static_cast<std::size_t>(count));
 
     // Forward to original buffer if available (for Qt Creator output)
     if (m_originalBuffer) {

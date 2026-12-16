@@ -192,9 +192,9 @@ void MediaText_Widget::_onTableItemChanged(QTableWidgetItem * item) {
     int row = item->row();
     int column = item->column();
 
-    if (row < 0 || row >= static_cast<int>(_text_overlays.size())) return;
+    if (row < 0 || static_cast<std::size_t>(row) >= _text_overlays.size()) return;
 
-    TextOverlay & overlay = _text_overlays[row];
+    TextOverlay & overlay = _text_overlays[static_cast<std::size_t>(row)];
 
     // Update overlay based on which column was changed
     switch (column) {

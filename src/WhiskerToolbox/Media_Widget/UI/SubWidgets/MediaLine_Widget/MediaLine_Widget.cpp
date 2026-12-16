@@ -1601,7 +1601,7 @@ std::vector<TimeFrameIndex> MediaLine_Widget::_getAllFrameTimes() {
     }
 
     // Create TimeFrameIndex for each frame
-    frame_times.reserve(total_frames);
+    frame_times.reserve(static_cast<std::size_t>(total_frames));
     for (int i = 0; i < total_frames; ++i) {
         frame_times.emplace_back(i);
     }
