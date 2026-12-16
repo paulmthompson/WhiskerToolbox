@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1757,8 +1757,28 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_26972c79dfe4d01bb205482a4e4970fa.html#dir-src/io/formats/parquet">src/IO/formats/Parquet</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/ParquetFormatProbe_8cpp.html#file-parquetformatprobe.cpp">cpp</a></strong> <br>Minimal Arrow/Parquet linkage probe implementation for Step 4.1.</li>
-<li><strong>file <a href="../api_generated/Files/ParquetFormatProbe_8hpp.html#file-parquetformatprobe.hpp">hpp</a></strong> <br>Minimal Arrow/Parquet linkage probe for the Step 4.1 build de-risking spike.</li>
+<li><strong>file <a href="../api_generated/Files/ParquetCompression_8hpp.html#file-parquetcompression.hpp">hpp</a></strong> <br>Lossless compression codec enum shared across Parquet saver format structs.</li>
+<li><strong>file <a href="../api_generated/Files/ParquetFormatLoader_8cpp.html#file-parquetformatloader.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classParquetFormatLoader.html">ParquetFormatLoader</a> for <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> and <a href="../api_generated/Classes/classPointData.html">PointData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/ParquetFormatLoader_8hpp.html#file-parquetformatloader.hpp">hpp</a></strong> <br>Format-centric <a href="../api_generated/Classes/classIFormatLoader.html">IFormatLoader</a> implementation for Apache Parquet files.</li>
+<li><strong>dir <a href="../api_generated/Files/dir_384f72f192f96ade81a24f58f8879096.html#dir-src/io/formats/parquet/analogtimeseries">src/IO/formats/Parquet/analogtimeseries</a></strong>
+<ul>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Parquet_8cpp.html#file-analog-time-series-parquet.cpp">cpp</a></strong> <br>Apache Parquet loader and saver implementation for <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Parquet_8hpp.html#file-analog-time-series-parquet.hpp">hpp</a></strong> <br>Apache Parquet loader/saver options and functions for <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> data.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Parquet__Schema_8cpp.html#file-analog-time-series-parquet-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for Parquet <a href="../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> formats.</li>
+<li><strong>file <a href="../api_generated/Files/Analog__Time__Series__Parquet__Schema_8hpp.html#file-analog-time-series-parquet-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for <a href="../api_generated/Classes/structParquetAnalogLoadFormat.html">ParquetAnalogLoadFormat</a> and <a href="../api_generated/Classes/structParquetAnalogSaveFormat.html">ParquetAnalogSaveFormat</a>.</li>
+</ul></li>
+<li><strong>dir <a href="../api_generated/Files/dir_1c3e245bd651fee9203708fce6d7be25.html#dir-src/io/formats/parquet/common">src/IO/formats/Parquet/common</a></strong>
+<ul>
+<li><strong>file <a href="../api_generated/Files/ParquetTableIO_8cpp.html#file-parquettableio.cpp">cpp</a></strong> <br>Implementation of shared Apache Arrow / Parquet table I/O helpers.</li>
+<li><strong>file <a href="../api_generated/Files/ParquetTableIO_8hpp.html#file-parquettableio.hpp">hpp</a></strong> <br>Shared Apache Arrow / Parquet table reading, column extraction, and atomic writing helpers.</li>
+</ul></li>
+<li><strong>dir <a href="../api_generated/Files/dir_671646672fe0d820a9dcdb1ab3b73a15.html#dir-src/io/formats/parquet/points">src/IO/formats/Parquet/points</a></strong>
+<ul>
+<li><strong>file <a href="../api_generated/Files/Point__Data__Parquet_8cpp.html#file-point-data-parquet.cpp">cpp</a></strong> <br>Apache Parquet loader and saver implementation for <a href="../api_generated/Classes/classPointData.html">PointData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__Parquet_8hpp.html#file-point-data-parquet.hpp">hpp</a></strong> <br>Apache Parquet loader/saver options and functions for <a href="../api_generated/Classes/classPointData.html">PointData</a>.</li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__Parquet__Schema_8cpp.html#file-point-data-parquet-schema.cpp">cpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> extraction and UI annotations for Parquet <a href="../api_generated/Classes/classPointData.html">PointData</a> formats.</li>
+<li><strong>file <a href="../api_generated/Files/Point__Data__Parquet__Schema_8hpp.html#file-point-data-parquet-schema.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/structParameterSchema.html">ParameterSchema</a> factories for <a href="../api_generated/Classes/structParquetPointLoadFormat.html">ParquetPointLoadFormat</a> and <a href="../api_generated/Classes/structParquetPointSaveFormat.html">ParquetPointSaveFormat</a>.</li>
+</ul></li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_a1880bebf76cb8328925eb22afbf1542.html#dir-src/io/formats/spike2">src/IO/formats/Spike2</a></strong>
 <ul>
@@ -4091,7 +4111,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/tableview__design__doc_8md.html#file-tableview-design-doc.md">tableview_design_doc.md</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-16 at 01:55:03 +0000</p>
+<p>Updated on 2026-12-16 at 14:21:41 +0000</p>
 
 
 </section>

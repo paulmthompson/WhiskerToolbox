@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>src/IO/formats/Parquet/ParquetFormatProbe.hpp – Neuralyzer</title>
+<title>src/IO/formats/Parquet/analogtimeseries/Analog_Time_Series_Parquet.cpp – Neuralyzer</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -357,9 +357,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#srcioformatsparquetparquetformatprobe.hpp" id="toc-srcioformatsparquetparquetformatprobe.hpp" class="nav-link active" data-scroll-target="#srcioformatsparquetparquetformatprobe.hpp">src/IO/formats/Parquet/ParquetFormatProbe.hpp</a>
+  <li><a href="#srcioformatsparquetanalogtimeseriesanalog_time_series_parquet.cpp" id="toc-srcioformatsparquetanalogtimeseriesanalog_time_series_parquet.cpp" class="nav-link active" data-scroll-target="#srcioformatsparquetanalogtimeseriesanalog_time_series_parquet.cpp">src/IO/formats/Parquet/analogtimeseries/Analog_Time_Series_Parquet.cpp</a>
   <ul class="collapse">
-  <li><a href="#namespaces" id="toc-namespaces" class="nav-link" data-scroll-target="#namespaces">Namespaces</a></li>
+  <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
+  <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
+  <ul class="collapse">
+  <li><a href="#function-load" id="toc-function-load" class="nav-link" data-scroll-target="#function-load">function load</a></li>
+  <li><a href="#function-save" id="toc-function-save" class="nav-link" data-scroll-target="#function-save">function save</a></li>
+  </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
   </ul>
@@ -371,7 +376,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">src/IO/formats/Parquet/ParquetFormatProbe.hpp</h1>
+<h1 class="title">src/IO/formats/Parquet/analogtimeseries/Analog_Time_Series_Parquet.cpp</h1>
 </div>
 
 
@@ -388,45 +393,181 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="srcioformatsparquetparquetformatprobe.hpp" class="level1">
-<h1>src/IO/formats/Parquet/ParquetFormatProbe.hpp</h1>
-<p>Minimal Arrow/Parquet linkage probe for the Step 4.1 build de-risking spike.</p>
-<section id="namespaces" class="level2">
-<h2 class="anchored" data-anchor-id="namespaces">Namespaces</h2>
+<section id="srcioformatsparquetanalogtimeseriesanalog_time_series_parquet.cpp" class="level1">
+<h1>src/IO/formats/Parquet/analogtimeseries/Analog_Time_Series_Parquet.cpp</h1>
+<p>Apache Parquet loader and saver implementation for <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> data.</p>
+<section id="functions" class="level2">
+<h2 class="anchored" data-anchor-id="functions">Functions</h2>
 <table class="caption-top table">
 <thead>
 <tr class="header">
+<th></th>
 <th>Name</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong><a href="../../api_generated/Namespaces/namespaceio.html">io</a></strong></td>
+<td>std::shared_ptr&lt; <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> &gt;</td>
+<td><strong><a href="../../api_generated/Files/Analog__Time__Series__Parquet_8cpp.html#function-load">load</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/structParquetAnalogLoadFormat.html">ParquetAnalogLoadFormat</a> const &amp; format ={})<br>Load an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a Parquet file using path-free format options.</td>
 </tr>
 <tr class="even">
-<td><strong><a href="../../api_generated/Namespaces/namespaceio_1_1parquet__support.html">io::parquet_support</a></strong></td>
+<td>bool</td>
+<td><strong><a href="../../api_generated/Files/Analog__Time__Series__Parquet_8cpp.html#function-save">save</a></strong>(std::string const &amp; filepath, <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> const * analog_data, <a href="../../api_generated/Classes/structParquetAnalogSaveFormat.html">ParquetAnalogSaveFormat</a> const &amp; format ={}, std::string * error_out =[nullptr])<br>Atomically save an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to a Parquet file.</td>
 </tr>
 </tbody>
 </table>
 </section>
+<section id="functions-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
+<section id="function-load" class="level3">
+<h3 class="anchored" data-anchor-id="function-load">function load</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> AnalogTimeSeries <span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    ParquetAnalogLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={}</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Load an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> from a Parquet file using path-free format options.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Path to the source Parquet file.</li>
+<li><strong>format</strong> <a href="../../api_generated/Classes/classColumn.html">Column</a> name options.</li>
+</ul>
+<p><strong>Exceptions</strong>:</p>
+<ul>
+<li><strong>std::runtime_error</strong> on I/O, schema, missing-column, or column-type errors.</li>
+</ul>
+<p><strong>Return</strong>: Shared pointer to the loaded <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a>.</p>
+<p>Accepts int32/int64/uint32/uint64 timestamp columns and float32/float64 value columns. Empty Parquet tables (0 rows) load cleanly as an empty <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a>.</p>
+</section>
+<section id="function-save" class="level3">
+<h3 class="anchored" data-anchor-id="function-save">function save</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    ParquetAnalogSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format <span class="op">={},</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="op">*</span> error_out <span class="op">=</span><span class="kw">nullptr</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Atomically save an <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to a Parquet file.</p>
+<p><strong>Parameters</strong>:</p>
+<ul>
+<li><strong>filepath</strong> Destination Parquet file path.</li>
+<li><strong>analog_data</strong> Non-null pointer to the <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a> to save.</li>
+<li><strong>format</strong> <a href="../../api_generated/Classes/classColumn.html">Column</a> name, compression, and precision options.</li>
+<li><strong>error_out</strong> Optional output string populated with diagnostics on failure.</li>
+</ul>
+<p><strong>Return</strong>: true on success, false on I/O or Arrow error.</p>
+<p><strong>Precondition</strong>: analog_data must not be null.</p>
+<p>Uses <code>[atomicWritePath()](/api_generated/Files/AtomicWrite_8cpp.md#function-atomicwritepath)</code> so partial writes never corrupt the destination file.</p>
+</section>
+</section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef PARQUET_FORMAT_PROBE_HPP</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#define PARQUET_FORMAT_PROBE_HPP</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> io<span class="op">::</span>parquet_support <span class="op">{</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>string linkedArrowVersion<span class="op">();</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace io::parquet_support</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// PARQUET_FORMAT_PROBE_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Analog_Time_Series_Parquet.hpp"</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"../common/ParquetTableIO.hpp"</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"AnalogTimeSeries/Analog_Time_Series.hpp"</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;arrow/api.h&gt;</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cassert&gt;</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cstdint&gt;</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;stdexcept&gt;</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;utility&gt;</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;</span> load<span class="op">(</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>        ParquetAnalogLoadFormat <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format<span class="op">.</span>time_column<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>runtime_error<span class="op">(</span><span class="st">"ParquetAnalogLoadFormat: time_column must not be empty"</span><span class="op">);</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format<span class="op">.</span>value_column<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>runtime_error<span class="op">(</span><span class="st">"ParquetAnalogLoadFormat: value_column must not be empty"</span><span class="op">);</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> table <span class="op">=</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>readParquetTable<span class="op">(</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>            filepath<span class="op">,</span> <span class="op">{</span>format<span class="op">.</span>time_column<span class="op">,</span> format<span class="op">.</span>value_column<span class="op">});</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> time_col <span class="op">=</span> table<span class="op">-&gt;</span>GetColumnByName<span class="op">(</span>format<span class="op">.</span>time_column<span class="op">);</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> value_col <span class="op">=</span> table<span class="op">-&gt;</span>GetColumnByName<span class="op">(</span>format<span class="op">.</span>value_column<span class="op">);</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>time_col <span class="op">==</span> <span class="kw">nullptr</span> <span class="op">||</span> value_col <span class="op">==</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>runtime_error<span class="op">(</span><span class="st">"Parquet AnalogTimeSeries: failed to retrieve required columns"</span><span class="op">);</span></span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> raw_times <span class="op">=</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>extractInt64Column<span class="op">(*</span>time_col<span class="op">,</span> format<span class="op">.</span>time_column<span class="op">);</span></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> values <span class="op">=</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>extractFloatColumn<span class="op">(*</span>value_col<span class="op">,</span> format<span class="op">.</span>value_column<span class="op">);</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>raw_times<span class="op">.</span>size<span class="op">()</span> <span class="op">!=</span> values<span class="op">.</span>size<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>runtime_error<span class="op">(</span><span class="st">"Parquet AnalogTimeSeries: time and value column length mismatch"</span><span class="op">);</span></span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>values<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;();</span></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>TimeFrameIndex<span class="op">&gt;</span> time_indices<span class="op">;</span></span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>    time_indices<span class="op">.</span>reserve<span class="op">(</span>raw_times<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int64_t</span> <span class="at">const</span> t<span class="op">:</span> raw_times<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>        time_indices<span class="op">.</span>emplace_back<span class="op">(</span>t<span class="op">);</span></span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;(</span><span class="bu">std::</span>move<span class="op">(</span>values<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>time_indices<span class="op">));</span></span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> save<span class="op">(</span></span>
+<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> filepath<span class="op">,</span></span>
+<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a>        AnalogTimeSeries <span class="at">const</span> <span class="op">*</span> analog_data<span class="op">,</span></span>
+<span id="cb3-57"><a href="#cb3-57" aria-hidden="true" tabindex="-1"></a>        ParquetAnalogSaveFormat <span class="at">const</span> <span class="op">&amp;</span> format<span class="op">,</span></span>
+<span id="cb3-58"><a href="#cb3-58" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>string <span class="op">*</span> error_out<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-59"><a href="#cb3-59" aria-hidden="true" tabindex="-1"></a>    <span class="ot">assert</span><span class="op">(</span>analog_data <span class="op">!=</span> <span class="kw">nullptr</span> <span class="op">&amp;&amp;</span> <span class="st">"save: analog_data must not be null"</span><span class="op">);</span></span>
+<span id="cb3-60"><a href="#cb3-60" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-61"><a href="#cb3-61" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format<span class="op">.</span>time_column<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> format<span class="op">.</span>value_column<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-62"><a href="#cb3-62" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>error_out <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-63"><a href="#cb3-63" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>error_out <span class="op">=</span> <span class="st">"ParquetAnalogSaveFormat: column names must not be empty"</span><span class="op">;</span></span>
+<span id="cb3-64"><a href="#cb3-64" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-65"><a href="#cb3-65" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb3-66"><a href="#cb3-66" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-67"><a href="#cb3-67" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format<span class="op">.</span>time_column <span class="op">==</span> format<span class="op">.</span>value_column<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-68"><a href="#cb3-68" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>error_out <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-69"><a href="#cb3-69" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>error_out <span class="op">=</span> <span class="st">"ParquetAnalogSaveFormat: time_column and value_column must be distinct"</span><span class="op">;</span></span>
+<span id="cb3-70"><a href="#cb3-70" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-71"><a href="#cb3-71" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb3-72"><a href="#cb3-72" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-73"><a href="#cb3-73" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-74"><a href="#cb3-74" aria-hidden="true" tabindex="-1"></a>    <span class="cf">try</span> <span class="op">{</span></span>
+<span id="cb3-75"><a href="#cb3-75" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>size_t <span class="at">const</span> n <span class="op">=</span> analog_data<span class="op">-&gt;</span>getNumSamples<span class="op">();</span></span>
+<span id="cb3-76"><a href="#cb3-76" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">int64_t</span><span class="op">&gt;</span> times<span class="op">;</span></span>
+<span id="cb3-77"><a href="#cb3-77" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> values<span class="op">;</span></span>
+<span id="cb3-78"><a href="#cb3-78" aria-hidden="true" tabindex="-1"></a>        times<span class="op">.</span>reserve<span class="op">(</span>n<span class="op">);</span></span>
+<span id="cb3-79"><a href="#cb3-79" aria-hidden="true" tabindex="-1"></a>        values<span class="op">.</span>reserve<span class="op">(</span>n<span class="op">);</span></span>
+<span id="cb3-80"><a href="#cb3-80" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-81"><a href="#cb3-81" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> sample<span class="op">:</span> analog_data<span class="op">-&gt;</span>getAllSamples<span class="op">())</span> <span class="op">{</span></span>
+<span id="cb3-82"><a href="#cb3-82" aria-hidden="true" tabindex="-1"></a>            times<span class="op">.</span>push_back<span class="op">(</span>sample<span class="op">.</span>time_frame_index<span class="op">.</span>getValue<span class="op">());</span></span>
+<span id="cb3-83"><a href="#cb3-83" aria-hidden="true" tabindex="-1"></a>            values<span class="op">.</span>push_back<span class="op">(</span>sample<span class="op">.</span>value<span class="op">());</span></span>
+<span id="cb3-84"><a href="#cb3-84" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-85"><a href="#cb3-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-86"><a href="#cb3-86" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> time_array <span class="op">=</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>buildInt64Array<span class="op">(</span>times<span class="op">);</span></span>
+<span id="cb3-87"><a href="#cb3-87" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> value_array <span class="op">=</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>buildFloatArray<span class="op">(</span>values<span class="op">,</span> format<span class="op">.</span>use_float64<span class="op">);</span></span>
+<span id="cb3-88"><a href="#cb3-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-89"><a href="#cb3-89" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="dt">value_type</span> <span class="op">=</span> format<span class="op">.</span>use_float64 <span class="op">?</span> <span class="op">::</span>arrow<span class="op">::</span>float64<span class="op">()</span> <span class="op">:</span> <span class="op">::</span>arrow<span class="op">::</span>float32<span class="op">();</span></span>
+<span id="cb3-90"><a href="#cb3-90" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> schema <span class="op">=</span> <span class="op">::</span>arrow<span class="op">::</span>schema<span class="op">({</span></span>
+<span id="cb3-91"><a href="#cb3-91" aria-hidden="true" tabindex="-1"></a>                <span class="op">::</span>arrow<span class="op">::</span>field<span class="op">(</span>format<span class="op">.</span>time_column<span class="op">,</span> <span class="op">::</span>arrow<span class="op">::</span>int64<span class="op">(),</span> <span class="co">/*nullable=*/</span><span class="kw">false</span><span class="op">),</span></span>
+<span id="cb3-92"><a href="#cb3-92" aria-hidden="true" tabindex="-1"></a>                <span class="op">::</span>arrow<span class="op">::</span>field<span class="op">(</span>format<span class="op">.</span>value_column<span class="op">,</span> <span class="dt">value_type</span><span class="op">,</span> <span class="co">/*nullable=*/</span><span class="kw">false</span><span class="op">),</span></span>
+<span id="cb3-93"><a href="#cb3-93" aria-hidden="true" tabindex="-1"></a>        <span class="op">});</span></span>
+<span id="cb3-94"><a href="#cb3-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-95"><a href="#cb3-95" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> table <span class="op">=</span> <span class="op">::</span>arrow<span class="op">::</span>Table<span class="op">::</span>Make<span class="op">(</span>schema<span class="op">,</span> <span class="op">{</span><span class="bu">std::</span>move<span class="op">(</span>time_array<span class="op">),</span> <span class="bu">std::</span>move<span class="op">(</span>value_array<span class="op">)});</span></span>
+<span id="cb3-96"><a href="#cb3-96" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-97"><a href="#cb3-97" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> io<span class="op">::</span>parquet_internal<span class="op">::</span>writeParquetTableAtomic<span class="op">(</span></span>
+<span id="cb3-98"><a href="#cb3-98" aria-hidden="true" tabindex="-1"></a>                filepath<span class="op">,</span> table<span class="op">,</span> format<span class="op">.</span>compression<span class="op">,</span> error_out<span class="op">);</span></span>
+<span id="cb3-99"><a href="#cb3-99" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">catch</span> <span class="op">(</span><span class="bu">std::</span>exception <span class="at">const</span> <span class="op">&amp;</span> e<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-100"><a href="#cb3-100" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>error_out <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-101"><a href="#cb3-101" aria-hidden="true" tabindex="-1"></a>            <span class="op">*</span>error_out <span class="op">=</span> <span class="st">"Parquet AnalogTimeSeries save failed: "</span> <span class="op">+</span> <span class="bu">std::</span>string<span class="op">(</span>e<span class="op">.</span>what<span class="op">());</span></span>
+<span id="cb3-102"><a href="#cb3-102" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-103"><a href="#cb3-103" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="kw">false</span><span class="op">;</span></span>
+<span id="cb3-104"><a href="#cb3-104" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-105"><a href="#cb3-105" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-16 at 01:55:01 +0000</p>
+<p>Updated on 2026-12-16 at 14:21:39 +0000</p>
 
 
 </section>

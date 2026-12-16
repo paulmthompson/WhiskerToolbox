@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>src/IO/formats/Parquet/ParquetFormatProbe.cpp – Neuralyzer</title>
+<title>ParquetPointLoadFormat – Neuralyzer</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -357,10 +357,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#srcioformatsparquetparquetformatprobe.cpp" id="toc-srcioformatsparquetparquetformatprobe.cpp" class="nav-link active" data-scroll-target="#srcioformatsparquetparquetformatprobe.cpp">src/IO/formats/Parquet/ParquetFormatProbe.cpp</a>
+  <li><a href="#parquetpointloadformat" id="toc-parquetpointloadformat" class="nav-link active" data-scroll-target="#parquetpointloadformat">ParquetPointLoadFormat</a>
   <ul class="collapse">
-  <li><a href="#namespaces" id="toc-namespaces" class="nav-link" data-scroll-target="#namespaces">Namespaces</a></li>
-  <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
+  <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
+  <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
+  <ul class="collapse">
+  <li><a href="#variable-time_column" id="toc-variable-time_column" class="nav-link" data-scroll-target="#variable-time_column">variable time_column</a></li>
+  <li><a href="#variable-x_column" id="toc-variable-x_column" class="nav-link" data-scroll-target="#variable-x_column">variable x_column</a></li>
+  <li><a href="#variable-y_column" id="toc-variable-y_column" class="nav-link" data-scroll-target="#variable-y_column">variable y_column</a></li>
+  <li><a href="#variable-entity_id_column" id="toc-variable-entity_id_column" class="nav-link" data-scroll-target="#variable-entity_id_column">variable entity_id_column</a></li>
+  </ul></li>
   </ul></li>
   </ul>
 </nav>
@@ -371,7 +377,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">src/IO/formats/Parquet/ParquetFormatProbe.cpp</h1>
+<h1 class="title">ParquetPointLoadFormat</h1>
 </div>
 
 
@@ -388,56 +394,65 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="srcioformatsparquetparquetformatprobe.cpp" class="level1">
-<h1>src/IO/formats/Parquet/ParquetFormatProbe.cpp</h1>
-<p>Minimal Arrow/Parquet linkage probe implementation for Step 4.1.</p>
-<section id="namespaces" class="level2">
-<h2 class="anchored" data-anchor-id="namespaces">Namespaces</h2>
+<section id="parquetpointloadformat" class="level1">
+<h1>ParquetPointLoadFormat</h1>
+<p>Path-free format options for loading <a href="">PointData</a> from Parquet files.</p>
+<p><code>#include &lt;Point_Data_Parquet.hpp&gt;</code></p>
+<section id="public-attributes" class="level2">
+<h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
 <thead>
 <tr class="header">
+<th></th>
 <th>Name</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong><a href="../../api_generated/Namespaces/namespaceio.html">io</a></strong></td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointLoadFormat.html#variable-time-column">time_column</a></strong> <br>Name of the integer timestamp column.</td>
 </tr>
 <tr class="even">
-<td><strong><a href="../../api_generated/Namespaces/namespaceio_1_1parquet__support.html">io::parquet_support</a></strong></td>
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointLoadFormat.html#variable-x-column">x_column</a></strong> <br>Name of the floating-point X coordinate column.</td>
+</tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointLoadFormat.html#variable-y-column">y_column</a></strong> <br>Name of the floating-point Y coordinate column.</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; std::string &gt;</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointLoadFormat.html#variable-entity-id-column">entity_id_column</a></strong> <br>Optional integer <a href="">EntityId</a> column name.</td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="source-code" class="level2">
-<h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"ParquetFormatProbe.hpp"</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;arrow/api.h&gt;</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;arrow/util/config.h&gt;</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;parquet/properties.h&gt;</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="kw">namespace</span> io<span class="op">::</span>parquet_support <span class="op">{</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string linkedArrowVersion<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> props <span class="op">=</span> parquet<span class="op">::</span>WriterProperties<span class="op">::</span>Builder<span class="op">()</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>                               <span class="op">.</span>compression<span class="op">(</span>parquet<span class="op">::</span>Compression<span class="op">::</span>SNAPPY<span class="op">)</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>                               <span class="op">-&gt;</span>build<span class="op">();</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> props<span class="op">;</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> schema <span class="op">=</span> arrow<span class="op">::</span>schema<span class="op">({</span>arrow<span class="op">::</span>field<span class="op">(</span><span class="st">"Time"</span><span class="op">,</span> arrow<span class="op">::</span>int64<span class="op">()),</span> arrow<span class="op">::</span>field<span class="op">(</span><span class="st">"Data"</span><span class="op">,</span> arrow<span class="op">::</span>float32<span class="op">())});</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> schema<span class="op">;</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> ARROW_VERSION_STRING<span class="op">;</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace io::parquet_support</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="public-attributes-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
+<section id="variable-time_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-time_column">variable time_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string time_column <span class="op">=</span> <span class="st">"Time"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the integer timestamp column.</p>
+</section>
+<section id="variable-x_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-x_column">variable x_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string x_column <span class="op">=</span> <span class="st">"X"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the floating-point X coordinate column.</p>
+</section>
+<section id="variable-y_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-y_column">variable y_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string y_column <span class="op">=</span> <span class="st">"Y"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the floating-point Y coordinate column.</p>
+</section>
+<section id="variable-entity_id_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-entity_id_column">variable entity_id_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> <span class="bu">std::</span>string <span class="op">&gt;</span> entity_id_column<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Optional integer <a href="">EntityId</a> column name.</p>
 <hr>
-<p>Updated on 2026-12-16 at 01:55:01 +0000</p>
+<p>Updated on 2026-12-16 at 14:21:36 +0000</p>
 
 
+</section>
 </section>
 </section>
 

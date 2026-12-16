@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>io::parquet_support – Neuralyzer</title>
+<title>ParquetPointSaveFormat – Neuralyzer</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -357,12 +357,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#ioparquet_support" id="toc-ioparquet_support" class="nav-link active" data-scroll-target="#ioparquet_support">io::parquet_support</a>
+  <li><a href="#parquetpointsaveformat" id="toc-parquetpointsaveformat" class="nav-link active" data-scroll-target="#parquetpointsaveformat">ParquetPointSaveFormat</a>
   <ul class="collapse">
-  <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a></li>
-  <li><a href="#functions-documentation" id="toc-functions-documentation" class="nav-link" data-scroll-target="#functions-documentation">Functions Documentation</a>
+  <li><a href="#public-attributes" id="toc-public-attributes" class="nav-link" data-scroll-target="#public-attributes">Public Attributes</a></li>
+  <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
   <ul class="collapse">
-  <li><a href="#function-linkedarrowversion" id="toc-function-linkedarrowversion" class="nav-link" data-scroll-target="#function-linkedarrowversion">function linkedArrowVersion</a></li>
+  <li><a href="#variable-time_column" id="toc-variable-time_column" class="nav-link" data-scroll-target="#variable-time_column">variable time_column</a></li>
+  <li><a href="#variable-x_column" id="toc-variable-x_column" class="nav-link" data-scroll-target="#variable-x_column">variable x_column</a></li>
+  <li><a href="#variable-y_column" id="toc-variable-y_column" class="nav-link" data-scroll-target="#variable-y_column">variable y_column</a></li>
+  <li><a href="#variable-include_entity_id" id="toc-variable-include_entity_id" class="nav-link" data-scroll-target="#variable-include_entity_id">variable include_entity_id</a></li>
+  <li><a href="#variable-entity_id_column" id="toc-variable-entity_id_column" class="nav-link" data-scroll-target="#variable-entity_id_column">variable entity_id_column</a></li>
+  <li><a href="#variable-compression" id="toc-variable-compression" class="nav-link" data-scroll-target="#variable-compression">variable compression</a></li>
+  <li><a href="#variable-use_float64" id="toc-variable-use_float64" class="nav-link" data-scroll-target="#variable-use_float64">variable use_float64</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -374,7 +380,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">io::parquet_support</h1>
+<h1 class="title">ParquetPointSaveFormat</h1>
 </div>
 
 
@@ -391,10 +397,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="ioparquet_support" class="level1">
-<h1>io::parquet_support</h1>
-<section id="functions" class="level2">
-<h2 class="anchored" data-anchor-id="functions">Functions</h2>
+<section id="parquetpointsaveformat" class="level1">
+<h1>ParquetPointSaveFormat</h1>
+<p>Path-free format options for saving <a href="">PointData</a> to Parquet files.</p>
+<p><code>#include &lt;Point_Data_Parquet.hpp&gt;</code></p>
+<section id="public-attributes" class="level2">
+<h2 class="anchored" data-anchor-id="public-attributes">Public Attributes</h2>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -405,19 +413,73 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceio_1_1parquet__support.html#function-linkedarrowversion">linkedArrowVersion</a></strong>()<br>Return the linked Apache Arrow version string to verify Arrow/Parquet header and link integrity.</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-time-column">time_column</a></strong> <br>Name of the output int64 timestamp column.</td>
+</tr>
+<tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-x-column">x_column</a></strong> <br>Name of the output X coordinate column.</td>
+</tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-y-column">y_column</a></strong> <br>Name of the output Y coordinate column.</td>
+</tr>
+<tr class="even">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-include-entity-id">include_entity_id</a></strong> <br>Whether to include an int64 <a href="">EntityId</a> column.</td>
+</tr>
+<tr class="odd">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-entity-id-column">entity_id_column</a></strong> <br><a href="">Column</a> name used when include_entity_id is true.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Files/ParquetCompression_8hpp.html#enum-parquetcompression">ParquetCompression</a></td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-compression">compression</a></strong> <br>Lossless Parquet page compression codec.</td>
+</tr>
+<tr class="odd">
+<td>bool</td>
+<td><strong><a href="../../api_generated/Classes/structParquetPointSaveFormat.html#variable-use-float64">use_float64</a></strong> <br>Store X and Y coordinates as float64 instead of float32.</td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="functions-documentation" class="level2">
-<h2 class="anchored" data-anchor-id="functions-documentation">Functions Documentation</h2>
-<section id="function-linkedarrowversion" class="level3">
-<h3 class="anchored" data-anchor-id="function-linkedarrowversion">function linkedArrowVersion</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string linkedArrowVersion<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Return the linked Apache Arrow version string to verify Arrow/Parquet header and link integrity.</p>
+<section id="public-attributes-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
+<section id="variable-time_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-time_column">variable time_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string time_column <span class="op">=</span> <span class="st">"Time"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the output int64 timestamp column.</p>
+</section>
+<section id="variable-x_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-x_column">variable x_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string x_column <span class="op">=</span> <span class="st">"X"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the output X coordinate column.</p>
+</section>
+<section id="variable-y_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-y_column">variable y_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string y_column <span class="op">=</span> <span class="st">"Y"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Name of the output Y coordinate column.</p>
+</section>
+<section id="variable-include_entity_id" class="level3">
+<h3 class="anchored" data-anchor-id="variable-include_entity_id">variable include_entity_id</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> include_entity_id <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether to include an int64 <a href="">EntityId</a> column.</p>
+</section>
+<section id="variable-entity_id_column" class="level3">
+<h3 class="anchored" data-anchor-id="variable-entity_id_column">variable entity_id_column</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string entity_id_column <span class="op">=</span> <span class="st">"EntityID"</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="">Column</a> name used when include_entity_id is true.</p>
+</section>
+<section id="variable-compression" class="level3">
+<h3 class="anchored" data-anchor-id="variable-compression">variable compression</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>ParquetCompression compression <span class="op">=</span> ParquetCompression<span class="op">::</span>Snappy<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Lossless Parquet page compression codec.</p>
+</section>
+<section id="variable-use_float64" class="level3">
+<h3 class="anchored" data-anchor-id="variable-use_float64">variable use_float64</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> use_float64 <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Store X and Y coordinates as float64 instead of float32.</p>
 <hr>
-<p>Updated on 2026-12-16 at 01:55:00 +0000</p>
+<p>Updated on 2026-12-16 at 14:21:36 +0000</p>
 
 
 </section>

@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -412,7 +412,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>enum class</td>
-<td><strong><a href="../../api_generated/Files/IOFormats_8hpp.html#enum-ioformat">IOFormat</a></strong> { Binary, CSV, CapnProto, HDF5, Images, Numpy, DLC_CSV, MultiColumnBinary, JSON, Unknown}<br>Unified format enumeration for all data loading/saving operations.</td>
+<td><strong><a href="../../api_generated/Files/IOFormats_8hpp.html#enum-ioformat">IOFormat</a></strong> { Binary, CSV, CapnProto, HDF5, Images, Numpy, Parquet, DLC_CSV, MultiColumnBinary, JSON, Unknown}<br>Unified format enumeration for all data loading/saving operations.</td>
 </tr>
 </tbody>
 </table>
@@ -482,21 +482,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Numpy .npy format for tensor data.</td>
 </tr>
 <tr class="odd">
+<td>Parquet</td>
+<td></td>
+<td>Apache Parquet columnar format.</td>
+</tr>
+<tr class="even">
 <td>DLC_CSV</td>
 <td></td>
 <td>DeepLabCut CSV format for point data.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>MultiColumnBinary</td>
 <td></td>
 <td>Multi-column binary with column mapping (e.g., timestamps + data).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>JSON</td>
 <td></td>
 <td>JSON format (for configuration or simple data).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Unknown</td>
 <td></td>
 <td>Unrecognized format.</td>
@@ -511,6 +516,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li>CapnProto: <a href="../../api_generated/Classes/classLineData.html">LineData</a> (others could be added)</li>
 <li>HDF5: <a href="../../api_generated/Classes/classLineData.html">LineData</a>, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a> (others could be added)</li>
 <li>Images: <a href="../../api_generated/Classes/classMaskData.html">MaskData</a></li>
+<li>Parquet: <a href="../../api_generated/Classes/classAnalogTimeSeries.html">AnalogTimeSeries</a>, <a href="../../api_generated/Classes/classPointData.html">PointData</a> (extensible to other tabular series)</li>
 <li>DLC_CSV: <a href="../../api_generated/Classes/classPointData.html">PointData</a> (DeepLabCut format)</li>
 <li>MultiColumnBinary: <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a>, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a></li>
 </ul>
@@ -564,57 +570,71 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string_view&gt;</span></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> IOFormat <span class="op">{</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    Binary<span class="op">,</span>             </span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    CSV<span class="op">,</span>                </span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    CapnProto<span class="op">,</span>          </span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    HDF5<span class="op">,</span>               </span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    Images<span class="op">,</span>             </span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    Numpy<span class="op">,</span>              </span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    DLC_CSV<span class="op">,</span>            </span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    MultiColumnBinary<span class="op">,</span>  </span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>    JSON<span class="op">,</span>               </span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    Unknown             </span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string toString<span class="op">(</span>IOFormat format<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">switch</span> <span class="op">(</span>format<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Binary<span class="op">:</span> <span class="cf">return</span> <span class="st">"binary"</span><span class="op">;</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>CSV<span class="op">:</span> <span class="cf">return</span> <span class="st">"csv"</span><span class="op">;</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>CapnProto<span class="op">:</span> <span class="cf">return</span> <span class="st">"capnp"</span><span class="op">;</span></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>HDF5<span class="op">:</span> <span class="cf">return</span> <span class="st">"hdf5"</span><span class="op">;</span></span>
-<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Images<span class="op">:</span> <span class="cf">return</span> <span class="st">"images"</span><span class="op">;</span></span>
-<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Numpy<span class="op">:</span> <span class="cf">return</span> <span class="st">"numpy"</span><span class="op">;</span></span>
-<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>DLC_CSV<span class="op">:</span> <span class="cf">return</span> <span class="st">"dlc_csv"</span><span class="op">;</span></span>
-<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>MultiColumnBinary<span class="op">:</span> <span class="cf">return</span> <span class="st">"multi_column_binary"</span><span class="op">;</span></span>
-<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>JSON<span class="op">:</span> <span class="cf">return</span> <span class="st">"json"</span><span class="op">;</span></span>
-<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Unknown<span class="op">:</span> <span class="cf">return</span> <span class="st">"unknown"</span><span class="op">;</span></span>
-<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="st">"unknown"</span><span class="op">;</span></span>
-<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> IOFormat parseFormat<span class="op">(</span><span class="bu">std::</span>string_view format_str<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Primary format names</span></span>
-<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"binary"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span></span>
-<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"csv"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>CSV<span class="op">;</span></span>
-<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"capnp"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"capnproto"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>CapnProto<span class="op">;</span></span>
-<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"hdf5"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>HDF5<span class="op">;</span></span>
-<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"images"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"opencv"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Images<span class="op">;</span></span>
-<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"numpy"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"npy"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Numpy<span class="op">;</span></span>
-<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"dlc_csv"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"deeplabcut"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>DLC_CSV<span class="op">;</span></span>
-<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"multi_column_binary"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>MultiColumnBinary<span class="op">;</span></span>
-<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"json"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>JSON<span class="op">;</span></span>
-<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Legacy aliases for backward compatibility</span></span>
-<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"int16"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span>  <span class="co">// Old analog format name</span></span>
-<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"uint16"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span> <span class="co">// Old digital format name</span></span>
-<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> IOFormat<span class="op">::</span>Unknown<span class="op">;</span></span>
-<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif </span><span class="co">// DATAMANAGER_IO_FORMATS_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    Binary<span class="op">,</span>           </span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    CSV<span class="op">,</span>              </span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    CapnProto<span class="op">,</span>        </span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    HDF5<span class="op">,</span>             </span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    Images<span class="op">,</span>           </span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    Numpy<span class="op">,</span>            </span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    Parquet<span class="op">,</span>          </span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    DLC_CSV<span class="op">,</span>          </span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>    MultiColumnBinary<span class="op">,</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    JSON<span class="op">,</span>             </span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    Unknown           </span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>string toString<span class="op">(</span>IOFormat format<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">switch</span> <span class="op">(</span>format<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Binary<span class="op">:</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"binary"</span><span class="op">;</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>CSV<span class="op">:</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"csv"</span><span class="op">;</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>CapnProto<span class="op">:</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"capnp"</span><span class="op">;</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>HDF5<span class="op">:</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"hdf5"</span><span class="op">;</span></span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Images<span class="op">:</span></span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"images"</span><span class="op">;</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Numpy<span class="op">:</span></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"numpy"</span><span class="op">;</span></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Parquet<span class="op">:</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"parquet"</span><span class="op">;</span></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>DLC_CSV<span class="op">:</span></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"dlc_csv"</span><span class="op">;</span></span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>MultiColumnBinary<span class="op">:</span></span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"multi_column_binary"</span><span class="op">;</span></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>JSON<span class="op">:</span></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"json"</span><span class="op">;</span></span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>        <span class="cf">case</span> IOFormat<span class="op">::</span>Unknown<span class="op">:</span></span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="st">"unknown"</span><span class="op">;</span></span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-46"><a href="#cb3-46" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="st">"unknown"</span><span class="op">;</span></span>
+<span id="cb3-47"><a href="#cb3-47" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-48"><a href="#cb3-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-49"><a href="#cb3-49" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> IOFormat parseFormat<span class="op">(</span><span class="bu">std::</span>string_view format_str<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-50"><a href="#cb3-50" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Primary format names</span></span>
+<span id="cb3-51"><a href="#cb3-51" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"binary"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span></span>
+<span id="cb3-52"><a href="#cb3-52" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"csv"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>CSV<span class="op">;</span></span>
+<span id="cb3-53"><a href="#cb3-53" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"capnp"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"capnproto"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>CapnProto<span class="op">;</span></span>
+<span id="cb3-54"><a href="#cb3-54" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"hdf5"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>HDF5<span class="op">;</span></span>
+<span id="cb3-55"><a href="#cb3-55" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"images"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"opencv"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Images<span class="op">;</span></span>
+<span id="cb3-56"><a href="#cb3-56" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"numpy"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"npy"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Numpy<span class="op">;</span></span>
+<span id="cb3-57"><a href="#cb3-57" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"parquet"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Parquet<span class="op">;</span></span>
+<span id="cb3-58"><a href="#cb3-58" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"dlc_csv"</span> <span class="op">||</span> format_str <span class="op">==</span> <span class="st">"deeplabcut"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>DLC_CSV<span class="op">;</span></span>
+<span id="cb3-59"><a href="#cb3-59" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"multi_column_binary"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>MultiColumnBinary<span class="op">;</span></span>
+<span id="cb3-60"><a href="#cb3-60" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"json"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>JSON<span class="op">;</span></span>
+<span id="cb3-61"><a href="#cb3-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-62"><a href="#cb3-62" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Legacy aliases for backward compatibility</span></span>
+<span id="cb3-63"><a href="#cb3-63" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"int16"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span> <span class="co">// Old analog format name</span></span>
+<span id="cb3-64"><a href="#cb3-64" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>format_str <span class="op">==</span> <span class="st">"uint16"</span><span class="op">)</span> <span class="cf">return</span> IOFormat<span class="op">::</span>Binary<span class="op">;</span><span class="co">// Old digital format name</span></span>
+<span id="cb3-65"><a href="#cb3-65" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-66"><a href="#cb3-66" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> IOFormat<span class="op">::</span>Unknown<span class="op">;</span></span>
+<span id="cb3-67"><a href="#cb3-67" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-68"><a href="#cb3-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-69"><a href="#cb3-69" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-70"><a href="#cb3-70" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// DATAMANAGER_IO_FORMATS_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-16 at 01:55:01 +0000</p>
+<p>Updated on 2026-12-16 at 14:21:39 +0000</p>
 
 
 </section>
