@@ -1,0 +1,37 @@
+---
+title: "Entity Invariant Checker & ShadowOracle Harness"
+format: html
+---
+
+# Entity Invariant Checker & `ShadowOracle` State-Machine Harness
+
+`src/DataManager/Entity/EntityInvariantChecker.hpp` (`Neuralyzer::Entity::validateEntityInvariants`) provides a zero-Qt structural audit verifying synchronization between owning `DataObject` containers hosted in a `DataManager` and the session `EntityRegistry`.
+
+It pairs with the model-based randomized state-machine harness (`ShadowOracle`) in `tests/Entity/test_entity_lineage_state_machine.cpp` (`test_entity_state_machine`).
+
+## Invariants Audited
+
+For every owning discrete container registered in `DataManager` (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries` — skipping read-only Copy-on-Write views and lazy views that intentionally borrow parent `EntityId`s):
+
+1. **Non-Zero Registration (`check_registered_nonzero`):** Every stored element has `id != EntityId{0}` and `EntityRegistry::get(id).has_value() == true`.
+2. **Single-Owner Uniqueness (`check_unique_single_owner`):** No `EntityId` appears twice inside the same owning container or simultaneously across two distinct owning containers.
+3. **Container Reverse-Lookup Coherence (`check_container_lookup_roundtrip`):** `getDataByEntityId(id)`, `getTimeByEntityId(id)`, and `getIntervalByEntityId(id)` round-trip back to the stored element and `TimeFrameIndex`.
+4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored element satisfies `EntityRegistry::isAlive(id) == true` and matches `data_key`, `EntityKind`, and `time_value`, while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
+5. **Within-Time `local_index` Coherence (`check_local_index_coherence`):** Verifies that each stored element's `EntityDescriptor::local_index` matches its current within-frame ordinal index.
+
+## `ShadowOracle` State-Machine Property Test
+
+`tests/Entity/test_entity_lineage_state_machine.cpp` executes:
+
+- **1,000 randomized multi-container operation seeds** (`~28` randomized actions per seed across `DigitalEventSeries`, `PointData`, `LineData`, `MaskData`, `DigitalIntervalSeries`, multi-clock `TimeEntity` registration, `EntityGroupManager` mutations, and 1-hop / 2-hop derived lineage chains with 10% random drops), checking `validateEntityInvariants()` and brute-force `ShadowOracle` maps set-for-set.
+- **Targeted TDD Gates** reproducing the v1 synchronization bugs slated for Track A Step 1.3 and Track B Step 4.1:
+  - **Bug A (`RaggedTimeSeries.hpp:873`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision.
+  - **Bug B (`EntityRegistry.cpp:85`):** `rebindDataKey` into an already-occupied `(dst_key, time, local_index)` tuple overwriting the existing entry.
+  - **Bug C (`Digital_Event_Series.cpp:284` & `line 43`):** `rebuildAllEntityIds()` passing flat array index `i` instead of `owning->getEvent(i)` as `TimeFrameIndex` (corrupting `EntityDescriptor::time_value` on loaded event series) and `addEvent()` passing `owning->size()` as `local_index`.
+  - **Missing Owning-Storage Tombstones/Rebinds:** `DigitalEventSeries::removeEvent()` / `clear()`, `RaggedTimeSeries` delete/move, and `DigitalIntervalSeries` remove/coalesce leaving dead entities `isAlive() == true` or bound to stale `data_key`s.
+  - **10%-Drop Shortcut & 2-Hop Composition Gap (`LineageResolver.cpp:57, 132, 157`, `EntityResolver.cpp:83`):** `ImplicitEntityMapping` returns `{}` on `resolveByEntityId()` and misaligns positional `OneToOneByTime` when upstream elements are dropped, `EntityMappedLineage` returns `{}` on positional `resolveToRoot()` across 2-hop `MaskData -> LineData -> AnalogTimeSeries` chains, and `EntityResolver::resolveByEntityIdToRoot()` stops after 1 hop instead of traversing to root.
+
+## See Also
+
+- [Entity Library](../../Entity/index.qmd)
+- [Entity & Lineage v2 Roadmap](../../Entity/entity_lineage_v2_roadmap.md)

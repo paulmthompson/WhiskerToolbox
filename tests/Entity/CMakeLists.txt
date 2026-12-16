@@ -54,3 +54,30 @@ endif()
 set_target_compiler_warnings(test_entity)
 
 enable_whiskertoolbox_shared_test_pch(test_entity)
+
+# Model-based state-machine property test (ShadowOracle + DataManager EntityInvariantChecker)
+add_executable(test_entity_state_machine
+    test_entity_lineage_state_machine.cpp
+)
+
+target_link_libraries(test_entity_state_machine PRIVATE
+    Catch2::Catch2WithMain
+    DataManager
+    WhiskerToolbox::Entity
+    WhiskerToolbox::TimeFrame
+    WhiskerToolbox::PointData
+    WhiskerToolbox::LineData
+    WhiskerToolbox::MaskData
+    WhiskerToolbox::DigitalTimeSeries
+    WhiskerToolbox::AnalogTimeSeries
+    NEURALYZER_GEOMETRY
+)
+
+target_include_directories(test_entity_state_machine PRIVATE
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DataManager>"
+)
+
+catch_discover_tests(test_entity_state_machine)
+
+set_target_compiler_warnings(test_entity_state_machine)
+enable_whiskertoolbox_shared_test_pch(test_entity_state_machine)
