@@ -137,15 +137,15 @@ private:
 
     // State vector organization
     struct StateMapping {
-        std::size_t position_start;// Start index for position values
-        std::size_t velocity_start;// Start index for velocity values (if applicable)
-        std::size_t total_size;    // Total size for this feature in state vector
-        bool has_derivatives;      // Whether this feature includes derivatives
+        Eigen::Index position_start;// Start index for position values
+        Eigen::Index velocity_start;// Start index for velocity values (if applicable)
+        Eigen::Index total_size;    // Total size for this feature in state vector
+        bool has_derivatives;       // Whether this feature includes derivatives
     };
 
     std::vector<StateMapping> state_mappings_;// Maps feature index to state vector indices
-    std::size_t total_state_size_;            // Total size of state vector
-    std::size_t measurement_size_;            // Size of measurement vector (positions only)
+    Eigen::Index total_state_size_;           // Total size of state vector
+    Eigen::Index measurement_size_;           // Size of measurement vector (positions only)
 
     /**
      * @brief Build state vector mappings from feature template

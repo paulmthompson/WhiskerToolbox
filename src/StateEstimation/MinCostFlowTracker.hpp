@@ -1031,13 +1031,13 @@ private:
 
                         // Normal assignment processing
                         bool found_assignment = false;
-                        int assigned_cand_idx = -1;
+                        std::size_t assigned_cand_idx = 0;
 
-                        for (size_t cand_idx = 0; cand_idx < assignment_matrix[chain_idx].size(); ++cand_idx) {
+                        for (std::size_t cand_idx = 0; cand_idx < assignment_matrix[chain_idx].size(); ++cand_idx) {
                             if (assignment_matrix[chain_idx][cand_idx] == 1) {
                                 if (cost_matrix[chain_idx][cand_idx] <= max_cost) {
                                     found_assignment = true;
-                                    assigned_cand_idx = static_cast<int>(cand_idx);
+                                    assigned_cand_idx = cand_idx;
                                 }
                                 break;
                             }

@@ -244,10 +244,11 @@ PCAResult calculateLinePCA(Line2D const & line) {
     result.mean = calculateLineCentroid(line);
 
     // Build data matrix (centered)
-    Eigen::MatrixXd data(2, line.size());
+    Eigen::MatrixXd data(2, static_cast<Eigen::Index>(line.size()));
     for (std::size_t i = 0; i < line.size(); ++i) {
-        data(0, i) = static_cast<double>(line[i].x) - result.mean[0];
-        data(1, i) = static_cast<double>(line[i].y) - result.mean[1];
+        auto const col = static_cast<Eigen::Index>(i);
+        data(0, col) = static_cast<double>(line[i].x) - result.mean[0];
+        data(1, col) = static_cast<double>(line[i].y) - result.mean[1];
     }
 
     // Calculate covariance matrix
@@ -286,16 +287,19 @@ PCAResult calculateLinePCA(Line2D const & line) {
 std::vector<double> calculateCurvature(Line2D const & line, int window_size) {
     std::vector<double> curvatures;
 
-    if (line.size() < 3) {
-        return curvatures;// Need at least 3 points for curvature
+    if (line.size() < 3 || window_size < 0) {
+        return curvatures;// Need at least 3 points and non-negative window for curvature
     }
 
-    int half_window = window_size / 2;
+    auto const half_window = static_cast<std::size_t>(window_size / 2);
+    if (half_window * 2 >= line.size()) {
+        return curvatures;
+    }
 
-    for (int i = half_window; i < static_cast<int>(line.size()) - half_window; ++i) {
+    for (std::size_t i = half_window; i + half_window < line.size(); ++i) {
         // Get points for curvature calculation
-        int prev_idx = std::max(0, i - half_window);
-        int next_idx = std::min(static_cast<int>(line.size()) - 1, i + half_window);
+        std::size_t const prev_idx = i - half_window;
+        std::size_t const next_idx = i + half_window;
 
         Eigen::Vector2d p1(static_cast<double>(line[prev_idx].x), static_cast<double>(line[prev_idx].y));
         Eigen::Vector2d p2(static_cast<double>(line[i].x), static_cast<double>(line[i].y));

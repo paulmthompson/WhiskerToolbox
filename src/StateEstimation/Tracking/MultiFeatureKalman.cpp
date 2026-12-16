@@ -182,7 +182,7 @@ void MultiFeatureKalmanFilter::createSystemMatrices() {
 
     // Create measurement matrix (C) - extract positions from state
     Eigen::MatrixXd C = Eigen::MatrixXd::Zero(measurement_size_, total_state_size_);
-    std::size_t measurement_idx = 0;
+    Eigen::Index measurement_idx = 0;
 
     for (std::size_t i = 0; i < state_mappings_.size(); ++i) {
         auto const & mapping = state_mappings_[i];
@@ -206,13 +206,13 @@ void MultiFeatureKalmanFilter::createSystemMatrices() {
         double vel_noise = pos_noise * 0.1;// Velocity noise typically smaller
 
         // Position noise
-        for (std::size_t j = 0; j < desc.size; ++j) {
+        for (Eigen::Index j = 0; j < desc.size; ++j) {
             Q(mapping.position_start + j, mapping.position_start + j) = pos_noise * pos_noise;
         }
 
         // Velocity noise (if applicable)
         if (mapping.has_derivatives) {
-            for (std::size_t j = 0; j < desc.size; ++j) {
+            for (Eigen::Index j = 0; j < desc.size; ++j) {
                 Q(mapping.velocity_start + j, mapping.velocity_start + j) = vel_noise * vel_noise;
             }
         }
@@ -226,7 +226,7 @@ void MultiFeatureKalmanFilter::createSystemMatrices() {
         auto const & desc = feature_template_.getFeatureDescriptor(i);
         double meas_noise = getFeatureMeasurementNoise(desc.name);
 
-        for (std::size_t j = 0; j < desc.size; ++j) {
+        for (Eigen::Index j = 0; j < desc.size; ++j) {
             R(measurement_idx + j, measurement_idx + j) = meas_noise * meas_noise;
         }
 
@@ -244,13 +244,13 @@ void MultiFeatureKalmanFilter::createSystemMatrices() {
         double vel_unc = pos_unc * 0.5;// Velocity uncertainty typically smaller
 
         // Position uncertainty
-        for (std::size_t j = 0; j < desc.size; ++j) {
+        for (Eigen::Index j = 0; j < desc.size; ++j) {
             P(mapping.position_start + j, mapping.position_start + j) = pos_unc * pos_unc;
         }
 
         // Velocity uncertainty (if applicable)
         if (mapping.has_derivatives) {
-            for (std::size_t j = 0; j < desc.size; ++j) {
+            for (Eigen::Index j = 0; j < desc.size; ++j) {
                 P(mapping.velocity_start + j, mapping.velocity_start + j) = vel_unc * vel_unc;
             }
         }
@@ -269,7 +269,7 @@ Eigen::MatrixXd MultiFeatureKalmanFilter::createDynamicsMatrix(double dt) const 
 
         if (mapping.has_derivatives) {
             // Position = position + velocity * dt
-            for (std::size_t j = 0; j < desc.size; ++j) {
+            for (Eigen::Index j = 0; j < desc.size; ++j) {
                 A(mapping.position_start + j, mapping.velocity_start + j) = dt;
             }
             // Velocity remains constant (velocity = velocity)
@@ -320,7 +320,7 @@ FeatureVector MultiFeatureKalmanFilter::stateToFeatureVector(Eigen::VectorXd con
 
 Eigen::VectorXd MultiFeatureKalmanFilter::featureVectorToMeasurement(FeatureVector const & features) const {
     Eigen::VectorXd measurement = Eigen::VectorXd::Zero(measurement_size_);
-    std::size_t measurement_idx = 0;
+    Eigen::Index measurement_idx = 0;
 
     for (std::size_t i = 0; i < feature_template_.getFeatureCount(); ++i) {
         auto const & desc = feature_template_.getFeatureDescriptor(i);
@@ -338,13 +338,13 @@ Eigen::VectorXd MultiFeatureKalmanFilter::featureVectorToMeasurement(FeatureVect
 
 Eigen::MatrixXd MultiFeatureKalmanFilter::getMeasurementCovariance() const {
     Eigen::MatrixXd R = Eigen::MatrixXd::Zero(measurement_size_, measurement_size_);
-    std::size_t measurement_idx = 0;
+    Eigen::Index measurement_idx = 0;
 
     for (std::size_t i = 0; i < feature_template_.getFeatureCount(); ++i) {
         auto const & desc = feature_template_.getFeatureDescriptor(i);
         double meas_noise = getFeatureMeasurementNoise(desc.name);
 
-        for (std::size_t j = 0; j < desc.size; ++j) {
+        for (Eigen::Index j = 0; j < desc.size; ++j) {
             R(measurement_idx + j, measurement_idx + j) = meas_noise * meas_noise;
         }
 
@@ -357,7 +357,7 @@ Eigen::MatrixXd MultiFeatureKalmanFilter::getMeasurementCovariance() const {
 double MultiFeatureKalmanFilter::calculateConfidence(Eigen::MatrixXd const & covariance) const {
     // Simple confidence measure based on trace of covariance matrix
     double trace = covariance.trace();
-    double max_uncertainty = config_.default_initial_uncertainty * measurement_size_;
+    double max_uncertainty = config_.default_initial_uncertainty * static_cast<double>(measurement_size_);
 
     // Confidence decreases as uncertainty increases
     double confidence = std::exp(-trace / max_uncertainty);

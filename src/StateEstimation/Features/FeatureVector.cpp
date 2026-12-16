@@ -5,9 +5,11 @@
 
 namespace StateEstimation {
 
-FeatureVector::FeatureVector(std::size_t initial_capacity) {
-    values_.resize(initial_capacity);
-    descriptors_.reserve(initial_capacity / 2);// Rough estimate of features
+FeatureVector::FeatureVector(Eigen::Index initial_capacity) {
+    if (initial_capacity > 0) {
+        values_.resize(initial_capacity);
+        descriptors_.reserve(static_cast<std::size_t>(initial_capacity / 2));// Rough estimate of features
+    }
 }
 
 std::size_t FeatureVector::addFeature(std::string const & name, FeatureType type,
@@ -16,8 +18,8 @@ std::size_t FeatureVector::addFeature(std::string const & name, FeatureType type
         throw std::invalid_argument("Feature '" + name + "' already exists");
     }
 
-    std::size_t start_index = values_.size();
-    std::size_t feature_size = values.size();
+    Eigen::Index const start_index = values_.size();
+    Eigen::Index const feature_size = values.size();
 
     // Resize the main vector to accommodate new feature
     values_.conservativeResize(values_.size() + feature_size);
@@ -64,7 +66,7 @@ void FeatureVector::setFeature(std::size_t feature_index, Eigen::VectorXd const 
     }
 
     auto const & desc = descriptors_[feature_index];
-    if (values.size() != static_cast<Eigen::Index>(desc.size)) {
+    if (values.size() != desc.size) {
         throw std::invalid_argument("Feature value size mismatch");
     }
 

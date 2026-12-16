@@ -195,14 +195,13 @@ public:
      * @return Block-diagonal F matrix (4N × 4N)
      */
     static Eigen::MatrixXd buildF(std::vector<FeatureConfig> const & configs) {
-        int num_features = static_cast<int>(configs.size());
-        int state_size = 4 * num_features;
+        auto const state_size = static_cast<Eigen::Index>(configs.size() * 4);
 
         Eigen::MatrixXd F = Eigen::MatrixXd::Zero(state_size, state_size);
 
-        for (int i = 0; i < num_features; ++i) {
-            double dt = configs[i].dt;
-            int offset = 4 * i;
+        for (std::size_t i = 0; i < configs.size(); ++i) {
+            double const dt = configs[i].dt;
+            auto const offset = static_cast<Eigen::Index>(4 * i);
 
             // Position + velocity model for this feature
             F(offset + 0, offset + 0) = 1.0;
@@ -259,15 +258,14 @@ public:
      * @return Block-diagonal Q matrix (4N × 4N)
      */
     static Eigen::MatrixXd buildQ(std::vector<FeatureConfig> const & configs) {
-        int num_features = static_cast<int>(configs.size());
-        int state_size = 4 * num_features;
+        auto const state_size = static_cast<Eigen::Index>(configs.size() * 4);
 
         Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(state_size, state_size);
 
-        for (int i = 0; i < num_features; ++i) {
-            double pos_var = configs[i].process_noise_position * configs[i].process_noise_position;
-            double vel_var = configs[i].process_noise_velocity * configs[i].process_noise_velocity;
-            int offset = 4 * i;
+        for (std::size_t i = 0; i < configs.size(); ++i) {
+            double const pos_var = configs[i].process_noise_position * configs[i].process_noise_position;
+            double const vel_var = configs[i].process_noise_velocity * configs[i].process_noise_velocity;
+            auto const offset = static_cast<Eigen::Index>(4 * i);
 
             Q(offset + 0, offset + 0) = pos_var;
             Q(offset + 1, offset + 1) = pos_var;
@@ -289,14 +287,13 @@ public:
      * @return Block-diagonal R matrix (2N × 2N)
      */
     static Eigen::MatrixXd buildR(std::vector<FeatureConfig> const & configs) {
-        int num_features = static_cast<int>(configs.size());
-        int measurement_size = 2 * num_features;
+        auto const measurement_size = static_cast<Eigen::Index>(configs.size() * 2);
 
         Eigen::MatrixXd R = Eigen::MatrixXd::Zero(measurement_size, measurement_size);
 
-        for (int i = 0; i < num_features; ++i) {
-            double meas_var = configs[i].measurement_noise * configs[i].measurement_noise;
-            int offset = 2 * i;
+        for (std::size_t i = 0; i < configs.size(); ++i) {
+            double const meas_var = configs[i].measurement_noise * configs[i].measurement_noise;
+            auto const offset = static_cast<Eigen::Index>(2 * i);
 
             R(offset + 0, offset + 0) = meas_var;
             R(offset + 1, offset + 1) = meas_var;
@@ -316,7 +313,10 @@ public:
      */
     static std::tuple<Eigen::MatrixXd, Eigen::MatrixXd, Eigen::MatrixXd, Eigen::MatrixXd>
     buildAllMatrices(int num_features, FeatureConfig const & config) {
-        std::vector<FeatureConfig> configs(num_features, config);
+        if (num_features <= 0) {
+            return {Eigen::MatrixXd{}, Eigen::MatrixXd{}, Eigen::MatrixXd{}, Eigen::MatrixXd{}};
+        }
+        std::vector<FeatureConfig> configs(static_cast<std::size_t>(num_features), config);
         return {
                 buildF(configs),
                 buildH(num_features),
@@ -708,19 +708,24 @@ public:
 
         // Apply cross-correlations
         for (auto const & [feature_pair, correlation]: cross_correlations) {
-            int feat_i = feature_pair.first;
-            int feat_j = feature_pair.second;
+            int const feat_i = feature_pair.first;
+            int const feat_j = feature_pair.second;
 
-            if (feat_i >= static_cast<int>(metadata_list.size()) ||
-                feat_j >= static_cast<int>(metadata_list.size())) {
+            if (feat_i < 0 || feat_j < 0) {
                 continue;// Invalid indices
             }
 
-            auto const & meta_i = metadata_list[feat_i];
-            auto const & meta_j = metadata_list[feat_j];
+            auto const idx_i = static_cast<std::size_t>(feat_i);
+            auto const idx_j = static_cast<std::size_t>(feat_j);
+            if (idx_i >= metadata_list.size() || idx_j >= metadata_list.size()) {
+                continue;// Invalid indices
+            }
 
-            int offset_i = feature_state_offsets[feat_i];
-            int offset_j = feature_state_offsets[feat_j];
+            auto const & meta_i = metadata_list[idx_i];
+            auto const & meta_j = metadata_list[idx_j];
+
+            int const offset_i = feature_state_offsets[idx_i];
+            int const offset_j = feature_state_offsets[idx_j];
 
             // Apply correlation to position components
             int pos_dim_i = (meta_i.temporal_type == FeatureTemporalType::KINEMATIC_2D) ? 2 : (meta_i.temporal_type == FeatureTemporalType::KINEMATIC_3D) ? 3

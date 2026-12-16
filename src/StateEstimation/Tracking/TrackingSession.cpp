@@ -141,10 +141,10 @@ TrackingUpdateResult TrackingSession::processObservations(
                 int assigned_prediction = assignment_result.assignments[i];
 
                 if (assigned_prediction >= 0 &&
-                    assigned_prediction < static_cast<int>(prediction_group_ids.size())) {
+                    static_cast<std::size_t>(assigned_prediction) < prediction_group_ids.size()) {
 
                     // Update group with assigned observation
-                    GroupId group_id = prediction_group_ids[assigned_prediction];
+                    GroupId group_id = prediction_group_ids[static_cast<std::size_t>(assigned_prediction)];
                     std::size_t obs_idx = unassigned_indices[i];
 
                     group_tracker_->updateGroup(group_id, observations[obs_idx], dt);

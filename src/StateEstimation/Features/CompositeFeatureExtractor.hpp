@@ -312,19 +312,24 @@ public:
 
         // Add feature-level correlations (position components of different features)
         for (auto const & [feature_pair, correlation]: cross_cov_config_.feature_correlations) {
-            int feat_i = feature_pair.first;
-            int feat_j = feature_pair.second;
+            int const feat_i = feature_pair.first;
+            int const feat_j = feature_pair.second;
 
-            if (feat_i >= static_cast<int>(metadata_list.size()) ||
-                feat_j >= static_cast<int>(metadata_list.size())) {
+            if (feat_i < 0 || feat_j < 0) {
                 continue;// Invalid feature indices
             }
 
-            auto const & meta_i = metadata_list[feat_i];
-            auto const & meta_j = metadata_list[feat_j];
+            auto const idx_i = static_cast<std::size_t>(feat_i);
+            auto const idx_j = static_cast<std::size_t>(feat_j);
+            if (idx_i >= metadata_list.size() || idx_j >= metadata_list.size()) {
+                continue;// Invalid feature indices
+            }
 
-            int offset_i = feature_state_offsets[feat_i];
-            int offset_j = feature_state_offsets[feat_j];
+            auto const & meta_i = metadata_list[idx_i];
+            auto const & meta_j = metadata_list[idx_j];
+
+            int const offset_i = feature_state_offsets[idx_i];
+            int const offset_j = feature_state_offsets[idx_j];
 
             // Apply correlation to position components
             // For KINEMATIC features: position is first components

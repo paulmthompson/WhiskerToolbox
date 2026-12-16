@@ -30,14 +30,14 @@ enum class FeatureType {
  * @brief Metadata for a feature within a feature vector
  */
 struct FeatureDescriptor {
-    std::string name;       // Human-readable name
-    FeatureType type;       // Type classification
-    std::size_t start_index;// Starting index in the feature vector
-    std::size_t size;       // Number of elements for this feature
-    bool has_derivatives;   // Whether derivatives are meaningful
+    std::string name;        // Human-readable name
+    FeatureType type;        // Type classification
+    Eigen::Index start_index;// Starting index in the feature vector
+    Eigen::Index size;       // Number of elements for this feature
+    bool has_derivatives;    // Whether derivatives are meaningful
 
-    FeatureDescriptor(std::string name, FeatureType type, std::size_t start_index,
-                      std::size_t size, bool has_derivatives = true)
+    FeatureDescriptor(std::string name, FeatureType type, Eigen::Index start_index,
+                      Eigen::Index size, bool has_derivatives = true)
         : name(std::move(name)),
           type(type),
           start_index(start_index),
@@ -62,7 +62,7 @@ public:
     /**
      * @brief Construct with initial capacity
      */
-    explicit FeatureVector(std::size_t initial_capacity);
+    explicit FeatureVector(Eigen::Index initial_capacity);
 
     /**
      * @brief Add a feature to the vector
@@ -128,7 +128,7 @@ public:
     /**
      * @brief Get total dimension of the feature vector
      */
-    [[nodiscard]] std::size_t getDimension() const { return values_.size(); }
+    [[nodiscard]] Eigen::Index getDimension() const { return values_.size(); }
 
     /**
      * @brief Check if a feature exists
