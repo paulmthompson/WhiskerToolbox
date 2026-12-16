@@ -17,20 +17,22 @@
  *   - CapnProto: LineData (others could be added)
  *   - HDF5: LineData, MaskData (others could be added)
  *   - Images: MaskData
+ *   - Parquet: AnalogTimeSeries, PointData (extensible to other tabular series)
  *   - DLC_CSV: PointData (DeepLabCut format)
  *   - MultiColumnBinary: DigitalIntervalSeries, TimeFrame
  */
 enum class IOFormat {
-    Binary,             ///< Raw binary file (various underlying data types: int16, float32, etc.)
-    CSV,                ///< Comma-separated values (or custom delimiter)
-    CapnProto,          ///< Cap'n Proto serialization format
-    HDF5,               ///< HDF5 hierarchical data format
-    Images,             ///< Image files (PNG, TIFF, etc.) via OpenCV
-    Numpy,              ///< Numpy .npy format for tensor data
-    DLC_CSV,            ///< DeepLabCut CSV format for point data
-    MultiColumnBinary,  ///< Multi-column binary with column mapping (e.g., timestamps + data)
-    JSON,               ///< JSON format (for configuration or simple data)
-    Unknown             ///< Unrecognized format
+    Binary,           ///< Raw binary file (various underlying data types: int16, float32, etc.)
+    CSV,              ///< Comma-separated values (or custom delimiter)
+    CapnProto,        ///< Cap'n Proto serialization format
+    HDF5,             ///< HDF5 hierarchical data format
+    Images,           ///< Image files (PNG, TIFF, etc.) via OpenCV
+    Numpy,            ///< Numpy .npy format for tensor data
+    Parquet,          ///< Apache Parquet columnar format
+    DLC_CSV,          ///< DeepLabCut CSV format for point data
+    MultiColumnBinary,///< Multi-column binary with column mapping (e.g., timestamps + data)
+    JSON,             ///< JSON format (for configuration or simple data)
+    Unknown           ///< Unrecognized format
 };
 
 /**
@@ -41,16 +43,28 @@ enum class IOFormat {
  */
 inline std::string toString(IOFormat format) {
     switch (format) {
-        case IOFormat::Binary: return "binary";
-        case IOFormat::CSV: return "csv";
-        case IOFormat::CapnProto: return "capnp";
-        case IOFormat::HDF5: return "hdf5";
-        case IOFormat::Images: return "images";
-        case IOFormat::Numpy: return "numpy";
-        case IOFormat::DLC_CSV: return "dlc_csv";
-        case IOFormat::MultiColumnBinary: return "multi_column_binary";
-        case IOFormat::JSON: return "json";
-        case IOFormat::Unknown: return "unknown";
+        case IOFormat::Binary:
+            return "binary";
+        case IOFormat::CSV:
+            return "csv";
+        case IOFormat::CapnProto:
+            return "capnp";
+        case IOFormat::HDF5:
+            return "hdf5";
+        case IOFormat::Images:
+            return "images";
+        case IOFormat::Numpy:
+            return "numpy";
+        case IOFormat::Parquet:
+            return "parquet";
+        case IOFormat::DLC_CSV:
+            return "dlc_csv";
+        case IOFormat::MultiColumnBinary:
+            return "multi_column_binary";
+        case IOFormat::JSON:
+            return "json";
+        case IOFormat::Unknown:
+            return "unknown";
     }
     return "unknown";
 }
@@ -79,14 +93,15 @@ inline IOFormat parseFormat(std::string_view format_str) {
     if (format_str == "hdf5") return IOFormat::HDF5;
     if (format_str == "images" || format_str == "opencv") return IOFormat::Images;
     if (format_str == "numpy" || format_str == "npy") return IOFormat::Numpy;
+    if (format_str == "parquet") return IOFormat::Parquet;
     if (format_str == "dlc_csv" || format_str == "deeplabcut") return IOFormat::DLC_CSV;
     if (format_str == "multi_column_binary") return IOFormat::MultiColumnBinary;
     if (format_str == "json") return IOFormat::JSON;
-    
+
     // Legacy aliases for backward compatibility
-    if (format_str == "int16") return IOFormat::Binary;  // Old analog format name
-    if (format_str == "uint16") return IOFormat::Binary; // Old digital format name
-    
+    if (format_str == "int16") return IOFormat::Binary; // Old analog format name
+    if (format_str == "uint16") return IOFormat::Binary;// Old digital format name
+
     return IOFormat::Unknown;
 }
 
@@ -99,4 +114,4 @@ inline IOFormat parseFormat(std::string_view format_str) {
  * @note This function is not implemented - use LoaderRegistry for runtime checks.
  */
 
-#endif // DATAMANAGER_IO_FORMATS_HPP
+#endif// DATAMANAGER_IO_FORMATS_HPP

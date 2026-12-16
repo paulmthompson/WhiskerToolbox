@@ -66,6 +66,9 @@ std::string defaultExtensionForFormat(std::string const & format) {
     if (format == "numpy" || format == "npy") {
         return ".npy";
     }
+    if (format == "parquet") {
+        return ".parquet";
+    }
     return ".dat";
 }
 

@@ -2,8 +2,19 @@ find_package(Arrow CONFIG REQUIRED)
 find_package(Parquet CONFIG REQUIRED)
 
 set(DATAMANAGER_PARQUET_SOURCES
-    ParquetFormatProbe.hpp
-    ParquetFormatProbe.cpp
+    ParquetCompression.hpp
+    ParquetFormatLoader.hpp
+    ParquetFormatLoader.cpp
+    common/ParquetTableIO.hpp
+    common/ParquetTableIO.cpp
+    analogtimeseries/Analog_Time_Series_Parquet.hpp
+    analogtimeseries/Analog_Time_Series_Parquet.cpp
+    analogtimeseries/Analog_Time_Series_Parquet_Schema.hpp
+    analogtimeseries/Analog_Time_Series_Parquet_Schema.cpp
+    points/Point_Data_Parquet.hpp
+    points/Point_Data_Parquet.cpp
+    points/Point_Data_Parquet_Schema.hpp
+    points/Point_Data_Parquet_Schema.cpp
 )
 
 add_library(DataManagerIO_Parquet STATIC ${DATAMANAGER_PARQUET_SOURCES})
@@ -18,6 +29,8 @@ target_link_libraries(DataManagerIO_Parquet PRIVATE
     DataManagerIO_Core
     ParameterSchema
     DataTypeEnum
+    AnalogTimeSeries
+    PointData
 )
 
 # Platform/triplet-specific Arrow + Parquet linking:

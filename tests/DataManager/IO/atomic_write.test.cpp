@@ -15,7 +15,7 @@ namespace {
 
 /// Read entire file into a string.
 std::string readAll(std::filesystem::path const & path) {
-    std::ifstream ifs(path, std::ios::binary);
+    std::ifstream const ifs(path, std::ios::binary);
     std::ostringstream ss;
     ss << ifs.rdbuf();
     return ss.str();
@@ -34,7 +34,7 @@ TEST_CASE("atomicWriteFile success case", "[AtomicWrite]") {
     auto dir = makeTempDir();
     auto target = dir / "output.txt";
 
-    bool ok = atomicWriteFile(target, [](std::ostream & os) {
+    bool const ok = atomicWriteFile(target, [](std::ostream & os) {
         os << "hello world";
         return true;
     });
@@ -53,7 +53,7 @@ TEST_CASE("atomicWriteFile callback returns false", "[AtomicWrite]") {
     auto dir = makeTempDir();
     auto target = dir / "should_not_exist.txt";
 
-    bool ok = atomicWriteFile(target, [](std::ostream & /*os*/) {
+    bool const ok = atomicWriteFile(target, [](std::ostream & /*os*/) {
         return false;
     });
 
@@ -68,7 +68,7 @@ TEST_CASE("atomicWriteFile creates parent directories", "[AtomicWrite]") {
     auto dir = makeTempDir();
     auto target = dir / "nested" / "deep" / "file.txt";
 
-    bool ok = atomicWriteFile(target, [](std::ostream & os) {
+    bool const ok = atomicWriteFile(target, [](std::ostream & os) {
         os << "nested content";
         return true;
     });
@@ -90,7 +90,7 @@ TEST_CASE("atomicWriteFile overwrites existing file atomically", "[AtomicWrite]"
         ofs << "old content";
     }
 
-    bool ok = atomicWriteFile(target, [](std::ostream & os) {
+    bool const ok = atomicWriteFile(target, [](std::ostream & os) {
         os << "new content";
         return true;
     });
@@ -111,7 +111,7 @@ TEST_CASE("atomicWriteFile preserves original on callback failure", "[AtomicWrit
         ofs << "original";
     }
 
-    bool ok = atomicWriteFile(target, [](std::ostream & os) {
+    bool const ok = atomicWriteFile(target, [](std::ostream & os) {
         os << "partial";
         return false;// Simulate failure
     });
@@ -128,13 +128,70 @@ TEST_CASE("atomicWriteFile writes binary data correctly", "[AtomicWrite]") {
 
     std::string const binary_data = {'\x00', '\x01', '\x02', '\xFF', '\xFE'};
 
-    bool ok = atomicWriteFile(target, [&](std::ostream & os) {
+    bool const ok = atomicWriteFile(target, [&](std::ostream & os) {
         os.write(binary_data.data(), static_cast<std::streamsize>(binary_data.size()));
         return true;
     });
 
     REQUIRE(ok);
     REQUIRE(readAll(target) == binary_data);
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("atomicWritePath success, failure, and overwrite behavior", "[AtomicWrite]") {
+    auto dir = makeTempDir() / "path_tests";
+    std::filesystem::remove_all(dir);
+
+    SECTION("creates parent dirs and renames temp file atomically") {
+        auto target = dir / "sub" / "nested" / "out.bin";
+        bool const ok = atomicWritePath(target, [](std::filesystem::path const & tmp) {
+            std::ofstream ofs(tmp, std::ios::binary | std::ios::trunc);
+            ofs << "parquet-like payload";
+            return ofs.good();
+        });
+
+        REQUIRE(ok);
+        REQUIRE(std::filesystem::exists(target));
+        REQUIRE(readAll(target) == "parquet-like payload");
+        REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path(target.string() + ".tmp")));
+    }
+
+    SECTION("cleans up temp file and preserves original on callback failure") {
+        std::filesystem::create_directories(dir);
+        auto target = dir / "existing.bin";
+        {
+            std::ofstream ofs(target, std::ios::binary);
+            ofs << "original-bytes";
+        }
+
+        bool const ok = atomicWritePath(target, [](std::filesystem::path const & tmp) {
+            std::ofstream ofs(tmp, std::ios::binary);
+            ofs << "corrupt-partial";
+            return false;
+        });
+
+        REQUIRE_FALSE(ok);
+        REQUIRE(readAll(target) == "original-bytes");
+        REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path(target.string() + ".tmp")));
+    }
+
+    SECTION("cleans up temp file when callback throws") {
+        std::filesystem::create_directories(dir);
+        auto target = dir / "throwing.bin";
+
+        REQUIRE_THROWS_AS(
+                atomicWritePath(target,
+                                [](std::filesystem::path const & tmp) -> bool {
+                                    std::ofstream ofs(tmp, std::ios::binary);
+                                    ofs << "before-throw";
+                                    ofs.close();
+                                    throw std::runtime_error("simulated writer error");
+                                }),
+                std::runtime_error);
+        REQUIRE_FALSE(std::filesystem::exists(target));
+        REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path(target.string() + ".tmp")));
+    }
 
     std::filesystem::remove_all(dir);
 }

@@ -226,6 +226,14 @@ if(ENABLE_OPENCV)
     target_compile_definitions(test_data_manager PUBLIC ENABLE_OPENCV)
 endif()
 
+if(ENABLE_PARQUET)
+    target_sources(test_data_manager PRIVATE
+        IO/formats/Parquet/parquet_wave1.test.cpp
+    )
+    target_link_libraries(test_data_manager PRIVATE DataManagerIO_Parquet)
+    target_compile_definitions(test_data_manager PRIVATE ENABLE_PARQUET)
+endif()
+
 target_link_libraries(test_data_manager PRIVATE Catch2::Catch2WithMain)
 
 target_link_libraries(test_data_manager PRIVATE DataManager)

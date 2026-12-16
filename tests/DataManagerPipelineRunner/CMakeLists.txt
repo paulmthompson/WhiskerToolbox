@@ -146,3 +146,14 @@ add_test(
                 "-DEXPECTED_VERSION=${PROJECT_VERSION}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_describe_io_cli.cmake")
 configure_pipeline_runner_test(DataManagerPipelineRunner_describe_io)
+
+if (ENABLE_PARQUET)
+    add_test(
+            NAME DataManagerPipelineRunner_parquet_io
+            COMMAND ${CMAKE_COMMAND}
+                    "-DRUNNER=$<TARGET_FILE:DataManagerPipelineRunner>"
+                    "-DCONFIG_DIR=${DATAMANAGER_PIPELINE_RUNNER_TEST_CONFIG_BINARY_DIR}"
+                    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/parquet_cli_test"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/verify_parquet_cli.cmake")
+    configure_pipeline_runner_test(DataManagerPipelineRunner_parquet_io)
+endif()

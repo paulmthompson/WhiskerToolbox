@@ -557,6 +557,43 @@ private:
                  .sparse_config = nlohmann::json{{"data_key", "ttl"}},
                  .expected_key_count = 1});
 #endif
+
+#ifdef ENABLE_PARQUET
+        auto const parquet_analog_path = (dir / "analog_contract.parquet").string();
+        {
+            AnalogTimeSeries const sample_analog(
+                    std::vector<float>{1.5f, 2.5f, 3.5f},
+                    std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{2}, TimeFrameIndex{5}});
+            REQUIRE(registry.trySave("parquet", DM_DataType::Analog, parquet_analog_path,
+                                     nlohmann::json::object(), &sample_analog)
+                            .success);
+        }
+        addCase("parquet", DM_DataType::Analog,
+                {.case_name = "parquet_analog_default",
+                 .filepath = parquet_analog_path,
+                 .sparse_config = nlohmann::json::object(),
+                 .expected_key_count = 1});
+
+        auto const parquet_points_path = (dir / "points_contract.parquet").string();
+        {
+            PointData sample_points;
+            sample_points.addEntryAtTime(TimeFrameIndex{0}, Point2D<float>{10.25f, 20.5f}, EntityId{1}, NotifyObservers::No);
+            sample_points.addEntryAtTime(TimeFrameIndex{3}, Point2D<float>{30.75f, 40.125f}, EntityId{2}, NotifyObservers::No);
+            REQUIRE(registry.trySave("parquet", DM_DataType::Points, parquet_points_path,
+                                     nlohmann::json{{"include_entity_id", true}}, &sample_points)
+                            .success);
+        }
+        addCase("parquet", DM_DataType::Points,
+                {.case_name = "parquet_points_default",
+                 .filepath = parquet_points_path,
+                 .sparse_config = nlohmann::json::object(),
+                 .expected_key_count = 1});
+        addCase("parquet", DM_DataType::Points,
+                {.case_name = "parquet_points_with_entity_id",
+                 .filepath = parquet_points_path,
+                 .sparse_config = nlohmann::json{{"entity_id_column", "EntityID"}},
+                 .expected_key_count = 1});
+#endif
     }
 };
 
