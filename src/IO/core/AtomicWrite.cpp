@@ -15,11 +15,11 @@ bool prepareForRename(std::ofstream & stream) {
     return stream.good();
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
-bool atomicWriteFile(
+bool atomicWritePath(
         std::filesystem::path const & target_path,
-        std::function<bool(std::ostream &)> const & write_callback) {
+        std::function<bool(std::filesystem::path const &)> const & write_callback) {
 
     if (!write_callback) return false;
 
@@ -31,24 +31,24 @@ bool atomicWriteFile(
         if (ec) return false;
     }
 
-    // 2. Build temporary path (e.g., "data.txt.tmp")
+    // 2. Build temporary path (e.g., "data.parquet.tmp")
     auto tmp_path = target_path;
     tmp_path += ".tmp";
 
-    // 3. Scope for the ofstream to ensure it closes before renaming
-    {
-        std::ofstream ofs(tmp_path, std::ios::binary | std::ios::trunc);
-        if (!ofs.is_open()) return false;
+    // 3. Run callback to populate temporary file; clean up on error or exception
+    bool ok = false;
+    try {
+        ok = write_callback(tmp_path);
+    } catch (...) {
+        std::error_code remove_ec;
+        std::filesystem::remove(tmp_path, remove_ec);
+        throw;
+    }
 
-        // Perform the actual data writing
-        if (!write_callback(ofs) || !prepareForRename(ofs)) {
-            ofs.close();
-            std::error_code ec;
-            std::filesystem::remove(tmp_path, ec);
-            return false;
-        }
-
-        // ofs goes out of scope and closes here
+    if (!ok) {
+        std::error_code remove_ec;
+        std::filesystem::remove(tmp_path, remove_ec);
+        return false;
     }
 
     // 4. Atomically rename temp → target
@@ -62,4 +62,18 @@ bool atomicWriteFile(
     }
 
     return true;
+}
+
+bool atomicWriteFile(
+        std::filesystem::path const & target_path,
+        std::function<bool(std::ostream &)> const & write_callback) {
+
+    if (!write_callback) return false;
+
+    return atomicWritePath(target_path, [&](std::filesystem::path const & tmp_path) {
+        std::ofstream ofs(tmp_path, std::ios::binary | std::ios::trunc);
+        if (!ofs.is_open()) return false;
+
+        return write_callback(ofs) && prepareForRename(ofs);
+    });
 }

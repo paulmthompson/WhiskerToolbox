@@ -231,6 +231,10 @@ if(ENABLE_OPENCV)
     target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_OPENCV)
 endif()
 
+if(ENABLE_PARQUET)
+    target_compile_definitions(SchemaLoadContract_test PRIVATE ENABLE_PARQUET)
+endif()
+
 target_include_directories(SchemaLoadContract_test PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/WhiskerToolbox>"
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src>"

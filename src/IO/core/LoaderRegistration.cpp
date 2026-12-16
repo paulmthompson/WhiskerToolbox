@@ -22,6 +22,10 @@
 #include "formats/OpenCV/OpenCVFormatLoader.hpp"
 #endif
 
+#ifdef ENABLE_PARQUET
+#include "formats/Parquet/ParquetFormatLoader.hpp"
+#endif
+
 // Numpy is always available (header-only libnpy)
 #include "formats/Numpy/NumpyFormatLoader.hpp"
 
@@ -98,6 +102,12 @@ void registerExternalLoaders(LoaderRegistry & registry) {
     registry.registerLoader(std::make_unique<OpenCVFormatLoader>());
 #else
     std::cerr << "LoaderRegistration: OpenCV loader not available (ENABLE_OPENCV not defined)" << std::endl;
+#endif
+
+#ifdef ENABLE_PARQUET
+    registry.registerLoader(std::make_unique<ParquetFormatLoader>());
+#else
+    std::cerr << "LoaderRegistration: Parquet loader not available (ENABLE_PARQUET not defined)" << std::endl;
 #endif
 
     // Numpy loader is always available (libnpy is a header-only dependency)
