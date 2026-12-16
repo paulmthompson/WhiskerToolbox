@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace IO::CapnProto {
@@ -86,10 +87,10 @@ std::shared_ptr<LineData> deserializeLineData(
                 currentLine.push_back(Point2D<float>{point.getX(), point.getY()});
             }
 
-            lines.push_back(currentLine);
+            lines.push_back(std::move(currentLine));
         }
 
-        dataMap[time] = lines;
+        dataMap[time] = std::move(lines);
     }
 
     auto lineData = std::make_shared<LineData>(dataMap);

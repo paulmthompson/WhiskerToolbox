@@ -89,7 +89,7 @@ CorePlotting::RenderableScene SVGExporter::buildScene(
     assert(!gl_widget_->isLayoutDirty() &&
            "SVGExporter::buildScene() called while OpenGLWidget layout_response_dirty is true");
 
-    auto const view_state = gl_widget_->getViewState();
+    auto const & view_state = gl_widget_->getViewState();
     auto const * state = gl_widget_->state();
     auto const mtf = gl_widget_->getMasterTimeFrame();
     ClockTicks const span = DataViewer::viewSpanMasterAbsolute(mtf, master_window_start, master_window_end);
@@ -247,7 +247,7 @@ CorePlotting::RenderableGlyphBatch SVGExporter::buildEventBatch(
         TimeFrameIndex const master_window_start,
         TimeFrameIndex const master_window_end) const {
 
-    auto const view_state = gl_widget_->getViewState();
+    auto const & view_state = gl_widget_->getViewState();
 
     auto const y_min = static_cast<float>(view_state.y_min);
     auto const y_max = static_cast<float>(view_state.y_max);
@@ -324,7 +324,7 @@ CorePlotting::RenderableRectangleBatch SVGExporter::buildEventBoxBatch(
         TimeFrameIndex const master_window_start,
         TimeFrameIndex const master_window_end) const {
 
-    auto const view_state = gl_widget_->getViewState();
+    auto const & view_state = gl_widget_->getViewState();
     auto const y_min = static_cast<float>(view_state.y_min);
     auto const y_max = static_cast<float>(view_state.y_max);
 
