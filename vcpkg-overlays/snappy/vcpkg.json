@@ -1,0 +1,18 @@
+{
+  "$comment": "Overlay for snappy@1.2.1 adding <immintrin.h> when __AVX__ is predefined on x86-64-v3 toolchains (vcpkg#51047, google/snappy#273). Remove once upstream vcpkg fixes snappy.",
+  "name": "snappy",
+  "version": "1.2.1",
+  "description": "A fast compressor/decompressor.",
+  "homepage": "https://github.com/google/snappy",
+  "license": null,
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}
