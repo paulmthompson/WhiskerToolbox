@@ -1,0 +1,241 @@
+/**
+ * @file StochasticDataBuilders.hpp
+ * @brief DataManager-free stochastic payload synthesizers, mutators, and container factories
+ *
+ * Designed to complement the deterministic builders in `tests/DataManager/fixtures/builders/`
+ * for property-based and randomized state-machine fuzzing without taking any dependency on
+ * `DataManager` or `ShadowOracle`.
+ */
+#ifndef NEURALYZER_TESTS_SHARED_STOCHASTIC_DATA_BUILDERS_HPP
+#define NEURALYZER_TESTS_SHARED_STOCHASTIC_DATA_BUILDERS_HPP
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "CoreGeometry/ImageSize.hpp"
+#include "CoreGeometry/lines.hpp"
+#include "CoreGeometry/masks.hpp"
+#include "CoreGeometry/points.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Observer/Observer_Data.hpp"
+#include "Tensors/RowDescriptor.hpp"
+#include "Tensors/TensorData.hpp"
+#include "Tensors/storage/LazyColumnTensorStorage.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
+#include "TimeFrame/interval_data.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
+#include "stochastic/FuzzRng.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <random>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace Neuralyzer::TestStochastic {
+
+/**
+ * @brief Synthesize a deterministic, non-trivial geometry payload (`Point2D<float>`, `Line2D`, or `Mask2D`)
+ *        parameterized by a monotonic @p serial number.
+ */
+template<typename TData>
+[[nodiscard]] TData synthesizeRaggedPayload(std::uint64_t serial) {
+    if constexpr (std::is_same_v<TData, Point2D<float>>) {
+        return Point2D<float>{
+                static_cast<float>((serial % 7ULL) + 1ULL),
+                static_cast<float>(((serial * 3ULL) % 7ULL) + 1ULL)};
+    } else if constexpr (std::is_same_v<TData, Line2D>) {
+        auto const x0 = static_cast<float>((serial % 6ULL) + 1ULL);
+        auto const y0 = static_cast<float>(((serial * 2ULL) % 6ULL) + 1ULL);
+        return Line2D{std::vector<float>{x0, x0 + 1.0f}, std::vector<float>{y0, y0 + 0.5f}};
+    } else if constexpr (std::is_same_v<TData, Mask2D>) {
+        auto const px = static_cast<std::uint32_t>((serial % 6ULL) + 1ULL);
+        auto const py = static_cast<std::uint32_t>(((serial * 3ULL) % 6ULL) + 1ULL);
+        return Mask2D{std::vector<std::uint32_t>{px, px + 1U}, std::vector<std::uint32_t>{py, py}};
+    } else {
+        static_assert(!sizeof(TData), "Unsupported TData in synthesizeRaggedPayload");
+    }
+}
+
+/**
+ * @brief Deterministically mutate an existing geometry payload in place without changing identity.
+ */
+template<typename TData>
+void mutateRaggedPayloadInPlace(TData & payload, std::uint64_t serial) {
+    if constexpr (std::is_same_v<TData, Point2D<float>>) {
+        payload.x += 0.25f;
+        payload.y = static_cast<float>(serial % 7ULL) + 0.5f;
+    } else if constexpr (std::is_same_v<TData, Line2D>) {
+        payload = synthesizeRaggedPayload<Line2D>(serial);
+        payload.push_back(Point2D<float>{1.0f, 2.0f});
+    } else if constexpr (std::is_same_v<TData, Mask2D>) {
+        auto const px = static_cast<std::uint32_t>((serial % 6ULL) + 1ULL);
+        auto const py = static_cast<std::uint32_t>(((serial + 2ULL) % 6ULL) + 1ULL);
+        payload = Mask2D{std::vector<std::uint32_t>{px}, std::vector<std::uint32_t>{py}};
+    } else {
+        static_assert(!sizeof(TData), "Unsupported TData in mutateRaggedPayloadInPlace");
+    }
+}
+
+/**
+ * @brief Build a deterministic `float` vector of length @p count tagged by @p serial (for `TensorData` rows/buffers).
+ */
+[[nodiscard]] inline std::vector<float> makeSerialFloatVector(
+        std::size_t count,// NOLINT(bugprone-easily-swappable-parameters)
+        std::uint64_t serial) {
+    std::vector<float> out(count, 0.0f);
+    for (std::size_t c = 0; c < count; ++c) {
+        out[c] = static_cast<float>((serial + c) % 19ULL) * 0.5f;
+    }
+    return out;
+}
+
+/**
+ * @brief Build an unregistered `RaggedTimeSeries`-derived container (`PointData`, `LineData`, `MaskData`)
+ *        populated with `3..5` random elements.
+ */
+template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
+[[nodiscard]] std::shared_ptr<DerivedT> makeRandomRaggedContainer(
+        std::mt19937_64 & rng,
+        std::uint64_t & next_serial,
+        std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
+    using TData = Neuralyzer::TypeTraits::element_type_t<DerivedT>;
+    auto obj = std::make_shared<DerivedT>();
+    obj->setImageSize(ImageSize{.width = 8, .height = 8});
+    std::size_t const init_n = 3U + randomIndex(rng, 3U);
+    for (std::size_t i = 0; i < init_n; ++i) {
+        obj->addAtTime(
+                randomFrame(rng, max_frame_inclusive),
+                synthesizeRaggedPayload<TData>(next_serial++),
+                NotifyObservers::No);
+    }
+    return obj;
+}
+
+/**
+ * @brief Build an unregistered `DigitalEventSeries` populated with `3..6` random timestamps.
+ */
+[[nodiscard]] inline std::shared_ptr<DigitalEventSeries> makeRandomDigitalEventSeries(
+        std::mt19937_64 & rng,
+        std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
+    std::vector<TimeFrameIndex> init_events;
+    std::size_t const init_n = 3U + randomIndex(rng, 4U);
+    init_events.reserve(init_n);
+    for (std::size_t i = 0; i < init_n; ++i) {
+        init_events.push_back(randomFrame(rng, max_frame_inclusive));
+    }
+    return std::make_shared<DigitalEventSeries>(std::move(init_events));
+}
+
+/**
+ * @brief Build an unregistered `IntervalLayout::Disjoint` `DigitalIntervalSeries` with `2..4` random intervals.
+ */
+[[nodiscard]] inline std::shared_ptr<DigitalIntervalSeries> makeRandomDisjointIntervalSeries(
+        std::mt19937_64 & rng,
+        std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
+    auto iv_series = std::make_shared<DigitalIntervalSeries>();
+    std::size_t const init_n = 2U + randomIndex(rng, 3U);
+    for (std::size_t i = 0; i < init_n; ++i) {
+        iv_series->addEvent(randomShortInterval(rng, max_frame_inclusive));
+    }
+    return iv_series;
+}
+
+/**
+ * @brief Build an unregistered `IntervalLayout::Overlapping` `DigitalIntervalSeries` with `2..4` random intervals.
+ */
+[[nodiscard]] inline std::shared_ptr<DigitalIntervalSeries> makeRandomOverlappingIntervalSeries(
+        std::shared_ptr<TimeFrame> const & clock,
+        std::mt19937_64 & rng,
+        std::int64_t max_frame_inclusive = kDefaultMaxFrameIndex) {
+    std::vector<TimeFrameInterval> init_ivs;
+    std::size_t const init_n = 2U + randomIndex(rng, 3U);
+    init_ivs.reserve(init_n);
+    for (std::size_t i = 0; i < init_n; ++i) {
+        init_ivs.push_back(randomShortInterval(rng, max_frame_inclusive));
+    }
+    return DigitalIntervalSeries::createOverlapping(std::move(init_ivs), clock);
+}
+
+/**
+ * @brief Build a compact dense `AnalogTimeSeries` (24 consecutive samples).
+ */
+[[nodiscard]] inline std::shared_ptr<AnalogTimeSeries> makeSampleDenseAnalogTimeSeries() {
+    std::vector<float> dense_vals(24U, 0.0f);
+    for (std::size_t i = 0; i < dense_vals.size(); ++i) {
+        dense_vals[i] = static_cast<float>(i) * 0.25f;
+    }
+    return std::make_shared<AnalogTimeSeries>(std::move(dense_vals), std::size_t{24U});
+}
+
+/**
+ * @brief Build a compact sparse `AnalogTimeSeries` (6 irregular sample timestamps).
+ */
+[[nodiscard]] inline std::shared_ptr<AnalogTimeSeries> makeSampleSparseAnalogTimeSeries() {
+    std::vector<float> sparse_vals = {1.0f, 2.5f, -1.25f, 4.0f, 8.5f, 0.5f};
+    std::vector<TimeFrameIndex> sparse_times = {
+            TimeFrameIndex{1}, TimeFrameIndex{4}, TimeFrameIndex{9},
+            TimeFrameIndex{15}, TimeFrameIndex{22}, TimeFrameIndex{29}};
+    return std::make_shared<AnalogTimeSeries>(std::move(sparse_vals), std::move(sparse_times));
+}
+
+/**
+ * @brief Build a 3x2 ordinal-row `TensorData`.
+ */
+[[nodiscard]] inline std::shared_ptr<TensorData> makeSampleOrdinalTensor() {
+    return std::make_shared<TensorData>(TensorData::createOrdinal2D(
+            {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, 3U, 2U, {"c0", "c1"}));
+}
+
+/**
+ * @brief Build a 2x2 interval-row `TensorData` bound to @p clock.
+ */
+[[nodiscard]] inline std::shared_ptr<TensorData> makeSampleIntervalTensor(
+        std::shared_ptr<TimeFrame> const & clock) {
+    std::vector<TimeFrameInterval> const row_ivs = {
+            TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{4}},
+            TimeFrameInterval{TimeFrameIndex{8}, TimeFrameIndex{12}}};
+    return std::make_shared<TensorData>(TensorData::createFromIntervals(
+            {0.5f, 1.5f, 2.5f, 3.5f}, 2U, 2U, row_ivs, clock, {"f0", "f1"}));
+}
+
+/**
+ * @brief Build a 3x2 `TimeFrameIndex`-row `TensorData` bound to @p clock.
+ */
+[[nodiscard]] inline std::shared_ptr<TensorData> makeSampleTimeIndexedTensor(
+        std::shared_ptr<TimeFrame> const & clock) {
+    auto time_idx_storage = TimeIndexStorageFactory::createFromTimeIndices(
+            {TimeFrameIndex{2}, TimeFrameIndex{10}, TimeFrameIndex{20}});
+    return std::make_shared<TensorData>(TensorData::createTimeSeries2D(
+            {1.0f, 10.0f, 2.0f, 20.0f, 3.0f, 30.0f},
+            3U,
+            2U,
+            std::move(time_idx_storage),
+            clock,
+            {"ch0", "ch1"}));
+}
+
+/**
+ * @brief Build a 4x2 runtime `LazyColumnTensorStorage`-backed `TensorData`.
+ */
+[[nodiscard]] inline std::shared_ptr<TensorData> makeSampleLazyColumnTensor() {
+    std::vector<ColumnSource> lazy_cols;
+    lazy_cols.push_back(ColumnSource{
+            .name = "lazy_0",
+            .provider = []() { return std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}; },
+            .cache = std::nullopt});
+    lazy_cols.push_back(ColumnSource{
+            .name = "lazy_1",
+            .provider = []() { return std::vector<float>{5.0f, 6.0f, 7.0f, 8.0f}; },
+            .cache = std::nullopt});
+    return std::make_shared<TensorData>(TensorData::createFromLazyColumns(
+            4U, std::move(lazy_cols), RowDescriptor::ordinal(4U)));
+}
+
+}// namespace Neuralyzer::TestStochastic
+
+#endif// NEURALYZER_TESTS_SHARED_STOCHASTIC_DATA_BUILDERS_HPP

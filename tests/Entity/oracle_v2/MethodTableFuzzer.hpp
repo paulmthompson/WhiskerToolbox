@@ -1,0 +1,70 @@
+/**
+ * @file MethodTableFuzzer.hpp
+ * @brief Seeded multi-container session runner, exhaustive smoke sweep, and parallel fuzzer for DataObjectMethodTable<T>
+ */
+#ifndef NEURALYZER_TESTS_ENTITY_ORACLE_V2_METHOD_TABLE_FUZZER_HPP
+#define NEURALYZER_TESTS_ENTITY_ORACLE_V2_METHOD_TABLE_FUZZER_HPP
+
+#include "oracle_v2/DataObjectMethodTable.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace Neuralyzer::Entity::OracleV2 {
+
+/**
+ * @brief Seeded multi-container session builder populating all 7 DataObject types, clocks, and groups.
+ */
+[[nodiscard]] MethodFuzzSession createSeededMethodFuzzSession(std::uint64_t seed);
+
+/**
+ * @brief Configuration controlling randomized method-table fuzz execution.
+ */
+struct MethodFuzzConfig {
+    std::uint64_t start_seed{1};
+    std::size_t num_seeds{1000};
+    std::size_t steps_per_seed{52};
+    /// Run live DataManager <-> EntityRegistry validateEntityInvariants() every N steps (and at end of seed).
+    std::size_t live_invariant_stride{52};
+    /// Number of parallel seed workers (0 = auto up to 4 hardware threads; 1 = sequential).
+    std::size_t worker_threads{0};
+};
+
+/**
+ * @brief Aggregate execution statistics and first-failure reproducer from a fuzz run.
+ */
+struct MethodFuzzRunReport {
+    bool ok{true};
+    std::uint64_t failing_seed{0};
+    std::size_t failing_step{0};
+    std::string failure_report{};
+    std::vector<std::string> failing_seed_trace{};
+
+    std::size_t seeds_completed{0};
+    std::size_t total_operations_executed{0};
+    std::size_t live_invariant_audits_run{0};
+    double elapsed_ms{0.0};
+
+    std::map<IdentityContract, std::size_t> executions_by_contract;
+    std::map<std::string, std::size_t> executions_by_qualified_method;
+
+    [[nodiscard]] std::string formatFailure() const;
+};
+
+/**
+ * @brief Deterministically execute every single entry in every DataObjectMethodTable<T> at least once,
+ *        verifying both verifyContractTransition() and validateEntityInvariants(dm) after every call.
+ */
+[[nodiscard]] MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed = 0x5210'CAFEULL);
+
+/**
+ * @brief Run a multi-seed randomized method-bucket fuzz campaign across all 7 DataObject types.
+ */
+[[nodiscard]] MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config = {});
+
+}// namespace Neuralyzer::Entity::OracleV2
+
+#endif// NEURALYZER_TESTS_ENTITY_ORACLE_V2_METHOD_TABLE_FUZZER_HPP

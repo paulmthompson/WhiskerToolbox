@@ -11,9 +11,12 @@
 #ifndef NEURALYZER_DATAMANAGER_ENTITY_INVARIANT_CHECKER_HPP
 #define NEURALYZER_DATAMANAGER_ENTITY_INVARIANT_CHECKER_HPP
 
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityId.hpp"
+#include "Entity/EntityTypes.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -21,6 +24,43 @@
 class DataManager;
 
 namespace Neuralyzer::Entity {
+
+/**
+ * @brief Return the expected discrete element EntityKind for @p data_type, or std::nullopt
+ *        for container types that do not assign per-element EntityIds.
+ */
+[[nodiscard]] constexpr std::optional<EntityKind> expectedElementEntityKind(
+        DM_DataType data_type) noexcept {
+    switch (data_type) {
+        case DM_DataType::Points:
+            return EntityKind::PointEntity;
+        case DM_DataType::Line:
+            return EntityKind::LineEntity;
+        case DM_DataType::Mask:
+            return EntityKind::MaskEntity;
+        case DM_DataType::DigitalEvent:
+            return EntityKind::EventEntity;
+        case DM_DataType::DigitalInterval:
+            return EntityKind::IntervalEntity;
+        case DM_DataType::Video:
+        case DM_DataType::Images:
+        case DM_DataType::Analog:
+        case DM_DataType::RaggedAnalog:
+        case DM_DataType::Tensor:
+        case DM_DataType::Time:
+        case DM_DataType::Unknown:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief Return true when @p data_type stores per-element EntityIds
+ *        (Points, Line, Mask, DigitalEvent, DigitalInterval).
+ */
+[[nodiscard]] constexpr bool isDiscreteEntityBearingDataType(DM_DataType data_type) noexcept {
+    return expectedElementEntityKind(data_type).has_value();
+}
 
 /**
  * @brief Configurable toggles controlling which entity invariants are checked.

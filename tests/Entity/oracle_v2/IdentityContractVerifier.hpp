@@ -192,6 +192,17 @@ struct ContractVerificationReport {
         TombstoneLedger & ledger);
 
 /**
+ * @brief In-place buffer-reusing overload of verifyContractTransition() for high-throughput fuzz loops.
+ */
+void verifyContractTransitionInto(
+        IdentityContract contract,
+        ContractTargetScope const & scope,
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after,
+        TombstoneLedger & ledger,
+        ContractVerificationReport & report);
+
+/**
  * @brief Verify both the snapshot-level IdentityContract transition and live DataManager <-> EntityRegistry
  *        invariants via validateEntityInvariants().
  *

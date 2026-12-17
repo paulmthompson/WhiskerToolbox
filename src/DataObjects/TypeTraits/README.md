@@ -76,6 +76,8 @@ All container types should define these properties:
 |----------|------|-------------|
 | `container_type` | `using` | The container type itself |
 | `element_type` | `using` | Type of elements stored (e.g., `Mask2D`, `float`) |
+| `type_name` | `std::string_view` | Canonical C++ container name (`consteval containerToString<T>()`) |
+| `dm_data_type` | `DM_DataType` | Corresponding `DataManager` enum (`consteval containerToDmDataType<T>()`) |
 | `is_ragged` | `bool` | True if multiple elements can exist at each time point |
 | `is_temporal` | `bool` | True if container has TimeFrame association |
 | `has_entity_ids` | `bool` | True if elements are tracked with EntityIds |

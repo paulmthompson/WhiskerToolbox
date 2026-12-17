@@ -29,7 +29,7 @@ template<typename Container>
     return container_type == typeid(Container) && is_ragged_v<Container>;
 }
 
-} // namespace
+}// namespace
 
 std::type_index TypeIndexMapper::elementToContainer(std::type_index element_type) {
     static std::unordered_map<std::type_index, std::type_index> const map = {
@@ -66,14 +66,14 @@ std::type_index TypeIndexMapper::containerToElement(std::type_index container_ty
 
 std::string TypeIndexMapper::containerToString(std::type_index container_type) {
     static std::unordered_map<std::type_index, std::string> const map = {
-            {typeid(MaskData), "MaskData"},
-            {typeid(LineData), "LineData"},
-            {typeid(PointData), "PointData"},
-            {typeid(AnalogTimeSeries), "AnalogTimeSeries"},
-            {typeid(RaggedAnalogTimeSeries), "RaggedAnalogTimeSeries"},
-            {typeid(DigitalEventSeries), "DigitalEventSeries"},
-            {typeid(DigitalIntervalSeries), "DigitalIntervalSeries"},
-            {typeid(TensorData), "TensorData"}};
+            {typeid(MaskData), std::string{containerToString<MaskData>()}},
+            {typeid(LineData), std::string{containerToString<LineData>()}},
+            {typeid(PointData), std::string{containerToString<PointData>()}},
+            {typeid(AnalogTimeSeries), std::string{containerToString<AnalogTimeSeries>()}},
+            {typeid(RaggedAnalogTimeSeries), std::string{containerToString<RaggedAnalogTimeSeries>()}},
+            {typeid(DigitalEventSeries), std::string{containerToString<DigitalEventSeries>()}},
+            {typeid(DigitalIntervalSeries), std::string{containerToString<DigitalIntervalSeries>()}},
+            {typeid(TensorData), std::string{containerToString<TensorData>()}}};
 
     auto const it = map.find(container_type);
     if (it != map.end()) {
@@ -120,4 +120,4 @@ bool TypeIndexMapper::isContainerRagged(std::type_index container_type) {
            isRaggedContainerType<TensorData>(container_type);
 }
 
-} // namespace Neuralyzer::TypeTraits
+}// namespace Neuralyzer::TypeTraits

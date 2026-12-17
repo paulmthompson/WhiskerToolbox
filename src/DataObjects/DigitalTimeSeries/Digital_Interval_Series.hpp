@@ -158,6 +158,8 @@ enum class IntervalLayout {
 class DigitalIntervalSeries : public ObserverData {
 public:
     struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<DigitalIntervalSeries, ClockTicksIntervalWithId> {
+        static constexpr std::string_view type_name{"DigitalIntervalSeries"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::DigitalInterval;
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = true;
