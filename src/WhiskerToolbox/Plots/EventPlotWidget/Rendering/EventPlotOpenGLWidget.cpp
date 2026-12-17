@@ -67,7 +67,7 @@ EventPlotOpenGLWidget::EventPlotOpenGLWidget(QWidget * parent)
                         std::any_cast<Neuralyzer::Plots::EventPlotEventHit const &>(hit.user_data);
                 return QString("Trial %1\nTime: %2 ms")
                         .arg(data.trial_index + 1)
-                        .arg(hit.world_x, 0, 'f', 1);
+                        .arg(static_cast<double>(hit.world_x), 0, 'f', 1);
             });
 }
 

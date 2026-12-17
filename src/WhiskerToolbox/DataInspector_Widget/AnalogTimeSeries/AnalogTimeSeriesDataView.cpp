@@ -93,16 +93,18 @@ void AnalogTimeSeriesDataView::updateView() {
         for (float const val: data) {
             if (val < min_val) min_val = val;
             if (val > max_val) max_val = val;
-            sum += val;
+            sum += static_cast<double>(val);
         }
 
-        auto const mean = static_cast<float>(sum / static_cast<double>(data.size()));
+        double const mean = sum / static_cast<double>(data.size());
+        auto const min_d = static_cast<double>(min_val);
+        auto const max_d = static_cast<double>(max_val);
 
         info += tr("<br><b>Statistics:</b><br>");
-        info += tr("  Min: %1<br>").arg(min_val, 0, 'f', 4);
-        info += tr("  Max: %1<br>").arg(max_val, 0, 'f', 4);
+        info += tr("  Min: %1<br>").arg(min_d, 0, 'f', 4);
+        info += tr("  Max: %1<br>").arg(max_d, 0, 'f', 4);
         info += tr("  Mean: %1<br>").arg(mean, 0, 'f', 4);
-        info += tr("  Range: %1<br>").arg(max_val - min_val, 0, 'f', 4);
+        info += tr("  Range: %1<br>").arg(max_d - min_d, 0, 'f', 4);
     }
 
     info += tr("<br><i>Note: Analog time series data is continuous.<br>");

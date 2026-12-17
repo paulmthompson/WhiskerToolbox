@@ -85,10 +85,10 @@ concept ViewStateLike = requires(T const & vs) {
  * ScatterPlotState, ACFState, TemporalProjectionViewState, etc.
  */
 template<typename T>
-concept ZoomPanSettable = requires(T & state, float f) {
-    state.setPan(f, f);
-    state.setXZoom(f);
-    state.setYZoom(f);
+concept ZoomPanSettable = requires(T & state, double d) {
+    state.setPan(d, d);
+    state.setXZoom(d);
+    state.setYZoom(d);
 };
 
 /**
@@ -235,7 +235,7 @@ struct EventPlotEventHit {
     glm::vec4 const ndc(ndc_x, ndc_y, 0.0f, 1.0f);
     glm::vec4 const world = inv_proj * ndc;
 
-    return QPointF(world.x, world.y);
+    return QPointF(static_cast<double>(world.x), static_cast<double>(world.y));
 }
 
 /**
@@ -380,15 +380,15 @@ void handlePanning(
         float y_range,
         int widget_width,
         int widget_height) {
-    float const world_per_pixel_x =
-            x_range / (static_cast<float>(widget_width) * static_cast<float>(view_state.x_zoom));
-    float const world_per_pixel_y =
-            y_range / (static_cast<float>(widget_height) * static_cast<float>(view_state.y_zoom));
+    double const world_per_pixel_x =
+            static_cast<double>(x_range) / (static_cast<double>(widget_width) * view_state.x_zoom);
+    double const world_per_pixel_y =
+            static_cast<double>(y_range) / (static_cast<double>(widget_height) * view_state.y_zoom);
 
-    float const new_pan_x =
-            static_cast<float>(view_state.x_pan) - static_cast<float>(delta_x) * world_per_pixel_x;
-    float const new_pan_y =
-            static_cast<float>(view_state.y_pan) + static_cast<float>(delta_y) * world_per_pixel_y;
+    double const new_pan_x =
+            view_state.x_pan - static_cast<double>(delta_x) * world_per_pixel_x;
+    double const new_pan_y =
+            view_state.y_pan + static_cast<double>(delta_y) * world_per_pixel_y;
 
     state.setPan(new_pan_x, new_pan_y);
 }
@@ -517,7 +517,7 @@ void handleZoom(
         float delta,
         bool y_only,
         bool both_axes) {
-    double const factor = adaptiveZoomMultiplier(delta);
+    double const factor = adaptiveZoomMultiplier(static_cast<double>(delta));
 
     if (y_only) {
         state.setYZoom(view_state.y_zoom * factor);

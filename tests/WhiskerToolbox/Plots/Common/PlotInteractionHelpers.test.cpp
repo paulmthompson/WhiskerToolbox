@@ -35,12 +35,12 @@ struct TestMinimalViewState {
 
 /// Mimics the State objects (EventPlotState, LinePlotState, etc.)
 struct TestState {
-    float last_pan_x = 0.0f;
-    float last_pan_y = 0.0f;
+    double last_pan_x = 0.0;
+    double last_pan_y = 0.0;
     double last_x_zoom = 1.0;
     double last_y_zoom = 1.0;
 
-    void setPan(float x, float y) {
+    void setPan(double x, double y) {
         last_pan_x = x;
         last_pan_y = y;
     }

@@ -23,7 +23,8 @@ namespace {
         return absolute_world_x - static_cast<float>(static_cast<int64_t>(view_state->x_min));
     }
     int64_t const origin = master_tf->getTimeAtIndex(
-            TimeFrameIndex{static_cast<int64_t>(view_state->x_min)}).getValue();
+                                            TimeFrameIndex{static_cast<int64_t>(view_state->x_min)})
+                                   .getValue();
     return absolute_world_x - static_cast<float>(static_cast<double>(origin));
 }
 
@@ -253,7 +254,7 @@ QString DataViewerInputHandler::buildSeriesInfoString(float canvas_x, float canv
             float const analog_value = _analog_value_callback(canvas_y, series_key);
             return QString("Series: %1, Value: %2")
                     .arg(QString::fromStdString(series_key))
-                    .arg(analog_value, 0, 'f', 3);
+                    .arg(static_cast<double>(analog_value), 0, 'f', 3);
         }
     }
 

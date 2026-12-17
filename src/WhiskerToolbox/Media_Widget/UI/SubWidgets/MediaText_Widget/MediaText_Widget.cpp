@@ -215,7 +215,7 @@ void MediaText_Widget::_onTableItemChanged(QTableWidgetItem * item) {
                 overlay.x_position = x;
             } else {
                 // Reset to previous value if invalid
-                item->setText(QString::number(overlay.x_position, 'f', 3));
+                item->setText(QString::number(static_cast<double>(overlay.x_position), 'f', 3));
             }
         } break;
         case 4:// Y Position
@@ -226,7 +226,7 @@ void MediaText_Widget::_onTableItemChanged(QTableWidgetItem * item) {
                 overlay.y_position = y;
             } else {
                 // Reset to previous value if invalid
-                item->setText(QString::number(overlay.y_position, 'f', 3));
+                item->setText(QString::number(static_cast<double>(overlay.y_position), 'f', 3));
             }
         } break;
         case 5:// Color
@@ -319,8 +319,8 @@ void MediaText_Widget::_onEditSelectedOverlay() {
         // Populate form with selected overlay data
         ui->text_input->setText(it->text);
         ui->orientation_combo->setCurrentIndex(it->orientation == TextOrientation::Horizontal ? 0 : 1);
-        ui->x_position_spinbox->setValue(it->x_position);
-        ui->y_position_spinbox->setValue(it->y_position);
+        ui->x_position_spinbox->setValue(static_cast<double>(it->x_position));
+        ui->y_position_spinbox->setValue(static_cast<double>(it->y_position));
         ui->font_size_spinbox->setValue(it->font_size);
 
         // Update color button
@@ -381,10 +381,10 @@ void MediaText_Widget::_populateTableRow(int row, TextOverlay const & overlay) {
     ui->overlays_table->setItem(row, 2, new QTableWidgetItem(_orientationToString(overlay.orientation)));
 
     // X Position
-    ui->overlays_table->setItem(row, 3, new QTableWidgetItem(QString::number(overlay.x_position, 'f', 3)));
+    ui->overlays_table->setItem(row, 3, new QTableWidgetItem(QString::number(static_cast<double>(overlay.x_position), 'f', 3)));
 
     // Y Position
-    ui->overlays_table->setItem(row, 4, new QTableWidgetItem(QString::number(overlay.y_position, 'f', 3)));
+    ui->overlays_table->setItem(row, 4, new QTableWidgetItem(QString::number(static_cast<double>(overlay.y_position), 'f', 3)));
 
     // Color
     ui->overlays_table->setItem(row, 5, new QTableWidgetItem(_colorToString(overlay.color)));
@@ -403,8 +403,8 @@ void MediaText_Widget::_updateTableRow(int row, TextOverlay const & overlay) {
     ui->overlays_table->item(row, 0)->setCheckState(overlay.enabled ? Qt::Checked : Qt::Unchecked);
     ui->overlays_table->item(row, 1)->setText(overlay.text);
     ui->overlays_table->item(row, 2)->setText(_orientationToString(overlay.orientation));
-    ui->overlays_table->item(row, 3)->setText(QString::number(overlay.x_position, 'f', 3));
-    ui->overlays_table->item(row, 4)->setText(QString::number(overlay.y_position, 'f', 3));
+    ui->overlays_table->item(row, 3)->setText(QString::number(static_cast<double>(overlay.x_position), 'f', 3));
+    ui->overlays_table->item(row, 4)->setText(QString::number(static_cast<double>(overlay.y_position), 'f', 3));
     ui->overlays_table->item(row, 5)->setText(_colorToString(overlay.color));
     ui->overlays_table->item(row, 6)->setText(QString::number(overlay.font_size));
 }

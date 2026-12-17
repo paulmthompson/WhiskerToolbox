@@ -26,8 +26,8 @@ std::vector<double> compute_t_values(Line2D const & line) {
 
     double total_distance = 0.0;
     for (size_t i = 1; i < line.size(); ++i) {
-        double dx = line[i].x - line[i - 1].x;
-        double dy = line[i].y - line[i - 1].y;
+        double dx = static_cast<double>(line[i].x) - static_cast<double>(line[i - 1].x);
+        double dy = static_cast<double>(line[i].y) - static_cast<double>(line[i - 1].y);
         double segment_distance = std::sqrt(dx * dx + dy * dy);
         total_distance += segment_distance;
         distances.push_back(total_distance);

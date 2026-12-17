@@ -74,7 +74,7 @@ QString DataViewerTooltipController::formatTooltipText(SeriesInfo const & info) 
         tooltip_text = QString("<b>Analog Series</b><br>Key: %1")
                                .arg(QString::fromStdString(info.key));
         if (info.has_value) {
-            tooltip_text += QString("<br>Value: %1").arg(info.value, 0, 'f', 3);
+            tooltip_text += QString("<br>Value: %1").arg(static_cast<double>(info.value), 0, 'f', 3);
         }
     } else if (info.type == "Event") {
         tooltip_text = QString("<b>Event Series</b><br>Key: %1")

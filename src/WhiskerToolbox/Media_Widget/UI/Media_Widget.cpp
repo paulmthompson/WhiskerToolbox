@@ -1007,8 +1007,8 @@ void Media_Widget::_updateCoordinateDisplayFromScenePos(QPointF const & scene_po
     }
 
     MediaCoordinates const media_coords(
-            static_cast<float>(scene_pos.x() / _scene->getXAspect()),
-            static_cast<float>(scene_pos.y() / _scene->getYAspect()));
+            static_cast<float>(scene_pos.x() / static_cast<double>(_scene->getXAspect())),
+            static_cast<float>(scene_pos.y() / static_cast<double>(_scene->getYAspect())));
     _tool_options_bar->setMediaCoordinates(media_coords);
 }
 
