@@ -87,6 +87,8 @@ public:
      * @brief Traits for generic trait-based dispatch in transforms v2
      */
     struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<TensorData, float> {
+        static constexpr std::string_view type_name{"TensorData"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::Tensor;
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = false;

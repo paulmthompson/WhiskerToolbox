@@ -57,10 +57,20 @@ enable_whiskertoolbox_shared_test_pch(test_entity)
 
 # Contract-based Entity & Lineage verification harness (ShadowOracle v2 + EntityInvariantChecker)
 add_executable(test_entity_state_machine
+    ${CMAKE_SOURCE_DIR}/tests/shared/stochastic/StochasticWorkspaceSeeder.cpp
     oracle_v2/IdentitySnapshot.cpp
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
     oracle_v2/IdentityContractVerifier.test.cpp
+    oracle_v2/MethodTableFuzzer.cpp
+    oracle_v2/method_tables/PointsMethodTable.cpp
+    oracle_v2/method_tables/LinesMethodTable.cpp
+    oracle_v2/method_tables/MasksMethodTable.cpp
+    oracle_v2/method_tables/DigitalEventMethodTable.cpp
+    oracle_v2/method_tables/DigitalIntervalMethodTable.cpp
+    oracle_v2/method_tables/AnalogMethodTable.cpp
+    oracle_v2/method_tables/TensorMethodTable.cpp
+    oracle_v2/DataObjectMethodTable.test.cpp
     oracle_v2/KnownBugsRegression.test.cpp
 )
 
@@ -80,6 +90,7 @@ target_link_libraries(test_entity_state_machine PRIVATE
 
 target_include_directories(test_entity_state_machine PRIVATE
     "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/DataManager>"
+    "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/tests/shared>"
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
 )
 

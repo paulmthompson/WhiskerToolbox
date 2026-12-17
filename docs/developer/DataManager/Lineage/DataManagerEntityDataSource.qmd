@@ -1,0 +1,36 @@
+---
+title: "DataManagerEntityDataSource"
+format: html
+---
+
+# `DataManagerEntityDataSource` (`O(log N)` Lineage Entity Adapter)
+
+`src/DataManager/Lineage/DataManagerEntityDataSource.hpp` (`Neuralyzer::Lineage::DataManagerEntityDataSource`) implements `Neuralyzer::Entity::Lineage::IEntityDataSource`, decoupling `LineageResolver` (in the non-`DataManager` `Entity` library) from concrete `DataObject` container types.
+
+---
+
+## Lookup Complexity by Container Type
+
+All temporal point and count queries (`getEntityIds`, `getAllEntityIdsAtTime`, `getElementCount`) operate directly in the target container's `TimeFrameIndex` space without round-tripping through `ClockTicks` or requiring a non-null `TimeFrame`:
+
+| Container Type | Point / Count Complexity | Algorithm |
+| :--- | :---: | :--- |
+| **`PointData` / `LineData` / `MaskData`** (`RaggedTimeSeries<T>`) | $O(\log T)$ (`+ O(k)` to copy $k$ IDs) | Binary search on flat sorted `_time_ranges` via `getEntityIdsAtTime(time)` + $O(1)$ sized random-access indexing (`ids_range[local_index]`, `std::ranges::size(ids_range)`). |
+| **`DigitalEventSeries`** (Owning, CoW View, Relative `ClockTicks`, Sorted Lazy) | $O(\log N)$ | `std::ranges::equal_range` over `0..size()` indices projected through `getStoredEvent(idx)` (or `getStoredRelativeEvent(idx)` when `storesRelativeTimes() == true`). |
+| **`DigitalIntervalSeries` (`IntervalLayout::Disjoint`)** | $O(\log N)$ | Single `std::ranges::upper_bound` on `getStoredInterval(idx).start` followed by checking `getStoredInterval(hi - 1).end >= time` (valid because disjoint sorted starts imply sorted ends). |
+| **`DigitalIntervalSeries` (`IntervalLayout::Overlapping`)** | $O(\log N + k_{\text{window}})$ | Upper bound `hi` on sorted `start` via `std::ranges::upper_bound` + lower bound `lo` via `std::ranges::lower_bound` on a version-coherent monotonic `prefix_max_end[i] = max_{j <= i} end_j` sidecar cache (protected by `std::mutex` and invalidated automatically whenever `(ptr, version(), size())` changes). |
+| **`getAllEntityIds(data_key)`** | $O(N)$ | Direct contiguous pointer read via `getStorageCache()` (`RaggedTimeSeries`) or `getStoredEntityId(i)` (`DigitalEventSeries` / `DigitalIntervalSeries`) with pre-reserved hash capacity and zero geometry payload copies. |
+
+---
+
+## Key Invariants
+
+1. **Zero `TimeFrame` Crash Hazard:** Queries on `DigitalEventSeries` and `DigitalIntervalSeries` inspect index-space `getStoredEvent(i)`, `getStoredInterval(i)`, and `getStoredEntityId(i)` directly rather than calling `view()`, so unattached or smaller `TimeFrame`s never trigger null-pointer assertions or out-of-bounds `ClockTicks` conversions.
+2. **Thread-Safe `const` Queries:** `DigitalEventSeries`, `Disjoint` `DigitalIntervalSeries`, and `RaggedTimeSeries` paths are stateless and lock-free; the `OverlappingIntervalCache` sidecar is synchronized by `_cache_mutex` and keyed by `(series_ptr, series.version(), series.size())`.
+3. **Storage-Order Determinism:** `getEntityIds(key, time, local_index)` and `getAllEntityIdsAtTime(key, time)` return covering `EntityId`s in exact ascending storage index order (`0 .. size() - 1`), returning `{}` whenever `local_index` exceeds the number of matching elements at `time`.
+
+## See Also
+
+- [Entity & Lineage System v2 Roadmap](../../Entity/entity_lineage_v2_roadmap.md)
+- [Entity Invariant Checker & `ShadowOracle` Harness](../Entity/EntityInvariantChecker.qmd)
+- [Entity Library](../../Entity/index.qmd)

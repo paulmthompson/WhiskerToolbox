@@ -1,3 +1,8 @@
+/**
+ * @file TimeFrameTableModel.cpp
+ * @brief Table model displaying TimeFrame samples and their registered TimeEntity groups.
+ */
+
 #include "TimeFrameTableModel.hpp"
 
 #include "WhiskerToolbox/GroupManagementWidget/GroupManager.hpp"
@@ -7,31 +12,33 @@ void TimeFrameTableModel::setTimeValues(std::vector<ClockTicks> const & times,
                                         EntityRegistry * registry) {
     beginResetModel();
     _all_data.clear();
+    _all_data.reserve(times.size());
+
+    std::vector<EntityId> frame_ids;
+    if (registry && !time_key.empty() && !times.empty()) {
+        frame_ids.resize(times.size(), EntityId{0});
+        registry->ensureSequentialIds(
+                time_key, EntityKind::TimeEntity, TimeFrameIndex{0}, frame_ids);
+    }
 
     for (size_t i = 0; i < times.size(); ++i) {
-        TimeFrameTableRow row{TimeFrameIndex(static_cast<int64_t>(i)),
-                              times[i],
-                              EntityId(0),
-                              QStringLiteral("No Group")};
+        EntityId const frame_eid = i < frame_ids.size() ? frame_ids[i] : EntityId{0};
+        TimeFrameTableRow row{.index = TimeFrameIndex(static_cast<int64_t>(i)),
+                              .time_value = times[i],
+                              .entity_id = frame_eid,
+                              .group_name = QStringLiteral("No Group")};
 
-        // Look up EntityId for this time entry
-        if (registry && !time_key.empty()) {
-            row.entity_id = registry->ensureId(
-                    time_key, EntityKind::TimeEntity,
-                    TimeFrameIndex(static_cast<int64_t>(i)), 0);
-
-            if (_group_manager && row.entity_id != EntityId(0)) {
-                int group_id = _group_manager->getEntityGroup(row.entity_id);
-                if (group_id != -1) {
-                    auto group = _group_manager->getGroup(group_id);
-                    if (group.has_value()) {
-                        row.group_name = group->name;
-                    }
+        if (_group_manager && frame_eid != EntityId(0)) {
+            int const group_id = _group_manager->getEntityGroup(frame_eid);
+            if (group_id != -1) {
+                auto const group = _group_manager->getGroup(group_id);
+                if (group.has_value()) {
+                    row.group_name = group->name;
                 }
             }
         }
 
-        _all_data.push_back(row);
+        _all_data.push_back(std::move(row));
     }
 
     _applyGroupFilter();
@@ -60,7 +67,7 @@ void TimeFrameTableModel::_applyGroupFilter() {
     } else {
         for (auto const & row: _all_data) {
             if (_group_manager && row.entity_id != EntityId(0)) {
-                int entity_group_id = _group_manager->getEntityGroup(row.entity_id);
+                int const entity_group_id = _group_manager->getEntityGroup(row.entity_id);
                 if (entity_group_id == _filtered_group_id) {
                     _display_data.push_back(row);
                 }

@@ -50,6 +50,8 @@ public:
      * and the transformation system.
      */
     struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<RaggedAnalogTimeSeries, float> {
+        static constexpr std::string_view type_name{"RaggedAnalogTimeSeries"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::RaggedAnalog;
         static constexpr bool is_ragged = true;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = false;

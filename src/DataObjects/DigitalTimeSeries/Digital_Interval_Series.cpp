@@ -1,3 +1,8 @@
+/**
+ * @file Digital_Interval_Series.cpp
+ * @brief Implementation of DigitalIntervalSeries with 0-based IntervalEntity ordinals and liveness sync.
+ */
+
 #include "Digital_Interval_Series.hpp"
 
 #include "storage/OwningDigitalIntervalStorage.hpp"
@@ -7,7 +12,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <climits>
 #include <iostream>
 #include <limits>
 #include <ranges>
@@ -16,18 +20,85 @@
 
 namespace {
 
+constexpr auto intervalLessByStartThenEnd =
+        [](TimeFrameInterval const & a, TimeFrameInterval const & b) noexcept {
+            if (a.start != b.start) {
+                return a.start < b.start;
+            }
+            return a.end < b.end;
+        };
+
 /**
- * @brief Get or create an EntityId keyed on interval (start, end) bounds.
- * @pre interval.end >= 0 && interval.end <= INT_MAX
+ * @brief Return `[first, last)` index range of intervals in sorted @p owning whose start equals @p start_time.
  */
-EntityId ensureIntervalEntityId(EntityRegistry & registry,
-                                std::string const & data_key,
-                                TimeFrameInterval const & interval) {
-    assert(interval.end.getValue() >= 0 && interval.end.getValue() <= INT_MAX);
-    return registry.ensureId(data_key,
-                             EntityKind::IntervalEntity,
-                             interval.start,
-                             static_cast<int>(interval.end.getValue()));
+std::pair<std::size_t, std::size_t> sameStartIndexRange(
+        OwningDigitalIntervalStorage const & owning,
+        TimeFrameIndex start_time) {
+    std::size_t const n = owning.size();
+    std::size_t lo = 0;
+    std::size_t hi = n;
+    while (lo < hi) {
+        std::size_t const mid = lo + (hi - lo) / 2U;
+        if (owning.getInterval(mid).start < start_time) {
+            lo = mid + 1U;
+        } else {
+            hi = mid;
+        }
+    }
+    std::size_t end = lo;
+    while (end < n && owning.getInterval(end).start == start_time) {
+        ++end;
+    }
+    return {lo, end};
+}
+
+/**
+ * @brief Shift any later same-start siblings upward and assign a 0-based IntervalEntity ID at @p idx.
+ */
+void assignIntervalEntityIdAt(
+        OwningDigitalIntervalStorage & owning,
+        std::size_t idx,
+        TimeFrameIndex start_time,
+        EntityRegistry * registry,
+        std::string const & data_key) {
+    if (!registry) {
+        return;
+    }
+    auto const [block_begin, block_end] = sameStartIndexRange(owning, start_time);
+    for (std::size_t pos = block_end; pos > idx + 1U; --pos) {
+        std::size_t const sib_idx = pos - 1U;
+        EntityId const sib_id = owning.getEntityId(sib_idx);
+        if (sib_id != EntityId{0}) {
+            auto const sib_local_idx = static_cast<int>(sib_idx - block_begin);
+            registry->rebindKey(sib_id, start_time, sib_local_idx);
+        }
+    }
+    if (owning.getEntityId(idx) == EntityId{0}) {
+        auto const local_idx = static_cast<int>(idx - block_begin);
+        EntityId const entity_id =
+                registry->ensureId(data_key, EntityKind::IntervalEntity, start_time, local_idx);
+        owning.setEntityId(idx, entity_id);
+    }
+}
+
+/**
+ * @brief Compact surviving 0-based local_index ordinals at @p start_time after interval removal.
+ */
+void compactIntervalOrdinalsAtStart(
+        OwningDigitalIntervalStorage const & owning,
+        TimeFrameIndex start_time,
+        EntityRegistry * registry) {
+    if (!registry) {
+        return;
+    }
+    auto const [block_begin, block_end] = sameStartIndexRange(owning, start_time);
+    for (std::size_t pos = block_begin; pos < block_end; ++pos) {
+        EntityId const eid = owning.getEntityId(pos);
+        if (eid != EntityId{0}) {
+            auto const ord = static_cast<int>(pos - block_begin);
+            registry->rebindKey(eid, start_time, ord);
+        }
+    }
 }
 
 }// namespace
@@ -35,8 +106,8 @@ EntityId ensureIntervalEntityId(EntityRegistry & registry,
 // ========== Constructors ==========
 
 DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector) {
-    // Sort the input
-    std::sort(digital_vector.begin(), digital_vector.end());
+    // Sort canonically by (start, end)
+    std::ranges::sort(digital_vector, intervalLessByStartThenEnd);
 
     // Build owning storage directly
     OwningDigitalIntervalStorage new_storage;
@@ -56,7 +127,7 @@ DigitalIntervalSeries::DigitalIntervalSeries(std::vector<std::pair<float, float>
         intervals.emplace_back(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(interval.first)},
                                                  TimeFrameIndex{static_cast<int64_t>(interval.second)}});
     }
-    std::sort(intervals.begin(), intervals.end());
+    std::ranges::sort(intervals, intervalLessByStartThenEnd);
 
     // Build owning storage directly
     OwningDigitalIntervalStorage new_storage;
@@ -76,7 +147,7 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createOverlapping(
     result->_layout = IntervalLayout::Overlapping;
     result->_time_frame = std::move(time_frame);
 
-    std::sort(intervals.begin(), intervals.end());
+    std::ranges::sort(intervals, intervalLessByStartThenEnd);
     OwningDigitalIntervalStorage new_storage;
     new_storage.reserve(intervals.size());
     for (auto const & interval: intervals) {
@@ -93,9 +164,11 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createOverlapping(
 OwningDigitalIntervalStorage * DigitalIntervalSeries::_ensureMutableOwning() {
     auto * owning = _storage.tryGetMutableOwning();
     if (!owning) {
-        // Non-owning (view/lazy) storage: materialize into an independent owning copy
-        // without touching the original source.
+        // Non-owning (view/lazy) storage: materialize into an independent detached owning copy
+        // without touching the original source or sharing its sole-owner identity context.
         auto materialized = materialize();
+        _identity_data_key.clear();
+        _identity_registry = nullptr;
         _storage = std::move(materialized->_storage);
         owning = _storage.tryGetMutableOwning();
         if (owning) {
@@ -134,16 +207,7 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
     assert(_storage.tryGetOwning() == owning &&
            "DigitalIntervalSeries::addEvent: _addEventInternal must not re-detach owning storage");
 
-    if (result_interval) {
-        if (_identity_registry) {
-            if (auto const idx = owning->findByInterval(*result_interval)) {
-                if (owning->getEntityId(*idx) == EntityId{0}) {
-                    EntityId const entity_id = ensureIntervalEntityId(
-                            *_identity_registry, _identity_data_key, *result_interval);
-                    owning->setEntityId(*idx, entity_id);
-                }
-            }
-        }
+    if (result_interval.has_value()) {
         ++_version;
     }
 
@@ -184,6 +248,12 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
 
     if (_layout == IntervalLayout::Overlapping) {
         if (owning->addInterval(new_interval, EntityId{0})) {
+            if (_identity_registry) {
+                if (auto const idx = owning->findByInterval(new_interval)) {
+                    assignIntervalEntityIdAt(
+                            *owning, *idx, new_interval.start, _identity_registry, _identity_data_key);
+                }
+            }
             return new_interval;
         }
         return std::nullopt;
@@ -214,22 +284,28 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         }
     }
 
-    // Remove merged intervals in reverse order to maintain indices
+    // Remove merged intervals in reverse order, tombstoning absorbed non-surviving EntityIds
     std::ranges::sort(indices_to_remove, std::greater<>{});
     for (size_t const idx: indices_to_remove) {
+        EntityId const absorbed_id = owning->getEntityId(idx);
+        if (_identity_registry && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
+            _identity_registry->markDeleted(absorbed_id);
+        }
         owning->removeAt(idx);
     }
 
-    // Add the merged interval
-    owning->addInterval(new_interval, inherited_id);
-    owning->sort();
-
-    if (inherited_id != EntityId{0} && _identity_registry) {
-        assert(new_interval.end.getValue() >= 0 && new_interval.end.getValue() <= INT_MAX);
-        _identity_registry->rebindKey(inherited_id,
-                                      TimeFrameIndex{new_interval.start},
-                                      static_cast<int>(new_interval.end.getValue()));
+    if (_identity_registry) {
+        if (inherited_id == EntityId{0}) {
+            inherited_id = _identity_registry->ensureId(
+                    _identity_data_key, EntityKind::IntervalEntity, new_interval.start, 0);
+        } else {
+            _identity_registry->rebindKey(inherited_id, TimeFrameIndex{new_interval.start}, 0);
+            _identity_registry->bumpVersion(inherited_id);
+        }
     }
+
+    // Add the merged interval (addInterval inserts directly in canonical sorted order)
+    owning->addInterval(new_interval, inherited_id);
 
     return new_interval;
 }
@@ -251,15 +327,22 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
             _assertCacheCoherent();
             return false;
         }
+        EntityId const removed_id = owning_const->getEntityId(*idx);
         auto * owning = _storage.tryGetMutableOwning();
         owning->removeAt(*idx);
+        if (_identity_registry) {
+            if (removed_id != EntityId{0}) {
+                _identity_registry->markDeleted(removed_id);
+            }
+            compactIntervalOrdinalsAtStart(*owning, interval.start, _identity_registry);
+        }
         ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
         return true;
     }
 
-    // Non-owning storage: check before materializing
+    // Non-owning storage: check before materializing into an independent detached copy
     if (!_storage.findByInterval(interval).has_value()) {
         _assertCacheCoherent();
         return false;
@@ -301,16 +384,43 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
         return 0;
     }
 
-    // Remove in reverse order
+    // Deduplicate and remove in reverse order so indices stay valid and sorted order is preserved
     std::ranges::sort(indices_to_remove, std::greater<>{});
+    auto const unique_end = std::ranges::unique(indices_to_remove).begin();
+    indices_to_remove.erase(unique_end, indices_to_remove.end());
+
+    std::vector<EntityId> removed_ids;
+    std::vector<TimeFrameIndex> affected_starts;
+    if (_identity_registry) {
+        removed_ids.reserve(indices_to_remove.size());
+        affected_starts.reserve(indices_to_remove.size());
+    }
+
     size_t removed_count = 0;
     for (size_t const idx: indices_to_remove) {
+        if (_identity_registry) {
+            EntityId const eid = owning->getEntityId(idx);
+            if (eid != EntityId{0}) {
+                removed_ids.push_back(eid);
+            }
+            affected_starts.push_back(owning->getInterval(idx).start);
+        }
         owning->removeAt(idx);
-        removed_count++;
+        ++removed_count;
     }
 
     if (removed_count > 0) {
-        owning->sort();
+        if (_identity_registry) {
+            for (EntityId const eid: removed_ids) {
+                _identity_registry->markDeleted(eid);
+            }
+            std::ranges::sort(affected_starts);
+            auto const starts_end = std::ranges::unique(affected_starts).begin();
+            affected_starts.erase(starts_end, affected_starts.end());
+            for (TimeFrameIndex const s: affected_starts) {
+                compactIntervalOrdinalsAtStart(*owning, s, _identity_registry);
+            }
+        }
         ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
@@ -349,20 +459,43 @@ bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time
 
     size_t const i = *match_idx;
     TimeFrameInterval const existing = owning->getInterval(i);
+    EntityId const existing_id = owning->getEntityId(i);
     if (time == existing.start && time == existing.end) {
+        if (_identity_registry && existing_id != EntityId{0}) {
+            _identity_registry->markDeleted(existing_id);
+        }
         owning->removeAt(i);
     } else if (time == existing.start) {
-        owning->setInterval(i, TimeFrameInterval{time + TimeFrameIndex{1}, existing.end});
+        TimeFrameIndex const new_start = time + TimeFrameIndex{1};
+        owning->setInterval(i, TimeFrameInterval{new_start, existing.end});
+        if (_identity_registry && existing_id != EntityId{0}) {
+            _identity_registry->rebindKey(existing_id, new_start, 0);
+            _identity_registry->bumpVersion(existing_id);
+        }
     } else if (time == existing.end) {
         owning->setInterval(i, TimeFrameInterval{existing.start, time - TimeFrameIndex{1}});
+        if (_identity_registry && existing_id != EntityId{0}) {
+            _identity_registry->bumpVersion(existing_id);
+        }
     } else {
-        // Split the interval
-        auto preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
-        auto following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
+        // Split the interval: tombstone parent EntityId and mint fresh child EntityIds
+        auto const preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
+        auto const following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
+        if (_identity_registry && existing_id != EntityId{0}) {
+            _identity_registry->markDeleted(existing_id);
+        }
         owning->removeAt(i);
-        owning->addInterval(preceding_event, EntityId{0});
-        owning->addInterval(following_event, EntityId{0});
-        owning->sort();
+
+        EntityId left_id{0};
+        EntityId right_id{0};
+        if (_identity_registry) {
+            left_id = _identity_registry->ensureId(
+                    _identity_data_key, EntityKind::IntervalEntity, preceding_event.start, 0);
+            right_id = _identity_registry->ensureId(
+                    _identity_data_key, EntityKind::IntervalEntity, following_event.start, 0);
+        }
+        owning->addInterval(preceding_event, left_id);
+        owning->addInterval(following_event, right_id);
     }
     return true;
 }
@@ -374,15 +507,26 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
     }
 
     auto * owning = _storage.tryGetMutableOwning();
-    for (size_t i = 0; i < owning->size(); ++i) {
-        if (_identity_registry) {
-            TimeFrameInterval const interval = owning->getInterval(i);
-            EntityId const id = ensureIntervalEntityId(*_identity_registry, _identity_data_key, interval);
-            owning->setEntityId(i, id);
-        } else {
-            owning->setEntityId(i, EntityId{0});
-        }
+    if (!_identity_registry) {
+        std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
+        owning->setEntityIds(std::move(zero_ids));
+        ++_version;
+        _cacheOptimizationPointers();
+        return;
     }
+
+    std::vector<TimeFrameIndex> start_times;
+    start_times.reserve(owning->size());
+    for (TimeFrameInterval const & interval: owning->intervalsSpan()) {
+        start_times.push_back(interval.start);
+    }
+    std::vector<EntityId> new_ids(owning->size(), EntityId{0});
+    _identity_registry->ensureIdsGroupedByTime(
+            _identity_data_key,
+            EntityKind::IntervalEntity,
+            start_times,
+            new_ids);
+    owning->setEntityIds(std::move(new_ids));
 
     ++_version;
     _cacheOptimizationPointers();
@@ -414,12 +558,7 @@ std::size_t DigitalIntervalSeries::copyByEntityIds(
 // ========== Entity Lookup Methods ==========
 
 std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(EntityId entity_id) const {
-    if (!_identity_registry) {
-        return std::nullopt;
-    }
-
-    auto descriptor = _identity_registry->get(entity_id);
-    if (!descriptor || descriptor->kind != EntityKind::IntervalEntity || descriptor->data_key != _identity_data_key) {
+    if (entity_id == EntityId{0} || !_time_frame) {
         return std::nullopt;
     }
 
@@ -577,8 +716,6 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
         result->_layout = source->layout();
         result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
         result->_time_frame = source->_time_frame;
-        result->_identity_data_key = source->_identity_data_key;
-        result->_identity_registry = source->_identity_registry;
         result->_cacheOptimizationPointers();
         return result;
     }
@@ -599,8 +736,6 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     result->_layout = source->layout();
     result->_storage = DigitalIntervalStorageWrapper{std::move(view)};
     result->_time_frame = source->_time_frame;
-    result->_identity_data_key = source->_identity_data_key;
-    result->_identity_registry = source->_identity_registry;
     result->_cacheOptimizationPointers();
     return result;
 }
@@ -611,8 +746,6 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createView(
     auto result = std::make_shared<DigitalIntervalSeries>();
     result->_layout = source->layout();
     result->_time_frame = source->_time_frame;
-    result->_identity_data_key = source->_identity_data_key;
-    result->_identity_registry = source->_identity_registry;
 
     // View-of-a-view: intersect with parent view's active subset while staying flat (depth 1)
     if (auto const * parent_view = source->_storage.tryGet<ViewDigitalIntervalStorage>()) {
@@ -690,8 +823,6 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::materialize() cons
     auto result = std::make_shared<DigitalIntervalSeries>();
     result->_layout = _layout;
     result->_time_frame = _time_frame;
-    result->_identity_data_key = _identity_data_key;
-    result->_identity_registry = _identity_registry;
 
     // Copy all data to new owning storage
     OwningDigitalIntervalStorage new_storage;

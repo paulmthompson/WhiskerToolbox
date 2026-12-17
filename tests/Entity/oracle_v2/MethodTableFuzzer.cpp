@@ -1,0 +1,533 @@
+/**
+ * @file MethodTableFuzzer.cpp
+ * @brief Implementation of MethodFuzzSession, listAllDataObjectMethods(), smoke sweep, and parallel fuzzer
+ */
+#include "oracle_v2/MethodTableFuzzer.hpp"
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "Commands/MutationGuard.hpp"
+#include "DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityInvariantChecker.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "TypeTraits/DataTypeTraits.hpp"
+#include "stochastic/FuzzRng.hpp"
+#include "stochastic/StochasticWorkspaceSeeder.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <sstream>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+
+namespace Neuralyzer::Entity::OracleV2 {
+
+MethodFuzzSession::MethodFuzzSession()
+    : dm(std::make_unique<DataManager>()) {}
+
+MethodFuzzSession::~MethodFuzzSession() = default;
+MethodFuzzSession::MethodFuzzSession(MethodFuzzSession &&) noexcept = default;
+MethodFuzzSession & MethodFuzzSession::operator=(MethodFuzzSession &&) noexcept = default;
+
+namespace {
+
+constexpr std::array<DM_DataType, 5> kDiscreteFamilies = {
+        DM_DataType::Points,
+        DM_DataType::Line,
+        DM_DataType::Mask,
+        DM_DataType::DigitalEvent,
+        DM_DataType::DigitalInterval};
+
+constexpr std::array<DM_DataType, 7> kAllFamilies = {
+        DM_DataType::Points,
+        DM_DataType::Line,
+        DM_DataType::Mask,
+        DM_DataType::DigitalEvent,
+        DM_DataType::DigitalInterval,
+        DM_DataType::Analog,
+        DM_DataType::Tensor};
+
+template<typename Fn>
+void forEachFuzzedContainerType(Fn && fn) {
+    fn.template operator()<PointData>();
+    fn.template operator()<LineData>();
+    fn.template operator()<MaskData>();
+    fn.template operator()<DigitalEventSeries>();
+    fn.template operator()<DigitalIntervalSeries>();
+    fn.template operator()<AnalogTimeSeries>();
+    fn.template operator()<TensorData>();
+}
+
+void seedSessionClocks(MethodFuzzSession & session) {
+    auto clocks = TestStochastic::seedTwoClockWorkspace(*session.dm);
+    session.primary_clock = std::move(clocks.primary_clock);
+    session.secondary_clock = std::move(clocks.secondary_clock);
+}
+
+void finalizeSessionSnapshotAndGroups(MethodFuzzSession & session) {
+    DataManager & dm = *session.dm;
+    session.current_snapshot = captureIdentitySnapshot(dm);
+    (void) session.ledger.recordSnapshot(session.current_snapshot);
+
+    if (EntityGroupManager * gm = dm.getEntityGroupManager()) {
+        session.group_alpha = gm->createGroup("g_alpha", "Alpha");
+        session.group_beta = gm->createGroup("g_beta", "Beta");
+
+        auto const & all_live = session.current_snapshot.sorted_owning_container_live_ids;
+        for (std::size_t i = 0; i < all_live.size(); ++i) {
+            if ((i % 3U) == 0U) {
+                gm->addEntityToGroup(session.group_alpha, all_live[i]);
+            } else if ((i % 4U) == 0U) {
+                gm->addEntityToGroup(session.group_beta, all_live[i]);
+            }
+        }
+        session.current_snapshot = captureIdentitySnapshot(dm);
+    }
+}
+
+template<typename ContainerT>
+MethodInvocationOutcome dispatchTypedTableEntry(
+        MethodFuzzSession & session,
+        std::string const & key,
+        std::size_t entry_idx,
+        std::mt19937_64 & rng) {
+    auto const table = DataObjectMethodTable<ContainerT>::entries();
+    DataObjectMethodEntry<ContainerT> const & entry = table[entry_idx];
+    auto ptr = session.dm->getData<ContainerT>(key);
+    if (!ptr) {
+        throw std::logic_error("MethodFuzzSession missing hosted container '" + key + "'");
+    }
+    return entry.invoke(session, key, *ptr, rng);
+}
+
+template<typename ContainerT>
+MethodInvocationOutcome dispatchRandomTableEntry(
+        MethodFuzzSession & session,
+        std::string const & key,
+        std::mt19937_64 & rng) {
+    auto const table = DataObjectMethodTable<ContainerT>::entries();
+    std::size_t const idx = TestStochastic::randomIndex(rng, table.size());
+    if constexpr (std::is_same_v<ContainerT, DigitalEventSeries>) {
+        if (table[idx].method_name == "clear" && (rng() & 3ULL) != 0ULL) {
+            // Dampen full-series clear so multi-step event traces stay populated
+            return dispatchTypedTableEntry<ContainerT>(session, key, 3U, rng);
+        }
+    }
+    return dispatchTypedTableEntry<ContainerT>(session, key, idx, rng);
+}
+
+MethodInvocationOutcome executeRandomStepOnTargets(
+        MethodFuzzSession & session,
+        std::span<TestStochastic::HostedDataSlot const> active_targets,
+        std::mt19937_64 & rng,
+        std::string_view & out_selected_key) {
+    TestStochastic::HostedDataSlot const slot =
+            active_targets[TestStochastic::randomIndex(rng, active_targets.size())];
+    out_selected_key = slot.key;
+    std::string const key{slot.key};
+
+    switch (slot.data_type) {
+        case DM_DataType::Points:
+            return dispatchRandomTableEntry<PointData>(session, key, rng);
+        case DM_DataType::Line:
+            return dispatchRandomTableEntry<LineData>(session, key, rng);
+        case DM_DataType::Mask:
+            return dispatchRandomTableEntry<MaskData>(session, key, rng);
+        case DM_DataType::DigitalEvent:
+            return dispatchRandomTableEntry<DigitalEventSeries>(session, key, rng);
+        case DM_DataType::DigitalInterval:
+            return dispatchRandomTableEntry<DigitalIntervalSeries>(session, key, rng);
+        case DM_DataType::Analog:
+            return dispatchRandomTableEntry<AnalogTimeSeries>(session, key, rng);
+        case DM_DataType::Tensor:
+            return dispatchRandomTableEntry<TensorData>(session, key, rng);
+        case DM_DataType::Video:
+        case DM_DataType::Images:
+        case DM_DataType::RaggedAnalog:
+        case DM_DataType::Time:
+        case DM_DataType::Unknown:
+            break;
+    }
+    throw std::logic_error("Unhandled DM_DataType in executeRandomStepOnTargets");
+}
+
+struct TraceRecord {
+    std::string_view type_name{};
+    std::string_view method_name{};
+    std::string primary_key{};
+    std::string secondary_key{};
+    std::string_view fallback_key{};
+};
+
+[[nodiscard]] std::string formatTraceRecord(TraceRecord const & rec) {
+    std::string out;
+    out.reserve(64U);
+    out.append(rec.type_name);
+    out.append("::");
+    out.append(rec.method_name);
+    out.push_back('(');
+    if (!rec.primary_key.empty()) {
+        out.append(rec.primary_key);
+        if (!rec.secondary_key.empty()) {
+            out.append("->");
+            out.append(rec.secondary_key);
+        }
+    } else {
+        out.append(rec.fallback_key);
+    }
+    out.push_back(')');
+    return out;
+}
+
+}// namespace
+
+std::vector<ErasedMethodDescriptor> listAllDataObjectMethods() {
+    std::vector<ErasedMethodDescriptor> out;
+    out.reserve(80U);
+    forEachFuzzedContainerType([&out]<typename ContainerT>() {
+        constexpr DM_DataType kDataType =
+                Neuralyzer::TypeTraits::containerToDmDataType<ContainerT>();
+        for (auto const & entry: DataObjectMethodTable<ContainerT>::entries()) {
+            out.push_back(ErasedMethodDescriptor{
+                    .data_type = kDataType,
+                    .type_name = entry.type_name,
+                    .method_name = entry.method_name,
+                    .declared_contract = entry.declared_contract});
+        }
+    });
+    return out;
+}
+
+MethodFuzzSession createSeededMethodFuzzSession(std::uint64_t seed) {
+    commands::CommandGuard const command_guard;
+    std::mt19937_64 rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
+
+    MethodFuzzSession session;
+    seedSessionClocks(session);
+
+    std::vector<TestStochastic::HostedDataSlot> unused_targets;
+    unused_targets.reserve(18U);
+    for (DM_DataType const family: kAllFamilies) {
+        TestStochastic::seedWorkspaceFamily(
+                *session.dm,
+                family,
+                session.primary_clock,
+                rng,
+                session.next_payload_serial,
+                unused_targets);
+    }
+    finalizeSessionSnapshotAndGroups(session);
+    return session;
+}
+
+std::string MethodFuzzRunReport::formatFailure() const {
+    if (ok) {
+        return "MethodFuzzRunReport: OK";
+    }
+    std::ostringstream oss;
+    oss << "ShadowOracle v2 Method-Table Fuzzer FAILED at seed=" << failing_seed
+        << ", step=" << failing_step << ":\n"
+        << failure_report << "\nExecuted trace for seed " << failing_seed << " ("
+        << failing_seed_trace.size() << " step(s)):\n";
+    for (std::size_t i = 0; i < failing_seed_trace.size(); ++i) {
+        oss << "  [" << i << "] " << failing_seed_trace[i] << "\n";
+    }
+    return oss.str();
+}
+
+MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
+    auto const t_start = std::chrono::steady_clock::now();
+    MethodFuzzRunReport report;
+    MethodFuzzSession session = createSeededMethodFuzzSession(seed);
+    std::mt19937_64 rng(seed);
+    std::vector<std::string> trace;
+
+    auto run_all_for = [&]<typename ContainerT>(std::string const & key) -> bool {
+        auto const table = DataObjectMethodTable<ContainerT>::entries();
+        for (std::size_t idx = 0; idx < table.size(); ++idx) {
+            MethodInvocationOutcome outcome =
+                    dispatchTypedTableEntry<ContainerT>(session, key, idx, rng);
+            std::string const step_desc = formatTraceRecord(TraceRecord{
+                    .type_name = outcome.type_name,
+                    .method_name = outcome.method_name,
+                    .primary_key = outcome.scope.primary_key,
+                    .secondary_key = outcome.scope.secondary_key,
+                    .fallback_key = key});
+            outcome.scope.operation_label = step_desc;
+            trace.push_back(step_desc);
+
+            IdentitySnapshot next_snapshot = captureIdentitySnapshot(*session.dm);
+            ContractVerificationReport const step_ver = verifyLiveContractTransition(
+                    *session.dm,
+                    outcome.effective_contract,
+                    outcome.scope,
+                    session.current_snapshot,
+                    next_snapshot,
+                    session.ledger);
+
+            std::string const qualified =
+                    std::string(outcome.type_name) + "::" + std::string(outcome.method_name);
+            ++report.total_operations_executed;
+            ++report.live_invariant_audits_run;
+            ++report.executions_by_contract[outcome.effective_contract];
+            ++report.executions_by_qualified_method[qualified];
+
+            if (!step_ver.ok()) {
+                report.ok = false;
+                report.failing_seed = seed;
+                report.failing_step = report.total_operations_executed - 1U;
+                report.failure_report = step_ver.formatReport();
+                report.failing_seed_trace = std::move(trace);
+                return false;
+            }
+            session.current_snapshot = std::move(next_snapshot);
+        }
+        return true;
+    };
+
+    if (run_all_for.template operator()<PointData>("pts_a") &&
+        run_all_for.template operator()<LineData>("line_a") &&
+        run_all_for.template operator()<MaskData>("mask_a") &&
+        run_all_for.template operator()<DigitalEventSeries>("ev_a") &&
+        run_all_for.template operator()<DigitalIntervalSeries>("iv_dis_a") &&
+        run_all_for.template operator()<DigitalIntervalSeries>("iv_ovl_a") &&
+        run_all_for.template operator()<AnalogTimeSeries>("ana_dense") &&
+        run_all_for.template operator()<AnalogTimeSeries>("ana_sparse") &&
+        run_all_for.template operator()<TensorData>("ten_ord") &&
+        run_all_for.template operator()<TensorData>("ten_iv") &&
+        run_all_for.template operator()<TensorData>("ten_time") &&
+        run_all_for.template operator()<TensorData>("ten_lazy")) {
+        report.seeds_completed = 1U;
+    }
+
+    auto const t_end = std::chrono::steady_clock::now();
+    report.elapsed_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
+    return report;
+}
+
+MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
+    auto const t_start = std::chrono::steady_clock::now();
+
+    struct MethodCounterKey {
+        std::string_view type_name;
+        std::string_view method_name;
+    };
+
+    struct WorkerSliceResult {
+        bool ok{true};
+        std::uint64_t failing_seed{0};
+        std::size_t failing_step{0};
+        std::string failure_report{};
+        std::vector<std::string> failing_seed_trace{};
+        std::size_t seeds_completed{0};
+        std::size_t total_operations_executed{0};
+        std::size_t live_invariant_audits_run{0};
+        std::array<std::size_t, 7> contract_counts{};
+        std::vector<std::pair<MethodCounterKey, std::size_t>> method_histogram;
+    };
+
+    std::size_t num_workers = config.worker_threads;
+    if (num_workers == 0U) {
+        unsigned int const hw = std::thread::hardware_concurrency();
+        num_workers = std::clamp<std::size_t>(hw > 0U ? hw : 2U, 1U, 4U);
+    }
+    if (config.num_seeds > 0U) {
+        num_workers = std::min(num_workers, config.num_seeds);
+    } else {
+        num_workers = 1U;
+    }
+
+    std::atomic<bool> stop_requested{false};
+    std::vector<WorkerSliceResult> worker_results(num_workers);
+
+    struct WorkerSliceAssignment {
+        std::size_t worker_idx{0};
+        std::size_t s_begin{0};
+        std::size_t s_end{0};
+    };
+
+    auto run_worker_slice = [&](WorkerSliceAssignment const task) {
+        commands::CommandGuard const command_guard;
+        WorkerSliceResult & out = worker_results[task.worker_idx];
+        out.method_histogram.reserve(80U);
+
+        auto record_method_hit = [&](std::string_view t_name, std::string_view m_name) {
+            for (auto & [k, cnt]: out.method_histogram) {
+                if (k.type_name.data() == t_name.data() && k.method_name.data() == m_name.data()) {
+                    ++cnt;
+                    return;
+                }
+            }
+            out.method_histogram.emplace_back(
+                    MethodCounterKey{.type_name = t_name, .method_name = m_name}, 1U);
+        };
+
+        std::vector<TraceRecord> seed_trace;
+        seed_trace.reserve(config.steps_per_seed);
+        std::vector<TestStochastic::HostedDataSlot> active_targets;
+        active_targets.reserve(8U);
+        IdentitySnapshot next_snapshot;
+        ContractVerificationReport step_ver;
+
+        for (std::size_t s = task.s_begin; s < task.s_end; ++s) {
+            if (stop_requested.load(std::memory_order_relaxed)) {
+                return;
+            }
+            std::uint64_t const seed = config.start_seed + static_cast<std::uint64_t>(s);
+            std::mt19937_64 init_rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
+
+            MethodFuzzSession session;
+            seedSessionClocks(session);
+            active_targets.clear();
+
+            DM_DataType const fam_a = kDiscreteFamilies[s % kDiscreteFamilies.size()];
+            std::size_t fam_a_idx = 0U;
+            for (std::size_t fi = 0; fi < kAllFamilies.size(); ++fi) {
+                if (kAllFamilies[fi] == fam_a) {
+                    fam_a_idx = fi;
+                    break;
+                }
+            }
+            std::size_t const offset =
+                    1U + TestStochastic::randomIndex(init_rng, kAllFamilies.size() - 1U);
+            DM_DataType const fam_b = kAllFamilies[(fam_a_idx + offset) % kAllFamilies.size()];
+            TestStochastic::seedWorkspaceFamily(
+                    *session.dm,
+                    fam_a,
+                    session.primary_clock,
+                    init_rng,
+                    session.next_payload_serial,
+                    active_targets);
+            TestStochastic::seedWorkspaceFamily(
+                    *session.dm,
+                    fam_b,
+                    session.primary_clock,
+                    init_rng,
+                    session.next_payload_serial,
+                    active_targets);
+            finalizeSessionSnapshotAndGroups(session);
+
+            std::mt19937_64 step_rng(seed);
+            seed_trace.clear();
+
+            for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
+                std::string_view selected_key;
+                MethodInvocationOutcome const outcome =
+                        executeRandomStepOnTargets(session, active_targets, step_rng, selected_key);
+                seed_trace.push_back(TraceRecord{
+                        .type_name = outcome.type_name,
+                        .method_name = outcome.method_name,
+                        .primary_key = outcome.scope.primary_key,
+                        .secondary_key = outcome.scope.secondary_key,
+                        .fallback_key = selected_key});
+
+                captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                bool const run_live_audit =
+                        (step + 1U == config.steps_per_seed) ||
+                        (config.live_invariant_stride > 0U &&
+                         ((step + 1U) % config.live_invariant_stride) == 0U);
+
+                verifyContractTransitionInto(
+                        outcome.effective_contract,
+                        outcome.scope,
+                        session.current_snapshot,
+                        next_snapshot,
+                        session.ledger,
+                        step_ver);
+
+                if (run_live_audit) {
+                    EntityInvariantOptions live_opts{};
+                    live_opts.expected_deleted_ids = next_snapshot.sorted_registry_tombstoned_ids;
+                    EntityInvariantReport live_inv =
+                            validateEntityInvariants(*session.dm, live_opts);
+                    for (std::string & v: live_inv.violations) {
+                        step_ver.violations.push_back(
+                                "Live DataManager invariant violation: " + std::move(v));
+                    }
+                    ++out.live_invariant_audits_run;
+                }
+
+                ++out.total_operations_executed;
+                ++out.contract_counts[static_cast<std::size_t>(outcome.effective_contract)];
+                record_method_hit(outcome.type_name, outcome.method_name);
+
+                if (!step_ver.ok()) {
+                    stop_requested.store(true, std::memory_order_relaxed);
+                    step_ver.operation_label = formatTraceRecord(seed_trace.back());
+                    out.ok = false;
+                    out.failing_seed = seed;
+                    out.failing_step = step;
+                    out.failure_report = step_ver.formatReport();
+                    out.failing_seed_trace.reserve(seed_trace.size());
+                    for (TraceRecord const & tr: seed_trace) {
+                        out.failing_seed_trace.push_back(formatTraceRecord(tr));
+                    }
+                    return;
+                }
+
+                std::swap(session.current_snapshot, next_snapshot);
+            }
+
+            ++out.seeds_completed;
+        }
+    };
+
+    if (num_workers == 1U) {
+        run_worker_slice(WorkerSliceAssignment{
+                .worker_idx = 0U,
+                .s_begin = 0U,
+                .s_end = config.num_seeds});
+    } else {
+        std::vector<std::thread> threads;
+        threads.reserve(num_workers);
+        for (std::size_t w = 0; w < num_workers; ++w) {
+            std::size_t const s_begin = (w * config.num_seeds) / num_workers;
+            std::size_t const s_end = ((w + 1U) * config.num_seeds) / num_workers;
+            threads.emplace_back(
+                    run_worker_slice,
+                    WorkerSliceAssignment{.worker_idx = w, .s_begin = s_begin, .s_end = s_end});
+        }
+        for (std::thread & th: threads) {
+            th.join();
+        }
+    }
+
+    MethodFuzzRunReport report;
+    for (WorkerSliceResult & wr: worker_results) {
+        report.seeds_completed += wr.seeds_completed;
+        report.total_operations_executed += wr.total_operations_executed;
+        report.live_invariant_audits_run += wr.live_invariant_audits_run;
+        for (std::size_t ci = 0; ci < wr.contract_counts.size(); ++ci) {
+            if (wr.contract_counts[ci] > 0U) {
+                report.executions_by_contract[static_cast<IdentityContract>(ci)] +=
+                        wr.contract_counts[ci];
+            }
+        }
+        for (auto const & [mk, cnt]: wr.method_histogram) {
+            report.executions_by_qualified_method[std::string(mk.type_name) + "::" +
+                                                  std::string(mk.method_name)] += cnt;
+        }
+        if (!wr.ok && (report.ok || wr.failing_seed < report.failing_seed)) {
+            report.ok = false;
+            report.failing_seed = wr.failing_seed;
+            report.failing_step = wr.failing_step;
+            report.failure_report = std::move(wr.failure_report);
+            report.failing_seed_trace = std::move(wr.failing_seed_trace);
+        }
+    }
+
+    auto const t_end = std::chrono::steady_clock::now();
+    report.elapsed_ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
+    return report;
+}
+
+}// namespace Neuralyzer::Entity::OracleV2

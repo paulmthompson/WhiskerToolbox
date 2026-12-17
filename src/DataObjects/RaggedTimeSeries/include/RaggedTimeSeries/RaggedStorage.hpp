@@ -1,3 +1,8 @@
+/**
+ * @file RaggedStorage.hpp
+ * @brief SoA owning, view, and lazy storage backends for RaggedTimeSeries.
+ */
+
 #ifndef RAGGED_STORAGE_HPP
 #define RAGGED_STORAGE_HPP
 
@@ -492,6 +497,25 @@ public:
             }
             EntityId const eid = gen(i, time, local_index);
             _entity_ids[i] = eid;
+            if (eid != EntityId(0)) {
+                _entity_to_index[eid] = i;
+            }
+        }
+    }
+
+    /**
+     * @brief Populate `_entity_ids` in a single batch callback and rebuild `_entity_to_index` once.
+     *
+     * @tparam BatchPopulator Callable taking `(std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids)`
+     */
+    template<typename BatchPopulator>
+    void rebuildEntityIdsBatch(BatchPopulator && populate_batch) {
+        assert(_times.size() == _entity_ids.size());
+        populate_batch(std::span<TimeFrameIndex const>{_times}, std::span<EntityId>{_entity_ids});
+        _entity_to_index.clear();
+        _entity_to_index.reserve(_entity_ids.size());
+        for (size_t i = 0; i < _entity_ids.size(); ++i) {
+            EntityId const eid = _entity_ids[i];
             if (eid != EntityId(0)) {
                 _entity_to_index[eid] = i;
             }

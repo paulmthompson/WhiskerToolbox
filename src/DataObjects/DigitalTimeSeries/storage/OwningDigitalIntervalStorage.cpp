@@ -1,9 +1,25 @@
+/**
+ * @file OwningDigitalIntervalStorage.cpp
+ * @brief SoA owning storage for DigitalIntervalSeries ordered canonically by (start, end).
+ */
 
 #include "OwningDigitalIntervalStorage.hpp"
 
 #include <algorithm>
 #include <numeric>
 #include <stdexcept>
+
+namespace {
+
+constexpr auto intervalLessByStartThenEnd =
+        [](TimeFrameInterval const & a, TimeFrameInterval const & b) noexcept {
+            if (a.start != b.start) {
+                return a.start < b.start;
+            }
+            return a.end < b.end;
+        };
+
+}// namespace
 
 OwningDigitalIntervalStorage::OwningDigitalIntervalStorage(std::vector<TimeFrameInterval> intervals) {
     _intervals = std::move(intervals);
@@ -23,21 +39,12 @@ OwningDigitalIntervalStorage::OwningDigitalIntervalStorage(std::vector<TimeFrame
 }
 
 bool OwningDigitalIntervalStorage::addInterval(TimeFrameInterval const & interval, EntityId entity_id) {
-    // Find insertion position by start time
-    auto it = std::ranges::lower_bound(_intervals, interval.start, {},
-                                       [](TimeFrameInterval const & i) { return i.start; });
-
-    // Check for exact duplicate
-    while (it != _intervals.end() && it->start == interval.start) {
-        if (it->end == interval.end) {
-            return false;// Duplicate
-        }
-        ++it;
+    // Find canonical (start, end) insertion position and reject exact duplicates in O(log n)
+    auto const it = std::ranges::lower_bound(_intervals, interval, intervalLessByStartThenEnd);
+    if (it != _intervals.end() && *it == interval) {
+        return false;// Duplicate
     }
 
-    // Insert at sorted position
-    it = std::ranges::lower_bound(_intervals, interval.start, {},
-                                  [](TimeFrameInterval const & i) { return i.start; });
     auto const idx = static_cast<size_t>(std::distance(_intervals.begin(), it));
     _intervals.insert(it, interval);
     _entity_ids.insert(_entity_ids.begin() + static_cast<std::ptrdiff_t>(idx), entity_id);
@@ -172,15 +179,9 @@ void OwningDigitalIntervalStorage::sort() {
 }
 
 std::optional<size_t> OwningDigitalIntervalStorage::findByIntervalImpl(TimeFrameInterval const & interval) const {
-    // Binary search by start time, then linear search for exact match
-    auto it = std::ranges::lower_bound(_intervals, interval.start, {},
-                                       [](TimeFrameInterval const & i) { return i.start; });
-
-    while (it != _intervals.end() && it->start == interval.start) {
-        if (it->end == interval.end) {
-            return static_cast<size_t>(std::distance(_intervals.begin(), it));
-        }
-        ++it;
+    auto const it = std::ranges::lower_bound(_intervals, interval, intervalLessByStartThenEnd);
+    if (it != _intervals.end() && *it == interval) {
+        return static_cast<size_t>(std::distance(_intervals.begin(), it));
     }
     return std::nullopt;
 }
@@ -277,18 +278,16 @@ std::pair<size_t, size_t> OwningDigitalIntervalStorage::getContainedRangeImpl(Ti
 }
 
 void OwningDigitalIntervalStorage::_sortIntervals() {
-    std::ranges::sort(_intervals, [](TimeFrameInterval const & a, TimeFrameInterval const & b) {
-        return a.start < b.start;
-    });
+    std::ranges::sort(_intervals, intervalLessByStartThenEnd);
 }
 
 void OwningDigitalIntervalStorage::_sortIntervalsWithEntityIds() {
-    // Create index array and sort by interval start time
+    // Create index array and sort canonically by (start, end)
     std::vector<size_t> indices(_intervals.size());
     std::iota(indices.begin(), indices.end(), 0);
 
     std::ranges::sort(indices, [this](size_t a, size_t b) {
-        return _intervals[a].start < _intervals[b].start;
+        return intervalLessByStartThenEnd(_intervals[a], _intervals[b]);
     });
 
     // Apply permutation to both arrays

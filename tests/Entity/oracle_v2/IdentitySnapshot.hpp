@@ -17,6 +17,7 @@
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityId.hpp"
+#include "Entity/EntityInvariantChecker.hpp"
 #include "Entity/EntityTypes.hpp"
 
 #include <cstddef>
@@ -34,12 +35,16 @@ namespace Neuralyzer::Entity::OracleV2 {
 /**
  * @brief Return the expected discrete EntityKind for @p data_type, or std::nullopt for non-discrete types.
  */
-[[nodiscard]] std::optional<EntityKind> expectedEntityKind(DM_DataType data_type) noexcept;
+[[nodiscard]] constexpr std::optional<EntityKind> expectedEntityKind(DM_DataType data_type) noexcept {
+    return Neuralyzer::Entity::expectedElementEntityKind(data_type);
+}
 
 /**
  * @brief Return true when @p data_type stores per-element EntityIds (Points, Line, Mask, DigitalEvent, DigitalInterval).
  */
-[[nodiscard]] bool isDiscreteEntityBearingType(DM_DataType data_type) noexcept;
+[[nodiscard]] constexpr bool isDiscreteEntityBearingType(DM_DataType data_type) noexcept {
+    return Neuralyzer::Entity::isDiscreteEntityBearingDataType(data_type);
+}
 
 /**
  * @brief Snapshot of a single discrete entity inside a container or TimeFrame clock.
@@ -271,11 +276,29 @@ private:
         SnapshotCaptureOptions const & options = {});
 
 /**
+ * @brief Capture a non-mutating IdentitySnapshot into an existing @p out buffer,
+ *        reusing internal map nodes and vector capacities across multi-step fuzz traces.
+ */
+void captureIdentitySnapshotInto(
+        DataManager & dm,
+        IdentitySnapshot & snap,
+        SnapshotCaptureOptions const & options = {});
+
+/**
  * @brief Compute the set-algebraic delta between @p before and @p after.
  */
 [[nodiscard]] SnapshotDiff diffIdentitySnapshots(
         IdentitySnapshot const & before,
         IdentitySnapshot const & after);
+
+/**
+ * @brief Compute the set-algebraic delta between @p before and @p after into @p out,
+ *        reusing internal map nodes and vector capacities across multi-step fuzz traces.
+ */
+void diffIdentitySnapshotsInto(
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after,
+        SnapshotDiff & diff);
 
 /**
  * @brief Render a concise human-readable diagnostic summary of a SnapshotDiff.

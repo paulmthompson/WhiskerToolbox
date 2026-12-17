@@ -17,6 +17,7 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -194,34 +195,6 @@ bool sameOrderedEntityIdSequence(
 }
 
 }// namespace
-
-std::optional<EntityKind> expectedEntityKind(DM_DataType data_type) noexcept {
-    switch (data_type) {
-        case DM_DataType::Points:
-            return EntityKind::PointEntity;
-        case DM_DataType::Line:
-            return EntityKind::LineEntity;
-        case DM_DataType::Mask:
-            return EntityKind::MaskEntity;
-        case DM_DataType::DigitalEvent:
-            return EntityKind::EventEntity;
-        case DM_DataType::DigitalInterval:
-            return EntityKind::IntervalEntity;
-        case DM_DataType::Video:
-        case DM_DataType::Images:
-        case DM_DataType::Analog:
-        case DM_DataType::RaggedAnalog:
-        case DM_DataType::Tensor:
-        case DM_DataType::Time:
-        case DM_DataType::Unknown:
-            return std::nullopt;
-    }
-    return std::nullopt;
-}
-
-bool isDiscreteEntityBearingType(DM_DataType data_type) noexcept {
-    return expectedEntityKind(data_type).has_value();
-}
 
 bool ContainerIdentitySnapshot::containsEntity(EntityId id) const noexcept {
     return std::ranges::binary_search(sorted_unique_ids, id);
@@ -446,146 +419,274 @@ void TombstoneLedger::ensureCapacity(EntityId max_id) {
     }
 }
 
+void captureIdentitySnapshotInto(
+        DataManager & dm,
+        IdentitySnapshot & snap,
+        SnapshotCaptureOptions const & options) {
+    // 1. Capture registered TimeFrame clocks (reusing existing map nodes & vector capacities)
+    auto const tf_keys = dm.getTimeFrameKeys();
+    for (auto it = snap.clocks_by_key.begin(); it != snap.clocks_by_key.end();) {
+        bool const still_exists = std::ranges::any_of(
+                tf_keys, [&](TimeKey const & tk) { return tk.str() == it->first; });
+        if (!still_exists) {
+            it = snap.clocks_by_key.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (TimeKey const & tk: tf_keys) {
+        auto const tf = dm.getTime(tk);
+        ClockIdentitySnapshot & clock_snap = snap.clocks_by_key[tk.str()];
+        clock_snap.clock_entity_id = EntityId{0};
+        clock_snap.time_key = tk.str();
+        clock_snap.frame_count = tf ? static_cast<std::size_t>(tf->getTotalFrameCount()) : 0U;
+        clock_snap.edit_version = 1;
+        clock_snap.registered_time_entities.clear();
+    }
+
+    // 2. Capture all hosted DataObjects (reusing existing map nodes & element vector capacities)
+    auto const all_keys = dm.getAllKeys();
+    {
+        std::size_t ki = 0;
+        for (auto it = snap.containers_by_key.begin(); it != snap.containers_by_key.end();) {
+            while (ki < all_keys.size() && all_keys[ki] < it->first) {
+                ++ki;
+            }
+            if (ki >= all_keys.size() || all_keys[ki] != it->first) {
+                it = snap.containers_by_key.erase(it);
+            } else {
+                ++it;
+                ++ki;
+            }
+        }
+    }
+
+    snap.sorted_owning_container_live_ids.clear();
+    for (std::string const & key: all_keys) {
+        ContainerIdentitySnapshot & c_snap = snap.containers_by_key[key];
+        c_snap.container_id = EntityId{0};
+        c_snap.current_key = key;
+        c_snap.data_type = dm.getType(key);
+        c_snap.time_key = dm.getTimeKey(key).str();
+        c_snap.is_owning = true;
+        c_snap.element_count = 0;
+        c_snap.container_version = 0;
+        c_snap.merkle_hash = 0;
+        c_snap.has_duplicate_entity_ids = false;
+        c_snap.elements.clear();
+        c_snap.sorted_unique_ids.clear();
+
+        switch (c_snap.data_type) {
+            case DM_DataType::Points:
+                if (auto const pts = dm.getData<PointData>(key)) {
+                    populateRaggedSnapshot(*pts, c_snap);
+                }
+                break;
+            case DM_DataType::Line:
+                if (auto const lines = dm.getData<LineData>(key)) {
+                    populateRaggedSnapshot(*lines, c_snap);
+                }
+                break;
+            case DM_DataType::Mask:
+                if (auto const masks = dm.getData<MaskData>(key)) {
+                    populateRaggedSnapshot(*masks, c_snap);
+                }
+                break;
+            case DM_DataType::DigitalEvent:
+                if (auto const events = dm.getData<DigitalEventSeries>(key)) {
+                    populateEventSnapshot(*events, c_snap);
+                }
+                break;
+            case DM_DataType::DigitalInterval:
+                if (auto const intervals = dm.getData<DigitalIntervalSeries>(key)) {
+                    populateIntervalSnapshot(*intervals, c_snap);
+                }
+                break;
+            case DM_DataType::Analog:
+                if (auto const analog = dm.getData<AnalogTimeSeries>(key)) {
+                    c_snap.element_count = analog->getNumSamples();
+                    c_snap.container_version = analog->version();
+                }
+                break;
+            case DM_DataType::Tensor:
+                if (auto const tensor = dm.getData<TensorData>(key)) {
+                    c_snap.element_count = tensor->numRows();
+                    c_snap.container_version = tensor->version();
+                }
+                break;
+            case DM_DataType::Video:
+            case DM_DataType::Images:
+            case DM_DataType::RaggedAnalog:
+            case DM_DataType::Time:
+            case DM_DataType::Unknown:
+                break;
+        }
+
+        if (c_snap.is_owning && !c_snap.sorted_unique_ids.empty()) {
+            snap.sorted_owning_container_live_ids.insert(
+                    snap.sorted_owning_container_live_ids.end(),
+                    c_snap.sorted_unique_ids.begin(),
+                    c_snap.sorted_unique_ids.end());
+        }
+    }
+
+    std::ranges::sort(snap.sorted_owning_container_live_ids);
+    auto const uniq_live = std::ranges::unique(snap.sorted_owning_container_live_ids);
+    snap.sorted_owning_container_live_ids.erase(
+            uniq_live.begin(), uniq_live.end());
+
+    // 3. Capture EntityGroupManager groups
+    if (EntityGroupManager const * gm = dm.getEntityGroupManager()) {
+        auto const group_descs = gm->getAllGroupDescriptors();
+        for (auto it = snap.groups_by_id.begin(); it != snap.groups_by_id.end();) {
+            bool const still_exists = std::ranges::any_of(
+                    group_descs, [&](GroupDescriptor const & d) { return d.id == it->first; });
+            if (!still_exists) {
+                it = snap.groups_by_id.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        for (GroupDescriptor const & desc: group_descs) {
+            GroupIdentitySnapshot & g_snap = snap.groups_by_id[desc.id];
+            g_snap.group_id = desc.id;
+            g_snap.name = desc.name;
+            g_snap.edit_version = 1;
+            g_snap.sorted_member_ids = gm->getEntitiesInGroup(desc.id);
+            std::ranges::sort(g_snap.sorted_member_ids);
+        }
+    } else {
+        snap.groups_by_id.clear();
+    }
+
+    // 4. Read-only scan of allocated EntityRegistry slots 1..M (zero per-slot std::string copies)
+    snap.sorted_registry_live_ids.clear();
+    snap.sorted_registry_tombstoned_ids.clear();
+    snap.max_allocated_entity_id = EntityId{0};
+    snap.interned_registry_keys.clear();
+    snap.registry_slots_by_id.clear();
+
+    if (options.scan_registry_history) {
+        if (EntityRegistry const * reg = dm.getEntityRegistry()) {
+            std::size_t const slot_count = reg->slotCount();
+            if (slot_count > 0U) {
+                snap.registry_slots_by_id.reserve(slot_count + 1U);
+                snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{});// Slot 0 sentinel
+                snap.sorted_registry_live_ids.reserve(slot_count);
+
+                std::array<std::int32_t, 32> stack_meta_to_key{};
+                stack_meta_to_key.fill(-2);
+                std::vector<std::int32_t> overflow_meta_to_key;
+
+                for (std::size_t raw = 1U; raw <= slot_count; ++raw) {
+                    EntityId const id{static_cast<std::uint64_t>(raw)};
+                    auto const slot_opt = reg->getSlot(id);
+                    if (!slot_opt.has_value()) {
+                        break;
+                    }
+
+                    std::uint32_t const meta_idx = slot_opt->owner_or_meta_idx;
+                    std::int32_t key_idx = -2;
+                    if (meta_idx < stack_meta_to_key.size()) {
+                        key_idx = stack_meta_to_key[meta_idx];
+                    } else {
+                        std::size_t const ov_idx = meta_idx - stack_meta_to_key.size();
+                        if (ov_idx >= overflow_meta_to_key.size()) {
+                            overflow_meta_to_key.resize(ov_idx + 8U, -2);
+                        }
+                        key_idx = overflow_meta_to_key[ov_idx];
+                    }
+
+                    if (key_idx == -2) {
+                        auto const desc_opt = reg->get(id);
+                        key_idx = desc_opt.has_value()
+                                          ? snap.internRegistryKey(desc_opt->data_key)
+                                          : snap.internRegistryKey(std::string_view{});
+                        if (meta_idx < stack_meta_to_key.size()) {
+                            stack_meta_to_key[meta_idx] = key_idx;
+                        } else {
+                            overflow_meta_to_key[meta_idx - stack_meta_to_key.size()] = key_idx;
+                        }
+                    }
+
+                    bool const alive = slot_opt->isAlive();
+                    snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{
+                            .registered = true,
+                            .alive = alive,
+                            .kind = slot_opt->kind,
+                            .owner_key_index = key_idx,
+                            .time_value = slot_opt->time_value,
+                            .local_index = slot_opt->local_index});
+
+                    snap.max_allocated_entity_id = id;
+                    if (alive) {
+                        snap.sorted_registry_live_ids.push_back(id);
+                        if (slot_opt->kind == EntityKind::TimeEntity && key_idx >= 0) {
+                            std::string const & clock_key =
+                                    snap.interned_registry_keys[static_cast<std::size_t>(key_idx)];
+                            if (auto const clock_it = snap.clocks_by_key.find(clock_key);
+                                clock_it != snap.clocks_by_key.end()) {
+                                clock_it->second.registered_time_entities.push_back(
+                                        ElementIdentityRecord{
+                                                .id = id,
+                                                .time_value = slot_opt->time_value,
+                                                .end_time_value = slot_opt->time_value,
+                                                .local_index = slot_opt->local_index,
+                                                .edit_version = 1});
+                            }
+                        }
+                    } else {
+                        snap.sorted_registry_tombstoned_ids.push_back(id);
+                    }
+                }
+
+                if (snap.max_allocated_entity_id == EntityId{0}) {
+                    snap.registry_slots_by_id.clear();
+                }
+
+                for (auto & [_, clock_snap]: snap.clocks_by_key) {
+                    std::ranges::sort(
+                            clock_snap.registered_time_entities,
+                            [](ElementIdentityRecord const & a, ElementIdentityRecord const & b) {
+                                if (a.time_value != b.time_value) {
+                                    return a.time_value < b.time_value;
+                                }
+                                return a.id < b.id;
+                            });
+                }
+            }
+        }
+    }
+}
+
 IdentitySnapshot captureIdentitySnapshot(
         DataManager & dm,
         SnapshotCaptureOptions const & options) {
     IdentitySnapshot snap;
-
-    // 1. Capture registered TimeFrame clocks
-    for (TimeKey const & tk: dm.getTimeFrameKeys()) {
-        auto const tf = dm.getTime(tk);
-        ClockIdentitySnapshot clock_snap{
-                .clock_entity_id = EntityId{0},
-                .time_key = tk.str(),
-                .frame_count = tf ? static_cast<std::size_t>(tf->getTotalFrameCount()) : 0U,
-                .edit_version = 1,
-                .registered_time_entities = {}};
-        snap.clocks_by_key.emplace(tk.str(), std::move(clock_snap));
-    }
-
-    // 2. Capture all hosted DataObjects without mutating DataManager or EntityRegistry
-    std::vector<EntityId> owning_live_accum;
-    for (std::string const & key: dm.getAllKeys()) {
-        ContainerIdentitySnapshot c_snap;
-        c_snap.current_key = key;
-        c_snap.data_type = dm.getType(key);
-        c_snap.time_key = dm.getTimeKey(key).str();
-
-        if (auto const pts = dm.getData<PointData>(key)) {
-            populateRaggedSnapshot(*pts, c_snap);
-        } else if (auto const lines = dm.getData<LineData>(key)) {
-            populateRaggedSnapshot(*lines, c_snap);
-        } else if (auto const masks = dm.getData<MaskData>(key)) {
-            populateRaggedSnapshot(*masks, c_snap);
-        } else if (auto const events = dm.getData<DigitalEventSeries>(key)) {
-            populateEventSnapshot(*events, c_snap);
-        } else if (auto const intervals = dm.getData<DigitalIntervalSeries>(key)) {
-            populateIntervalSnapshot(*intervals, c_snap);
-        } else if (auto const analog = dm.getData<AnalogTimeSeries>(key)) {
-            c_snap.element_count = analog->getNumSamples();
-            c_snap.container_version = analog->version();
-        } else if (auto const tensor = dm.getData<TensorData>(key)) {
-            c_snap.element_count = tensor->numRows();
-            c_snap.container_version = tensor->version();
-        }
-
-        if (c_snap.is_owning && !c_snap.sorted_unique_ids.empty()) {
-            owning_live_accum.insert(
-                    owning_live_accum.end(),
-                    c_snap.sorted_unique_ids.begin(),
-                    c_snap.sorted_unique_ids.end());
-        }
-        snap.containers_by_key.emplace(key, std::move(c_snap));
-    }
-
-    std::ranges::sort(owning_live_accum);
-    auto const uniq_live = std::ranges::unique(owning_live_accum);
-    owning_live_accum.erase(uniq_live.begin(), uniq_live.end());
-    snap.sorted_owning_container_live_ids = std::move(owning_live_accum);
-
-    // 3. Capture EntityGroupManager groups
-    if (EntityGroupManager const * gm = dm.getEntityGroupManager()) {
-        for (GroupDescriptor const & desc: gm->getAllGroupDescriptors()) {
-            GroupIdentitySnapshot g_snap{
-                    .group_id = desc.id,
-                    .name = desc.name,
-                    .edit_version = 1,
-                    .sorted_member_ids = gm->getEntitiesInGroup(desc.id)};
-            std::ranges::sort(g_snap.sorted_member_ids);
-            snap.groups_by_id.emplace(desc.id, std::move(g_snap));
-        }
-    }
-
-    // 4. Read-only scan of allocated EntityRegistry slots 1..M (monotonic gap-free ID counter)
-    if (options.scan_registry_history) {
-        if (EntityRegistry const * reg = dm.getEntityRegistry()) {
-            std::size_t const reserve_hint =
-                    snap.sorted_owning_container_live_ids.empty()
-                            ? 16U
-                            : static_cast<std::size_t>(snap.sorted_owning_container_live_ids.back().id) + 8U;
-            snap.registry_slots_by_id.reserve(reserve_hint);
-            snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{});// Slot 0 sentinel
-
-            for (std::uint64_t raw = 1;; ++raw) {
-                EntityId const id{raw};
-                auto const desc_opt = reg->get(id);
-                if (!desc_opt.has_value()) {
-                    break;
-                }
-                bool const alive = reg->isAlive(id);
-                std::int32_t const key_idx = snap.internRegistryKey(desc_opt->data_key);
-                snap.registry_slots_by_id.push_back(RegistrySlotSnapshot{
-                        .registered = true,
-                        .alive = alive,
-                        .kind = desc_opt->kind,
-                        .owner_key_index = key_idx,
-                        .time_value = desc_opt->time_value,
-                        .local_index = desc_opt->local_index});
-
-                snap.max_allocated_entity_id = id;
-                if (alive) {
-                    snap.sorted_registry_live_ids.push_back(id);
-                    if (desc_opt->kind == EntityKind::TimeEntity) {
-                        if (auto const clock_it = snap.clocks_by_key.find(desc_opt->data_key);
-                            clock_it != snap.clocks_by_key.end()) {
-                            clock_it->second.registered_time_entities.push_back(
-                                    ElementIdentityRecord{
-                                            .id = id,
-                                            .time_value = desc_opt->time_value,
-                                            .end_time_value = desc_opt->time_value,
-                                            .local_index = desc_opt->local_index,
-                                            .edit_version = 1});
-                        }
-                    }
-                } else {
-                    snap.sorted_registry_tombstoned_ids.push_back(id);
-                }
-            }
-
-            if (snap.max_allocated_entity_id == EntityId{0}) {
-                snap.registry_slots_by_id.clear();
-            }
-
-            for (auto & [_, clock_snap]: snap.clocks_by_key) {
-                std::ranges::sort(
-                        clock_snap.registered_time_entities,
-                        [](ElementIdentityRecord const & a, ElementIdentityRecord const & b) {
-                            if (a.time_value != b.time_value) {
-                                return a.time_value < b.time_value;
-                            }
-                            return a.id < b.id;
-                        });
-            }
-        }
-    }
-
+    captureIdentitySnapshotInto(dm, snap, options);
     return snap;
 }
 
-SnapshotDiff diffIdentitySnapshots(
+void diffIdentitySnapshotsInto(
         IdentitySnapshot const & before,
-        IdentitySnapshot const & after) {
-    SnapshotDiff diff;
+        IdentitySnapshot const & after,
+        SnapshotDiff & diff) {
+    diff.added_container_keys.clear();
+    diff.removed_container_keys.clear();
+    diff.newly_present_in_owning_containers.clear();
+    diff.vanished_from_owning_containers.clear();
+    diff.newly_tombstoned_in_registry.clear();
+    diff.resurrected_in_registry.clear();
+
+    // Remove any stale delta entries not shared by both snapshots
+    for (auto it = diff.container_deltas.begin(); it != diff.container_deltas.end();) {
+        if (!before.containers_by_key.contains(it->first) ||
+            !after.containers_by_key.contains(it->first)) {
+            it = diff.container_deltas.erase(it);
+        } else {
+            ++it;
+        }
+    }
 
     // 1. Compare container key sets and per-container transitions
     auto it_b = before.containers_by_key.begin();
@@ -602,24 +703,38 @@ SnapshotDiff diffIdentitySnapshots(
             ContainerIdentitySnapshot const & cb = it_b->second;
             ContainerIdentitySnapshot const & ca = it_a->second;
 
-            ContainerSnapshotDelta delta;
+            ContainerSnapshotDelta & delta = diff.container_deltas[it_b->first];
             delta.key = it_b->first;
             delta.identity_unchanged = (cb == ca);
-            delta.element_id_sequence_unchanged = sameOrderedEntityIdSequence(cb.elements, ca.elements);
             delta.version_incremented = (ca.container_version > cb.container_version);
             delta.count_before = cb.element_count;
             delta.count_after = ca.element_count;
             delta.version_before = cb.container_version;
             delta.version_after = ca.container_version;
+            delta.gained_ids.clear();
+            delta.lost_ids.clear();
+            delta.retained_ids.clear();
 
-            std::ranges::set_difference(
-                    ca.sorted_unique_ids, cb.sorted_unique_ids, std::back_inserter(delta.gained_ids));
-            std::ranges::set_difference(
-                    cb.sorted_unique_ids, ca.sorted_unique_ids, std::back_inserter(delta.lost_ids));
-            std::ranges::set_intersection(
-                    cb.sorted_unique_ids, ca.sorted_unique_ids, std::back_inserter(delta.retained_ids));
+            if (delta.identity_unchanged) {
+                delta.element_id_sequence_unchanged = true;
+                delta.retained_ids.assign(cb.sorted_unique_ids.begin(), cb.sorted_unique_ids.end());
+            } else {
+                delta.element_id_sequence_unchanged =
+                        sameOrderedEntityIdSequence(cb.elements, ca.elements);
+                std::ranges::set_difference(
+                        ca.sorted_unique_ids,
+                        cb.sorted_unique_ids,
+                        std::back_inserter(delta.gained_ids));
+                std::ranges::set_difference(
+                        cb.sorted_unique_ids,
+                        ca.sorted_unique_ids,
+                        std::back_inserter(delta.lost_ids));
+                std::ranges::set_intersection(
+                        cb.sorted_unique_ids,
+                        ca.sorted_unique_ids,
+                        std::back_inserter(delta.retained_ids));
+            }
 
-            diff.container_deltas.emplace(delta.key, std::move(delta));
             ++it_b;
             ++it_a;
         }
@@ -648,7 +763,13 @@ SnapshotDiff diffIdentitySnapshots(
     diff.registry_live_unchanged = (before.sorted_registry_live_ids == after.sorted_registry_live_ids);
     diff.registry_tombstoned_unchanged =
             (before.sorted_registry_tombstoned_ids == after.sorted_registry_tombstoned_ids);
+}
 
+SnapshotDiff diffIdentitySnapshots(
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after) {
+    SnapshotDiff diff;
+    diffIdentitySnapshotsInto(before, after, diff);
     return diff;
 }
 

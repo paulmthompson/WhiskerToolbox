@@ -51,12 +51,12 @@ TEST_CASE("DigitalIntervalSeries - interval entity identity uses start and end",
         REQUIRE(series.getIntervalByEntityId(original_id)->end == ClockTicks(200));
     }
 
-    SECTION("registry descriptor stores interval end in local_index") {
+    SECTION("registry descriptor stores 0-based ordinal at start time in local_index") {
         auto desc = registry.get(original_id);
         REQUIRE(desc.has_value());
         REQUIRE(desc->kind == EntityKind::IntervalEntity);
         REQUIRE(desc->time_value == 100);
-        REQUIRE(desc->local_index == 200);
+        REQUIRE(desc->local_index == 0);
     }
 }
 
@@ -84,12 +84,104 @@ TEST_CASE("DigitalIntervalSeries - extend preserves EntityId",
     auto desc = registry.get(original_id);
     REQUIRE(desc.has_value());
     REQUIRE(desc->time_value == 100);
-    REQUIRE(desc->local_index == 250);
+    REQUIRE(desc->local_index == 0);
 
     auto interval = series.getIntervalByEntityId(original_id);
     REQUIRE(interval.has_value());
     REQUIRE(interval->start == ClockTicks(100));
     REQUIRE(interval->end == ClockTicks(250));
+}
+
+TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 64-bit, negative, and overlapping bounds",
+          "[DataManager][interval][entity]") {
+    EntityRegistry registry;
+
+    SECTION("64-bit hardware timestamps exceeding INT_MAX") {
+        DigitalIntervalSeries series;
+        series.setIdentityContext("hw_intervals", &registry);
+
+        constexpr std::int64_t kStart = 3'000'000'000LL;
+        constexpr std::int64_t kEnd = 5'000'000'000LL;
+        constexpr std::int64_t kExtendedEnd = 9'000'000'000LL;
+
+        series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kEnd}});
+        REQUIRE(series.size() == 1);
+        EntityId const id = series.getStoredEntityId(0);
+        REQUIRE(id.isValid());
+
+        auto const desc_opt = registry.get(id);
+        REQUIRE(desc_opt.has_value());
+        EntityDescriptor const & desc = desc_opt.value();
+        CHECK(desc.kind == EntityKind::IntervalEntity);
+        CHECK(desc.time_value == kStart);
+        CHECK(desc.local_index == 0);
+
+        // Extending past 9e9 preserves EntityId and never overflows 32-bit local_index
+        series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kExtendedEnd}});
+        REQUIRE(series.size() == 1);
+        CHECK(series.getStoredEntityId(0) == id);
+        CHECK(series.getStoredInterval(0).end == TimeFrameIndex{kExtendedEnd});
+        CHECK(registry.get(id).value().local_index == 0);
+    }
+
+    SECTION("Negative relative interval bounds") {
+        DigitalIntervalSeries series;
+        series.setIdentityContext("trial_rel_intervals", &registry);
+
+        series.addEvent(TimeFrameInterval{TimeFrameIndex{-500}, TimeFrameIndex{-100}});
+        series.addEvent(TimeFrameInterval{TimeFrameIndex{-50}, TimeFrameIndex{100}});
+        REQUIRE(series.size() == 2);
+
+        EntityId const id_neg = series.getStoredEntityId(0);
+        EntityId const id_cross = series.getStoredEntityId(1);
+        REQUIRE(id_neg.isValid());
+        REQUIRE(id_cross.isValid());
+        REQUIRE(id_neg != id_cross);
+
+        auto const desc_neg_opt = registry.get(id_neg);
+        REQUIRE(desc_neg_opt.has_value());
+        CHECK(desc_neg_opt.value().time_value == -500);
+        CHECK(desc_neg_opt.value().local_index == 0);
+
+        auto const desc_cross_opt = registry.get(id_cross);
+        REQUIRE(desc_cross_opt.has_value());
+        CHECK(desc_cross_opt.value().time_value == -50);
+        CHECK(desc_cross_opt.value().local_index == 0);
+    }
+
+    SECTION("Overlapping intervals sharing identical start_time maintain 0-based ordinals") {
+        auto series = DigitalIntervalSeries::createOverlapping({});
+        series->setIdentityContext("overlapping_same_start", &registry);
+
+        // Insert out of end-order at start_time = 100: [100,400], then [100,200], then [100,300]
+        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{400}});
+        EntityId const id_400 = series->getStoredEntityId(0);
+        REQUIRE(id_400.isValid());
+        CHECK(registry.get(id_400).value().local_index == 0);
+
+        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
+        REQUIRE(series->size() == 2);
+        EntityId const id_200 = series->getStoredEntityId(0);
+        CHECK(series->getStoredEntityId(1) == id_400);
+        REQUIRE(id_200 != id_400);
+        CHECK(registry.get(id_200).value().local_index == 0);
+        CHECK(registry.get(id_400).value().local_index == 1);
+
+        series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{300}});
+        REQUIRE(series->size() == 3);
+        EntityId const id_300 = series->getStoredEntityId(1);
+        CHECK(series->getStoredEntityId(0) == id_200);
+        CHECK(series->getStoredEntityId(2) == id_400);
+        CHECK(registry.get(id_200).value().local_index == 0);
+        CHECK(registry.get(id_300).value().local_index == 1);
+        CHECK(registry.get(id_400).value().local_index == 2);
+
+        // rebuildAllEntityIds is 100% idempotent over all three same-start overlapping intervals
+        series->rebuildAllEntityIds();
+        CHECK(series->getStoredEntityId(0) == id_200);
+        CHECK(series->getStoredEntityId(1) == id_300);
+        CHECK(series->getStoredEntityId(2) == id_400);
+    }
 }
 
 TEST_CASE("DigitalIntervalSeries - merge inherits earliest-start EntityId",

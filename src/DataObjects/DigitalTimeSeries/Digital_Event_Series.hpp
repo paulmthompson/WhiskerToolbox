@@ -135,6 +135,8 @@ class EntityRegistry;
 class DigitalEventSeries : public ObserverData {
 public:
     struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<DigitalEventSeries, ClockTicks> {
+        static constexpr std::string_view type_name{"DigitalEventSeries"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::DigitalEvent;
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = true;

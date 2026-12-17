@@ -1,12 +1,23 @@
+/**
+ * @file test_entity_registry.cpp
+ * @brief Unit tests for EntityRegistry v2 flat EntitySlot arena, ContainerMeta catalog,
+ *        tombstoning, ownership rebinding, edit_version tracking, and memory footprint.
+ */
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <array>
+#include <cstddef>
+#include <string>
+#include <vector>
+
 TEST_CASE("EntityRegistry - Basic ID generation", "[entityregistry][basic]") {
     EntityRegistry registry;
 
-    TimeFrameIndex time_index(100);
+    TimeFrameIndex const time_index(100);
     EntityId id1 = registry.ensureId("data1", EntityKind::PointEntity, time_index, 0);
     EntityId id2 = registry.ensureId("data2", EntityKind::LineEntity, time_index, 1);
 
@@ -18,7 +29,7 @@ TEST_CASE("EntityRegistry - Basic ID generation", "[entityregistry][basic]") {
 TEST_CASE("EntityRegistry - Deterministic ID generation", "[entityregistry][deterministic]") {
     EntityRegistry registry;
 
-    TimeFrameIndex time_index(500);
+    TimeFrameIndex const time_index(500);
 
     // Request same entity multiple times
     EntityId id1 = registry.ensureId("test_data", EntityKind::PointEntity, time_index, 5);
@@ -33,7 +44,7 @@ TEST_CASE("EntityRegistry - Deterministic ID generation", "[entityregistry][dete
 TEST_CASE("EntityRegistry - Different parameters generate different IDs", "[entityregistry][unique]") {
     EntityRegistry registry;
 
-    TimeFrameIndex time_index(200);
+    TimeFrameIndex const time_index(200);
 
     EntityId id1 = registry.ensureId("data1", EntityKind::PointEntity, time_index, 0);
     EntityId id2 = registry.ensureId("data2", EntityKind::PointEntity, time_index, 0);         // Different data_key
@@ -56,8 +67,8 @@ TEST_CASE("EntityRegistry - Different parameters generate different IDs", "[enti
 TEST_CASE("EntityRegistry - Entity lookup", "[entityregistry][lookup]") {
     EntityRegistry registry;
 
-    TimeFrameIndex time_index(750);
-    EntityId id = registry.ensureId("lookup_data", EntityKind::EventEntity, time_index, 3);
+    TimeFrameIndex const time_index(750);
+    EntityId const id = registry.ensureId("lookup_data", EntityKind::EventEntity, time_index, 3);
 
     auto descriptor_opt = registry.get(id);
     REQUIRE(descriptor_opt.has_value());
@@ -87,7 +98,7 @@ TEST_CASE("EntityRegistry - rebindKey updates tuple lookup", "[entityregistry][r
 }
 
 TEST_CASE("EntityRegistry - Lookup non-existent entity", "[entityregistry][lookup][invalid]") {
-    EntityRegistry registry;
+    EntityRegistry const registry;
 
     // Try to lookup an ID that was never created
     auto descriptor_opt = registry.get(EntityId(9999));
@@ -97,9 +108,9 @@ TEST_CASE("EntityRegistry - Lookup non-existent entity", "[entityregistry][looku
 TEST_CASE("EntityRegistry - Clear functionality", "[entityregistry][clear]") {
     EntityRegistry registry;
 
-    TimeFrameIndex time_index(300);
-    EntityId id1 = registry.ensureId("clear_test", EntityKind::IntervalEntity, time_index, 0);
-    EntityId id2 = registry.ensureId("clear_test2", EntityKind::PointEntity, time_index, 1);
+    TimeFrameIndex const time_index(300);
+    EntityId const id1 = registry.ensureId("clear_test", EntityKind::IntervalEntity, time_index, 0);
+    EntityId const id2 = registry.ensureId("clear_test2", EntityKind::PointEntity, time_index, 1);
 
     // Verify entities exist
     REQUIRE(registry.get(id1).has_value());
@@ -125,9 +136,9 @@ TEST_CASE("EntityRegistry - Multiple entities with different time indices", "[en
 
     // Create entities at different times
     for (int i = 0; i < 10; ++i) {
-        TimeFrameIndex time(i * 100);
+        TimeFrameIndex const time(static_cast<int64_t>(i * 100));
         times.push_back(time);
-        EntityId id = registry.ensureId("multi_data", EntityKind::PointEntity, time, i);
+        EntityId const id = registry.ensureId("multi_data", EntityKind::PointEntity, time, i);
         ids.push_back(id);
     }
 
@@ -147,7 +158,7 @@ TEST_CASE("EntityRegistry - Multiple entities with different time indices", "[en
         REQUIRE(descriptor.data_key == "multi_data");
         REQUIRE(descriptor.kind == EntityKind::PointEntity);
         REQUIRE(descriptor.time_value == times[i].getValue());
-        REQUIRE(descriptor.local_index == static_cast<int>(i));
+        REQUIRE(std::cmp_equal(descriptor.local_index, i));
     }
 }
 
@@ -159,10 +170,10 @@ TEST_CASE("EntityRegistry - Large scale operations", "[entityregistry][scale]") 
     ids.reserve(num_entities);
 
     // Create many entities
-    TimeFrameIndex time_index(1000);
+    TimeFrameIndex const time_index(1000);
     for (int i = 0; i < num_entities; ++i) {
-        std::string data_key = "scale_data_" + std::to_string(i);
-        EntityId id = registry.ensureId(data_key, EntityKind::PointEntity, time_index, 0);
+        std::string const data_key = "scale_data_" + std::to_string(i);
+        EntityId const id = registry.ensureId(data_key, EntityKind::PointEntity, time_index, 0);
         ids.push_back(id);
     }
 
@@ -178,5 +189,335 @@ TEST_CASE("EntityRegistry - Large scale operations", "[entityregistry][scale]") 
         auto descriptor_opt = registry.get(ids[i]);
         REQUIRE(descriptor_opt.has_value());
         REQUIRE(descriptor_opt->data_key == "scale_data_" + std::to_string(i));
+    }
+}
+
+TEST_CASE("EntityRegistry v2 - Tombstone non-resurrection, sentinel handling, and tombstone scrubbing",
+          "[entityregistry][v2][tombstone]") {
+    EntityRegistry registry;
+
+    REQUIRE_FALSE(registry.get(EntityId{0}).has_value());
+    REQUIRE_FALSE(registry.isAlive(EntityId{0}));
+    REQUIRE(registry.editVersion(EntityId{0}) == 0U);
+    REQUIRE_FALSE(registry.versionedId(EntityId{0}).isValid());
+    REQUIRE(registry.slotCount() == 0U);
+
+    EntityId const first = registry.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{42}, 0);
+    REQUIRE(first == EntityId{1});
+    REQUIRE(registry.isAlive(first));
+    REQUIRE(registry.slotCount() == 1U);
+
+    registry.markDeleted(first);
+    REQUIRE_FALSE(registry.isAlive(first));
+
+    // Historical descriptor remains inspectable after tombstoning
+    auto const hist_opt = registry.get(first);
+    REQUIRE(hist_opt.has_value());
+    EntityDescriptor const & hist = hist_opt.value();
+    CHECK(hist.data_key == "pts");
+    CHECK(hist.kind == EntityKind::PointEntity);
+    CHECK(hist.time_value == 42);
+    CHECK(hist.local_index == 0);
+
+    // Re-creating at the identical tuple mints a fresh ID and never resurrects `first`
+    EntityId const recreated = registry.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{42}, 0);
+    CHECK(recreated == EntityId{2});
+    CHECK(registry.isAlive(recreated));
+    CHECK_FALSE(registry.isAlive(first));
+
+    // Churn 512 delete/re-create cycles on the same tuple to exercise open-addressed tombstone scrubbing
+    EntityId prev = recreated;
+    EntityId const bystander = registry.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{99}, 3);
+    for (int cycle = 0; cycle < 512; ++cycle) {
+        registry.markDeleted(prev);
+        REQUIRE_FALSE(registry.isAlive(prev));
+        EntityId const next = registry.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{42}, 0);
+        REQUIRE(next.id > prev.id);
+        REQUIRE(registry.isAlive(next));
+        prev = next;
+    }
+    CHECK(registry.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{99}, 3) == bystander);
+    CHECK(registry.isAlive(bystander));
+}
+
+TEST_CASE("EntityRegistry v2 - ContainerMeta catalog, clock namespace isolation, promotion, and O(1) rename",
+          "[entityregistry][v2][containermeta]") {
+    EntityRegistry registry;
+
+    // Same string key "camera" in DataObject vs TimeFrame namespaces must not collide
+    EntityId const cam_clock = registry.registerTimeFrame("camera");
+    EntityId const cam_masks = registry.registerContainer("camera", DM_DataType::Mask, cam_clock);
+    REQUIRE(cam_clock.isValid());
+    REQUIRE(cam_masks.isValid());
+    REQUIRE(cam_clock != cam_masks);
+    CHECK(registry.findTimeFrameByKey("camera") == cam_clock);
+    CHECK(registry.findContainerByKey("camera") == cam_masks);
+    CHECK(registry.get(cam_clock).value().kind == EntityKind::TimeFrameEntity);
+    CHECK(registry.get(cam_masks).value().kind == EntityKind::ContainerEntity);
+
+    auto const masks_meta_opt = registry.containerMeta(cam_masks);
+    REQUIRE(masks_meta_opt.has_value());
+    ContainerMeta const & masks_meta = masks_meta_opt.value();
+    CHECK(masks_meta.data_type == DM_DataType::Mask);
+    CHECK(masks_meta.clock_entity_id == cam_clock);
+
+    // Elements and TimeEntities route to their respective owning container/clock
+    EntityId const m0 = registry.ensureId("camera", EntityKind::MaskEntity, TimeFrameIndex{10}, 0);
+    EntityId const m1 = registry.ensureId("camera", EntityKind::MaskEntity, TimeFrameIndex{10}, 1);
+    EntityId const t10 = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex{10}, 0);
+    CHECK(registry.ownerContainer(m0) == cam_masks);
+    CHECK(registry.ownerContainer(m1) == cam_masks);
+    CHECK(registry.ownerContainer(t10) == cam_clock);
+
+    // Implicit key-only container promotes seamlessly when registerContainer is called later
+    EntityId const p0 = registry.ensureId("implicit_pts", EntityKind::PointEntity, TimeFrameIndex{5}, 0);
+    CHECK(registry.ownerContainer(p0) == EntityId{0});
+    EntityId const pts_container = registry.registerContainer("implicit_pts", DM_DataType::Points, cam_clock);
+    CHECK(registry.ownerContainer(p0) == pts_container);
+
+    // Detached preview containers (empty key) get independent ContainerEntity IDs and promote in O(1)
+    EntityId const detached_a = registry.registerContainer("", DM_DataType::Tensor);
+    EntityId const detached_b = registry.registerContainer("", DM_DataType::Tensor);
+    CHECK(detached_a != detached_b);
+    CHECK(registry.get(detached_a).value().data_key.empty());
+
+    registry.rebindContainerKey(detached_a, "psth_1");
+    CHECK(registry.findContainerByKey("psth_1") == detached_a);
+    CHECK(registry.get(detached_a).value().data_key == "psth_1");
+    CHECK(registry.editVersion(detached_a) == 1U);// Promote/rename does NOT advance edit_version
+
+    // O(1) rename of a container updates all owned element descriptors without touching element slots
+    registry.rebindContainerKey(cam_masks, "whisker_masks_renamed");
+    CHECK(registry.findContainerByKey("camera") == EntityId{0});
+    CHECK(registry.findContainerByKey("whisker_masks_renamed") == cam_masks);
+    CHECK(registry.findTimeFrameByKey("camera") == cam_clock);// Clock named "camera" untouched!
+    CHECK(registry.get(m0).value().data_key == "whisker_masks_renamed");
+    CHECK(registry.get(m1).value().data_key == "whisker_masks_renamed");
+    CHECK(registry.get(t10).value().data_key == "camera");
+    CHECK(registry.editVersion(cam_masks) == 1U);
+    CHECK(registry.editVersion(m0) == 1U);
+
+    // Idempotent ensureId under the new name resolves directly to m0 and m1
+    CHECK(registry.ensureId("whisker_masks_renamed", EntityKind::MaskEntity, TimeFrameIndex{10}, 0) == m0);
+    CHECK(registry.ensureId("whisker_masks_renamed", EntityKind::MaskEntity, TimeFrameIndex{10}, 1) == m1);
+
+    // Old name "camera" is now free for a brand-new DataObject container
+    EntityId const fresh_cam_lines = registry.registerContainer("camera", DM_DataType::Line, cam_clock);
+    CHECK(fresh_cam_lines != cam_masks);
+    EntityId const l0 = registry.ensureId("camera", EntityKind::MaskEntity, TimeFrameIndex{10}, 0);
+    CHECK(l0 != m0);
+}
+
+TEST_CASE("EntityRegistry v2 - rebindOwnerAndIndex and edit_version tracking",
+          "[entityregistry][v2][rebind][version]") {
+    EntityRegistry registry;
+
+    EntityId const src_c = registry.registerContainer("src", DM_DataType::Points);
+    EntityId const dst_c = registry.registerContainer("dst", DM_DataType::Points);
+
+    EntityId const dst_existing = registry.ensureId("dst", EntityKind::PointEntity, TimeFrameIndex{50}, 0);
+    EntityId const src_moving = registry.ensureId("src", EntityKind::PointEntity, TimeFrameIndex{50}, 0);
+
+    // Move src_moving onto occupied frame 50 in "dst" at local_index = 1 (string overload)
+    registry.rebindOwnerAndIndex(src_moving, "dst", TimeFrameIndex{50}, 1);
+    CHECK(registry.ownerContainer(src_moving) == dst_c);
+    CHECK(registry.get(src_moving).value().data_key == "dst");
+    CHECK(registry.get(src_moving).value().local_index == 1);
+    CHECK(registry.ensureId("dst", EntityKind::PointEntity, TimeFrameIndex{50}, 0) == dst_existing);
+    CHECK(registry.ensureId("dst", EntityKind::PointEntity, TimeFrameIndex{50}, 1) == src_moving);
+
+    // Move back to src_c via ContainerEntity overload
+    registry.rebindOwnerAndIndex(src_moving, src_c, TimeFrameIndex{50}, 0);
+    CHECK(registry.ownerContainer(src_moving) == src_c);
+    CHECK(registry.get(src_moving).value().data_key == "src");
+    CHECK(registry.get(src_moving).value().local_index == 0);
+
+    // editVersion / bumpVersion / bumpVersions
+    CHECK(registry.editVersion(dst_existing) == 1U);
+    CHECK(registry.versionedId(dst_existing) == VersionedEntityId{.id = dst_existing, .version = 1U});
+
+    registry.bumpVersion(dst_existing);
+    CHECK(registry.editVersion(dst_existing) == 2U);
+
+    registry.markDeleted(src_moving);
+    std::array<EntityId, 4> const batch{EntityId{0}, dst_existing, src_moving, EntityId{99999}};
+    registry.bumpVersions(batch);
+    CHECK(registry.editVersion(dst_existing) == 3U);
+    CHECK(registry.editVersion(src_moving) == 1U);// Tombstoned slot preserves historical edit_version
+}
+
+TEST_CASE("EntityRegistry v2 - 200k-entity memory footprint stays within ~8 MB arena budget",
+          "[entityregistry][v2][scale][memory]") {
+    EntityRegistry registry;
+    EntityId const mask_container =
+            registry.registerContainer("whisker_masks_left_camera", DM_DataType::Mask);
+    REQUIRE(mask_container == EntityId{1});
+
+    constexpr int kNumEntities = 200'000;
+    for (int i = 0; i < kNumEntities; ++i) {
+        EntityId const id = registry.ensureId(
+                "whisker_masks_left_camera",
+                EntityKind::MaskEntity,
+                TimeFrameIndex{i},
+                0);
+        REQUIRE(id == EntityId{static_cast<std::uint64_t>(i + 2)});
+    }
+
+    CHECK(registry.slotCount() == static_cast<std::size_t>(kNumEntities + 1));
+
+    // Verify O(1) descriptor and idempotent tuple lookup at boundaries
+    EntityId const last_id{static_cast<std::uint64_t>(kNumEntities + 1)};
+    auto const last_desc_opt = registry.get(last_id);
+    REQUIRE(last_desc_opt.has_value());
+    EntityDescriptor const & last_desc = last_desc_opt.value();
+    CHECK(last_desc.data_key == "whisker_masks_left_camera");
+    CHECK(last_desc.time_value == kNumEntities - 1);
+    CHECK(last_desc.local_index == 0);
+    CHECK(registry.ownerContainer(last_id) == mask_container);
+    CHECK(registry.ensureId(
+                  "whisker_masks_left_camera",
+                  EntityKind::MaskEntity,
+                  TimeFrameIndex{kNumEntities - 1},
+                  0) == last_id);
+
+    // Step 1.2 Exit Gate: 200k entities drop from >30 MB (400k hash nodes + 400k strings) to ~8 MB
+    std::size_t const used_bytes = registry.memoryUsageBytes();
+    INFO("EntityRegistry 200k memoryUsageBytes = " << used_bytes);
+    CHECK(used_bytes <= 10ULL * 1024ULL * 1024ULL);
+}
+
+TEST_CASE("EntityRegistry v2 [Step 1.4] - 200k-mask batch registration acquires m_mutex once and allocates contiguous range",
+          "[entityregistry][v2][batch][step1_4]") {
+    EntityRegistry registry;
+    EntityId const mask_container =
+            registry.registerContainer("whisker_masks_left_camera", DM_DataType::Mask);
+    REQUIRE(mask_container == EntityId{1});
+
+    // Build 200,000 grouped timestamps (2 masks per frame across 100,000 frames)
+    constexpr std::size_t kNumMasks = 200'000U;
+    std::vector<TimeFrameIndex> grouped_times;
+    grouped_times.reserve(kNumMasks);
+    for (std::size_t frame = 0; frame < kNumMasks / 2U; ++frame) {
+        TimeFrameIndex const tf{static_cast<std::int64_t>(frame * 10U)};
+        grouped_times.push_back(tf);
+        grouped_times.push_back(tf);
+    }
+
+    std::vector<EntityId> out_ids(kNumMasks, EntityId{0});
+    std::uint64_t const locks_before = registry.mutexLockCount();
+    registry.ensureIdsGroupedByTime(
+            mask_container, EntityKind::MaskEntity, grouped_times, out_ids);
+    std::uint64_t const locks_delta = registry.mutexLockCount() - locks_before;
+
+    // Step 1.4 Exit Gate: 200,000-mask registration acquires m_mutex 1 time instead of 200,000 times
+    REQUIRE(locks_delta == 1U);
+
+    // Fresh container allocates exact contiguous [base_id, base_id + N) range
+    for (std::size_t i = 0; i < kNumMasks; ++i) {
+        if (out_ids[i] != EntityId{2U + i}) {
+            FAIL_CHECK("Non-contiguous EntityId at index " << i);
+            break;
+        }
+    }
+
+    // Zero-string getSlot() returns exact 24-byte slot metadata
+    auto const slot_second_at_frame0 = registry.getSlot(out_ids[1]);
+    REQUIRE(slot_second_at_frame0.has_value());
+    CHECK(slot_second_at_frame0.value().time_value == 0);
+    CHECK(slot_second_at_frame0.value().local_index == 1);
+    CHECK(slot_second_at_frame0.value().isAlive());
+    CHECK(registry.containerMeta(mask_container).value().live_element_count == kNumMasks);
+
+    // Repeating ensureIdsGroupedByTime on the already-populated container is 100% idempotent in 1 lock
+    std::vector<EntityId> second_ids(kNumMasks, EntityId{0});
+    std::uint64_t const locks_before_second = registry.mutexLockCount();
+    registry.ensureIdsGroupedByTime(
+            "whisker_masks_left_camera", EntityKind::MaskEntity, grouped_times, second_ids);
+    REQUIRE(registry.mutexLockCount() - locks_before_second == 1U);
+    CHECK(second_ids == out_ids);
+    CHECK(registry.containerMeta(mask_container).value().live_element_count == kNumMasks);
+}
+
+TEST_CASE("EntityRegistry v2 [Step 1.4] - Batch ensureIds variants match single-element ensureId across fresh, tombstoned, non-monotonic, and duplicate inputs",
+          "[entityregistry][v2][batch][equivalence]") {
+    EntityRegistry reg_single;
+    EntityRegistry reg_batch;
+
+    EntityId const c_single = reg_single.registerContainer("pts", DM_DataType::Points);
+    EntityId const c_batch = reg_batch.registerContainer("pts", DM_DataType::Points);
+    REQUIRE(c_single == c_batch);
+
+    // Empty batch acquires 0 mutex locks
+    std::uint64_t const locks_empty_before = reg_batch.mutexLockCount();
+    reg_batch.ensureIds("pts", EntityKind::PointEntity, {}, {}, {});
+    reg_batch.ensureIdsGroupedByTime("pts", EntityKind::PointEntity, {}, {});
+    reg_batch.ensureIdsAtTime("pts", EntityKind::PointEntity, TimeFrameIndex{0}, 0, {});
+    reg_batch.ensureSequentialIds("clock", EntityKind::TimeEntity, TimeFrameIndex{0}, {});
+    CHECK(reg_batch.mutexLockCount() == locks_empty_before);
+
+    // 1. Fresh ensureIds (explicit times + local_indices)
+    std::vector<TimeFrameIndex> const times_1{
+            TimeFrameIndex{10}, TimeFrameIndex{10}, TimeFrameIndex{25}, TimeFrameIndex{40}};
+    std::vector<int> const locals_1{0, 1, 0, 0};
+    std::vector<EntityId> single_1(times_1.size());
+    for (std::size_t i = 0; i < times_1.size(); ++i) {
+        single_1[i] = reg_single.ensureId(c_single, EntityKind::PointEntity, times_1[i], locals_1[i]);
+    }
+    std::vector<EntityId> batch_1(times_1.size());
+    reg_batch.ensureIds(c_batch, EntityKind::PointEntity, times_1, locals_1, batch_1);
+    REQUIRE(batch_1 == single_1);
+
+    // 2. Tombstone element 1, then run mixed non-monotonic + duplicate batch
+    reg_single.markDeleted(single_1[1]);
+    reg_batch.markDeleted(batch_1[1]);
+    CHECK(reg_batch.containerMeta(c_batch).value().live_element_count == 3U);
+
+    std::vector<TimeFrameIndex> const times_2{
+            TimeFrameIndex{40},
+            TimeFrameIndex{10},
+            TimeFrameIndex{10},
+            TimeFrameIndex{5},
+            TimeFrameIndex{5}};
+    std::vector<int> const locals_2{0, 1, 0, 0, 0};// non-monotonic + tombstoned (10,1) + duplicate (5,0)
+    std::vector<EntityId> single_2(times_2.size());
+    for (std::size_t i = 0; i < times_2.size(); ++i) {
+        single_2[i] = reg_single.ensureId("pts", EntityKind::PointEntity, times_2[i], locals_2[i]);
+    }
+    std::vector<EntityId> batch_2(times_2.size());
+    reg_batch.ensureIds("pts", EntityKind::PointEntity, times_2, locals_2, batch_2);
+    REQUIRE(batch_2 == single_2);
+    CHECK(batch_2[1] != batch_1[1]);// Tombstoned (10,1) was never resurrected
+    CHECK(batch_2[3] == batch_2[4]);// Duplicate tuple within batch deduplicated identically
+
+    // 3. ensureIdsAtTime equivalence on existing and fresh frames
+    std::vector<EntityId> single_3(5);
+    for (int i = 0; i < 5; ++i) {
+        single_3[static_cast<std::size_t>(i)] =
+                reg_single.ensureId(c_single, EntityKind::PointEntity, TimeFrameIndex{10}, i);
+    }
+    std::vector<EntityId> batch_3(5);
+    reg_batch.ensureIdsAtTime(c_batch, EntityKind::PointEntity, TimeFrameIndex{10}, 0, batch_3);
+    REQUIRE(batch_3 == single_3);
+
+    // 4. Tombstoning all remaining live elements drops live_element_count to 0 and re-enables fresh fast path
+    for (std::uint64_t raw = 1U; raw <= reg_batch.slotCount(); ++raw) {
+        EntityId const id{raw};
+        if (id != c_batch && reg_batch.isAlive(id)) {
+            reg_single.markDeleted(id);
+            reg_batch.markDeleted(id);
+        }
+    }
+    REQUIRE(reg_batch.containerMeta(c_batch).value().live_element_count == 0U);
+
+    std::vector<EntityId> single_4(8);
+    for (int i = 0; i < 8; ++i) {
+        single_4[static_cast<std::size_t>(i)] =
+                reg_single.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{100 + i}, 0);
+    }
+    std::vector<EntityId> batch_4(8);
+    reg_batch.ensureSequentialIds("pts", EntityKind::PointEntity, TimeFrameIndex{100}, batch_4);
+    REQUIRE(batch_4 == single_4);
+    for (std::size_t i = 1; i < batch_4.size(); ++i) {
+        CHECK(batch_4[i].id == batch_4[i - 1U].id + 1U);
     }
 }

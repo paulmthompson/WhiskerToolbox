@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // ============================================================================
@@ -30,7 +31,7 @@ std::shared_ptr<DigitalIntervalSeries> makeIntervalSeries(
         std::vector<std::pair<int64_t, int64_t>> const & intervals_vec,
         std::shared_ptr<TimeFrame> tf) {
     auto series = std::make_shared<DigitalIntervalSeries>();
-    series->setTimeFrame(tf);
+    series->setTimeFrame(std::move(tf));
     for (auto const & [s, e]: intervals_vec) {
         series->addEvent(TimeFrameIndex(s), TimeFrameIndex(e));
     }
@@ -390,8 +391,8 @@ TEST_CASE("LabelAssembler: time entity groups first group wins on collision", "[
 }
 
 TEST_CASE("LabelAssembler: time entity groups throws on empty class_groups", "[LabelAssembler]") {
-    EntityRegistry registry;
-    EntityGroupManager groups;
+    EntityRegistry const registry;
+    EntityGroupManager const groups;
 
     auto row_times = makeRowTimes({10});
 
@@ -405,7 +406,7 @@ TEST_CASE("LabelAssembler: time entity groups throws on empty class_groups", "[L
 }
 
 TEST_CASE("LabelAssembler: time entity groups throws on empty row_times", "[LabelAssembler]") {
-    EntityRegistry registry;
+    EntityRegistry const registry;
     EntityGroupManager groups;
 
     auto g0 = groups.createGroup("A");
@@ -528,16 +529,52 @@ TEST_CASE("LabelAssembler: data entity groups accepts mixed entity kinds", "[Lab
 
     auto result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
 
-    // All should be labeled as class 0 (no kind filter)
+    // All should be labeled as class 0 (discrete element kinds)
     CHECK(result.labels(0) == 0);
     CHECK(result.labels(1) == 0);
     CHECK(result.labels(2) == 0);
     CHECK(result.unlabeled_count == 0);
 }
 
-TEST_CASE("LabelAssembler: data entity groups throws on empty class_groups", "[LabelAssembler]") {
+TEST_CASE("LabelAssembler: data entity groups ignores TimeEntity, ContainerEntity, and TimeFrameEntity",
+          "[LabelAssembler]") {
     EntityRegistry registry;
     EntityGroupManager groups;
+
+    auto const g0 = groups.createGroup("OnlyDiscreteElements");
+
+    // Non-element entities sharing the exact same key ("camera") must NOT label frames 0 or 5
+    auto const container_eid =
+            registry.ensureId("camera", EntityKind::ContainerEntity, TimeFrameIndex(0), 0);
+    auto const clock_eid =
+            registry.ensureId("camera", EntityKind::TimeFrameEntity, TimeFrameIndex(0), 0);
+    auto const time_eid =
+            registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(5), 0);
+    auto const mask_eid =
+            registry.ensureId("camera", EntityKind::MaskEntity, TimeFrameIndex(10), 0);
+
+    groups.addEntityToGroup(g0, container_eid);
+    groups.addEntityToGroup(g0, clock_eid);
+    groups.addEntityToGroup(g0, time_eid);
+    groups.addEntityToGroup(g0, mask_eid);
+
+    auto const row_times = makeRowTimes({0, 5, 10});
+
+    MLCore::LabelFromDataEntityGroups config;
+    config.data_key = "camera";
+    config.class_groups = {g0};
+
+    auto const result = MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_times, config);
+
+    CHECK(result.unlabeled_count == 2);// frames 0 and 5 remain unlabeled (sentinel = 1)
+    CHECK(result.labels(0) == 1);
+    CHECK(result.labels(1) == 1);
+    CHECK(result.labels(2) == 0);// frame 10 labeled via MaskEntity
+}
+
+TEST_CASE("LabelAssembler: data entity groups throws on empty class_groups", "[LabelAssembler]") {
+    EntityRegistry const registry;
+    EntityGroupManager const groups;
 
     auto row_times = makeRowTimes({10});
 
@@ -573,7 +610,7 @@ TEST_CASE("LabelAssembler: getClassNamesFromGroups fallback for missing groups",
     EntityGroupManager groups;
 
     auto g1 = groups.createGroup("Existing");
-    GroupId nonexistent_id = 9999;
+    GroupId const nonexistent_id = 9999;
 
     auto names = MLCore::getClassNamesFromGroups(groups, {g1, nonexistent_id});
 
@@ -583,7 +620,7 @@ TEST_CASE("LabelAssembler: getClassNamesFromGroups fallback for missing groups",
 }
 
 TEST_CASE("LabelAssembler: getClassNamesFromGroups empty input", "[LabelAssembler]") {
-    EntityGroupManager groups;
+    EntityGroupManager const groups;
 
     auto names = MLCore::getClassNamesFromGroups(groups, {});
 
@@ -831,6 +868,7 @@ TEST_CASE("LabelAssembler: events dense", "[LabelAssembler]") {
 
     // Query all indices 0..19
     std::vector<int64_t> all_indices;
+    all_indices.reserve(20);
     for (int i = 0; i < 20; ++i) {
         all_indices.push_back(i);
     }

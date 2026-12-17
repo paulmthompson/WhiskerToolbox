@@ -35,52 +35,84 @@ graph TB
 
 ### EntityTypes
 
-Located in `Entity/EntityTypes.hpp`, defines the fundamental types:
+Located in `Entity/EntityId.hpp` and `Entity/EntityTypes.hpp`, defines the fundamental types:
 
--   **`EntityId`**: Strongly-typed identifier for entities (wraps `uint64_t`)
--   **`EntityKind`**: Enumeration of entity categories (Point, Line, Event, Interval, Mask)
--   **`EntityDescriptor`**: Combines data_key, kind, time_value, and local_index
+-   **`EntityId`**: Strongly-typed 64-bit session identifier (`0` = null / unregistered sentinel; `isValid()` checks `id != 0`)
+-   **`VersionedEntityId`**: Pair `{EntityId id; uint32_t version;}` (`constexpr` ordered and hashable) for provenance DAG edges and staleness-checked handles
+-   **`EntityKind`**: Enumeration of all entity categories:
+    -   Discrete data-element kinds (`isDiscreteElementEntityKind(kind) == true`): `PointEntity` (`0`), `LineEntity` (`1`), `EventEntity` (`2`), `IntervalEntity` (`3`), `MaskEntity` (`4`)
+    -   Frame-level clock index kind: `TimeEntity` (`5`)
+    -   Container & clock kinds (`isContainerLevelEntityKind(kind) == true`): `ContainerEntity` (`6`, for all 8 `DataObject` types) and `TimeFrameEntity` (`7`, for `TimeFrame` clocks)
+-   **`entityKindToString(EntityKind)`**: `constexpr` helper returning the canonical enumerator string name via an exhaustive `switch`
+-   **`EntityDescriptor`**: Combines `data_key`, `kind`, `time_value`, and `local_index`
 -   **`EntityTupleKey`**: Composite key for entity registry lookups
--   **`DataEntry<T>`**: Template wrapper pairing data with EntityId
+-   **`DataEntry<T>`**: Template wrapper pairing data with `EntityId`
 
 ``` cpp
 #include "Entity/EntityTypes.hpp"
 
-// EntityId requires explicit construction
-EntityId id(42);
+// EntityId requires explicit construction; 0 is the invalid/unregistered sentinel
+EntityId const id{42};
+bool const valid = id.isValid(); // true
 
-// EntityIds are comparable and hashable
-if (id == EntityId(42)) { /* ... */ }
+// VersionedEntityId pairs an EntityId with a 32-bit edit_version
+VersionedEntityId const rev{.id = id, .version = 1U};
 
-// Use in unordered containers (std::hash specialization provided)
-std::unordered_set<EntityId> entity_set;
-entity_set.insert(id);
+// Both EntityId and VersionedEntityId are constexpr-comparable and hashable
+std::unordered_set<EntityId> entity_set{id};
+std::unordered_set<VersionedEntityId> versioned_set{rev};
 
-// EntityKind enumeration
-EntityKind kind = EntityKind::MaskEntity;
+// EntityKind enumeration & classification predicates
+EntityKind const kind = EntityKind::ContainerEntity;
+bool const is_element = isDiscreteElementEntityKind(kind);   // false
+bool const is_container = isContainerLevelEntityKind(kind);  // true
+std::string_view const name = entityKindToString(kind);      // "ContainerEntity"
 ```
 
 ### EntityRegistry
 
-Thread-safe registry that maps (data_key, kind, time, local_index) tuples to unique EntityIds:
+Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every session `EntityId` directly at `m_slots[id.id]` in a 24-byte `EntitySlot` vector (`static_assert(sizeof(EntitySlot) == 24)`), interning logical string keys once (`DataKeyId`), cataloging `ContainerMeta` entries (including `live_element_count`) for `DataObject`s (`ContainerEntity`) and `TimeFrame`s (`TimeFrameEntity`), and indexing live tuples via a compact open-addressed table (`~8 MB` total RAM for 200,000 entities):
+
+- **Zero-allocation `std::string_view` & `EntityId`-addressed overloads:** `ensureId` and all batch `ensureIds*` methods accept either a `std::string_view` key (interned via heterogeneous transparent hashing) or an `EntityId owner_container_id` (`ContainerEntity` / `TimeFrameEntity`) directly.
+- **Zero-string `getSlot(EntityId)` lookup:** Returns the 24-byte `EntitySlot` by value without materializing an `EntityDescriptor` `std::string`.
+- **Single-lock batch registration & fresh contiguous `[base_id, base_id + N)` fast path:** `ensureIds()`, `ensureIdsGroupedByTime()`, `ensureIdsAtTime()`, and `ensureSequentialIds()` acquire `m_mutex` **once** per bulk call (`mutexLockCount()` tracks acquisitions via relaxed atomic). Whenever the target container has `live_element_count == 0` (newly created or fully cleared) and input tuples are strictly increasing/unique, `EntityRegistry` resizes `m_slots` once (`[base_id, base_id + N)`) and pre-reserves `m_tuple_buckets` in a single pass with zero per-element hash-lookup probes.
 
 ``` cpp
 #include "Entity/EntityRegistry.hpp"
 
 EntityRegistry registry;
 
-// Get or create an EntityId for the tuple (idempotent)
-EntityId id = registry.ensureId("masks", EntityKind::MaskEntity, 
-                                 TimeFrameIndex(10), 0);
+// Register a clock and an owning container in the session catalog
+EntityId const cam_clock = registry.registerTimeFrame("camera");
+EntityId const mask_container =
+        registry.registerContainer("masks", DM_DataType::Mask, cam_clock);
 
-// Lookup descriptor for an EntityId
-auto desc = registry.get(id);
-if (desc) {
-    std::cout << "Data key: " << desc->data_key << "\n";
-    std::cout << "Time: " << desc->time_value << "\n";
-}
+// Single-lock bulk registration (allocates contiguous [base_id, base_id + N) on fresh container)
+std::vector<TimeFrameIndex> const frame_times = {
+        TimeFrameIndex{10}, TimeFrameIndex{10}, TimeFrameIndex{11}};
+std::vector<EntityId> batch_ids(frame_times.size());
+registry.ensureIdsGroupedByTime(mask_container, EntityKind::MaskEntity,
+                                frame_times, batch_ids);
 
-// Clear all entities (session reset)
+// Get or create a single EntityId by key or owner_container_id (idempotent while alive)
+EntityId const id = registry.ensureId(mask_container, EntityKind::MaskEntity,
+                                      TimeFrameIndex{10}, 0); // == batch_ids[0]
+
+// Direct O(1) slot (zero string copy), descriptor, & owner lookup
+auto const slot = registry.getSlot(id);
+auto const desc = registry.get(id);
+EntityId const owner = registry.ownerContainer(id);          // mask_container
+std::uint32_t const ver = registry.editVersion(id);          // 1
+
+// O(1) container rename updates 1 ContainerMeta entry without touching element slots
+registry.rebindContainerKey(mask_container, "whisker_masks");
+
+// Atomic element ownership + local_index rebind and non-resurrecting tombstoning
+registry.rebindOwnerAndIndex(id, "other_masks", TimeFrameIndex{10}, 2);
+registry.bumpVersion(id);
+registry.markDeleted(id);                                    // isAlive(id) == false; get(id) preserved
+
+// Clear all entities, containers, and interned keys (session reset)
 registry.clear();
 ```
 
@@ -88,12 +120,12 @@ registry.clear();
 
 #### Interval entities
 
-For `EntityKind::IntervalEntity`, the registry tuple is `(data_key, start, end)`:
+For `EntityKind::IntervalEntity`, `EntityRegistry` uses the same uniform 0-based ordinal scheme as all other discrete element kinds:
 
-- `time` / `time_value` — interval start (`TimeFrameIndex`)
-- `local_index` — interval end (not a storage index)
+- `time` / `time_value` — interval start (`TimeFrameIndex`, full signed 64-bit `int64_t`, supporting negative trial-relative bounds and 64-bit hardware clock ticks `> INT_MAX`)
+- `local_index` — 0-based ordinal among intervals sharing the exact same `start` timestamp (`0` in `IntervalLayout::Disjoint`; `0, 1, ...` in sorted `(start, end)` order for `IntervalLayout::Overlapping`)
 
-`DigitalIntervalSeries` keys new intervals this way via `ensureId`. When intervals merge (for example, extending an interval end in the DataInspector), the `EntityId` from the earliest-start merged interval is preserved and the registry entry is rebound to the new bounds via `rebindKey`. Reverse lookup uses the `EntityId` stored on the interval (`findByEntityId`), not the registry index.
+When disjoint intervals merge (for example, extending an interval in `DataInspector`), the `EntityId` from the earliest-start merged interval is preserved and rebound to `(new_start, 0)` via `rebindKey`. Reverse lookup in `DigitalIntervalSeries` uses `findByEntityId(entity_id)`.
 
 ### EntityGroupManager
 
@@ -611,12 +643,15 @@ auto ids = resolver.resolveToSource("derived", TimeFrameIndex(10));
 
 ## Performance Considerations
 
--   **EntityRegistry**: O(1) lookup and insertion via hash maps
+-   **EntityRegistry**: Direct $O(1)$ array indexing (`m_slots[id.id]`, 24 bytes/slot) for `get()`, `isAlive()`, `ownerContainer()`, and `editVersion()`; $O(1)$ open-addressed `CompactTupleKey` lookup for `ensureId()`; $O(1)$ container rename via `ContainerMeta` (`~8 MB` total footprint for 200,000 entities)
 -   **EntityGroupManager**: O(1) for membership queries; O(n) for batch operations
 -   **LineageRegistry**: O(1) for single-key queries; O(n) for chain traversal
 -   **LineageResolver**: Resolution cost depends on lineage depth and data source implementation; `resolveAllToOneToRoot` is O(n × depth) for n elements at a time point
 
 ## See Also
 
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Two-track Relational Container-ECS & Provenance DAG architecture
+-   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Declarative `IdentityContract` buckets, `ParameterSchema` synthesis, & metamorphic lineage testing
+-   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` & baseline `ShadowOracle` v1 harness
 -   [Transform Pipeline](../transforms/index.qmd) - Data transformation system
 -   [DataManager](../data_manager.qmd) - Central data storage

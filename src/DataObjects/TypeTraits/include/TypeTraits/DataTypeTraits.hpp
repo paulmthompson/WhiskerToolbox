@@ -1,7 +1,14 @@
+/**
+ * @file DataTypeTraits.hpp
+ * @brief Compile-time traits, concepts, and consteval metadata queries for DataObject containers
+ */
 #ifndef NEURALYZER_DATA_TYPE_TRAITS_HPP
 #define NEURALYZER_DATA_TYPE_TRAITS_HPP
 
+#include "DataTypeEnum/DM_DataType.hpp"
+
 #include <concepts>
+#include <string_view>
 #include <type_traits>
 
 namespace Neuralyzer::TypeTraits {
@@ -20,16 +27,22 @@ template<typename Container, typename Element>
 struct DataTypeTraitsBase {
     using container_type = Container;
     using element_type = Element;
-    
+
+    /// Canonical C++ container class name (e.g., "MaskData", "TensorData")
+    static constexpr std::string_view type_name{};
+
+    /// Corresponding DataManager DM_DataType enumerator
+    static constexpr DM_DataType dm_data_type = DM_DataType::Unknown;
+
     /// True if container can hold multiple elements per time point
     static constexpr bool is_ragged = false;
-    
+
     /// True if container has a TimeFrame association
     static constexpr bool is_temporal = true;
-    
+
     /// True if elements in container have EntityId tracking
     static constexpr bool has_entity_ids = false;
-    
+
     /// True if container represents spatial data (custom property example)
     static constexpr bool is_spatial = false;
 };
@@ -67,6 +80,12 @@ template<typename T>
 using element_type_t = typename TraitsOf_t<T>::element_type;
 
 template<typename T>
+inline constexpr std::string_view container_name_v = TraitsOf_t<T>::type_name;
+
+template<typename T>
+inline constexpr DM_DataType dm_data_type_v = TraitsOf_t<T>::dm_data_type;
+
+template<typename T>
 inline constexpr bool is_ragged_v = TraitsOf_t<T>::is_ragged;
 
 template<typename T>
@@ -77,6 +96,30 @@ inline constexpr bool has_entity_ids_v = TraitsOf_t<T>::has_entity_ids;
 
 template<typename T>
 inline constexpr bool is_spatial_v = TraitsOf_t<T>::is_spatial;
+
+/**
+ * @brief Compile-time canonical C++ class name for @p Container (e.g., "PointData", "TensorData").
+ *
+ * Evaluated strictly at compile time; fails via static_assert if DataTraits::type_name is empty.
+ */
+template<HasDataTraits Container>
+[[nodiscard]] consteval std::string_view containerToString() noexcept {
+    static_assert(!TraitsOf_t<Container>::type_name.empty(),
+                  "Container::DataTraits::type_name must be defined and non-empty");
+    return TraitsOf_t<Container>::type_name;
+}
+
+/**
+ * @brief Compile-time DataManager DM_DataType mapping for @p Container.
+ *
+ * Evaluated strictly at compile time; fails via static_assert if DataTraits::dm_data_type is Unknown.
+ */
+template<HasDataTraits Container>
+[[nodiscard]] consteval DM_DataType containerToDmDataType() noexcept {
+    static_assert(TraitsOf_t<Container>::dm_data_type != DM_DataType::Unknown,
+                  "Container::DataTraits::dm_data_type must be defined and not DM_DataType::Unknown");
+    return TraitsOf_t<Container>::dm_data_type;
+}
 
 /**
  * @brief Concepts based on trait properties
@@ -93,6 +136,6 @@ concept EntityTrackedContainer = HasDataTraits<T> && has_entity_ids_v<T>;
 template<typename T>
 concept SpatialContainer = HasDataTraits<T> && is_spatial_v<T>;
 
-} // namespace Neuralyzer::TypeTraits
+}// namespace Neuralyzer::TypeTraits
 
-#endif // NEURALYZER_DATA_TYPE_TRAITS_HPP
+#endif// NEURALYZER_DATA_TYPE_TRAITS_HPP

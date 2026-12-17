@@ -85,6 +85,7 @@ void auditBystanderContainersUnchanged(
  * @brief Audit global structural sanity of @p after regardless of which bucket executed.
  */
 void auditGlobalSnapshotSanity(
+        IdentitySnapshot const & before,
         IdentitySnapshot const & after,
         SnapshotDiff const & diff,
         ContractVerificationReport & report) {
@@ -150,8 +151,17 @@ void auditGlobalSnapshotSanity(
     }
 
     // Verify no two distinct live EntityIds in EntityRegistry claim the exact same
-    // (owner_key, kind, time_value, local_index) primary tuple (catches rebindDataKey collisions)
-    if (after.sorted_registry_live_ids.size() > 1U && !after.registry_slots_by_id.empty()) {
+    // (owner_key, kind, time_value, local_index) primary tuple (catches rebindDataKey collisions).
+    // Note: Do not short-circuit on before.registry_slots_by_id == after.registry_slots_by_id
+    // unless before had zero collisions; only skip when registry slots and interned keys are
+    // bit-for-bit identical to S_before AND S_before was non-empty and already audited.
+    bool const registry_slots_identical_to_before =
+            !before.registry_slots_by_id.empty() &&
+            before.interned_registry_keys == after.interned_registry_keys &&
+            before.registry_slots_by_id == after.registry_slots_by_id;
+    if (!registry_slots_identical_to_before &&
+        after.sorted_registry_live_ids.size() > 1U &&
+        !after.registry_slots_by_id.empty()) {
         struct LiveTupleRecord {
             std::int32_t owner_key_index{-1};
             EntityKind kind{EntityKind::PointEntity};
@@ -164,6 +174,9 @@ void auditGlobalSnapshotSanity(
         live_tuples.reserve(after.sorted_registry_live_ids.size());
         for (EntityId const id: after.sorted_registry_live_ids) {
             if (RegistrySlotSnapshot const * slot = after.findRegistrySlot(id)) {
+                if (isContainerLevelEntityKind(slot->kind) && after.registryOwnerKey(id).empty()) {
+                    continue;
+                }
                 live_tuples.push_back(LiveTupleRecord{
                         .owner_key_index = slot->owner_key_index,
                         .kind = slot->kind,
@@ -942,10 +955,19 @@ void verifyBucket5CoalesceOrBranch(
         }
         for (EntityId const tomb_id: diff.newly_tombstoned_in_registry) {
             if (!std::ranges::binary_search(delta.lost_ids, tomb_id)) {
-                std::ostringstream oss;
-                oss << "CoalesceOrBranch tombstoned unrelated bystander EntityId "
-                    << tomb_id.id << " in EntityRegistry";
-                addViolation(report, oss.str());
+                // Compound CoalesceOrBranch operations (e.g. DigitalIntervalSeries::setEventsAtTimes
+                // or multi-interval copyByEntityIds onto a Disjoint target) may mint an intermediate
+                // element inside target_key and coalesce/erase it within the same call.
+                bool const is_ephemeral_internal_coalesce =
+                        !ledger_through_before.wasEverSeen(tomb_id) &&
+                        tomb_id > before.max_allocated_entity_id &&
+                        after.registryOwnerKey(tomb_id) == target_key;
+                if (!is_ephemeral_internal_coalesce) {
+                    std::ostringstream oss;
+                    oss << "CoalesceOrBranch tombstoned unrelated bystander EntityId "
+                        << tomb_id.id << " in EntityRegistry";
+                    addViolation(report, oss.str());
+                }
             }
         }
     }
@@ -1080,16 +1102,17 @@ std::string ContractVerificationReport::formatReport(std::size_t max_ids_per_lis
     return oss.str();
 }
 
-ContractVerificationReport verifyContractTransition(
+void verifyContractTransitionInto(
         IdentityContract contract,
         ContractTargetScope const & scope,
         IdentitySnapshot const & before,
         IdentitySnapshot const & after,
-        TombstoneLedger & ledger) {
-    ContractVerificationReport report;
+        TombstoneLedger & ledger,
+        ContractVerificationReport & report) {
     report.contract = contract;
     report.operation_label = scope.operation_label;
-    report.diff = diffIdentitySnapshots(before, after);
+    report.violations.clear();
+    diffIdentitySnapshotsInto(before, after, report.diff);
 
     // 1. Seed / validate S_before in persistent TombstoneLedger (idempotent if already recorded)
     for (std::string & v: ledger.recordSnapshot(before)) {
@@ -1097,7 +1120,7 @@ ContractVerificationReport verifyContractTransition(
     }
 
     // 2. Audit universal structural sanity of S_after
-    auditGlobalSnapshotSanity(after, report.diff, report);
+    auditGlobalSnapshotSanity(before, after, report.diff, report);
 
     // 3. Dispatch bucket-specific pre -> post transition verifier (against ledger through S_before)
     switch (contract) {
@@ -1128,7 +1151,16 @@ ContractVerificationReport verifyContractTransition(
     for (std::string & v: ledger.recordSnapshot(after)) {
         addViolation(report, "Post-snapshot TombstoneLedger violation: " + std::move(v));
     }
+}
 
+ContractVerificationReport verifyContractTransition(
+        IdentityContract contract,
+        ContractTargetScope const & scope,
+        IdentitySnapshot const & before,
+        IdentitySnapshot const & after,
+        TombstoneLedger & ledger) {
+    ContractVerificationReport report;
+    verifyContractTransitionInto(contract, scope, before, after, ledger, report);
     return report;
 }
 

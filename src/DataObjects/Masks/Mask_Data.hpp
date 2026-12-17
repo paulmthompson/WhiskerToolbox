@@ -7,10 +7,10 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
+#include "RaggedTimeSeries/RaggedTimeSeries.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/interval_data.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
-#include "RaggedTimeSeries/RaggedTimeSeries.hpp"
 
 #include <cstddef>
 #include <map>
@@ -40,6 +40,8 @@ public:
      * and the transformation system.
      */
     struct DataTraits : Neuralyzer::TypeTraits::DataTypeTraitsBase<MaskData, Mask2D> {
+        static constexpr std::string_view type_name{"MaskData"};
+        static constexpr DM_DataType dm_data_type = DM_DataType::Mask;
         static constexpr bool is_ragged = true;
         static constexpr bool is_temporal = true;
         static constexpr bool has_entity_ids = true;
@@ -48,7 +50,7 @@ public:
 
     // ========== Constructors ==========
     MaskData() = default;
-    
+
     // Inherit range constructor from base class for view-based construction
     using RaggedTimeSeries<Mask2D>::RaggedTimeSeries;
 

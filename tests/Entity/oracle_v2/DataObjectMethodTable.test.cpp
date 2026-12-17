@@ -1,0 +1,109 @@
+/**
+ * @file DataObjectMethodTable.test.cpp
+ * @brief Completeness, exhaustive smoke, and 1,000-seed randomized fuzz tests for DataObjectMethodTable<T>
+ *
+ * Verifies Phase S2 Step S2.1 of the ShadowOracle v2 roadmap:
+ * 1. Declarative catalog completeness across all 7 DataObject types (PointData, LineData,
+ *    MaskData, DigitalEventSeries, DigitalIntervalSeries, AnalogTimeSeries, TensorData)
+ *    and all 6 local IdentityContract buckets (Buckets 0-5).
+ * 2. Deterministic per-entry live verification (runExhaustiveMethodTableSmokeSweep).
+ * 3. 1,000-seed x 52-step = 52,000-operation randomized state-machine fuzz gate under ASan
+ *    within the < 1.5 s latency budget.
+ */
+
+#include "oracle_v2/DataObjectMethodTable.hpp"
+#include "oracle_v2/MethodTableFuzzer.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <set>
+#include <string>
+
+using Neuralyzer::Entity::IdentityContract;
+using Neuralyzer::Entity::OracleV2::DataObjectMethodTable;
+using Neuralyzer::Entity::OracleV2::listAllDataObjectMethods;
+using Neuralyzer::Entity::OracleV2::MethodFuzzConfig;
+using Neuralyzer::Entity::OracleV2::runExhaustiveMethodTableSmokeSweep;
+using Neuralyzer::Entity::OracleV2::runMethodTableFuzzSuite;
+
+TEST_CASE("ShadowOracle v2 [Step S2.1] - DataObjectMethodTable completeness and exhaustive per-entry contract sweep",
+          "[entity][oracle_v2][method_table][step_s2_1]") {
+    REQUIRE(DataObjectMethodTable<PointData>::entries().size() == 15U);
+    REQUIRE(DataObjectMethodTable<LineData>::entries().size() == 15U);
+    REQUIRE(DataObjectMethodTable<MaskData>::entries().size() == 15U);
+    REQUIRE(DataObjectMethodTable<DigitalEventSeries>::entries().size() == 9U);
+    REQUIRE(DataObjectMethodTable<DigitalIntervalSeries>::entries().size() == 11U);
+    REQUIRE(DataObjectMethodTable<AnalogTimeSeries>::entries().size() == 4U);
+    REQUIRE(DataObjectMethodTable<TensorData>::entries().size() == 8U);
+
+    auto const catalog = listAllDataObjectMethods();
+    REQUIRE(catalog.size() == 77U);
+
+    std::set<std::string> unique_qualified_names;
+    std::set<IdentityContract> covered_contracts;
+    for (auto const & desc: catalog) {
+        REQUIRE_FALSE(desc.type_name.empty());
+        REQUIRE_FALSE(desc.method_name.empty());
+        std::string const qualified =
+                std::string(desc.type_name) + "::" + std::string(desc.method_name);
+        CHECK(unique_qualified_names.insert(qualified).second);
+        covered_contracts.insert(desc.declared_contract);
+    }
+    REQUIRE(unique_qualified_names.size() == catalog.size());
+
+    // All 6 container-level buckets (0..5) must be represented in the declarative tables
+    CHECK(covered_contracts.contains(IdentityContract::IdentityInvariant));
+    CHECK(covered_contracts.contains(IdentityContract::InPlaceValueMutation));
+    CHECK(covered_contracts.contains(IdentityContract::PureMint));
+    CHECK(covered_contracts.contains(IdentityContract::MonotonicTombstone));
+    CHECK(covered_contracts.contains(IdentityContract::PartitionTransfer));
+    CHECK(covered_contracts.contains(IdentityContract::CoalesceOrBranch));
+
+    auto const sweep = runExhaustiveMethodTableSmokeSweep();
+    INFO(sweep.formatFailure());
+    REQUIRE(sweep.ok);
+    REQUIRE(sweep.seeds_completed == 1U);
+    CHECK(sweep.live_invariant_audits_run == sweep.total_operations_executed);
+
+    // Every single catalog entry must have been invoked and verified during the smoke sweep
+    for (std::string const & qualified: unique_qualified_names) {
+        INFO("Missing smoke execution for " << qualified);
+        CHECK(sweep.executions_by_qualified_method.contains(qualified));
+    }
+}
+
+TEST_CASE("ShadowOracle v2 [Step S2.1] - 1000-seed randomized method-bucket fuzzer executes 50k+ operations under 1.5s budget",
+          "[entity][oracle_v2][method_table][fuzz][step_s2_1]") {
+    MethodFuzzConfig const config{
+            .start_seed = 1ULL,
+            .num_seeds = 1000U,
+            .steps_per_seed = 52U,
+            .live_invariant_stride = 52U};
+
+    auto const report = runMethodTableFuzzSuite(config);
+    INFO(report.formatFailure());
+    REQUIRE(report.ok);
+    REQUIRE(report.seeds_completed == 1000U);
+    REQUIRE(report.total_operations_executed == 52'000U);
+    REQUIRE(report.live_invariant_audits_run == 1'000U);
+
+    // Confirm all 6 local buckets (0..5) and every registered method entry were exercised
+    CHECK(report.executions_by_contract.contains(IdentityContract::IdentityInvariant));
+    CHECK(report.executions_by_contract.contains(IdentityContract::InPlaceValueMutation));
+    CHECK(report.executions_by_contract.contains(IdentityContract::PureMint));
+    CHECK(report.executions_by_contract.contains(IdentityContract::MonotonicTombstone));
+    CHECK(report.executions_by_contract.contains(IdentityContract::PartitionTransfer));
+    CHECK(report.executions_by_contract.contains(IdentityContract::CoalesceOrBranch));
+
+    for (auto const & desc: listAllDataObjectMethods()) {
+        std::string const qualified =
+                std::string(desc.type_name) + "::" + std::string(desc.method_name);
+        INFO("Method entry was never sampled across 52,000 fuzz steps: " << qualified);
+        CHECK(report.executions_by_qualified_method.contains(qualified));
+    }
+
+    // Exit Gate: 1,000-seed x 52-step = 52,000+ operations must finish in < 1.5 s under ASan
+    INFO("Elapsed wall-clock time for 52,000 ASan-instrumented operations: "
+         << report.elapsed_ms << " ms");
+    CHECK(report.elapsed_ms < 1500.0);
+}

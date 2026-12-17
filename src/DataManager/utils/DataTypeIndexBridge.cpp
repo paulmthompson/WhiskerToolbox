@@ -52,14 +52,14 @@ std::type_index dmDataTypeToContainerTypeIndex(DM_DataType type) {
 
 std::optional<DM_DataType> containerTypeIndexToDmDataType(std::type_index container_type) {
     static std::unordered_map<std::type_index, DM_DataType> const map = {
-            {typeid(MaskData), DM_DataType::Mask},
-            {typeid(LineData), DM_DataType::Line},
-            {typeid(PointData), DM_DataType::Points},
-            {typeid(AnalogTimeSeries), DM_DataType::Analog},
-            {typeid(RaggedAnalogTimeSeries), DM_DataType::RaggedAnalog},
-            {typeid(DigitalEventSeries), DM_DataType::DigitalEvent},
-            {typeid(DigitalIntervalSeries), DM_DataType::DigitalInterval},
-            {typeid(TensorData), DM_DataType::Tensor},
+            {typeid(MaskData), containerToDmDataType<MaskData>()},
+            {typeid(LineData), containerToDmDataType<LineData>()},
+            {typeid(PointData), containerToDmDataType<PointData>()},
+            {typeid(AnalogTimeSeries), containerToDmDataType<AnalogTimeSeries>()},
+            {typeid(RaggedAnalogTimeSeries), containerToDmDataType<RaggedAnalogTimeSeries>()},
+            {typeid(DigitalEventSeries), containerToDmDataType<DigitalEventSeries>()},
+            {typeid(DigitalIntervalSeries), containerToDmDataType<DigitalIntervalSeries>()},
+            {typeid(TensorData), containerToDmDataType<TensorData>()},
     };
 
     auto const it = map.find(container_type);
