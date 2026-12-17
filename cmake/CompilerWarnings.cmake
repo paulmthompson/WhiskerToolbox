@@ -96,6 +96,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=extra-semi
             # Wave 5a: 64-to-32 integer narrowing (Buckets 1A/1B/1C/1T complete; -Wno-error=shorten-64-to-32 removed)
             -Werror=shorten-64-to-32
+            # Wave 5b: signed/unsigned conversions (Buckets 3A–3H + 3T complete)
+            -Werror=sign-conversion
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -262,6 +264,8 @@ endfunction()
              -Werror=suggest-override
              # Wave 4b: stray semicolons after member function definitions
              -Werror=extra-semi
+             # Wave 5b: signed/unsigned conversions
+             -Werror=sign-conversion
          )
      else()
          set(GCC_WARNING_FLOOR "")

@@ -27,7 +27,7 @@ void TestFixture::step(double dt) {
 }
 
 std::vector<PointState> const & TestFixture::get_ground_truth(int point_index) const {
-    return ground_truth[point_index];
+    return ground_truth[static_cast<std::size_t>(point_index)];
 }
 
 void TestFixture::update_point_state(size_t point_index, PointState & state, double dt) {

@@ -63,7 +63,7 @@ public:
     [[nodiscard]] size_t sizeImpl() const { return _num_elements; }
 
     [[nodiscard]] TimeFrameIndex getEventImpl(size_t idx) const {
-        auto const & element = _view[idx];
+        auto const & element = _view[static_cast<std::ranges::range_difference_t<ViewType>>(idx)];
         if constexpr (requires { element.event_time; }) {
             return element.event_time;
         } else if constexpr (requires { element.first; }) {
@@ -74,7 +74,7 @@ public:
     }
 
     [[nodiscard]] EntityId getEntityIdImpl(size_t idx) const {
-        auto const & element = _view[idx];
+        auto const & element = _view[static_cast<std::ranges::range_difference_t<ViewType>>(idx)];
         if constexpr (requires { element.entity_id; }) {
             return element.entity_id;
         } else if constexpr (requires { element.second; }) {

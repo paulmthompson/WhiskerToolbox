@@ -54,19 +54,13 @@ void ensureQCoreApplication() {
     return line;
 }
 
-[[nodiscard]] std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    std::iota(times.begin(), times.end(), 0);
-    return std::make_shared<TimeFrame>(times);
-}
-
 }// namespace
 
 TEST_CASE("MaskTableModel sorts display rows", "[InspectorTableSort][MaskTableModel]") {
     ensureQCoreApplication();
 
     auto mask_data = std::make_shared<MaskData>();
-    mask_data->setTimeFrame(makeTimeFrame(100));
+    mask_data->setTimeFrame(createLinearTimeFrame(100));
 
     mask_data->addAtTime(TimeFrameIndex(50), makeMask(4), NotifyObservers::No);
     mask_data->addAtTime(TimeFrameIndex(1), makeMask(2), NotifyObservers::No);
@@ -95,7 +89,7 @@ TEST_CASE("LineTableModel sorts by length", "[InspectorTableSort][LineTableModel
     ensureQCoreApplication();
 
     auto line_data = std::make_shared<LineData>();
-    line_data->setTimeFrame(makeTimeFrame(100));
+    line_data->setTimeFrame(createLinearTimeFrame(100));
 
     line_data->addAtTime(TimeFrameIndex(0), makeLine(5), NotifyObservers::No);
     line_data->addAtTime(TimeFrameIndex(1), makeLine(2), NotifyObservers::No);
@@ -118,7 +112,7 @@ TEST_CASE("PointTableModel sorts by X coordinate", "[InspectorTableSort][PointTa
     ensureQCoreApplication();
 
     auto point_data = std::make_shared<PointData>();
-    point_data->setTimeFrame(makeTimeFrame(100));
+    point_data->setTimeFrame(createLinearTimeFrame(100));
 
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{30.0f, 0.0f}, NotifyObservers::No);
     point_data->addAtTime(TimeFrameIndex(0), Point2D<float>{10.0f, 0.0f}, NotifyObservers::No);
@@ -138,7 +132,7 @@ TEST_CASE("PointTableModel sorts by X coordinate", "[InspectorTableSort][PointTa
 TEST_CASE("EventTableModel defaults to Frame ascending", "[InspectorTableSort][EventTableModel]") {
     ensureQCoreApplication();
 
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto event_series = std::make_shared<DigitalEventSeries>();
     event_series->setTimeFrame(tf);
     event_series->addEvent(TimeFrameIndex(30));
@@ -161,7 +155,7 @@ TEST_CASE("EventTableModel defaults to Frame ascending", "[InspectorTableSort][E
 TEST_CASE("IntervalTableModel sorts by duration", "[InspectorTableSort][IntervalTableModel]") {
     ensureQCoreApplication();
 
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto interval_series = std::make_shared<DigitalIntervalSeries>();
     interval_series->setTimeFrame(tf);
     interval_series->addEvent(TimeFrameIndex(0), TimeFrameIndex(9));  // duration 10

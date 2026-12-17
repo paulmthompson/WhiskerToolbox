@@ -166,7 +166,7 @@ void ZoneManager::addBelowInZone(ads::CDockWidget * dock_widget, Zone zone, floa
     auto * splitter = ads::internal::findParent<ads::CDockSplitter *>(dock_widget->widget());
     if (splitter && splitter->count() >= 2) {
         int const total_height = splitter->height();
-        int const top_height = static_cast<int>(total_height * size_ratio);
+        int const top_height = static_cast<int>(static_cast<float>(total_height) * size_ratio);
         int const bottom_height = total_height - top_height;
         splitter->setSizes({top_height, bottom_height});
     }
@@ -280,8 +280,8 @@ void ZoneManager::applySplitterSizes() {
         auto * splitter = ads::internal::findParent<ads::CDockSplitter *>(center_area);
         if (splitter && splitter->orientation() == Qt::Horizontal) {
             int const total_width = splitter->width();
-            int const left_width = static_cast<int>(total_width * _left_ratio);
-            int const center_width = static_cast<int>(total_width * _center_ratio);
+            int const left_width = static_cast<int>(static_cast<float>(total_width) * _left_ratio);
+            int const center_width = static_cast<int>(static_cast<float>(total_width) * _center_ratio);
             int const right_width = total_width - left_width - center_width;
 
             h_splitter_count = splitter->count();
@@ -301,7 +301,7 @@ void ZoneManager::applySplitterSizes() {
         auto * vsplitter = ads::internal::findParent<ads::CDockSplitter *>(bottom_area);
         if (vsplitter && vsplitter->orientation() == Qt::Vertical) {
             int const total_height = vsplitter->height();
-            int const main_height = static_cast<int>(total_height * (1.0f - _bottom_ratio));
+            int const main_height = static_cast<int>(static_cast<float>(total_height) * (1.0f - _bottom_ratio));
             int const bottom_height = total_height - main_height;
 
             v_splitter_count = vsplitter->count();

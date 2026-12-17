@@ -316,7 +316,7 @@ TEST_CASE("LinePlotPropertiesWidget observer callback", "[LinePlotPropertiesWidg
 
         // Verify all keys are present
         std::vector<std::string> items;
-        items.reserve(combo->count());
+        items.reserve(static_cast<std::size_t>(combo->count()));
         for (int i = 0; i < combo->count(); ++i) {
             items.push_back(combo->itemText(i).toStdString());
         }

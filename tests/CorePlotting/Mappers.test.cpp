@@ -42,12 +42,7 @@ namespace {
  * @brief Create a simple TimeFrame with times [0, 10, 20, 30, ...]
  */
 std::shared_ptr<TimeFrame> createLinearTimeFrame(int count, int step = 10) {
-    std::vector<int> times;
-    times.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        times.push_back(i * step);
-    }
-    return std::make_shared<TimeFrame>(times);
+    return ::createLinearTimeFrame(static_cast<std::size_t>(count), 0, step);
 }
 
 /**

@@ -4,6 +4,8 @@
 #include "ClockTicks.hpp"
 #include "TimeFrameIndex.hpp"
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -199,5 +201,20 @@ struct FilenameTimeFrameOptions {
  */
 std::shared_ptr<TimeFrame> createTimeFrameFromFilenames(FilenameTimeFrameOptions const & options);
 
+/**
+ * @brief Create a TimeFrame with linearly spaced clock ticks: start + i * step for i in [0, count).
+ *
+ * With default arguments (start = 0, step = 1), creates an identity TimeFrame
+ * mapping index i to clock tick i.
+ *
+ * @param count Number of time points to generate.
+ * @param start Initial clock tick value (default: 0).
+ * @param step  Step between consecutive clock ticks (default: 1).
+ * @return Shared pointer to the newly constructed TimeFrame.
+ */
+[[nodiscard]] std::shared_ptr<TimeFrame> createLinearTimeFrame(
+        std::size_t count,
+        int64_t start = 0,
+        int64_t step = 1);
 
 #endif// TIMEFRAME_HPP

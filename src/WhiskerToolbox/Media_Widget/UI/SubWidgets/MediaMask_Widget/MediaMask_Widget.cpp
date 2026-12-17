@@ -620,8 +620,8 @@ void MediaMask_Widget::_removeFromMask(CanvasCoordinates const & canvas_coords) 
     // Filter out pixels within brush radius from the primary mask
     for (auto const & point: primary_mask) {
         // Calculate elliptical distance from brush center
-        float const dx = point.x - x_mask;
-        float const dy = point.y - y_mask;
+        float const dx = static_cast<float>(point.x) - x_mask;
+        float const dy = static_cast<float>(point.y) - y_mask;
         float const normalized_dx = dx / brush_radius_x;
         float const normalized_dy = dy / brush_radius_y;
         float const ellipse_distance = normalized_dx * normalized_dx + normalized_dy * normalized_dy;

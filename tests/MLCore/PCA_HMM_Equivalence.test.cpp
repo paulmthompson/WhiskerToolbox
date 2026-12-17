@@ -63,7 +63,7 @@ SequenceData makeHighDimBlockSequence(
         std::size_t n_features,
         std::size_t block_size = 30,
         std::size_t num_blocks = 3,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     std::size_t const total = block_size * num_blocks * 2;
@@ -521,7 +521,7 @@ double computeHMMAccuracy(
         arma::mat const & features,
         arma::Row<std::size_t> const & labels,
         bool use_diagonal,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     HiddenMarkovModelOperation hmm;

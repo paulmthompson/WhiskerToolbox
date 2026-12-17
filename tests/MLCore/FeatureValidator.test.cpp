@@ -3,8 +3,8 @@
 
 #include "features/FeatureValidator.hpp"
 
-#include "Tensors/TensorData.hpp"
 #include "Tensors/RowDescriptor.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
@@ -18,14 +18,6 @@
 // ============================================================================
 
 namespace {
-
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
 
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
@@ -55,7 +47,7 @@ TensorData makeTimeTensor(std::size_t rows, std::size_t cols) {
         data[i] = static_cast<float>(i);
     }
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
     std::vector<std::string> names;
     for (std::size_t c = 0; c < cols; ++c) {
         names.push_back("feat_" + std::to_string(c));
@@ -77,7 +69,7 @@ TensorData makeIntervalTensor(std::size_t rows, std::size_t cols) {
         auto end = TimeFrameIndex(static_cast<int64_t>(i * 10 + 9));
         intervals.push_back({start, end});
     }
-    auto tf = makeTimeFrame(static_cast<int>(rows * 10 + 20));
+    auto tf = createLinearTimeFrame(rows * 10 + 20);
     std::vector<std::string> names;
     for (std::size_t c = 0; c < cols; ++c) {
         names.push_back("feat_" + std::to_string(c));
@@ -89,19 +81,19 @@ TensorData makeIntervalTensor(std::size_t rows, std::size_t cols) {
  * @brief Create a tensor with some NaN values
  */
 TensorData makeTensorWithNaNs(std::size_t rows, std::size_t cols,
-                               std::vector<std::size_t> const & nan_rows) {
+                              std::vector<std::size_t> const & nan_rows) {
     std::vector<float> data(rows * cols, 1.0f);
     for (std::size_t i = 0; i < data.size(); ++i) {
         data[i] = static_cast<float>(i);
     }
     // Set first column of specified rows to NaN
-    for (auto r : nan_rows) {
+    for (auto r: nan_rows) {
         data[r * cols] = std::numeric_limits<float>::quiet_NaN();
     }
     return TensorData::createOrdinal2D(data, rows, cols);
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // validateFeatureTensor — standalone tensor validation
@@ -196,7 +188,7 @@ TEST_CASE("FeatureValidator: compatible time-indexed features with TimeGroups la
 
 TEST_CASE("FeatureValidator: row count mismatch with TimeGroups labels", "[FeatureValidator]") {
     auto tensor = makeTimeTensor(100, 3);
-    MLCore::LabelSourceTimeGroups label_source{50, true};  // only 50 labels
+    MLCore::LabelSourceTimeGroups label_source{50, true};// only 50 labels
 
     auto result = MLCore::validateFeatureLabelCompatibility(tensor, label_source);
 
@@ -268,7 +260,7 @@ TEST_CASE("FeatureValidator: entity groups compatible with any row type", "[Feat
 
 TEST_CASE("FeatureValidator: entity groups row count mismatch", "[FeatureValidator]") {
     auto tensor = makeOrdinalTensor(10, 3);
-    MLCore::LabelSourceEntityGroups label_source{20};  // mismatch
+    MLCore::LabelSourceEntityGroups label_source{20};// mismatch
 
     auto result = MLCore::validateFeatureLabelCompatibility(tensor, label_source);
 
@@ -315,11 +307,10 @@ TEST_CASE("FeatureValidator: detects NaN rows", "[FeatureValidator]") {
 
 TEST_CASE("FeatureValidator: detects Inf rows", "[FeatureValidator]") {
     std::vector<float> data = {
-        1.0f, 2.0f,
-        std::numeric_limits<float>::infinity(), 4.0f,
-        5.0f, 6.0f,
-        7.0f, -std::numeric_limits<float>::infinity()
-    };
+            1.0f, 2.0f,
+            std::numeric_limits<float>::infinity(), 4.0f,
+            5.0f, 6.0f,
+            7.0f, -std::numeric_limits<float>::infinity()};
     auto tensor = TensorData::createOrdinal2D(data, 4, 2);
 
     CHECK(MLCore::countNonFiniteRows(tensor) == 2);

@@ -49,14 +49,6 @@ ComputeContext makeCtx() {
     return ComputeContext{};
 }
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 /// Create a 2D TensorData with known values: tensor(r, c) = c * 1000 + r
 std::shared_ptr<TensorData> makeTestTensor(
         std::size_t num_rows,
@@ -298,7 +290,7 @@ TEST_CASE("TensorToAnalog produces zero-copy views", "[TensorColumnAnalogStorage
     constexpr std::size_t num_samples = 100;
     constexpr std::size_t num_channels = 4;
 
-    auto tf = makeTimeFrame(static_cast<int>(num_samples + 10));
+    auto tf = createLinearTimeFrame(num_samples + 10);
 
     // Create channels with distinct values
     std::vector<std::shared_ptr<AnalogTimeSeries const>> channels;
@@ -361,7 +353,7 @@ TEST_CASE("TensorToAnalog views have contiguous span access", "[TensorColumnAnal
 TEST_CASE("TensorToAnalog preserves TimeFrame on views", "[TensorColumnAnalogStorage]") {
     constexpr std::size_t rows = 20;
     constexpr std::size_t cols = 2;
-    auto tf = makeTimeFrame(static_cast<int>(rows + 5));
+    auto tf = createLinearTimeFrame(rows + 5);
 
     auto time_storage = TimeIndexStorageFactory::createDenseFromZero(rows);
     auto tensor = TensorData::createTimeSeries2D(

@@ -118,10 +118,12 @@ OpenGLWidget::OpenGLWidget(QWidget * parent)
         // Get series color for preview from state
         auto const * opts = _state->seriesOptions().get<DigitalIntervalSeriesOptionsData>(QString::fromStdString(hit_result.series_key));
         if (opts) {
-            int r, g, b;
+            float r = 0.0f;
+            float g = 0.0f;
+            float b = 0.0f;
             hexToRGB(opts->hex_color(), r, g, b);
-            glm::vec4 const fill_color(r / 255.0f, g / 255.0f, b / 255.0f, 0.5f);
-            glm::vec4 const stroke_color(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+            glm::vec4 const fill_color(r, g, b, 0.5f);
+            glm::vec4 const stroke_color(r, g, b, 1.0f);
             _interaction_manager->startEdgeDrag(hit_result, fill_color, stroke_color);
         }
     });
@@ -130,10 +132,12 @@ OpenGLWidget::OpenGLWidget(QWidget * parent)
         for (auto const & [series_key, data]: _data_store->intervalSeries()) {
             auto const * opts = _state->seriesOptions().get<DigitalIntervalSeriesOptionsData>(QString::fromStdString(series_key));
             if (opts && opts->get_is_visible()) {
-                int r, g, b;
+                float r = 0.0f;
+                float g = 0.0f;
+                float b = 0.0f;
                 hexToRGB(opts->hex_color(), r, g, b);
-                glm::vec4 const fill_color(r / 255.0f, g / 255.0f, b / 255.0f, 0.5f);
-                glm::vec4 const stroke_color(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f);
+                glm::vec4 const fill_color(r, g, b, 0.5f);
+                glm::vec4 const stroke_color(r, g, b, 1.0f);
                 _interaction_manager->startIntervalCreation(
                         series_key,
                         static_cast<float>(start_pos.x()),

@@ -1013,7 +1013,8 @@ std::pair<float, float> MediaLine_Widget::_findNearestEdge(float x, float y) {
 
     // Define search radius and initialize variables
     int const radius = _edge_search_radius;
-    float min_distance = radius * radius + 1;     // Initialize to something larger than possible
+    int const max_distance_sq = radius * radius + 1;
+    int min_distance_sq = max_distance_sq;        // Initialize to something larger than possible
     std::pair<float, float> nearest_edge = {x, y};// Default to original point
 
     // Get image dimensions
@@ -1040,20 +1041,20 @@ std::pair<float, float> MediaLine_Widget::_findNearestEdge(float x, float y) {
             // Check if this is an edge pixel
             if (_current_edges.at<uchar>(ny, nx) > 0) {
                 // Calculate distance squared (avoid square root for performance)
-                float const d_squared = dx * dx + dy * dy;
+                int const d_squared = dx * dx + dy * dy;
 
                 // Update nearest edge if this is closer
-                if (d_squared < min_distance) {
-                    min_distance = d_squared;
+                if (d_squared < min_distance_sq) {
+                    min_distance_sq = d_squared;
                     nearest_edge = {static_cast<float>(nx), static_cast<float>(ny)};
                 }
             }
         }
     }
 
-    if (min_distance < radius * radius + 1) {
+    if (min_distance_sq < max_distance_sq) {
         spdlog::debug("MediaLine_Widget: found edge point at ({}, {}), distance: {}", nearest_edge.first,
-                      nearest_edge.second, std::sqrt(min_distance));
+                      nearest_edge.second, std::sqrt(static_cast<double>(min_distance_sq)));
     } else {
         spdlog::debug("MediaLine_Widget: no edge found within radius {}", radius);
         cv::imwrite("edges.png", _current_edges);
@@ -1546,8 +1547,10 @@ void MediaLine_Widget::_applyLineToAllFrames() {
             if (image_size.width != -1 && image_size.height != -1) {
                 float const default_xAspect = _scene->getXAspect();
                 float const default_yAspect = _scene->getYAspect();
-                float const line_xAspect = static_cast<float>(_scene->getCanvasSize().first) / image_size.width;
-                float const line_yAspect = static_cast<float>(_scene->getCanvasSize().second) / image_size.height;
+                float const line_xAspect =
+                        static_cast<float>(_scene->getCanvasSize().first) / static_cast<float>(image_size.width);
+                float const line_yAspect =
+                        static_cast<float>(_scene->getCanvasSize().second) / static_cast<float>(image_size.height);
 
                 // Convert each point from default media coordinates to line-specific coordinates
                 for (auto const & point: line_points) {

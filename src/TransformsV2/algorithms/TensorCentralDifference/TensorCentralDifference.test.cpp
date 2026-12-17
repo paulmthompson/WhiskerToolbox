@@ -41,14 +41,6 @@ using namespace pipeline_json_test;
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
@@ -63,7 +55,7 @@ TensorData makeSimpleTensor() {
             40.0f, 41.0f,
             50.0f, 51.0f};
     auto ts = makeDenseTimeStorage(5);
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     return TensorData::createTimeSeries2D(data, 5, 2, ts, tf, {"a", "b"});
 }
 
@@ -76,7 +68,7 @@ TensorData makeSparseTimeTensor() {
     std::vector<TimeFrameIndex> const times = {
             TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{50}};
     auto ts = std::make_shared<SparseTimeIndexStorage>(times);
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     return TensorData::createTimeSeries2D(data, 3, 2, ts, tf, {"x", "y"});
 }
 
@@ -266,7 +258,7 @@ TEST_CASE("TensorCentralDifference sparse time indices", "[TensorCentralDifferen
 TEST_CASE("TensorCentralDifference single row NaN", "[TensorCentralDifference]") {
     std::vector<float> const data = {1.0f, 2.0f};
     auto ts = makeDenseTimeStorage(1);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, 1, 2, ts, tf, {"a", "b"});
 
     TensorCentralDifferenceParams params;
@@ -287,7 +279,7 @@ TEST_CASE("TensorCentralDifference single row NaN", "[TensorCentralDifference]")
 TEST_CASE("TensorCentralDifference single row Drop returns nullptr", "[TensorCentralDifference]") {
     std::vector<float> const data = {1.0f, 2.0f};
     auto ts = makeDenseTimeStorage(1);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, 1, 2, ts, tf, {"a", "b"});
 
     TensorCentralDifferenceParams params;
@@ -304,7 +296,7 @@ TEST_CASE("TensorCentralDifference single row Drop returns nullptr", "[TensorCen
 TEST_CASE("TensorCentralDifference two rows Drop returns nullptr", "[TensorCentralDifference]") {
     std::vector<float> const data = {1.0f, 2.0f, 3.0f, 4.0f};
     auto ts = makeDenseTimeStorage(2);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, 2, 2, ts, tf, {"a", "b"});
 
     TensorCentralDifferenceParams params;
@@ -318,7 +310,7 @@ TEST_CASE("TensorCentralDifference two rows Drop returns nullptr", "[TensorCentr
 TEST_CASE("TensorCentralDifference two rows Clamp", "[TensorCentralDifference]") {
     std::vector<float> const data = {1.0f, 2.0f, 5.0f, 8.0f};
     auto ts = makeDenseTimeStorage(2);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, 2, 2, ts, tf, {"a", "b"});
 
     TensorCentralDifferenceParams params;

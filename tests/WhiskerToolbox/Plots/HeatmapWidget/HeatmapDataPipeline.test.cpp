@@ -52,12 +52,7 @@ bool isFinite(double v) {
  * @brief Create a 1:1 TimeFrame (index i → time i) with the given size
  */
 std::shared_ptr<TimeFrame> createTimeFrame(int num_points) {
-    std::vector<int> times;
-    times.reserve(num_points);
-    for (int i = 0; i < num_points; ++i) {
-        times.push_back(i);
-    }
-    return std::make_shared<TimeFrame>(times);
+    return createLinearTimeFrame(static_cast<std::size_t>(num_points));
 }
 
 /**

@@ -480,8 +480,8 @@ TEST_CASE("Full Pipeline - Single Mask Per Time", "[lineage][transforms][integra
     }
 
     SECTION("resolveToRoot at each time - single mask") {
-        for (int t = 0; t < 4; ++t) {
-            auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(t));
+        for (std::size_t t = 0; t < 4; ++t) {
+            auto root_ids = resolver.resolveToRoot("total_areas", TimeFrameIndex(static_cast<int64_t>(t)));
 
             INFO("Time " << t << ": expected EntityId " << expected_ids[t].id);
             REQUIRE(root_ids.size() == 1);
@@ -491,8 +491,8 @@ TEST_CASE("Full Pipeline - Single Mask Per Time", "[lineage][transforms][integra
 
     SECTION("resolveToRoot from intermediate container") {
         // Resolve from mask_areas (intermediate) should also work
-        for (int t = 0; t < 4; ++t) {
-            auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(t), 0);
+        for (std::size_t t = 0; t < 4; ++t) {
+            auto root_ids = resolver.resolveToRoot("mask_areas", TimeFrameIndex(static_cast<int64_t>(t)), 0);
 
             REQUIRE(root_ids.size() == 1);
             CHECK(root_ids[0] == expected_ids[t]);

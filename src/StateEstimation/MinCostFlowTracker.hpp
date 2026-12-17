@@ -1235,7 +1235,7 @@ private:
 
                 int total_length = 0;
                 for (int len: lengths) total_length += len;
-                double mean_length = static_cast<double>(total_length) / lengths.size();
+                double mean_length = static_cast<double>(total_length) / static_cast<double>(lengths.size());
 
                 int median_length = lengths[lengths.size() / 2];
                 int min_length = lengths.front();
@@ -1252,7 +1252,8 @@ private:
                 if (single_frame_count > 0) {
                     _logger->debug("  {} single-frame meta-nodes ({:.1f}%)",
                                    single_frame_count,
-                                   100.0 * single_frame_count / meta_nodes.size());
+                                   100.0 * static_cast<double>(single_frame_count) /
+                                           static_cast<double>(meta_nodes.size()));
                 }
             }
         }

@@ -36,14 +36,6 @@ using namespace Neuralyzer::Transforms::V2::Examples;
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
@@ -84,7 +76,7 @@ TensorData makeTimeSeriesTestTensor() {
     }
 
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
 
     return TensorData::createTimeSeries2D(
             data, rows, cols, ts, tf, {"feat_a", "feat_b", "feat_c", "feat_d"});

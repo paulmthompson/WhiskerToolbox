@@ -49,18 +49,18 @@ TestSetup createTestData(std::string const & time_key_name = "camera_time") {
     auto mask_data = std::make_shared<MaskData>();
     mask_data->setTimeFrame(tf);
 
-    auto make_mask = [](int n) {
+    auto make_mask = [](std::size_t n) {
         std::vector<Point2D<uint32_t>> pts;
         pts.reserve(n);
-        for (int i = 0; i < n; ++i) {
+        for (std::size_t i = 0; i < n; ++i) {
             pts.emplace_back(
                     static_cast<uint32_t>(i), 0u);
         }
         return Mask2D(pts);
     };
 
-    for (int i = 0; i < 5; ++i) {
-        mask_data->addAtTime(TimeFrameIndex(i), make_mask(i + 1), NotifyObservers::No);
+    for (std::size_t i = 0; i < 5; ++i) {
+        mask_data->addAtTime(TimeFrameIndex(static_cast<int64_t>(i)), make_mask(i + 1), NotifyObservers::No);
     }
 
     dm->setData<MaskData>("input_masks", mask_data, TimeKey(time_key_name));

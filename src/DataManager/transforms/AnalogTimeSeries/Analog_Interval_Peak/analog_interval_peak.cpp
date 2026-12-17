@@ -132,7 +132,9 @@ std::shared_ptr<DigitalEventSeries> find_interval_peaks(
 
         // Report progress
         if (progressCallback && total_ranges > 0) {
-            int const progress = 15 + static_cast<int>(((range_idx + 1) * 80.0) / static_cast<double>(total_ranges));
+            int const progress =
+                    15 + static_cast<int>((static_cast<double>(range_idx + 1) * 80.0) /
+                                          static_cast<double>(total_ranges));
             progressCallback(progress);
         }
     }

@@ -130,7 +130,7 @@ TEST_CASE("Image pixel access with row-major layout", "[Image][access][row-major
         // Verify that direct data access matches at() method
         for (int row = 0; row < size.height; ++row) {
             for (int col = 0; col < size.width; ++col) {
-                int manual_index = row * size.width + col;
+                auto const manual_index = static_cast<std::size_t>(row * size.width + col);
                 uint8_t expected_value = static_cast<uint8_t>(row * 10 + col);
 
                 REQUIRE(img.data[manual_index] == expected_value);
@@ -213,7 +213,7 @@ TEST_CASE("Image data layout verification for integration", "[Image][integration
         // (they use row * width + col indexing)
         for (int row = 0; row < size.height; ++row) {
             for (int col = 0; col < size.width; ++col) {
-                int expected_index = row * size.width + col;
+                auto const expected_index = static_cast<std::size_t>(row * size.width + col);
                 uint8_t expected_value = static_cast<uint8_t>(expected_index + 1);
 
                 REQUIRE(img.data[expected_index] == expected_value);

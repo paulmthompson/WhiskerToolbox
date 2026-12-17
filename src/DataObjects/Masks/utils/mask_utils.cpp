@@ -74,7 +74,7 @@ std::shared_ptr<MaskData> apply_binary_image_algorithm(
 
         // Update progress
         int const progress = static_cast<int>(
-                std::round(static_cast<double>(processed_masks) / total_masks * 100.0));
+                std::round(static_cast<double>(processed_masks) / static_cast<double>(total_masks) * 100.0));
         progress_callback(progress);
     }
 

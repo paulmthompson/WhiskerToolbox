@@ -59,7 +59,7 @@ struct SyntheticSequenceData {
 SyntheticSequenceData makeBlockSequence(
         std::size_t block_size = 50,
         std::size_t num_blocks = 4,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     std::size_t const total = block_size * num_blocks * 2;
@@ -95,7 +95,7 @@ SyntheticSequenceData makeBlockSequence(
 SyntheticSequenceData makeMultiDimBlockSequence(
         std::size_t block_size = 40,
         std::size_t num_blocks = 3,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     std::size_t const total = block_size * num_blocks * 2;
@@ -1043,7 +1043,7 @@ SyntheticSequenceData makeHighDimSequence(
         std::size_t informative = 16,
         std::size_t block_size = 200,
         std::size_t num_blocks = 4,
-        int seed = 123) {
+        arma::arma_rng::seed_type seed = 123) {
     arma::arma_rng::set_seed(seed);
 
     std::size_t const total = block_size * num_blocks * 2;
@@ -1287,7 +1287,7 @@ namespace {
 SyntheticSequenceData makeMultiModalBlockSequence(
         std::size_t block_size = 60,
         std::size_t num_blocks = 4,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     std::size_t const total = block_size * num_blocks * 2;

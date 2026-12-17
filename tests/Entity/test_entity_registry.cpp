@@ -167,14 +167,14 @@ TEST_CASE("EntityRegistry - Large scale operations", "[entityregistry][scale]") 
     }
 
     // Verify all IDs are unique
-    for (int i = 0; i < num_entities; ++i) {
-        for (int j = i + 1; j < num_entities; ++j) {
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        for (std::size_t j = i + 1; j < ids.size(); ++j) {
             REQUIRE(ids[i] != ids[j]);
         }
     }
 
     // Verify all can be looked up
-    for (int i = 0; i < num_entities; ++i) {
+    for (std::size_t i = 0; i < ids.size(); ++i) {
         auto descriptor_opt = registry.get(ids[i]);
         REQUIRE(descriptor_opt.has_value());
         REQUIRE(descriptor_opt->data_key == "scale_data_" + std::to_string(i));

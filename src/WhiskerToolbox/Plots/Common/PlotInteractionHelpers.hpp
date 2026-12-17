@@ -257,7 +257,7 @@ struct EventPlotEventHit {
 
     float const width = static_cast<float>(widget_width);
     float const height = static_cast<float>(widget_height);
-    
+
     glm::vec4 const world(world_x, world_y, 0.0f, 1.0f);
     glm::vec4 const ndc = projection_matrix * world;
 
@@ -381,12 +381,14 @@ void handlePanning(
         int widget_width,
         int widget_height) {
     float const world_per_pixel_x =
-            x_range / (widget_width * static_cast<float>(view_state.x_zoom));
+            x_range / (static_cast<float>(widget_width) * static_cast<float>(view_state.x_zoom));
     float const world_per_pixel_y =
-            y_range / (widget_height * static_cast<float>(view_state.y_zoom));
+            y_range / (static_cast<float>(widget_height) * static_cast<float>(view_state.y_zoom));
 
-    float const new_pan_x = static_cast<float>(view_state.x_pan) - delta_x * world_per_pixel_x;
-    float const new_pan_y = static_cast<float>(view_state.y_pan) + delta_y * world_per_pixel_y;
+    float const new_pan_x =
+            static_cast<float>(view_state.x_pan) - static_cast<float>(delta_x) * world_per_pixel_x;
+    float const new_pan_y =
+            static_cast<float>(view_state.y_pan) + static_cast<float>(delta_y) * world_per_pixel_y;
 
     state.setPan(new_pan_x, new_pan_y);
 }

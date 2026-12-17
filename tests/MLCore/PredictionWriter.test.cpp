@@ -32,14 +32,6 @@ namespace {
 /**
  * @brief Create a simple identity TimeFrame (index i → time i)
  */
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 /**
  * @brief Build a vector of TimeFrameIndex from int values
  */
@@ -57,7 +49,7 @@ std::vector<TimeFrameIndex> makeRowTimes(std::vector<int64_t> const & values) {
  */
 std::shared_ptr<DataManager> makeDM(std::string const & time_key, int frame_count) {
     auto dm = std::make_shared<DataManager>();
-    dm->setTime(TimeKey(time_key), makeTimeFrame(frame_count));
+    dm->setTime(TimeKey(time_key), createLinearTimeFrame(static_cast<std::size_t>(frame_count)));
     return dm;
 }
 

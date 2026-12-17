@@ -44,14 +44,6 @@ ComputeContext makeCtx() {
     return ComputeContext{};
 }
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 /// Create a test AnalogTimeSeries with consecutive time indices [0, N)
 std::shared_ptr<AnalogTimeSeries> makeAnalog(
         std::vector<float> values,
@@ -73,7 +65,7 @@ TEST_CASE("AnalogToTensor round-trip preserves values", "[AnalogToTensor]") {
     constexpr std::size_t num_samples = 100;
     constexpr std::size_t num_channels = 4;
 
-    auto tf = makeTimeFrame(static_cast<int>(num_samples + 10));
+    auto tf = createLinearTimeFrame(num_samples + 10);
 
     // Create channels with distinct values
     std::vector<std::shared_ptr<AnalogTimeSeries const>> channels;
@@ -121,7 +113,7 @@ TEST_CASE("AnalogToTensor round-trip preserves values", "[AnalogToTensor]") {
 }
 
 TEST_CASE("AnalogToTensor single channel", "[AnalogToTensor]") {
-    auto tf = makeTimeFrame(20);
+    auto tf = createLinearTimeFrame(20);
     std::vector<float> values = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
     auto ch = makeAnalog(values, tf);
 
@@ -143,8 +135,8 @@ TEST_CASE("AnalogToTensor single channel", "[AnalogToTensor]") {
 }
 
 TEST_CASE("AnalogToTensor rejects mismatched TimeFrames", "[AnalogToTensor]") {
-    auto tf1 = makeTimeFrame(20);
-    auto tf2 = makeTimeFrame(20);// Different pointer, same content
+    auto tf1 = createLinearTimeFrame(20);
+    auto tf2 = createLinearTimeFrame(20);// Different pointer, same content
 
     auto ch0 = makeAnalog({1.0f, 2.0f, 3.0f}, tf1);
     auto ch1 = makeAnalog({4.0f, 5.0f, 6.0f}, tf2);
@@ -155,7 +147,7 @@ TEST_CASE("AnalogToTensor rejects mismatched TimeFrames", "[AnalogToTensor]") {
 }
 
 TEST_CASE("AnalogToTensor rejects mismatched sample counts", "[AnalogToTensor]") {
-    auto tf = makeTimeFrame(20);
+    auto tf = createLinearTimeFrame(20);
 
     auto ch0 = makeAnalog({1.0f, 2.0f, 3.0f}, tf);
     auto ch1 = makeAnalog({4.0f, 5.0f}, tf);
@@ -172,7 +164,7 @@ TEST_CASE("AnalogToTensor rejects empty channels vector", "[AnalogToTensor]") {
 }
 
 TEST_CASE("AnalogToTensor generates default column names when keys mismatch", "[AnalogToTensor]") {
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto ch0 = makeAnalog({1.0f, 2.0f}, tf);
     auto ch1 = makeAnalog({3.0f, 4.0f}, tf);
 
@@ -186,7 +178,7 @@ TEST_CASE("AnalogToTensor generates default column names when keys mismatch", "[
 }
 
 TEST_CASE("AnalogToTensor preserves TimeFrame in output TensorData", "[AnalogToTensor]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
     auto ch0 = makeAnalog({1.0f, 2.0f, 3.0f}, tf);
 
     AnalogToTensorParams params;
@@ -213,7 +205,7 @@ TEST_CASE("TensorToAnalog extracts all columns by default", "[TensorToAnalog]") 
     }
 
     auto ts = TimeIndexStorageFactory::createDenseFromZero(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 5));
+    auto tf = createLinearTimeFrame(rows + 5);
     auto tensor = TensorData::createTimeSeries2D(data, rows, cols, ts, tf, {"a", "b", "c"});
 
     TensorToAnalogParams params;
@@ -243,7 +235,7 @@ TEST_CASE("TensorToAnalog extracts selected columns", "[TensorToAnalog]") {
     }
 
     auto ts = TimeIndexStorageFactory::createDenseFromZero(rows);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, rows, cols, ts, tf, {"a", "b", "c", "d"});
 
     TensorToAnalogParams params;
@@ -277,7 +269,7 @@ TEST_CASE("TensorToAnalog preserves time indices", "[TensorToAnalog]") {
     std::vector<float> data = {10.0f, 20.0f, 30.0f};
 
     auto ts = TimeIndexStorageFactory::createDenseFromZero(rows);
-    auto tf = makeTimeFrame(10);
+    auto tf = createLinearTimeFrame(10);
     auto tensor = TensorData::createTimeSeries2D(data, rows, 1, ts, tf, {"val"});
 
     TensorToAnalogParams params;

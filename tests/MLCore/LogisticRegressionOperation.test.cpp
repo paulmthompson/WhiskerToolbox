@@ -47,12 +47,11 @@ namespace {
  * @param seed        Random seed for reproducibility
  */
 struct SyntheticData {
-    arma::mat features;            // 2 × (2 * n_per_class)
-    arma::Row<std::size_t> labels; // 1 × (2 * n_per_class)
+    arma::mat features;           // 2 × (2 * n_per_class)
+    arma::Row<std::size_t> labels;// 1 × (2 * n_per_class)
 };
 
-SyntheticData makeBinaryData(std::size_t n_per_class = 50, int seed = 42)
-{
+SyntheticData makeBinaryData(std::size_t n_per_class = 50, arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     arma::mat class0 = arma::randn(2, n_per_class) * 0.5;
@@ -66,34 +65,30 @@ SyntheticData makeBinaryData(std::size_t n_per_class = 50, int seed = 42)
     SyntheticData data;
     data.features = arma::join_horiz(class0, class1);
     data.labels = arma::join_horiz(
-        arma::Row<std::size_t>(n_per_class, arma::fill::zeros),
-        arma::ones<arma::Row<std::size_t>>(n_per_class));
+            arma::Row<std::size_t>(n_per_class, arma::fill::zeros),
+            arma::ones<arma::Row<std::size_t>>(n_per_class));
 
     return data;
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // Metadata tests
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - metadata", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - metadata", "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
 
-    SECTION("name is 'Logistic Regression'")
-    {
+    SECTION("name is 'Logistic Regression'") {
         CHECK(lr.getName() == "Logistic Regression");
     }
 
-    SECTION("task type is BinaryClassification")
-    {
+    SECTION("task type is BinaryClassification") {
         CHECK(lr.getTaskType() == MLTaskType::BinaryClassification);
     }
 
-    SECTION("default parameters are LogisticRegressionParameters")
-    {
+    SECTION("default parameters are LogisticRegressionParameters") {
         auto params = lr.getDefaultParameters();
         REQUIRE(params != nullptr);
 
@@ -105,8 +100,7 @@ TEST_CASE("LogisticRegressionOperation - metadata", "[MLCore][LogisticRegression
         CHECK(lr_params->max_iterations == 10000);
     }
 
-    SECTION("not trained initially")
-    {
+    SECTION("not trained initially") {
         CHECK_FALSE(lr.isTrained());
         CHECK(lr.numClasses() == 0);
         CHECK(lr.numFeatures() == 0);
@@ -117,13 +111,11 @@ TEST_CASE("LogisticRegressionOperation - metadata", "[MLCore][LogisticRegression
 // Training tests
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
     auto data = makeBinaryData(50);
 
-    SECTION("train with default parameters (nullptr)")
-    {
+    SECTION("train with default parameters (nullptr)") {
         bool ok = lr.train(data.features, data.labels, nullptr);
         CHECK(ok);
         CHECK(lr.isTrained());
@@ -131,8 +123,7 @@ TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression
         CHECK(lr.numFeatures() == 2);
     }
 
-    SECTION("train with explicit parameters")
-    {
+    SECTION("train with explicit parameters") {
         LogisticRegressionParameters params;
         params.lambda = 0.01;
         params.max_iterations = 5000;
@@ -144,16 +135,14 @@ TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression
         CHECK(lr.numFeatures() == 2);
     }
 
-    SECTION("train with single-class data succeeds (all zeros)")
-    {
+    SECTION("train with single-class data succeeds (all zeros)") {
         arma::Row<std::size_t> single_class_labels(data.features.n_cols, arma::fill::zeros);
         bool ok = lr.train(data.features, single_class_labels, nullptr);
         CHECK(ok);
-        CHECK(lr.numClasses() == 2); // Always binary
+        CHECK(lr.numClasses() == 2);// Always binary
     }
 
-    SECTION("retraining resets model")
-    {
+    SECTION("retraining resets model") {
         lr.train(data.features, data.labels, nullptr);
         CHECK(lr.numFeatures() == 2);
 
@@ -167,8 +156,7 @@ TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression
         CHECK(lr.numFeatures() == 3);
     }
 
-    SECTION("rejects multi-class labels (> 1)")
-    {
+    SECTION("rejects multi-class labels (> 1)") {
         arma::Row<std::size_t> multi_labels = {0, 1, 2, 0, 1, 2};
         arma::mat features = arma::randn(2, 6);
         CHECK_FALSE(lr.train(features, multi_labels, nullptr));
@@ -180,28 +168,24 @@ TEST_CASE("LogisticRegressionOperation - training", "[MLCore][LogisticRegression
 // Training error handling
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - train error handling", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - train error handling", "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
 
-    SECTION("empty features")
-    {
+    SECTION("empty features") {
         arma::mat empty_features;
         arma::Row<std::size_t> labels = {0, 1};
         CHECK_FALSE(lr.train(empty_features, labels, nullptr));
         CHECK_FALSE(lr.isTrained());
     }
 
-    SECTION("empty labels")
-    {
+    SECTION("empty labels") {
         arma::mat features = arma::randn(2, 10);
         arma::Row<std::size_t> empty_labels;
         CHECK_FALSE(lr.train(features, empty_labels, nullptr));
         CHECK_FALSE(lr.isTrained());
     }
 
-    SECTION("features/labels size mismatch")
-    {
+    SECTION("features/labels size mismatch") {
         arma::mat features = arma::randn(2, 10);
         arma::Row<std::size_t> labels(5, arma::fill::zeros);
         CHECK_FALSE(lr.train(features, labels, nullptr));
@@ -214,16 +198,14 @@ TEST_CASE("LogisticRegressionOperation - train error handling", "[MLCore][Logist
 // ============================================================================
 
 TEST_CASE("LogisticRegressionOperation - prediction on linearly separable data",
-          "[MLCore][LogisticRegression]")
-{
+          "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
 
     auto train_data = makeBinaryData(100, /*seed=*/42);
 
     REQUIRE(lr.train(train_data.features, train_data.labels, nullptr));
 
-    SECTION("high accuracy on training data")
-    {
+    SECTION("high accuracy on training data") {
         arma::Row<std::size_t> predictions;
         bool ok = lr.predict(train_data.features, predictions);
         REQUIRE(ok);
@@ -231,23 +213,20 @@ TEST_CASE("LogisticRegressionOperation - prediction on linearly separable data",
 
         // Count correct predictions
         std::size_t correct = arma::accu(predictions == train_data.labels);
-        double accuracy = static_cast<double>(correct)
-                        / static_cast<double>(train_data.labels.n_elem);
+        double accuracy = static_cast<double>(correct) / static_cast<double>(train_data.labels.n_elem);
 
         // Well-separated data — should be near-perfect
         CHECK(accuracy > 0.95);
     }
 
-    SECTION("high accuracy on held-out test data")
-    {
+    SECTION("high accuracy on held-out test data") {
         auto test_data = makeBinaryData(50, /*seed=*/123);
         arma::Row<std::size_t> predictions;
         bool ok = lr.predict(test_data.features, predictions);
         REQUIRE(ok);
 
         std::size_t correct = arma::accu(predictions == test_data.labels);
-        double accuracy = static_cast<double>(correct)
-                        / static_cast<double>(test_data.labels.n_elem);
+        double accuracy = static_cast<double>(correct) / static_cast<double>(test_data.labels.n_elem);
 
         CHECK(accuracy > 0.90);
     }
@@ -257,19 +236,16 @@ TEST_CASE("LogisticRegressionOperation - prediction on linearly separable data",
 // Prediction error handling
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - predict error handling", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - predict error handling", "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
 
-    SECTION("predict before training fails")
-    {
+    SECTION("predict before training fails") {
         arma::mat features = arma::randn(2, 5);
         arma::Row<std::size_t> predictions;
         CHECK_FALSE(lr.predict(features, predictions));
     }
 
-    SECTION("predict with empty features fails")
-    {
+    SECTION("predict with empty features fails") {
         auto data = makeBinaryData(30);
         lr.train(data.features, data.labels, nullptr);
 
@@ -278,13 +254,12 @@ TEST_CASE("LogisticRegressionOperation - predict error handling", "[MLCore][Logi
         CHECK_FALSE(lr.predict(empty_features, predictions));
     }
 
-    SECTION("predict with wrong feature dimension fails")
-    {
+    SECTION("predict with wrong feature dimension fails") {
         auto data = makeBinaryData(30);
         lr.train(data.features, data.labels, nullptr);
         REQUIRE(lr.numFeatures() == 2);
 
-        arma::mat wrong_dim = arma::randn(5, 10);  // 5 features instead of 2
+        arma::mat wrong_dim = arma::randn(5, 10);// 5 features instead of 2
         arma::Row<std::size_t> predictions;
         CHECK_FALSE(lr.predict(wrong_dim, predictions));
     }
@@ -294,16 +269,14 @@ TEST_CASE("LogisticRegressionOperation - predict error handling", "[MLCore][Logi
 // Probability output
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][LogisticRegression]") {
     LogisticRegressionOperation lr;
 
     auto data = makeBinaryData(100, /*seed=*/42);
 
     REQUIRE(lr.train(data.features, data.labels, nullptr));
 
-    SECTION("probabilities have correct dimensions")
-    {
+    SECTION("probabilities have correct dimensions") {
         arma::mat probs;
         bool ok = lr.predictProbabilities(data.features, probs);
         REQUIRE(ok);
@@ -312,8 +285,7 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
         CHECK(probs.n_cols == data.features.n_cols);
     }
 
-    SECTION("probabilities sum to approximately 1 per sample")
-    {
+    SECTION("probabilities sum to approximately 1 per sample") {
         arma::mat probs;
         REQUIRE(lr.predictProbabilities(data.features, probs));
 
@@ -323,8 +295,7 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
         }
     }
 
-    SECTION("probabilities are in [0, 1]")
-    {
+    SECTION("probabilities are in [0, 1]") {
         arma::mat probs;
         REQUIRE(lr.predictProbabilities(data.features, probs));
 
@@ -332,8 +303,7 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
         CHECK(probs.max() <= 1.0 + 1e-10);
     }
 
-    SECTION("high-confidence predictions on well-separated data")
-    {
+    SECTION("high-confidence predictions on well-separated data") {
         // For clearly class-0 samples (first half), the predicted class probability
         // should be high
         arma::mat class0_features = data.features.cols(0, 49);
@@ -352,8 +322,7 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
         CHECK(avg_correct_prob > 0.7);
     }
 
-    SECTION("logistic regression produces well-calibrated probabilities")
-    {
+    SECTION("logistic regression produces well-calibrated probabilities") {
         // LR is known for well-calibrated probability output.
         // Verify that for each sample, the probability of the predicted class
         // is high on well-separated data.
@@ -372,22 +341,19 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
         CHECK(avg_max_prob > 0.9);
     }
 
-    SECTION("probability error handling - not trained")
-    {
+    SECTION("probability error handling - not trained") {
         LogisticRegressionOperation untrained;
         arma::mat probs;
         CHECK_FALSE(untrained.predictProbabilities(data.features, probs));
     }
 
-    SECTION("probability error handling - empty features")
-    {
+    SECTION("probability error handling - empty features") {
         arma::mat empty_features;
         arma::mat probs;
         CHECK_FALSE(lr.predictProbabilities(empty_features, probs));
     }
 
-    SECTION("probability error handling - wrong dimension")
-    {
+    SECTION("probability error handling - wrong dimension") {
         arma::mat wrong_dim = arma::randn(5, 10);
         arma::mat probs;
         CHECK_FALSE(lr.predictProbabilities(wrong_dim, probs));
@@ -398,8 +364,7 @@ TEST_CASE("LogisticRegressionOperation - probability output", "[MLCore][Logistic
 // Save / load round-trip
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][LogisticRegression]") {
     auto data = makeBinaryData(80, /*seed=*/42);
 
     // Train original model
@@ -409,8 +374,7 @@ TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][Logist
     arma::Row<std::size_t> original_predictions;
     REQUIRE(original.predict(data.features, original_predictions));
 
-    SECTION("save and load produces identical predictions")
-    {
+    SECTION("save and load produces identical predictions") {
         // Save
         std::stringstream ss;
         REQUIRE(original.save(ss));
@@ -430,8 +394,7 @@ TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][Logist
         CHECK(arma::all(loaded_predictions == original_predictions));
     }
 
-    SECTION("save and load preserves probabilities")
-    {
+    SECTION("save and load preserves probabilities") {
         arma::mat original_probs;
         REQUIRE(original.predictProbabilities(data.features, original_probs));
 
@@ -448,15 +411,13 @@ TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][Logist
         CHECK(arma::approx_equal(original_probs, loaded_probs, "absdiff", 1e-10));
     }
 
-    SECTION("save fails when not trained")
-    {
+    SECTION("save fails when not trained") {
         LogisticRegressionOperation untrained;
         std::stringstream ss;
         CHECK_FALSE(untrained.save(ss));
     }
 
-    SECTION("load from corrupted stream fails")
-    {
+    SECTION("load from corrupted stream fails") {
         std::stringstream ss("garbage data that is not a valid model");
         LogisticRegressionOperation loaded;
         CHECK_FALSE(loaded.load(ss));
@@ -468,13 +429,11 @@ TEST_CASE("LogisticRegressionOperation - save/load round-trip", "[MLCore][Logist
 // Parameter variations
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - parameter variations", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - parameter variations", "[MLCore][LogisticRegression]") {
     auto data = makeBinaryData(60, /*seed=*/42);
 
-    SECTION("different lambda values produce valid models")
-    {
-        for (double lambda : {0.0, 0.001, 0.01, 0.1, 1.0}) {
+    SECTION("different lambda values produce valid models") {
+        for (double lambda: {0.0, 0.001, 0.01, 0.1, 1.0}) {
             LogisticRegressionOperation lr;
             LogisticRegressionParameters params;
             params.lambda = lambda;
@@ -486,16 +445,14 @@ TEST_CASE("LogisticRegressionOperation - parameter variations", "[MLCore][Logist
             REQUIRE(lr.predict(data.features, predictions));
 
             std::size_t correct = arma::accu(predictions == data.labels);
-            double accuracy = static_cast<double>(correct)
-                            / static_cast<double>(data.labels.n_elem);
+            double accuracy = static_cast<double>(correct) / static_cast<double>(data.labels.n_elem);
 
             // All should achieve reasonable accuracy on well-separated data
             CHECK(accuracy > 0.85);
         }
     }
 
-    SECTION("strong regularization reduces overfitting potential")
-    {
+    SECTION("strong regularization reduces overfitting potential") {
         LogisticRegressionOperation lr_noreg;
         LogisticRegressionParameters noreg_params;
         noreg_params.lambda = 0.0;
@@ -511,17 +468,15 @@ TEST_CASE("LogisticRegressionOperation - parameter variations", "[MLCore][Logist
         CHECK(lr_highreg.isTrained());
     }
 
-    SECTION("wrong parameter type falls back to defaults")
-    {
+    SECTION("wrong parameter type falls back to defaults") {
         LogisticRegressionOperation lr;
-        RandomForestParameters wrong_params;  // Wrong type
+        RandomForestParameters wrong_params;// Wrong type
         bool ok = lr.train(data.features, data.labels, &wrong_params);
         CHECK(ok);
         CHECK(lr.isTrained());
     }
 
-    SECTION("custom max_iterations trains successfully")
-    {
+    SECTION("custom max_iterations trains successfully") {
         LogisticRegressionOperation lr;
         LogisticRegressionParameters params;
         params.max_iterations = 100;
@@ -536,37 +491,31 @@ TEST_CASE("LogisticRegressionOperation - parameter variations", "[MLCore][Logist
 // Registry integration
 // ============================================================================
 
-TEST_CASE("LogisticRegressionOperation - registry integration", "[MLCore][LogisticRegression]")
-{
+TEST_CASE("LogisticRegressionOperation - registry integration", "[MLCore][LogisticRegression]") {
     MLModelRegistry registry;
 
-    SECTION("model is registered as built-in")
-    {
+    SECTION("model is registered as built-in") {
         CHECK(registry.hasModel("Logistic Regression"));
     }
 
-    SECTION("found under BinaryClassification task")
-    {
+    SECTION("found under BinaryClassification task") {
         auto names = registry.getModelNames(MLTaskType::BinaryClassification);
         CHECK(std::find(names.begin(), names.end(), "Logistic Regression") != names.end());
     }
 
-    SECTION("not listed under MultiClassClassification task")
-    {
+    SECTION("not listed under MultiClassClassification task") {
         auto names = registry.getModelNames(MLTaskType::MultiClassClassification);
         CHECK(std::find(names.begin(), names.end(), "Logistic Regression") == names.end());
     }
 
-    SECTION("create returns a fresh instance")
-    {
+    SECTION("create returns a fresh instance") {
         auto model = registry.create("Logistic Regression");
         REQUIRE(model != nullptr);
         CHECK(model->getName() == "Logistic Regression");
         CHECK_FALSE(model->isTrained());
     }
 
-    SECTION("created instances are independent")
-    {
+    SECTION("created instances are independent") {
         auto model1 = registry.create("Logistic Regression");
         auto model2 = registry.create("Logistic Regression");
         REQUIRE(model1 != nullptr);
@@ -579,8 +528,7 @@ TEST_CASE("LogisticRegressionOperation - registry integration", "[MLCore][Logist
         CHECK_FALSE(model2->isTrained());
     }
 
-    SECTION("registry contains RF, NB, and LR")
-    {
+    SECTION("registry contains RF, NB, and LR") {
         CHECK(registry.hasModel("Random Forest"));
         CHECK(registry.hasModel("Naive Bayes"));
         CHECK(registry.hasModel("Logistic Regression"));

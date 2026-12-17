@@ -52,13 +52,12 @@ namespace {
  * Well-separated clusters so GMM should recover them easily.
  */
 struct SyntheticClusterData {
-    arma::mat features;                  // 2 × (3 * n_per_cluster)
-    arma::Row<std::size_t> true_labels;  // ground truth cluster labels
+    arma::mat features;                // 2 × (3 * n_per_cluster)
+    arma::Row<std::size_t> true_labels;// ground truth cluster labels
     std::size_t num_clusters = 3;
 };
 
-SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, int seed = 42)
-{
+SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     arma::mat cluster0 = arma::randn(2, n_per_cluster) * 0.5;
@@ -76,10 +75,10 @@ SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, int seed = 
     SyntheticClusterData data;
     data.features = arma::join_horiz(cluster0, arma::join_horiz(cluster1, cluster2));
     data.true_labels = arma::join_horiz(
-        arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
-        arma::join_horiz(
-            arma::ones<arma::Row<std::size_t>>(n_per_cluster),
-            arma::Row<std::size_t>(n_per_cluster, arma::fill::value(2))));
+            arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
+            arma::join_horiz(
+                    arma::ones<arma::Row<std::size_t>>(n_per_cluster),
+                    arma::Row<std::size_t>(n_per_cluster, arma::fill::value(2))));
 
     return data;
 }
@@ -93,8 +92,7 @@ struct SyntheticBinaryClusterData {
 };
 
 SyntheticBinaryClusterData makeBinaryClusterData(
-    std::size_t n_per_cluster = 50, int seed = 42)
-{
+        std::size_t n_per_cluster = 50, arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     arma::mat cluster0 = arma::randn(2, n_per_cluster) * 0.5;
@@ -108,8 +106,8 @@ SyntheticBinaryClusterData makeBinaryClusterData(
     SyntheticBinaryClusterData data;
     data.features = arma::join_horiz(cluster0, cluster1);
     data.true_labels = arma::join_horiz(
-        arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
-        arma::ones<arma::Row<std::size_t>>(n_per_cluster));
+            arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
+            arma::ones<arma::Row<std::size_t>>(n_per_cluster));
 
     return data;
 }
@@ -122,10 +120,9 @@ SyntheticBinaryClusterData makeBinaryClusterData(
  * label mapping for small k and returns the best accuracy.
  */
 double permutedAccuracy(
-    arma::Row<std::size_t> const & predictions,
-    arma::Row<std::size_t> const & truth,
-    std::size_t k)
-{
+        arma::Row<std::size_t> const & predictions,
+        arma::Row<std::size_t> const & truth,
+        std::size_t k) {
     // Build all permutations of [0..k-1]
     std::vector<std::size_t> perm(k);
     std::iota(perm.begin(), perm.end(), 0);
@@ -145,28 +142,24 @@ double permutedAccuracy(
     return best_accuracy;
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // Metadata tests
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - metadata", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - metadata", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
 
-    SECTION("name is 'Gaussian Mixture Model'")
-    {
+    SECTION("name is 'Gaussian Mixture Model'") {
         CHECK(gmm.getName() == "Gaussian Mixture Model");
     }
 
-    SECTION("task type is Clustering")
-    {
+    SECTION("task type is Clustering") {
         CHECK(gmm.getTaskType() == MLTaskType::Clustering);
     }
 
-    SECTION("default parameters are GMMParameters")
-    {
+    SECTION("default parameters are GMMParameters") {
         auto params = gmm.getDefaultParameters();
         REQUIRE(params != nullptr);
 
@@ -178,22 +171,19 @@ TEST_CASE("GaussianMixtureOperation - metadata", "[MLCore][GMM]")
         CHECK_FALSE(gmm_params->seed.has_value());
     }
 
-    SECTION("not trained initially")
-    {
+    SECTION("not trained initially") {
         CHECK_FALSE(gmm.isTrained());
         CHECK(gmm.numClasses() == 0);
         CHECK(gmm.numFeatures() == 0);
     }
 
-    SECTION("accessors are empty before fitting")
-    {
+    SECTION("accessors are empty before fitting") {
         CHECK(gmm.means().empty());
         CHECK(gmm.covariances().empty());
         CHECK(gmm.weights().empty());
     }
 
-    SECTION("supervised methods return false")
-    {
+    SECTION("supervised methods return false") {
         arma::mat features = arma::randn(2, 10);
         arma::Row<std::size_t> labels(10, arma::fill::zeros);
         arma::Row<std::size_t> predictions;
@@ -209,22 +199,19 @@ TEST_CASE("GaussianMixtureOperation - metadata", "[MLCore][GMM]")
 // Fitting tests
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
     auto data = makeClusterData(50);
 
-    SECTION("fit with default parameters (nullptr)")
-    {
+    SECTION("fit with default parameters (nullptr)") {
         bool ok = gmm.fit(data.features, nullptr);
         CHECK(ok);
         CHECK(gmm.isTrained());
-        CHECK(gmm.numClasses() == 3);  // default k=3
+        CHECK(gmm.numClasses() == 3);// default k=3
         CHECK(gmm.numFeatures() == 2);
     }
 
-    SECTION("fit with explicit parameters")
-    {
+    SECTION("fit with explicit parameters") {
         GMMParameters params;
         params.k = 3;
         params.max_iterations = 500;
@@ -237,8 +224,7 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
         CHECK(gmm.numFeatures() == 2);
     }
 
-    SECTION("means have correct dimensions after fitting")
-    {
+    SECTION("means have correct dimensions after fitting") {
         GMMParameters params;
         params.k = 3;
         params.seed = 42;
@@ -247,13 +233,12 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
 
         auto const & means = gmm.means();
         REQUIRE(means.size() == 3);
-        for (auto const & mean : means) {
-            CHECK(mean.n_elem == 2);  // 2D features
+        for (auto const & mean: means) {
+            CHECK(mean.n_elem == 2);// 2D features
         }
     }
 
-    SECTION("covariances have correct dimensions after fitting")
-    {
+    SECTION("covariances have correct dimensions after fitting") {
         GMMParameters params;
         params.k = 3;
         params.seed = 42;
@@ -262,14 +247,13 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
 
         auto const & covs = gmm.covariances();
         REQUIRE(covs.size() == 3);
-        for (auto const & cov : covs) {
+        for (auto const & cov: covs) {
             CHECK(cov.n_rows == 2);
             CHECK(cov.n_cols == 2);
         }
     }
 
-    SECTION("weights sum to 1.0 after fitting")
-    {
+    SECTION("weights sum to 1.0 after fitting") {
         GMMParameters params;
         params.k = 3;
         params.seed = 42;
@@ -286,8 +270,7 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
         }
     }
 
-    SECTION("fit with k=2")
-    {
+    SECTION("fit with k=2") {
         GMMParameters params;
         params.k = 2;
         params.seed = 42;
@@ -297,8 +280,7 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
         CHECK(gmm.numClasses() == 2);
     }
 
-    SECTION("refitting resets model")
-    {
+    SECTION("refitting resets model") {
         GMMParameters params;
         params.k = 3;
         params.seed = 42;
@@ -312,8 +294,7 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
         CHECK(gmm.numClasses() == 2);
     }
 
-    SECTION("fit with k=1 (degenerate case)")
-    {
+    SECTION("fit with k=1 (degenerate case)") {
         GMMParameters params;
         params.k = 1;
         params.seed = 42;
@@ -328,19 +309,16 @@ TEST_CASE("GaussianMixtureOperation - fitting", "[MLCore][GMM]")
 // Fit error handling
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - fit error handling", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - fit error handling", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
 
-    SECTION("empty features")
-    {
+    SECTION("empty features") {
         arma::mat empty_features;
         CHECK_FALSE(gmm.fit(empty_features, nullptr));
         CHECK_FALSE(gmm.isTrained());
     }
 
-    SECTION("k = 0")
-    {
+    SECTION("k = 0") {
         arma::mat features = arma::randn(2, 10);
         GMMParameters params;
         params.k = 0;
@@ -348,8 +326,7 @@ TEST_CASE("GaussianMixtureOperation - fit error handling", "[MLCore][GMM]")
         CHECK_FALSE(gmm.isTrained());
     }
 
-    SECTION("k > number of observations")
-    {
+    SECTION("k > number of observations") {
         arma::mat features = arma::randn(2, 5);
         GMMParameters params;
         params.k = 10;
@@ -363,8 +340,7 @@ TEST_CASE("GaussianMixtureOperation - fit error handling", "[MLCore][GMM]")
 // ============================================================================
 
 TEST_CASE("GaussianMixtureOperation - cluster assignment on well-separated data",
-          "[MLCore][GMM]")
-{
+          "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
 
     auto data = makeClusterData(50, /*seed=*/42);
@@ -375,8 +351,7 @@ TEST_CASE("GaussianMixtureOperation - cluster assignment on well-separated data"
 
     REQUIRE(gmm.fit(data.features, &params));
 
-    SECTION("high accuracy on fitting data (accounting for label permutation)")
-    {
+    SECTION("high accuracy on fitting data (accounting for label permutation)") {
         arma::Row<std::size_t> assignments;
         bool ok = gmm.assignClusters(data.features, assignments);
         REQUIRE(ok);
@@ -387,8 +362,7 @@ TEST_CASE("GaussianMixtureOperation - cluster assignment on well-separated data"
         CHECK(accuracy > 0.95);
     }
 
-    SECTION("high accuracy on new data from same distribution")
-    {
+    SECTION("high accuracy on new data from same distribution") {
         auto test_data = makeClusterData(30, /*seed=*/123);
 
         arma::Row<std::size_t> assignments;
@@ -399,8 +373,7 @@ TEST_CASE("GaussianMixtureOperation - cluster assignment on well-separated data"
         CHECK(accuracy > 0.90);
     }
 
-    SECTION("k=2 on 2-cluster data achieves high accuracy")
-    {
+    SECTION("k=2 on 2-cluster data achieves high accuracy") {
         auto binary_data = makeBinaryClusterData(60, /*seed=*/42);
 
         GaussianMixtureOperation gmm2;
@@ -422,19 +395,16 @@ TEST_CASE("GaussianMixtureOperation - cluster assignment on well-separated data"
 // Cluster assignment error handling
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - assignClusters error handling", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - assignClusters error handling", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
 
-    SECTION("assignClusters before fitting fails")
-    {
+    SECTION("assignClusters before fitting fails") {
         arma::mat features = arma::randn(2, 5);
         arma::Row<std::size_t> assignments;
         CHECK_FALSE(gmm.assignClusters(features, assignments));
     }
 
-    SECTION("assignClusters with empty features fails")
-    {
+    SECTION("assignClusters with empty features fails") {
         auto data = makeClusterData(30);
         GMMParameters params;
         params.k = 3;
@@ -446,8 +416,7 @@ TEST_CASE("GaussianMixtureOperation - assignClusters error handling", "[MLCore][
         CHECK_FALSE(gmm.assignClusters(empty_features, assignments));
     }
 
-    SECTION("assignClusters with wrong feature dimension fails")
-    {
+    SECTION("assignClusters with wrong feature dimension fails") {
         auto data = makeClusterData(30);
         GMMParameters params;
         params.k = 3;
@@ -455,7 +424,7 @@ TEST_CASE("GaussianMixtureOperation - assignClusters error handling", "[MLCore][
         gmm.fit(data.features, &params);
         REQUIRE(gmm.numFeatures() == 2);
 
-        arma::mat wrong_dim = arma::randn(5, 10);  // 5 features instead of 2
+        arma::mat wrong_dim = arma::randn(5, 10);// 5 features instead of 2
         arma::Row<std::size_t> assignments;
         CHECK_FALSE(gmm.assignClusters(wrong_dim, assignments));
     }
@@ -465,8 +434,7 @@ TEST_CASE("GaussianMixtureOperation - assignClusters error handling", "[MLCore][
 // Cluster probabilities (soft assignments)
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
     auto data = makeClusterData(50, /*seed=*/42);
 
@@ -475,17 +443,15 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
     params.seed = 42;
     REQUIRE(gmm.fit(data.features, &params));
 
-    SECTION("probability matrix has correct dimensions")
-    {
+    SECTION("probability matrix has correct dimensions") {
         arma::mat probs;
         REQUIRE(gmm.clusterProbabilities(data.features, probs));
 
-        CHECK(probs.n_rows == 3);                    // k components
-        CHECK(probs.n_cols == data.features.n_cols);  // n observations
+        CHECK(probs.n_rows == 3);                   // k components
+        CHECK(probs.n_cols == data.features.n_cols);// n observations
     }
 
-    SECTION("each column sums to 1.0")
-    {
+    SECTION("each column sums to 1.0") {
         arma::mat probs;
         REQUIRE(gmm.clusterProbabilities(data.features, probs));
 
@@ -494,8 +460,7 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
         }
     }
 
-    SECTION("all probabilities are in [0, 1]")
-    {
+    SECTION("all probabilities are in [0, 1]") {
         arma::mat probs;
         REQUIRE(gmm.clusterProbabilities(data.features, probs));
 
@@ -503,8 +468,7 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
         CHECK(probs.max() <= 1.0);
     }
 
-    SECTION("dominant probability matches hard assignment")
-    {
+    SECTION("dominant probability matches hard assignment") {
         arma::mat probs;
         REQUIRE(gmm.clusterProbabilities(data.features, probs));
 
@@ -526,8 +490,7 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
         CHECK(match_rate > 0.95);
     }
 
-    SECTION("well-separated points have high-confidence assignments")
-    {
+    SECTION("well-separated points have high-confidence assignments") {
         arma::mat probs;
         REQUIRE(gmm.clusterProbabilities(data.features, probs));
 
@@ -538,22 +501,19 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
         }
     }
 
-    SECTION("clusterProbabilities fails before fitting")
-    {
+    SECTION("clusterProbabilities fails before fitting") {
         GaussianMixtureOperation unfitted;
         arma::mat probs;
         CHECK_FALSE(unfitted.clusterProbabilities(data.features, probs));
     }
 
-    SECTION("clusterProbabilities fails with empty features")
-    {
+    SECTION("clusterProbabilities fails with empty features") {
         arma::mat empty_features;
         arma::mat probs;
         CHECK_FALSE(gmm.clusterProbabilities(empty_features, probs));
     }
 
-    SECTION("clusterProbabilities fails with wrong dimensions")
-    {
+    SECTION("clusterProbabilities fails with wrong dimensions") {
         arma::mat wrong_dim = arma::randn(5, 10);
         arma::mat probs;
         CHECK_FALSE(gmm.clusterProbabilities(wrong_dim, probs));
@@ -564,8 +524,7 @@ TEST_CASE("GaussianMixtureOperation - cluster probabilities", "[MLCore][GMM]")
 // Mean and covariance correctness
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - mean correctness", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - mean correctness", "[MLCore][GMM]") {
     GaussianMixtureOperation gmm;
 
     auto data = makeClusterData(100, /*seed=*/42);
@@ -576,8 +535,7 @@ TEST_CASE("GaussianMixtureOperation - mean correctness", "[MLCore][GMM]")
 
     REQUIRE(gmm.fit(data.features, &params));
 
-    SECTION("fitted means are near true cluster centers")
-    {
+    SECTION("fitted means are near true cluster centers") {
         auto const & means = gmm.means();
         REQUIRE(means.size() == 3);
 
@@ -596,8 +554,7 @@ TEST_CASE("GaussianMixtureOperation - mean correctness", "[MLCore][GMM]")
         }
     }
 
-    SECTION("covariances are positive definite")
-    {
+    SECTION("covariances are positive definite") {
         auto const & covs = gmm.covariances();
         REQUIRE(covs.size() == 3);
 
@@ -615,8 +572,7 @@ TEST_CASE("GaussianMixtureOperation - mean correctness", "[MLCore][GMM]")
 // Save / load round-trip
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]") {
     auto data = makeClusterData(60, /*seed=*/42);
 
     GaussianMixtureOperation original;
@@ -628,8 +584,7 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
     arma::Row<std::size_t> original_assignments;
     REQUIRE(original.assignClusters(data.features, original_assignments));
 
-    SECTION("save and load produces identical assignments")
-    {
+    SECTION("save and load produces identical assignments") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -646,8 +601,7 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
         CHECK(arma::all(loaded_assignments == original_assignments));
     }
 
-    SECTION("save and load preserves means")
-    {
+    SECTION("save and load preserves means") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -657,12 +611,11 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
         REQUIRE(original.means().size() == loaded.means().size());
         for (std::size_t i = 0; i < original.means().size(); ++i) {
             CHECK(arma::approx_equal(
-                original.means()[i], loaded.means()[i], "absdiff", 1e-10));
+                    original.means()[i], loaded.means()[i], "absdiff", 1e-10));
         }
     }
 
-    SECTION("save and load preserves covariances")
-    {
+    SECTION("save and load preserves covariances") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -672,12 +625,11 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
         REQUIRE(original.covariances().size() == loaded.covariances().size());
         for (std::size_t i = 0; i < original.covariances().size(); ++i) {
             CHECK(arma::approx_equal(
-                original.covariances()[i], loaded.covariances()[i], "absdiff", 1e-10));
+                    original.covariances()[i], loaded.covariances()[i], "absdiff", 1e-10));
         }
     }
 
-    SECTION("save and load preserves weights")
-    {
+    SECTION("save and load preserves weights") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -685,18 +637,16 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
         REQUIRE(loaded.load(ss));
 
         CHECK(arma::approx_equal(
-            original.weights(), loaded.weights(), "absdiff", 1e-10));
+                original.weights(), loaded.weights(), "absdiff", 1e-10));
     }
 
-    SECTION("save fails when not fitted")
-    {
+    SECTION("save fails when not fitted") {
         GaussianMixtureOperation unfitted;
         std::stringstream ss;
         CHECK_FALSE(unfitted.save(ss));
     }
 
-    SECTION("load from corrupted stream fails")
-    {
+    SECTION("load from corrupted stream fails") {
         std::stringstream ss("garbage data that is not a valid model");
         GaussianMixtureOperation loaded;
         CHECK_FALSE(loaded.load(ss));
@@ -708,13 +658,11 @@ TEST_CASE("GaussianMixtureOperation - save/load round-trip", "[MLCore][GMM]")
 // Parameter variations
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]") {
     auto data = makeClusterData(60, /*seed=*/42);
 
-    SECTION("different k values produce valid models")
-    {
-        for (std::size_t k : {2, 3, 4, 5}) {
+    SECTION("different k values produce valid models") {
+        for (std::size_t k: {2UZ, 3UZ, 4UZ, 5UZ}) {
             GaussianMixtureOperation gmm;
             GMMParameters params;
             params.k = k;
@@ -738,8 +686,7 @@ TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]")
         }
     }
 
-    SECTION("deterministic with same seed")
-    {
+    SECTION("deterministic with same seed") {
         GMMParameters params;
         params.k = 3;
         params.seed = 42;
@@ -757,8 +704,7 @@ TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]")
         CHECK(arma::all(assignments1 == assignments2));
     }
 
-    SECTION("different seeds produce valid results")
-    {
+    SECTION("different seeds produce valid results") {
         GMMParameters params1;
         params1.k = 3;
         params1.seed = 42;
@@ -790,18 +736,16 @@ TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]")
         CHECK(acc1 > 0.90);
     }
 
-    SECTION("wrong parameter type falls back to defaults")
-    {
+    SECTION("wrong parameter type falls back to defaults") {
         GaussianMixtureOperation gmm;
         RandomForestParameters wrong_params;
         bool ok = gmm.fit(data.features, &wrong_params);
         CHECK(ok);
         CHECK(gmm.isTrained());
-        CHECK(gmm.numClasses() == 3);  // default k=3
+        CHECK(gmm.numClasses() == 3);// default k=3
     }
 
-    SECTION("custom max_iterations fits successfully")
-    {
+    SECTION("custom max_iterations fits successfully") {
         GaussianMixtureOperation gmm;
         GMMParameters params;
         params.k = 3;
@@ -818,43 +762,36 @@ TEST_CASE("GaussianMixtureOperation - parameter variations", "[MLCore][GMM]")
 // Registry integration
 // ============================================================================
 
-TEST_CASE("GaussianMixtureOperation - registry integration", "[MLCore][GMM]")
-{
+TEST_CASE("GaussianMixtureOperation - registry integration", "[MLCore][GMM]") {
     MLModelRegistry registry;
 
-    SECTION("model is registered as built-in")
-    {
+    SECTION("model is registered as built-in") {
         CHECK(registry.hasModel("Gaussian Mixture Model"));
     }
 
-    SECTION("found under Clustering task")
-    {
+    SECTION("found under Clustering task") {
         auto names = registry.getModelNames(MLTaskType::Clustering);
         CHECK(std::find(names.begin(), names.end(), "Gaussian Mixture Model") != names.end());
     }
 
-    SECTION("not listed under BinaryClassification task")
-    {
+    SECTION("not listed under BinaryClassification task") {
         auto names = registry.getModelNames(MLTaskType::BinaryClassification);
         CHECK(std::find(names.begin(), names.end(), "Gaussian Mixture Model") == names.end());
     }
 
-    SECTION("not listed under MultiClassClassification task")
-    {
+    SECTION("not listed under MultiClassClassification task") {
         auto names = registry.getModelNames(MLTaskType::MultiClassClassification);
         CHECK(std::find(names.begin(), names.end(), "Gaussian Mixture Model") == names.end());
     }
 
-    SECTION("create returns a fresh instance")
-    {
+    SECTION("create returns a fresh instance") {
         auto model = registry.create("Gaussian Mixture Model");
         REQUIRE(model != nullptr);
         CHECK(model->getName() == "Gaussian Mixture Model");
         CHECK_FALSE(model->isTrained());
     }
 
-    SECTION("created instances are independent")
-    {
+    SECTION("created instances are independent") {
         auto model1 = registry.create("Gaussian Mixture Model");
         auto model2 = registry.create("Gaussian Mixture Model");
         REQUIRE(model1 != nullptr);
@@ -870,8 +807,7 @@ TEST_CASE("GaussianMixtureOperation - registry integration", "[MLCore][GMM]")
         CHECK_FALSE(model2->isTrained());
     }
 
-    SECTION("registry contains all built-in models including GMM")
-    {
+    SECTION("registry contains all built-in models including GMM") {
         CHECK(registry.hasModel("Random Forest"));
         CHECK(registry.hasModel("Naive Bayes"));
         CHECK(registry.hasModel("Logistic Regression"));

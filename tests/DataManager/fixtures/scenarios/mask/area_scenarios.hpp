@@ -33,8 +33,8 @@ inline std::shared_ptr<MaskData> single_mask_single_timestamp() {
     std::vector<uint32_t> xs = {1, 2, 3};
     std::vector<uint32_t> ys = {1, 2, 3};
     return MaskDataBuilder()
-        .atTime(10, Mask2D(xs, ys))
-        .build();
+            .atTime(10, Mask2D(xs, ys))
+            .build();
 }
 
 /**
@@ -52,9 +52,9 @@ inline std::shared_ptr<MaskData> multiple_masks_single_timestamp() {
     std::vector<uint32_t> xs2 = {4, 5, 6, 7, 8};
     std::vector<uint32_t> ys2 = {4, 5, 6, 7, 8};
     return MaskDataBuilder()
-        .atTime(20, Mask2D(xs1, ys1))
-        .atTime(20, Mask2D(xs2, ys2))
-        .build();
+            .atTime(20, Mask2D(xs1, ys1))
+            .atTime(20, Mask2D(xs2, ys2))
+            .build();
 }
 
 /**
@@ -75,10 +75,10 @@ inline std::shared_ptr<MaskData> masks_multiple_timestamps() {
     std::vector<uint32_t> xs3 = {4, 5, 6, 7};
     std::vector<uint32_t> ys3 = {4, 5, 6, 7};
     return MaskDataBuilder()
-        .atTime(30, Mask2D(xs1, ys1))
-        .atTime(40, Mask2D(xs2, ys2))
-        .atTime(40, Mask2D(xs3, ys3))
-        .build();
+            .atTime(30, Mask2D(xs1, ys1))
+            .atTime(40, Mask2D(xs2, ys2))
+            .atTime(40, Mask2D(xs3, ys3))
+            .build();
 }
 
 /**
@@ -90,8 +90,8 @@ inline std::shared_ptr<MaskData> masks_multiple_timestamps() {
  */
 inline std::shared_ptr<MaskData> box_mask() {
     return MaskDataBuilder()
-        .withBox(50, 10, 10, 10, 10)
-        .build();
+            .withBox(50, 10, 10, 10, 10)
+            .build();
 }
 
 /**
@@ -103,8 +103,8 @@ inline std::shared_ptr<MaskData> box_mask() {
  */
 inline std::shared_ptr<MaskData> circle_mask() {
     return MaskDataBuilder()
-        .withCircle(60, 50, 50, 5)
-        .build();
+            .withCircle(60, 50, 50, 5)
+            .build();
 }
 
 /**
@@ -116,8 +116,8 @@ inline std::shared_ptr<MaskData> circle_mask() {
  */
 inline std::shared_ptr<MaskData> empty_mask_at_timestamp() {
     return MaskDataBuilder()
-        .withEmpty(10)
-        .build();
+            .withEmpty(10)
+            .build();
 }
 
 /**
@@ -133,9 +133,9 @@ inline std::shared_ptr<MaskData> mixed_empty_nonempty() {
     std::vector<uint32_t> xs = {1, 2, 3};
     std::vector<uint32_t> ys = {1, 2, 3};
     return MaskDataBuilder()
-        .withEmpty(20)
-        .atTime(20, Mask2D(xs, ys))
-        .build();
+            .withEmpty(20)
+            .atTime(20, Mask2D(xs, ys))
+            .build();
 }
 
 /**
@@ -147,9 +147,9 @@ inline std::shared_ptr<MaskData> mixed_empty_nonempty() {
  */
 inline std::shared_ptr<MaskData> large_mask_count() {
     auto builder = MaskDataBuilder();
-    for (int i = 0; i < 10; ++i) {
+    for (uint32_t i = 0; i < 10; ++i) {
         std::vector<uint32_t> xs, ys;
-        for (uint32_t j = 0; j <= static_cast<uint32_t>(i); ++j) {
+        for (uint32_t j = 0; j <= i; ++j) {
             xs.push_back(i * 10 + j);
             ys.push_back(i * 10 + j);
         }
@@ -173,9 +173,9 @@ inline std::shared_ptr<MaskData> json_pipeline_basic() {
     std::vector<uint32_t> xs2 = {4, 5, 6, 7};
     std::vector<uint32_t> ys2 = {4, 5, 6, 7};
     return MaskDataBuilder()
-        .atTime(100, Mask2D(xs1, ys1))
-        .atTime(200, Mask2D(xs2, ys2))
-        .build();
+            .atTime(100, Mask2D(xs1, ys1))
+            .atTime(200, Mask2D(xs2, ys2))
+            .build();
 }
 
 /**
@@ -195,10 +195,10 @@ inline std::shared_ptr<MaskData> json_pipeline_multi_timestamp() {
     std::vector<uint32_t> xs3 = {9, 10};
     std::vector<uint32_t> ys3 = {9, 10};
     return MaskDataBuilder()
-        .atTime(100, Mask2D(xs1, ys1))
-        .atTime(200, Mask2D(xs2, ys2))
-        .atTime(300, Mask2D(xs3, ys3))
-        .build();
+            .atTime(100, Mask2D(xs1, ys1))
+            .atTime(200, Mask2D(xs2, ys2))
+            .atTime(300, Mask2D(xs3, ys3))
+            .build();
 }
 
 /**
@@ -215,9 +215,9 @@ inline std::shared_ptr<MaskData> json_pipeline_multi_mask() {
     std::vector<uint32_t> xs2 = {3, 4, 5};
     std::vector<uint32_t> ys2 = {3, 4, 5};
     return MaskDataBuilder()
-        .atTime(500, Mask2D(xs1, ys1))
-        .atTime(500, Mask2D(xs2, ys2))
-        .build();
+            .atTime(500, Mask2D(xs1, ys1))
+            .atTime(500, Mask2D(xs2, ys2))
+            .build();
 }
 
 /**
@@ -231,10 +231,10 @@ inline std::shared_ptr<MaskData> single_mask_for_statistics() {
     std::vector<uint32_t> xs = {1, 2, 3, 4};
     std::vector<uint32_t> ys = {1, 2, 3, 4};
     return MaskDataBuilder()
-        .atTime(100, Mask2D(xs, ys))
-        .build();
+            .atTime(100, Mask2D(xs, ys))
+            .build();
 }
 
-} // namespace mask_scenarios
+}// namespace mask_scenarios
 
-#endif // AREA_SCENARIOS_HPP
+#endif// AREA_SCENARIOS_HPP
