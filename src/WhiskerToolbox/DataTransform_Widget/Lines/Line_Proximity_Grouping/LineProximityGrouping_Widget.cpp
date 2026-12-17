@@ -65,7 +65,7 @@ std::unique_ptr<TransformParametersBase> LineProximityGrouping_Widget::getParame
     params->create_new_group_for_outliers = ui->createNewGroupCheckBox->isChecked();
     params->new_group_name = ui->newGroupNameLineEdit->text().toStdString();
 
-    return std::move(params);
+    return params;
 }
 
 void LineProximityGrouping_Widget::onDataManagerChanged() {

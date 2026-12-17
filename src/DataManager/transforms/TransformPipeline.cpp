@@ -542,7 +542,7 @@ std::unique_ptr<TransformParametersBase> TransformPipeline::createParametersFrom
             }
         }
 
-        return std::move(parameters);
+        return parameters;
     }
 
     // Get default parameters first
