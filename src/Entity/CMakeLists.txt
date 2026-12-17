@@ -27,9 +27,11 @@ target_include_directories(Entity PUBLIC
 
 # Link to TimeFrame library since EntityRegistry depends on TimeFrameIndex
 # Link to ObserverData since EntityGroupManager uses observer pattern
+# Link to zero-dependency DataTypeEnum for ContainerMeta::data_type
 target_link_libraries(Entity PUBLIC 
     WhiskerToolbox::TimeFrame
     WhiskerToolbox::ObserverData
+    DataTypeEnum
 )
 
 set_target_compiler_warnings(Entity)

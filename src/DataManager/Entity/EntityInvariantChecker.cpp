@@ -13,7 +13,6 @@
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
 
-#include <limits>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -241,16 +240,12 @@ void auditIntervalContainer(
 
     ++report.owning_containers_checked;
     std::unordered_set<EntityId> container_seen_ids;
+    std::unordered_map<std::int64_t, int> per_time_ordinal;
 
     for (std::size_t i = 0; i < container.size(); ++i) {
         TimeFrameInterval const iv = container.getStoredInterval(i);
         EntityId const id = container.getStoredEntityId(i);
-        std::int64_t const end_val = iv.end.getValue();
-        int const v1_expected_end =
-                (end_val >= static_cast<std::int64_t>(std::numeric_limits<int>::min()) &&
-                 end_val <= static_cast<std::int64_t>(std::numeric_limits<int>::max()))
-                        ? static_cast<int>(end_val)
-                        : -1;
+        int const local_idx = per_time_ordinal[iv.start.getValue()]++;
 
         auditCommonElementInvariants(
                 key,
@@ -258,7 +253,7 @@ void auditIntervalContainer(
                         .id = id,
                         .expected_kind = EntityKind::IntervalEntity,
                         .time = iv.start,
-                        .expected_local_index = v1_expected_end,
+                        .expected_local_index = local_idx,
                         .flat_index = i},
                 registry,
                 options,

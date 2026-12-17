@@ -71,25 +71,36 @@ std::string_view const name = entityKindToString(kind);      // "ContainerEntity
 
 ### EntityRegistry
 
-Thread-safe registry that maps (data_key, kind, time, local_index) tuples to unique EntityIds:
+Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every session `EntityId` directly at `m_slots[id.id]` in a 24-byte `EntitySlot` vector (`static_assert(sizeof(EntitySlot) == 24)`), interning logical string keys once (`DataKeyId`), cataloging `ContainerMeta` entries for `DataObject`s (`ContainerEntity`) and `TimeFrame`s (`TimeFrameEntity`), and indexing live tuples via a compact open-addressed table (`~8 MB` total RAM for 200,000 entities):
 
 ``` cpp
 #include "Entity/EntityRegistry.hpp"
 
 EntityRegistry registry;
 
-// Get or create an EntityId for the tuple (idempotent)
-EntityId id = registry.ensureId("masks", EntityKind::MaskEntity, 
-                                 TimeFrameIndex(10), 0);
+// Register a clock and an owning container in the session catalog
+EntityId const cam_clock = registry.registerTimeFrame("camera");
+EntityId const mask_container =
+        registry.registerContainer("masks", DM_DataType::Mask, cam_clock);
 
-// Lookup descriptor for an EntityId
-auto desc = registry.get(id);
-if (desc) {
-    std::cout << "Data key: " << desc->data_key << "\n";
-    std::cout << "Time: " << desc->time_value << "\n";
-}
+// Get or create an EntityId for an element tuple (idempotent while alive)
+EntityId const id = registry.ensureId("masks", EntityKind::MaskEntity,
+                                      TimeFrameIndex{10}, 0);
 
-// Clear all entities (session reset)
+// Direct O(1) slot & owner lookup
+auto const desc = registry.get(id);
+EntityId const owner = registry.ownerContainer(id);          // mask_container
+std::uint32_t const ver = registry.editVersion(id);          // 1
+
+// O(1) container rename updates 1 ContainerMeta entry without touching element slots
+registry.rebindContainerKey(mask_container, "whisker_masks");
+
+// Atomic element ownership + local_index rebind and non-resurrecting tombstoning
+registry.rebindOwnerAndIndex(id, "other_masks", TimeFrameIndex{10}, 2);
+registry.bumpVersion(id);
+registry.markDeleted(id);                                    // isAlive(id) == false; get(id) preserved
+
+// Clear all entities, containers, and interned keys (session reset)
 registry.clear();
 ```
 
@@ -97,12 +108,12 @@ registry.clear();
 
 #### Interval entities
 
-For `EntityKind::IntervalEntity`, the registry tuple is `(data_key, start, end)`:
+For `EntityKind::IntervalEntity`, `EntityRegistry` uses the same uniform 0-based ordinal scheme as all other discrete element kinds:
 
-- `time` / `time_value` — interval start (`TimeFrameIndex`)
-- `local_index` — interval end (not a storage index)
+- `time` / `time_value` — interval start (`TimeFrameIndex`, full signed 64-bit `int64_t`, supporting negative trial-relative bounds and 64-bit hardware clock ticks `> INT_MAX`)
+- `local_index` — 0-based ordinal among intervals sharing the exact same `start` timestamp (`0` in `IntervalLayout::Disjoint`; `0, 1, ...` in sorted `(start, end)` order for `IntervalLayout::Overlapping`)
 
-`DigitalIntervalSeries` keys new intervals this way via `ensureId`. When intervals merge (for example, extending an interval end in the DataInspector), the `EntityId` from the earliest-start merged interval is preserved and the registry entry is rebound to the new bounds via `rebindKey`. Reverse lookup uses the `EntityId` stored on the interval (`findByEntityId`), not the registry index.
+When disjoint intervals merge (for example, extending an interval in `DataInspector`), the `EntityId` from the earliest-start merged interval is preserved and rebound to `(new_start, 0)` via `rebindKey`. Reverse lookup in `DigitalIntervalSeries` uses `findByEntityId(entity_id)`.
 
 ### EntityGroupManager
 
@@ -620,7 +631,7 @@ auto ids = resolver.resolveToSource("derived", TimeFrameIndex(10));
 
 ## Performance Considerations
 
--   **EntityRegistry**: O(1) lookup and insertion via hash maps
+-   **EntityRegistry**: Direct $O(1)$ array indexing (`m_slots[id.id]`, 24 bytes/slot) for `get()`, `isAlive()`, `ownerContainer()`, and `editVersion()`; $O(1)$ open-addressed `CompactTupleKey` lookup for `ensureId()`; $O(1)$ container rename via `ContainerMeta` (`~8 MB` total footprint for 200,000 entities)
 -   **EntityGroupManager**: O(1) for membership queries; O(n) for batch operations
 -   **LineageRegistry**: O(1) for single-key queries; O(n) for chain traversal
 -   **LineageResolver**: Resolution cost depends on lineage depth and data source implementation; `resolveAllToOneToRoot` is O(n × depth) for n elements at a time point

@@ -42,23 +42,21 @@ struct VersionedEntityId {
 /**
  * @brief Hash function specializations for EntityId and VersionedEntityId in unordered containers.
  */
-namespace std {
 template<>
-struct hash<EntityId> {
+struct std::hash<EntityId> {
     std::size_t operator()(EntityId const & e) const noexcept {
         return std::hash<std::uint64_t>{}(e.id);
     }
 };
 
 template<>
-struct hash<VersionedEntityId> {
+struct std::hash<VersionedEntityId> {
     std::size_t operator()(VersionedEntityId const & v) const noexcept {
         std::size_t const h1 = std::hash<std::uint64_t>{}(v.id.id);
         std::size_t const h2 = std::hash<std::uint32_t>{}(v.version);
         return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6U) + (h1 >> 2U));
     }
 };
-}// namespace std
 
 /**
  * @brief Kinds of entities that can be identified by an EntityId.
@@ -143,11 +141,10 @@ enum class EntityKind : std::uint8_t {
  * @brief Descriptor for a discrete entity, sufficient to regenerate or reason about its origin.
  */
 struct EntityDescriptor {
-    std::string data_key;   ///< DataManager key for the data object
+    std::string data_key;   ///< DataManager key for the owning data object or TimeFrame
     EntityKind kind;        ///< Kind of entity
-    std::int64_t time_value;///< Time index value of the entity (session index)
-    int local_index;        ///< Stable index within the time (0-based). For IntervalEntity,
-                            ///< stores the interval end time instead of a storage index.
+    std::int64_t time_value;///< TimeFrameIndex value (interval start_time for IntervalEntity; 0 for containers/clocks)
+    int local_index;        ///< True 0-based ordinal at time_value across all discrete element kinds
 };
 
 // Internal key used by EntityRegistry maps

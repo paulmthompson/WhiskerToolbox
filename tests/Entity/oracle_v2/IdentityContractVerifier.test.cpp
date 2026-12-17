@@ -664,7 +664,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 
                         .local_index = 0}};
         coalesced.registry_slots_by_id.at(fix.iv_0.id).alive = false;
         coalesced.registry_slots_by_id.at(fix.iv_1.id).alive = false;
-        registerSyntheticSlot(coalesced, merged_id, EntityKind::IntervalEntity, "intervals", 10, 40, true);
+        registerSyntheticSlot(coalesced, merged_id, EntityKind::IntervalEntity, "intervals", 10, 0, true);
         coalesced.rebuildDerivedIndexes();
 
         TombstoneLedger ledger;

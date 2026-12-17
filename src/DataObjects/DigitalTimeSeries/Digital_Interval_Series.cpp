@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <climits>
 #include <iostream>
 #include <limits>
 #include <ranges>
@@ -16,18 +15,36 @@
 
 namespace {
 
+constexpr auto intervalLessByStartThenEnd =
+        [](TimeFrameInterval const & a, TimeFrameInterval const & b) noexcept {
+            if (a.start != b.start) {
+                return a.start < b.start;
+            }
+            return a.end < b.end;
+        };
+
 /**
- * @brief Get or create an EntityId keyed on interval (start, end) bounds.
- * @pre interval.end >= 0 && interval.end <= INT_MAX
+ * @brief Return `[first, last)` index range of intervals in sorted @p owning whose start equals @p start_time.
  */
-EntityId ensureIntervalEntityId(EntityRegistry & registry,
-                                std::string const & data_key,
-                                TimeFrameInterval const & interval) {
-    assert(interval.end.getValue() >= 0 && interval.end.getValue() <= INT_MAX);
-    return registry.ensureId(data_key,
-                             EntityKind::IntervalEntity,
-                             interval.start,
-                             static_cast<int>(interval.end.getValue()));
+std::pair<std::size_t, std::size_t> sameStartIndexRange(
+        OwningDigitalIntervalStorage const & owning,
+        TimeFrameIndex start_time) {
+    std::size_t const n = owning.size();
+    std::size_t lo = 0;
+    std::size_t hi = n;
+    while (lo < hi) {
+        std::size_t const mid = lo + (hi - lo) / 2U;
+        if (owning.getInterval(mid).start < start_time) {
+            lo = mid + 1U;
+        } else {
+            hi = mid;
+        }
+    }
+    std::size_t end = lo;
+    while (end < n && owning.getInterval(end).start == start_time) {
+        ++end;
+    }
+    return {lo, end};
 }
 
 }// namespace
@@ -35,8 +52,8 @@ EntityId ensureIntervalEntityId(EntityRegistry & registry,
 // ========== Constructors ==========
 
 DigitalIntervalSeries::DigitalIntervalSeries(std::vector<TimeFrameInterval> digital_vector) {
-    // Sort the input
-    std::sort(digital_vector.begin(), digital_vector.end());
+    // Sort canonically by (start, end)
+    std::ranges::sort(digital_vector, intervalLessByStartThenEnd);
 
     // Build owning storage directly
     OwningDigitalIntervalStorage new_storage;
@@ -56,7 +73,7 @@ DigitalIntervalSeries::DigitalIntervalSeries(std::vector<std::pair<float, float>
         intervals.emplace_back(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(interval.first)},
                                                  TimeFrameIndex{static_cast<int64_t>(interval.second)}});
     }
-    std::sort(intervals.begin(), intervals.end());
+    std::ranges::sort(intervals, intervalLessByStartThenEnd);
 
     // Build owning storage directly
     OwningDigitalIntervalStorage new_storage;
@@ -76,7 +93,7 @@ std::shared_ptr<DigitalIntervalSeries> DigitalIntervalSeries::createOverlapping(
     result->_layout = IntervalLayout::Overlapping;
     result->_time_frame = std::move(time_frame);
 
-    std::sort(intervals.begin(), intervals.end());
+    std::ranges::sort(intervals, intervalLessByStartThenEnd);
     OwningDigitalIntervalStorage new_storage;
     new_storage.reserve(intervals.size());
     for (auto const & interval: intervals) {
@@ -137,9 +154,25 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
     if (result_interval) {
         if (_identity_registry) {
             if (auto const idx = owning->findByInterval(*result_interval)) {
+                auto const [block_begin, block_end] =
+                        sameStartIndexRange(*owning, result_interval->start);
+                // Shift any already-registered later siblings at the same start_time in reverse
+                // order so 0-based ordinals never collide in EntityRegistry.
+                for (std::size_t pos = block_end; pos > *idx + 1U; --pos) {
+                    std::size_t const sib_idx = pos - 1U;
+                    EntityId const sib_id = owning->getEntityId(sib_idx);
+                    if (sib_id != EntityId{0}) {
+                        auto const sib_local_idx = static_cast<int>(sib_idx - block_begin);
+                        _identity_registry->rebindKey(sib_id, result_interval->start, sib_local_idx);
+                    }
+                }
                 if (owning->getEntityId(*idx) == EntityId{0}) {
-                    EntityId const entity_id = ensureIntervalEntityId(
-                            *_identity_registry, _identity_data_key, *result_interval);
+                    auto const local_idx = static_cast<int>(*idx - block_begin);
+                    EntityId const entity_id = _identity_registry->ensureId(
+                            _identity_data_key,
+                            EntityKind::IntervalEntity,
+                            result_interval->start,
+                            local_idx);
                     owning->setEntityId(*idx, entity_id);
                 }
             }
@@ -225,10 +258,7 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
     owning->sort();
 
     if (inherited_id != EntityId{0} && _identity_registry) {
-        assert(new_interval.end.getValue() >= 0 && new_interval.end.getValue() <= INT_MAX);
-        _identity_registry->rebindKey(inherited_id,
-                                      TimeFrameIndex{new_interval.start},
-                                      static_cast<int>(new_interval.end.getValue()));
+        _identity_registry->rebindKey(inherited_id, TimeFrameIndex{new_interval.start}, 0);
     }
 
     return new_interval;
@@ -374,10 +404,22 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
     }
 
     auto * owning = _storage.tryGetMutableOwning();
+    TimeFrameIndex prev_start{0};
+    int local_index = 0;
     for (size_t i = 0; i < owning->size(); ++i) {
         if (_identity_registry) {
             TimeFrameInterval const interval = owning->getInterval(i);
-            EntityId const id = ensureIntervalEntityId(*_identity_registry, _identity_data_key, interval);
+            if (i == 0 || interval.start != prev_start) {
+                prev_start = interval.start;
+                local_index = 0;
+            } else {
+                ++local_index;
+            }
+            EntityId const id = _identity_registry->ensureId(
+                    _identity_data_key,
+                    EntityKind::IntervalEntity,
+                    interval.start,
+                    local_index);
             owning->setEntityId(i, id);
         } else {
             owning->setEntityId(i, EntityId{0});
