@@ -17,6 +17,7 @@
 #include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
@@ -232,8 +233,49 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - diffIdentitySnapshots captures PureMint
 
         auto const diff = diffIdentitySnapshots(before, after);
         CHECK(diff.container_deltas.at("pts").element_id_sequence_unchanged);
+        CHECK(diff.container_deltas.at("pts").version_incremented);
         CHECK(diff.container_deltas.at("pts").gained_ids.empty());
         CHECK(diff.container_deltas.at("pts").lost_ids.empty());
+        CHECK(dm.getEntityRegistry()->editVersion(p0) == 2U);
+    }
+
+    SECTION("Unified 1-based version() contract across RaggedTimeSeries, MediaData, and TimeFrame") {
+        PointData const fresh_pts;
+        LineData const fresh_lines;
+        MaskData const fresh_masks;
+        EmptyMediaData fresh_media;
+        TimeFrame const fresh_tf(std::vector<int>{0, 10, 20});
+
+        CHECK(fresh_pts.version() == 1U);
+        CHECK(fresh_lines.version() == 1U);
+        CHECK(fresh_masks.version() == 1U);
+        CHECK(fresh_media.version() == 1U);
+        CHECK(fresh_tf.version() == 1U);
+
+        // Derived copy/materialize factories produce freshly constructed version() == 1 snapshots
+        auto const filtered_pts = pts->createFilteredCopy({p0});
+        auto const range_pts = pts->createTimeRangeCopy(TimeFrameIndex{0}, TimeFrameIndex{10});
+        auto const mat_pts = pts->materialize();
+        CHECK(filtered_pts.version() == 1U);
+        CHECK(range_pts.version() == 1U);
+        CHECK(mat_pts->version() == 1U);
+
+        // No-op ragged calls preserve version()
+        std::uint32_t const pts_ver_before = pts->version();
+        CHECK_FALSE(pts->getMutableData(EntityId{999999}, NotifyObservers::No).has_value());
+        CHECK_FALSE(pts->clearByEntityId(EntityId{999999}, NotifyObservers::No));
+        CHECK(pts->clearByEntityIds({EntityId{999999}}, NotifyObservers::No) == 0U);
+        CHECK(pts->version() == pts_ver_before);
+
+        // MediaData increments on config/data changes, not on same-value no-ops
+        fresh_media.setFilename("");
+        CHECK(fresh_media.version() == 1U);
+        fresh_media.setFilename("whisker.mp4");
+        CHECK(fresh_media.version() == 2U);
+        fresh_media.updateWidth(640);// default width is 640 -> no-op
+        CHECK(fresh_media.version() == 2U);
+        fresh_media.updateWidth(320);
+        CHECK(fresh_media.version() == 3U);
     }
 }
 

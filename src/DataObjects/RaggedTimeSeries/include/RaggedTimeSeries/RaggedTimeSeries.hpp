@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -224,6 +225,7 @@ public:
                 result.addEntryAtTime(_storage.getTime(i), _storage.getData(i), eid, NotifyObservers::No);
             }
         }
+        result._edit_version = 1U;
 
         return result;
     }
@@ -252,6 +254,7 @@ public:
                 result.addEntryAtTime(time, _storage.getData(i), _storage.getEntityId(i), NotifyObservers::No);
             }
         }
+        result._edit_version = 1U;
 
         return result;
     }
@@ -369,6 +372,7 @@ public:
         if (!result->_storage.empty()) {
             result->notifyObservers();
         }
+        result->_edit_version = 1U;
 
         return result;
     }
@@ -410,6 +414,14 @@ public:
     void setImageSize(ImageSize const & image_size) {
         _image_size = image_size;
     }
+
+    /**
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 1 on newly constructed series (`0` is reserved for invalid/uninitialized
+     *       version slots). Unchanged by no-op mutations.
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
 
     // ========== Identity Context ==========
     /**
@@ -462,6 +474,7 @@ public:
             } else {
                 owning->clearEntityIdsInPlace();
             }
+            ++_edit_version;
             _updateStorageCache();
             return;
         }
@@ -483,6 +496,7 @@ public:
         }
 
         _storage = RaggedStorageWrapper<TData>(std::move(new_storage));
+        ++_edit_version;
         _updateStorageCache();
     }
 
@@ -502,6 +516,7 @@ public:
     void addEntryAtTime(TimeFrameIndex time, TData const & data, EntityId entity_id, NotifyObservers notify) {
         _invalidateStorageCache();
         _storage.append(time, data, entity_id);
+        ++_edit_version;
         _updateStorageCache();
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
@@ -600,6 +615,7 @@ public:
 
         // Bulk-remove moved-from entries from source: O(n + k), not O(n * k) per-entry removal
         _storage.removeByEntityIds(entity_ids);
+        ++_edit_version;
         _updateStorageCache();
 
         // Add to target (preserving EntityIds) by moving payloads in one cache-update pass
@@ -872,7 +888,11 @@ public:
 
         TData & data_ref = _storage.getMutableData(*idx_opt);
 
-        return DataModifier(data_ref, [this, notify]() {
+        return DataModifier(data_ref, [this, entity_id, notify]() {
+            ++this->_edit_version;
+            if (this->_identity_registry && entity_id != EntityId(0)) {
+                this->_identity_registry->bumpVersion(entity_id);
+            }
             if (notify == NotifyObservers::Yes) {
                 this->notifyObservers();
             }
@@ -905,6 +925,7 @@ public:
         bool const removed = _storage.removeByEntityId(entity_id);
         _updateStorageCache();
         if (removed) {
+            ++_edit_version;
             if (_identity_registry) {
                 _identity_registry->markDeleted(entity_id);
                 if (affected_time.has_value()) {
@@ -954,6 +975,7 @@ public:
         size_t const removed = _storage.removeByEntityIds(entity_ids);
         _updateStorageCache();
         if (removed > 0) {
+            ++_edit_version;
             if (_identity_registry) {
                 for (EntityId const eid: removed_ids) {
                     _identity_registry->markDeleted(eid);
@@ -1012,6 +1034,7 @@ public:
 
         _invalidateStorageCache();
         _storage.append(time, data, entity_id);
+        ++_edit_version;
         _updateStorageCache();
 
         if (notify == NotifyObservers::Yes) {
@@ -1057,6 +1080,7 @@ public:
 
         _invalidateStorageCache();
         _storage.append(time, std::move(data), entity_id);
+        ++_edit_version;
         _updateStorageCache();
 
         if (notify == NotifyObservers::Yes) {
@@ -1104,6 +1128,7 @@ public:
         _invalidateStorageCache();
         // Construct TData in-place then append
         _storage.append(time, TData(std::forward<TDataArgs>(args)...), entity_id);
+        ++_edit_version;
         _updateStorageCache();
     }
 
@@ -1145,6 +1170,7 @@ public:
             EntityId const entity_id = _identity_registry ? batch_ids[i] : EntityId(0);
             _storage.append(time, data_to_add[i], entity_id);
         }
+        ++_edit_version;
         _updateStorageCache();
 
         if (notify == NotifyObservers::Yes) {
@@ -1188,6 +1214,7 @@ public:
             EntityId const entity_id = _identity_registry ? batch_ids[i] : EntityId(0);
             _storage.append(time, std::move(data_to_add[i]), entity_id);
         }
+        ++_edit_version;
         _updateStorageCache();
 
         if (notify == NotifyObservers::Yes) {
@@ -1549,6 +1576,7 @@ public:
                     _storage.getEntityId(i),
                     NotifyObservers::No);
         }
+        result->_edit_version = 1U;
 
         return result;
     }
@@ -1641,6 +1669,7 @@ protected:
         for (auto const & [time, data, eid]: entries) {
             _storage.append(time, data, eid);
         }
+        ++_edit_version;
         _updateStorageCache();
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
@@ -1658,6 +1687,7 @@ protected:
         for (auto & [time, data, eid]: entries) {
             _storage.append(time, std::move(data), eid);
         }
+        ++_edit_version;
         _updateStorageCache();
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
@@ -1694,6 +1724,7 @@ protected:
         if (removed == 0) {
             return false;
         }
+        ++_edit_version;
 
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
@@ -1722,6 +1753,9 @@ protected:
 
     /// Pointer to EntityRegistry for automatic EntityId management
     EntityRegistry * _identity_registry{nullptr};
+
+    /// Monotonic 1-based mutation revision counter (0 reserved for invalid/uninitialized version slots)
+    std::uint32_t _edit_version{1};
 
     /**
      * @brief Update the cached storage pointers

@@ -1003,9 +1003,9 @@ private:
     std::shared_ptr<DigitalEventSeries const> _alignment_points;
     std::weak_ptr<DigitalIntervalSeries const> _windows_source_ref;
     std::weak_ptr<DigitalEventSeries const> _alignment_source_ref;
-    std::uint64_t _source_version{0};
-    std::uint64_t _windows_version{0};
-    std::uint64_t _alignment_version{0};
+    std::uint32_t _source_version{0};
+    std::uint32_t _windows_version{0};
+    std::uint32_t _alignment_version{0};
     std::vector<TimeFrameInterval> _query_intervals;// Source-coordinate intervals used for row creation
     std::vector<value_type> _views;
     std::vector<size_type> _reorder_indices;// Maps reordered position → original index

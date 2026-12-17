@@ -5,6 +5,7 @@
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -12,6 +13,7 @@
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -84,6 +86,7 @@ void finalizeSortedIds(ContainerIdentitySnapshot & snap) {
 template<typename RaggedT>
 void populateRaggedSnapshot(RaggedT const & series, ContainerIdentitySnapshot & snap) {
     snap.is_owning = series.isStorageContiguous() && !series.isLazy();
+    snap.container_version = series.version();
     PerTimeOrdinalTracker ordinals;
 
     auto const & cache = series.getStorageCache();
@@ -310,6 +313,7 @@ bool IdentitySnapshot::operator==(IdentitySnapshot const & other) const noexcept
             a.kind != b.kind ||
             a.time_value != b.time_value ||
             a.local_index != b.local_index ||
+            a.edit_version != b.edit_version ||
             registryOwnerKey(id) != other.registryOwnerKey(id)) {
             return false;
         }
@@ -440,7 +444,7 @@ void captureIdentitySnapshotInto(
         clock_snap.clock_entity_id = EntityId{0};
         clock_snap.time_key = tk.str();
         clock_snap.frame_count = tf ? static_cast<std::size_t>(tf->getTotalFrameCount()) : 0U;
-        clock_snap.edit_version = 1;
+        clock_snap.edit_version = tf ? tf->version() : 1U;
         clock_snap.registered_time_entities.clear();
     }
 
@@ -470,7 +474,7 @@ void captureIdentitySnapshotInto(
         c_snap.time_key = dm.getTimeKey(key).str();
         c_snap.is_owning = true;
         c_snap.element_count = 0;
-        c_snap.container_version = 0;
+        c_snap.container_version = 1U;
         c_snap.merkle_hash = 0;
         c_snap.has_duplicate_entity_ids = false;
         c_snap.elements.clear();
@@ -516,7 +520,18 @@ void captureIdentitySnapshotInto(
                 break;
             case DM_DataType::Video:
             case DM_DataType::Images:
+                if (auto const media = dm.getData<MediaData>(key)) {
+                    c_snap.element_count =
+                            static_cast<std::size_t>(std::max(0, media->getTotalFrameCount()));
+                    c_snap.container_version = media->version();
+                }
+                break;
             case DM_DataType::RaggedAnalog:
+                if (auto const ragged_analog = dm.getData<RaggedAnalogTimeSeries>(key)) {
+                    c_snap.element_count = ragged_analog->getTotalValueCount();
+                    c_snap.container_version = ragged_analog->version();
+                }
+                break;
             case DM_DataType::Time:
             case DM_DataType::Unknown:
                 break;
@@ -616,7 +631,8 @@ void captureIdentitySnapshotInto(
                             .kind = slot_opt->kind,
                             .owner_key_index = key_idx,
                             .time_value = slot_opt->time_value,
-                            .local_index = slot_opt->local_index});
+                            .local_index = slot_opt->local_index,
+                            .edit_version = slot_opt->edit_version});
 
                     snap.max_allocated_entity_id = id;
                     if (alive) {
@@ -632,7 +648,7 @@ void captureIdentitySnapshotInto(
                                                 .time_value = slot_opt->time_value,
                                                 .end_time_value = slot_opt->time_value,
                                                 .local_index = slot_opt->local_index,
-                                                .edit_version = 1});
+                                                .edit_version = slot_opt->edit_version});
                             }
                         }
                     } else {
@@ -642,6 +658,20 @@ void captureIdentitySnapshotInto(
 
                 if (snap.max_allocated_entity_id == EntityId{0}) {
                     snap.registry_slots_by_id.clear();
+                } else {
+                    for (auto & [_, c_snap]: snap.containers_by_key) {
+                        if (!c_snap.is_owning) {
+                            continue;
+                        }
+                        for (ElementIdentityRecord & rec: c_snap.elements) {
+                            if (rec.id.id > 0U && rec.id.id < snap.registry_slots_by_id.size()) {
+                                RegistrySlotSnapshot const & slot = snap.registry_slots_by_id[rec.id.id];
+                                if (slot.registered) {
+                                    rec.edit_version = slot.edit_version;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 for (auto & [_, clock_snap]: snap.clocks_by_key) {

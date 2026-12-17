@@ -140,7 +140,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key),
+                .scope = makeTargetScope(key, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "setColumnNames"};
     }

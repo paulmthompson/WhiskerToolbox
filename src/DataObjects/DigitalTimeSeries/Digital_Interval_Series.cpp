@@ -208,7 +208,7 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
            "DigitalIntervalSeries::addEvent: _addEventInternal must not re-detach owning storage");
 
     if (result_interval.has_value()) {
-        ++_version;
+        ++_edit_version;
     }
 
     _cacheOptimizationPointers();
@@ -313,7 +313,7 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
 void DigitalIntervalSeries::setEventAtTime(TimeFrameIndex time, bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
     if (_setEventAtTimeInternal(time, event)) {
-        ++_version;
+        ++_edit_version;
     }
     _cacheOptimizationPointers();
     notifyObservers();
@@ -336,7 +336,7 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
             }
             compactIntervalOrdinalsAtStart(*owning, interval.start, _identity_registry);
         }
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         notifyObservers();
         return true;
@@ -353,7 +353,7 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
     }
     if (auto const idx = owning->findByInterval(interval)) {
         owning->removeAt(*idx);
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         notifyObservers();
         return true;
@@ -421,7 +421,7 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
                 compactIntervalOrdinalsAtStart(*owning, s, _identity_registry);
             }
         }
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         notifyObservers();
     } else {
@@ -510,7 +510,7 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
     if (!_identity_registry) {
         std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
         owning->setEntityIds(std::move(zero_ids));
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         return;
     }
@@ -528,7 +528,7 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
             new_ids);
     owning->setEntityIds(std::move(new_ids));
 
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 }
 

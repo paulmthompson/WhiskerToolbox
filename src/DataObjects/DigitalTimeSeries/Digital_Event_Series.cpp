@@ -54,7 +54,7 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
     bool const added = owning->addEvent(event_time, entity_id);
 
     if (added) {
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         notifyObservers();
     }
@@ -81,7 +81,7 @@ bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
         if (_identity_registry && removed_id != EntityId{0}) {
             _identity_registry->markDeleted(removed_id);
         }
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         notifyObservers();
     }
@@ -104,7 +104,7 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time, EntityId cons
     bool const added = owning->addEvent(event_time, entity_id);
 
     if (added) {
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         if (notify == NotifyObservers::Yes) {
             notifyObservers();
@@ -131,7 +131,7 @@ void DigitalEventSeries::clear() {
         }
         // Uses DigitalEventStorageWrapper::clear(), which resets shared storage in O(1) without cloning
         _storage.clear();
-        ++_version;
+        ++_edit_version;
     }
     _cacheOptimizationPointers();
     notifyObservers();
@@ -191,7 +191,7 @@ std::size_t DigitalEventSeries::moveByEntityIds(
             _identity_registry->rebindOwnerAndIndex(entry.id, new_owner_key, entry.time, 0);
         }
     }
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 
     if (notify == NotifyObservers::Yes) {
@@ -251,7 +251,7 @@ std::size_t DigitalEventSeries::deleteByEntityIds(
             _identity_registry->markDeleted(eid);
         }
     }
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 
     if (notify == NotifyObservers::Yes) {
@@ -297,7 +297,7 @@ void DigitalEventSeries::rebuildAllEntityIds() {
         // Clear all entity IDs to zero
         std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
         owning->setEntityIds(std::move(zero_ids));
-        ++_version;
+        ++_edit_version;
         _cacheOptimizationPointers();
         return;
     }
@@ -310,7 +310,7 @@ void DigitalEventSeries::rebuildAllEntityIds() {
             new_ids);
 
     owning->setEntityIds(std::move(new_ids));
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 }
 

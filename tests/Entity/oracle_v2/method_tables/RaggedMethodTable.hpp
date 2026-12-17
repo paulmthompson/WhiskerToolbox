@@ -71,6 +71,7 @@ struct RaggedMethodCatalog {
         (void) primary.getImageSize();
         (void) primary.isStorageContiguous();
         (void) primary.isLazy();
+        (void) primary.version();
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::IdentityInvariant,
@@ -216,7 +217,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key),
+                .scope = makeTargetScope(key, /*require_ver_inc=*/!live_ids.empty()),
                 .type_name = kType,
                 .method_name = "getMutableData"};
     }
@@ -238,7 +239,7 @@ struct RaggedMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key),
+                .scope = makeTargetScope(key, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "changeImageSize"};
     }

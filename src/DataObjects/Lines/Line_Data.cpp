@@ -36,11 +36,12 @@ void LineData::changeImageSize(ImageSize const & image_size) {
     float const scale_y = static_cast<float>(image_size.height) / static_cast<float>(_image_size.height);
 
     for (size_t i = 0; i < _storage.size(); ++i) {
-        Line2D& line = _storage.getMutableData(i);
+        Line2D & line = _storage.getMutableData(i);
         for (auto & point: line) {
             point.x *= scale_x;
             point.y *= scale_y;
         }
     }
     _image_size = image_size;
+    ++_edit_version;
 }

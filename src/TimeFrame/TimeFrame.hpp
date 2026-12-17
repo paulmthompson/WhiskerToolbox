@@ -4,6 +4,7 @@
 #include "ClockTicks.hpp"
 #include "TimeFrameIndex.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,10 +30,19 @@ public:
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter for this clock.
+     *
+     * @note Starts at 1 on newly constructed TimeFrames (`0` is reserved for invalid/uninitialized
+     *       version slots).
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+
 protected:
 private:
     std::vector<ClockTicks> _times;
     int _total_frame_count{0};
+    std::uint32_t _edit_version{1};
 };
 
 //TimeFrameIndex and TimeFrame struct

@@ -7,6 +7,7 @@
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "storage/RaggedAnalogStorage.hpp"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -573,6 +574,14 @@ public:
         return _cached_storage;
     }
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 1 on newly constructed series (`0` is reserved for invalid/uninitialized
+     *       version slots). Unchanged by no-op mutations.
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+
 private:
     /**
      * @brief Convert time index from source timeframe to this data's timeframe
@@ -604,6 +613,9 @@ private:
 
     /// Associated time frame (optional)
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+
+    /// Monotonic 1-based mutation revision counter
+    std::uint32_t _edit_version{1};
 };
 
 /**

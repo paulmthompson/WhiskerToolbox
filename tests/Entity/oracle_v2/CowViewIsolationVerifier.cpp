@@ -547,7 +547,7 @@ bool FrozenCowViewPool::pinRandomViewFromSession(
 
             // Reverse view-to-parent guard: mutating an interval view auto-materializes independently
             if ((rng() & 3ULL) == 0ULL) {
-                std::uint64_t const src_ver_before = src->version();
+                std::uint32_t const src_ver_before = src->version();
                 std::size_t const src_size_before = src->size();
                 auto detachable_view = DigitalIntervalSeries::createView(src, t0, t1);
                 detachable_view->addEvent(TimeFrameInterval{TimeFrameIndex{60}, TimeFrameIndex{62}});

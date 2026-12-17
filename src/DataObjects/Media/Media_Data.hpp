@@ -37,7 +37,12 @@ public:
     virtual MediaType getMediaType() const = 0;
 
     [[nodiscard]] std::string getFilename() const { return _filename; }
-    void setFilename(std::string const & filename) { _filename = filename; }
+    void setFilename(std::string const & filename) {
+        if (_filename != filename) {
+            _filename = filename;
+            ++_edit_version;
+        }
+    }
 
     enum DisplayFormat {
         Gray,
@@ -57,7 +62,12 @@ public:
     void updateWidth(int width);
 
     [[nodiscard]] int getTotalFrameCount() const { return _totalFrameCount; }
-    void setTotalFrameCount(int total_frame_count) { _totalFrameCount = total_frame_count; }
+    void setTotalFrameCount(int total_frame_count) {
+        if (_totalFrameCount != total_frame_count) {
+            _totalFrameCount = total_frame_count;
+            ++_edit_version;
+        }
+    }
 
     // ========== Bit Depth Management ==========
 
@@ -242,6 +252,14 @@ public:
 
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter incremented on media/processor mutations.
+     *
+     * @note Starts at 1 on newly constructed MediaData (`0` is reserved for invalid/uninitialized
+     *       version slots). Lazy frame decoding (`LoadFrame` / `getRawData*`) does not advance version().
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+
 protected:
     virtual void doLoadMedia(std::string const & name) {
         static_cast<void>(name);
@@ -276,12 +294,13 @@ private:
     int _last_processed_frame = -1;
 
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+    std::uint32_t _edit_version{1};
 
     void _processData();
 
     // Helper methods for data conversion
-    void _convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) const;
-    void _convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) const;
+    static void _convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) ;
+    static void _convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) ;
 
     // Helper to resize data storage based on current format and bit depth
     void _resizeDataStorage();

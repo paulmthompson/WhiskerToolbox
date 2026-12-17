@@ -477,13 +477,14 @@ public:
     [[nodiscard]] DigitalEventStorageType getStorageType() const { return _storage.getStorageType(); }
 
     /**
-     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
-     * @note Starts at 0. Unchanged by no-op mutations (e.g., adding a duplicate event, removing a
-     *       non-existent event, or deleting/moving zero matching EntityIds). Views do not inherit a
-     *       live version link; compare against a cached version to detect staleness in O(1).
+     * @note Starts at 1 (`0` is reserved for invalid/uninitialized version slots). Unchanged by
+     *       no-op mutations (e.g., adding a duplicate event, removing a non-existent event, or
+     *       deleting/moving zero matching EntityIds). Views do not inherit a live version link;
+     *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
 
     // ========== View and Lazy Factory Methods ==========
 
@@ -618,8 +619,8 @@ private:
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
 
-    // Monotonic mutation counter
-    uint64_t _version{0};
+    // Monotonic 1-based mutation counter (0 reserved for invalid/uninitialized version slots)
+    std::uint32_t _edit_version{1};
 
     // Identity
     std::string _identity_data_key;

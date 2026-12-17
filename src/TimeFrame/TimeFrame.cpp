@@ -1,13 +1,15 @@
 #include "TimeFrame.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>// For int64_t
 #include <iostream>
+#include <numeric>
 #include <utility>
 
 TimeFrame::TimeFrame(std::vector<int> const & times) {
     _times.reserve(times.size());
-    for (int time: times) {
+    for (int const time: times) {
         _times.emplace_back(time);
     }
     _total_frame_count = static_cast<int>(times.size());
@@ -27,7 +29,7 @@ ClockTicks TimeFrame::getTimeAtIndex(TimeFrameIndex index) const {
 
 TimeFrameIndex TimeFrame::getIndexAtTime(ClockTicks time, bool preceding) const {
     // Binary search to find the index closest to the given time
-    auto it = std::lower_bound(_times.begin(), _times.end(), time);
+    auto it = std::ranges::lower_bound(_times, time);
 
     // If exact match found
     if (it != _times.end() && ClockTicks(*it) == time) {
@@ -122,7 +124,7 @@ std::shared_ptr<TimeFrame> createTimeFrameFromFilenames(FilenameTimeFrameOptions
             } else {
                 // If that fails, try to iterate the directory as a fallback
                 // This can work even when exists() fails on WSL mounted drives
-                std::filesystem::directory_iterator dir_iter(options.folder_path);
+                std::filesystem::directory_iterator const dir_iter(options.folder_path);
                 directory_accessible = true;// If we get here, directory is accessible
                 std::cout << "Directory verified via directory_iterator (filesystem::exists failed)" << std::endl;
             }
@@ -180,7 +182,7 @@ std::shared_ptr<TimeFrame> createTimeFrameFromFilenames(FilenameTimeFrameOptions
 
         // Sort values if requested
         if (options.sort_ascending) {
-            std::sort(extracted_values.begin(), extracted_values.end());
+            std::ranges::sort(extracted_values);
         }
 
         // Create TimeFrame based on mode
@@ -197,19 +199,19 @@ std::shared_ptr<TimeFrame> createTimeFrameFromFilenames(FilenameTimeFrameOptions
             }
             case FilenameTimeFrameMode::ZERO_TO_MAX: {
                 // Create range from 0 to maximum value
-                auto max_val = *std::max_element(extracted_values.begin(), extracted_values.end());
+                auto max_val = *std::ranges::max_element(extracted_values);
                 time_values.resize(static_cast<size_t>(max_val + 1));
-                std::iota(time_values.begin(), time_values.end(), 0);
+                std::ranges::iota(time_values, 0);
                 break;
             }
             case FilenameTimeFrameMode::MIN_TO_MAX: {
                 // Create range from minimum to maximum value
-                auto [min_it, max_it] = std::minmax_element(extracted_values.begin(), extracted_values.end());
+                auto [min_it, max_it] = std::ranges::minmax_element(extracted_values);
                 int64_t const min_val = *min_it;
                 int64_t const max_val = *max_it;
                 auto const range_size = static_cast<size_t>(max_val - min_val + 1);
                 time_values.resize(range_size);
-                std::iota(time_values.begin(), time_values.end(), static_cast<int>(min_val));
+                std::ranges::iota(time_values, static_cast<int>(min_val));
                 break;
             }
         }

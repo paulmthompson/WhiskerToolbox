@@ -739,14 +739,15 @@ public:
     [[nodiscard]] bool isStorageShared() const noexcept { return _storage.isShared(); }
 
     /**
-     * @brief Monotonically increasing mutation version counter
+     * @brief Monotonically increasing 1-based mutation version counter
      *
      * Increments on every data/structure mutation (`setData`, `appendColumn`, `removeColumn`,
-     * `appendRow`, `insertRow`, `setRow`, `upsertRows`). Starts at 0 for newly constructed
-     * tensors. Consumers holding views or derived caches can compare `cached_version != version()`
-     * in O(1) to detect whether a refresh is needed.
+     * `appendRow`, `insertRow`, `setRow`, `upsertRows`, `setColumnNames`). Starts at 1 for newly
+     * constructed tensors (`0` is reserved for invalid/uninitialized version slots). Consumers
+     * holding views or derived caches can compare `cached_version != version()` in O(1) to detect
+     * whether a refresh is needed.
      */
-    [[nodiscard]] std::uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
 
     // ========== TimeFrame ==========
 
@@ -789,7 +790,7 @@ private:
     RowDescriptor _rows;                   ///< Row type (time/interval/ordinal)
     TensorStorageWrapper _storage;         ///< Type-erased storage backend
     std::shared_ptr<TimeFrame> _time_frame;///< Absolute time reference (nullable)
-    std::uint64_t _version{0};             ///< Monotonic mutation version counter
+    std::uint32_t _edit_version{1};        ///< Monotonic 1-based mutation version counter
 };
 
 

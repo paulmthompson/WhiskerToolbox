@@ -340,7 +340,7 @@ public:
             changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
         }
         if (changed) {
-            ++_version;
+            ++_edit_version;
         }
         _cacheOptimizationPointers();
         notifyObservers();
@@ -652,20 +652,21 @@ public:
     [[nodiscard]] DigitalIntervalStorageCache getStorageCache() const { return _storage.tryGetCache(); }
 
     /**
-     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
-     * @note Starts at 0. Unchanged by no-op mutations (e.g., removing a non-existent interval or
-     *       adding an interval already contained in an existing disjoint interval). Views do not
-     *       inherit a live version link; compare against a cached version to detect staleness in O(1).
+     * @note Starts at 1 (`0` is reserved for invalid/uninitialized version slots). Unchanged by
+     *       no-op mutations (e.g., removing a non-existent interval or adding an interval already
+     *       contained in an existing disjoint interval). Views do not inherit a live version link;
+     *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
 
 private:
     DigitalIntervalStorageWrapper _storage;
     DigitalIntervalStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     IntervalLayout _layout{IntervalLayout::Disjoint};
-    uint64_t _version{0};
+    std::uint32_t _edit_version{1};
 
     // Cache management
     void _cacheOptimizationPointers();

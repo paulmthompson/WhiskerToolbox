@@ -67,8 +67,12 @@ size_t RaggedAnalogTimeSeries::getNumTimePoints() const {
 // ========== Data Modification ==========
 
 void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
+    if (data.empty() && !_storage.hasDataAtTime(time)) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.setAtTime(time, data);
+    ++_edit_version;
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -77,9 +81,13 @@ void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<floa
 }
 
 void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
+    if (data.empty() && !_storage.hasDataAtTime(time)) {
+        return;
+    }
     _invalidateStorageCache();
     // setAtTime copies anyway since it may need to remove existing data first
     _storage.setAtTime(time, data);
+    ++_edit_version;
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -98,8 +106,12 @@ void RaggedAnalogTimeSeries::setDataAtTime(TimeIndexAndFrame const & time_index_
 }
 
 void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
+    if (data.empty()) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.appendBatch(time, data);
+    ++_edit_version;
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -108,8 +120,12 @@ void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float
 }
 
 void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
+    if (data.empty()) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.appendBatch(time, std::move(data));
+    ++_edit_version;
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -124,6 +140,7 @@ bool RaggedAnalogTimeSeries::clearAtTime(TimeFrameIndex time, NotifyObservers no
 
     _invalidateStorageCache();
     _storage.removeAtTime(time);
+    ++_edit_version;
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -139,8 +156,12 @@ bool RaggedAnalogTimeSeries::clearAtTime(TimeIndexAndFrame const & time_index_an
 }
 
 void RaggedAnalogTimeSeries::clearAll(NotifyObservers notify) {
+    bool const had_data = !_storage.empty() || _storage.getTimeCount() > 0;
     _invalidateStorageCache();
     _storage.clear();
+    if (had_data) {
+        ++_edit_version;
+    }
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {

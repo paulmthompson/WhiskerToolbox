@@ -267,6 +267,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
 
         ContractTargetScope scope = ContractTargetScope::forTarget("pts", "PointData::getMutableData");
         scope.check_registry_local_index = true;
+        scope.require_version_increment = true;
         auto const report = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::InPlaceValueMutation,
@@ -295,6 +296,9 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
         CHECK_FALSE(r1.ok());
         CHECK(reportContains(r1, "altered EntityId"));
 
+        IdentitySnapshot stale_ver = after;
+        stale_ver.containers_by_key.at("pts").container_version =
+                before.containers_by_key.at("pts").container_version;
         TombstoneLedger l2;
         ContractTargetScope ver_scope = ContractTargetScope::forTarget("pts");
         ver_scope.require_version_increment = true;
@@ -302,7 +306,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
                 IdentityContract::InPlaceValueMutation,
                 ver_scope,
                 before,
-                after,
+                stale_ver,
                 l2);
         CHECK_FALSE(r2.ok());
         CHECK(reportContains(r2, "container_version"));

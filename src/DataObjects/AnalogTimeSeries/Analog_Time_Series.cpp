@@ -23,14 +23,14 @@ AnalogTimeSeries::AnalogTimeSeries(std::map<int, float> const & analog_map)
     : _data_storage(),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(analog_map);
-    _version = 0;
+    _edit_version = 1U;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, std::vector<TimeFrameIndex> time_vector)
     : _data_storage(AnalogDataStorageWrapper(VectorAnalogDataStorage(std::vector<float>()))),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(std::move(analog_vector), std::move(time_vector));
-    _version = 0;
+    _edit_version = 1U;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_samples)
@@ -41,7 +41,7 @@ AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_
         return;
     }
     setData(std::move(analog_vector));
-    _version = 0;
+    _edit_version = 1U;
 }
 
 // Private constructor for factory methods
@@ -173,7 +173,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector) {
     size_t const size = analog_vector.size();
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createDenseFromZero(size);
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 }
 
@@ -185,7 +185,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector, std::vector<Tim
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createFromTimeIndices(std::move(time_vector));
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 }
 
@@ -202,7 +202,7 @@ void AnalogTimeSeries::setData(std::map<int, float> const & analog_map) {
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(data_vec)));
     _time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(time_vec));
-    ++_version;
+    ++_edit_version;
     _cacheOptimizationPointers();
 }
 
