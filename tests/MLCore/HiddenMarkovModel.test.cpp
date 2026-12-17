@@ -56,6 +56,13 @@ struct SyntheticSequenceData {
     arma::Row<std::size_t> labels;
 };
 
+double computeAccuracy(
+        arma::Row<std::size_t> const & predictions,
+        arma::Row<std::size_t> const & labels) {
+    return static_cast<double>(arma::accu(predictions == labels)) /
+           static_cast<double>(labels.n_elem);
+}
+
 SyntheticSequenceData makeBlockSequence(
         std::size_t block_size = 50,
         std::size_t num_blocks = 4,
@@ -277,8 +284,7 @@ TEST_CASE("HiddenMarkovModelOperation - frame-based train/predict", "[MLCore][HM
 
         // Count correct predictions — HMM should recover most states
         // on well-separated data
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.90);
     }
 }
@@ -304,8 +310,7 @@ TEST_CASE("HiddenMarkovModelOperation - predictSequences Viterbi decoding",
         REQUIRE(predSeqs.size() == 1);
         REQUIRE(predSeqs[0].n_elem == data.labels.n_elem);
 
-        std::size_t correct = arma::accu(predSeqs[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predSeqs[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -527,8 +532,7 @@ TEST_CASE("HiddenMarkovModelOperation - multi-dimensional emissions",
         arma::Row<std::size_t> predictions;
         hmm.predict(data.features, predictions);
 
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -706,8 +710,7 @@ TEST_CASE("HiddenMarkovModelOperation - predictSequencesConstrained",
         REQUIRE(preds[0].n_elem == data.labels.n_elem);
 
         // Should recover states with high accuracy
-        std::size_t correct = arma::accu(preds[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(preds[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -898,8 +901,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal covariance training",
         REQUIRE(ok);
         REQUIRE(predSeqs.size() == 1);
 
-        std::size_t correct = arma::accu(predSeqs[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predSeqs[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -953,8 +955,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal covariance multi-dimensional",
         arma::Row<std::size_t> predictions;
         hmm.predict(data.features, predictions);
 
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.90);
     }
 }
@@ -1016,8 +1017,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal constrained Viterbi",
         REQUIRE(ok);
         REQUIRE(preds.size() == 1);
 
-        std::size_t correct = arma::accu(preds[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(preds[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 }
@@ -1110,8 +1110,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal vs full high-dimensional",
         REQUIRE(hmm.predictSequences(test_seqs, preds));
         REQUIRE(preds.size() == 1);
 
-        std::size_t correct = arma::accu(preds[0] == test_labels);
-        double accuracy = static_cast<double>(correct) / test_labels.n_elem;
+        double const accuracy = computeAccuracy(preds[0], test_labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -1127,8 +1126,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal vs full high-dimensional",
         REQUIRE(hmm.predictSequences(test_seqs, preds));
         REQUIRE(preds.size() == 1);
 
-        std::size_t correct = arma::accu(preds[0] == test_labels);
-        double accuracy = static_cast<double>(correct) / test_labels.n_elem;
+        double const accuracy = computeAccuracy(preds[0], test_labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -1153,7 +1151,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal vs full high-dimensional",
         REQUIRE(hmm_diag.predictSequences(test_seqs, preds_diag));
 
         auto accuracy = [&](arma::Row<std::size_t> const & p) {
-            return static_cast<double>(arma::accu(p == test_labels)) / test_labels.n_elem;
+            return computeAccuracy(p, test_labels);
         };
 
         double acc_full = accuracy(preds_full[0]);
@@ -1189,8 +1187,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal regularizes near-zero variances
         ok = hmm.predict(data.features, predictions);
         REQUIRE(ok);
 
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -1357,8 +1354,7 @@ TEST_CASE("HiddenMarkovModelOperation - GMM emissions training", "[MLCore][HMM][
         REQUIRE(ok);
         REQUIRE(predSeqs.size() == 1);
 
-        std::size_t correct = arma::accu(predSeqs[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predSeqs[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 
@@ -1421,8 +1417,7 @@ TEST_CASE("HiddenMarkovModelOperation - GMM emissions multi-modal data",
         ok = hmm.predict(data.features, predictions);
         REQUIRE(ok);
 
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.85);
     }
 }
@@ -1453,8 +1448,7 @@ TEST_CASE("HiddenMarkovModelOperation - diagonal GMM emissions",
         ok = hmm.predict(data.features, predictions);
         REQUIRE(ok);
 
-        std::size_t correct = arma::accu(predictions == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(predictions, data.labels);
         CHECK(accuracy > 0.85);
     }
 }
@@ -1552,8 +1546,7 @@ TEST_CASE("HiddenMarkovModelOperation - GMM constrained Viterbi",
         REQUIRE(ok);
         REQUIRE(preds.size() == 1);
 
-        std::size_t correct = arma::accu(preds[0] == data.labels);
-        double accuracy = static_cast<double>(correct) / data.labels.n_elem;
+        double const accuracy = computeAccuracy(preds[0], data.labels);
         CHECK(accuracy > 0.90);
     }
 

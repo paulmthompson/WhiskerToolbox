@@ -135,7 +135,8 @@ TEST_CASE("QuadTree Subdivision", "[quadtree][subdivision]") {
     SECTION("Force subdivision by exceeding MAX_POINTS_PER_NODE") {
         // Insert more points than MAX_POINTS_PER_NODE in same quadrant
         for (int i = 0; i < 20; ++i) {
-            REQUIRE(tree.insert(10 + i * 0.1f, 10 + i * 0.1f, i));
+            auto const coord = 10.0f + static_cast<float>(i) * 0.1f;
+            REQUIRE(tree.insert(coord, coord, i));
         }
 
         REQUIRE(tree.size() == 20);
@@ -221,8 +222,9 @@ TEST_CASE("QuadTree Nearest Neighbor Search", "[quadtree][nearest]") {
 
         // Test multiple query points
         for (int i = 0; i < 10; ++i) {
-            float query_x = 20 + i * 6;
-            float query_y = 20 + i * 6;
+            auto const coord = static_cast<float>(20 + i * 6);
+            float query_x = coord;
+            float query_y = coord;
             float max_dist = 20;
 
             auto tree_nearest = tree.findNearest(query_x, query_y, max_dist);
@@ -308,7 +310,7 @@ TEST_CASE("QuadTree Clear Operation", "[quadtree][clear]") {
 
     SECTION("Clear with points") {
         for (int i = 0; i < 100; ++i) {
-            tree.insert(i % 10 * 10, i / 10 * 10, i);
+            tree.insert(static_cast<float>(i % 10 * 10), static_cast<float>(i / 10 * 10), i);
         }
 
         REQUIRE(tree.size() == 100);
@@ -384,7 +386,8 @@ TEST_CASE("Canvas Resize Simulation", "[quadtree][resize]") {
 
         // Add many points
         for (int i = 0; i < 50; ++i) {
-            canvas.addPoint(i * 2, i * 2, i);
+            auto const coord = static_cast<float>(i * 2);
+            canvas.addPoint(coord, coord, i);
         }
 
         REQUIRE(canvas.quadTree.size() == 50);
@@ -463,7 +466,8 @@ TEST_CASE("QuadTree Edge Cases and Robustness", "[quadtree][edge-cases]") {
 
         // Insert many points in a very small area to force maximum depth
         for (int i = 0; i < 100; ++i) {
-            tree.insert(0.5f + i * 0.0001f, 0.5f + i * 0.0001f, i);
+            auto const coord = 0.5f + static_cast<float>(i) * 0.0001f;
+            tree.insert(coord, coord, i);
         }
 
         REQUIRE(tree.size() == 100);
@@ -614,8 +618,8 @@ TEST_CASE("Canvas Resize Bug Investigation", "[quadtree][resize-bug]") {
 
         // Add some points like in a real application
         for (int i = 0; i < 1000; ++i) {
-            float x = (i % 40) * 20.0f;
-            float y = (i / 40) * 15.0f;
+            float x = static_cast<float>(i % 40) * 20.0f;
+            float y = static_cast<float>(i / 40) * 15.0f;
             canvas.addPoint(x, y, i);
         }
 
@@ -646,12 +650,13 @@ TEST_CASE("Canvas Resize Bug Investigation", "[quadtree][resize-bug]") {
 
         // Add points
         for (int i = 0; i < 500; ++i) {
-            canvas.addPoint(i % 100, i / 100 * 20, i);
+            canvas.addPoint(static_cast<float>(i % 100), static_cast<float>(i / 100 * 20), i);
         }
 
         // Perform many resizes to test for memory issues
         for (int cycle = 0; cycle < 10; ++cycle) {
-            canvas.resize(50 + cycle * 10, 50 + cycle * 10);
+            auto const dim = static_cast<float>(50 + cycle * 10);
+            canvas.resize(dim, dim);
 
             // Verify tree is still functional
             REQUIRE(canvas.quadTree.size() >= 0);
@@ -672,7 +677,8 @@ TEST_CASE("Canvas Resize Bug Investigation", "[quadtree][resize-bug]") {
 
         // Add points with specific pattern
         for (int i = 0; i < 100; ++i) {
-            canvas.addPoint(i * 2, i * 2, i);
+            auto const coord = static_cast<float>(i * 2);
+            canvas.addPoint(coord, coord, i);
         }
 
         // Resize to smaller size
@@ -683,8 +689,9 @@ TEST_CASE("Canvas Resize Bug Investigation", "[quadtree][resize-bug]") {
 
         // All queries should return valid results
         for (int test = 0; test < 10; ++test) {
-            float query_x = test * 10;
-            float query_y = test * 10;
+            auto const coord = static_cast<float>(test * 10);
+            float query_x = coord;
+            float query_y = coord;
 
             auto nearest = canvas.quadTree.findNearest(query_x, query_y, 20);
             if (nearest) {

@@ -85,8 +85,9 @@ inline Mask2D line(uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2) {
     float y_step = static_cast<float>(dy) / static_cast<float>(steps);
 
     for (int i = 0; i <= steps; ++i) {
-        xs.push_back(static_cast<uint32_t>(static_cast<int>(x1) + static_cast<int>(x_step * i)));
-        ys.push_back(static_cast<uint32_t>(static_cast<int>(y1) + static_cast<int>(y_step * i)));
+        auto const fi = static_cast<float>(i);
+        xs.push_back(static_cast<uint32_t>(static_cast<int>(x1) + static_cast<int>(x_step * fi)));
+        ys.push_back(static_cast<uint32_t>(static_cast<int>(y1) + static_cast<int>(y_step * fi)));
     }
 
     return Mask2D(xs, ys);

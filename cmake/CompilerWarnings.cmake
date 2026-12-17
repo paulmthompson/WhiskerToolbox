@@ -65,7 +65,6 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=mismatched-tags
             -Werror=deprecated-declarations
             -Werror=implicit-float-conversion
-            -Wno-error=implicit-int-float-conversion # sub-warning kept advisory until Wave 3+ (56 sites)
             -Werror=unused-function
             -Werror=unused-variable
             -Werror=unused-local-typedef
@@ -98,6 +97,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=shorten-64-to-32
             # Wave 5b: signed/unsigned conversions (Buckets 3A–3H + 3T complete)
             -Werror=sign-conversion
+            # Wave 5c: implicit int-to-float precision loss (Buckets 2A/2B/2T complete; -Wno-error=implicit-int-float-conversion removed)
+            -Werror=implicit-int-float-conversion
         )
     else()
         set(CLANG_WARNING_FLOOR "")

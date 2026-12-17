@@ -192,7 +192,7 @@ TEST_CASE("LogitProjectionOperation - multi-class fitTransform", "[MLCore][Logit
                 ++correct;
             }
         }
-        double const accuracy = static_cast<double>(correct) / data.features.n_cols;
+        double const accuracy = static_cast<double>(correct) / static_cast<double>(data.features.n_cols);
         CHECK(accuracy > 0.95);
     }
 }

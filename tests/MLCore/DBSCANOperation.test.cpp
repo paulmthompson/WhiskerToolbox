@@ -435,7 +435,7 @@ TEST_CASE("DBSCANOperation - cluster assignment on well-separated data",
             }
         }
         // Most points should be assigned (not noise) since they're from the same clusters
-        CHECK(non_noise > test_data.features.n_cols * 0.8);
+        CHECK(static_cast<double>(non_noise) > static_cast<double>(test_data.features.n_cols) * 0.8);
     }
 }
 
