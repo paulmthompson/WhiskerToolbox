@@ -158,7 +158,7 @@ TEST_CASE("EntityRegistry - Multiple entities with different time indices", "[en
         REQUIRE(descriptor.data_key == "multi_data");
         REQUIRE(descriptor.kind == EntityKind::PointEntity);
         REQUIRE(descriptor.time_value == times[i].getValue());
-        REQUIRE(std::cmp_equal(descriptor.local_index ,i));
+        REQUIRE(std::cmp_equal(descriptor.local_index, i));
     }
 }
 
@@ -384,4 +384,140 @@ TEST_CASE("EntityRegistry v2 - 200k-entity memory footprint stays within ~8 MB a
     std::size_t const used_bytes = registry.memoryUsageBytes();
     INFO("EntityRegistry 200k memoryUsageBytes = " << used_bytes);
     CHECK(used_bytes <= 10ULL * 1024ULL * 1024ULL);
+}
+
+TEST_CASE("EntityRegistry v2 [Step 1.4] - 200k-mask batch registration acquires m_mutex once and allocates contiguous range",
+          "[entityregistry][v2][batch][step1_4]") {
+    EntityRegistry registry;
+    EntityId const mask_container =
+            registry.registerContainer("whisker_masks_left_camera", DM_DataType::Mask);
+    REQUIRE(mask_container == EntityId{1});
+
+    // Build 200,000 grouped timestamps (2 masks per frame across 100,000 frames)
+    constexpr std::size_t kNumMasks = 200'000U;
+    std::vector<TimeFrameIndex> grouped_times;
+    grouped_times.reserve(kNumMasks);
+    for (std::size_t frame = 0; frame < kNumMasks / 2U; ++frame) {
+        TimeFrameIndex const tf{static_cast<std::int64_t>(frame * 10U)};
+        grouped_times.push_back(tf);
+        grouped_times.push_back(tf);
+    }
+
+    std::vector<EntityId> out_ids(kNumMasks, EntityId{0});
+    std::uint64_t const locks_before = registry.mutexLockCount();
+    registry.ensureIdsGroupedByTime(
+            mask_container, EntityKind::MaskEntity, grouped_times, out_ids);
+    std::uint64_t const locks_delta = registry.mutexLockCount() - locks_before;
+
+    // Step 1.4 Exit Gate: 200,000-mask registration acquires m_mutex 1 time instead of 200,000 times
+    REQUIRE(locks_delta == 1U);
+
+    // Fresh container allocates exact contiguous [base_id, base_id + N) range
+    for (std::size_t i = 0; i < kNumMasks; ++i) {
+        if (out_ids[i] != EntityId{2U + i}) {
+            FAIL_CHECK("Non-contiguous EntityId at index " << i);
+            break;
+        }
+    }
+
+    // Zero-string getSlot() returns exact 24-byte slot metadata
+    auto const slot_second_at_frame0 = registry.getSlot(out_ids[1]);
+    REQUIRE(slot_second_at_frame0.has_value());
+    CHECK(slot_second_at_frame0.value().time_value == 0);
+    CHECK(slot_second_at_frame0.value().local_index == 1);
+    CHECK(slot_second_at_frame0.value().isAlive());
+    CHECK(registry.containerMeta(mask_container).value().live_element_count == kNumMasks);
+
+    // Repeating ensureIdsGroupedByTime on the already-populated container is 100% idempotent in 1 lock
+    std::vector<EntityId> second_ids(kNumMasks, EntityId{0});
+    std::uint64_t const locks_before_second = registry.mutexLockCount();
+    registry.ensureIdsGroupedByTime(
+            "whisker_masks_left_camera", EntityKind::MaskEntity, grouped_times, second_ids);
+    REQUIRE(registry.mutexLockCount() - locks_before_second == 1U);
+    CHECK(second_ids == out_ids);
+    CHECK(registry.containerMeta(mask_container).value().live_element_count == kNumMasks);
+}
+
+TEST_CASE("EntityRegistry v2 [Step 1.4] - Batch ensureIds variants match single-element ensureId across fresh, tombstoned, non-monotonic, and duplicate inputs",
+          "[entityregistry][v2][batch][equivalence]") {
+    EntityRegistry reg_single;
+    EntityRegistry reg_batch;
+
+    EntityId const c_single = reg_single.registerContainer("pts", DM_DataType::Points);
+    EntityId const c_batch = reg_batch.registerContainer("pts", DM_DataType::Points);
+    REQUIRE(c_single == c_batch);
+
+    // Empty batch acquires 0 mutex locks
+    std::uint64_t const locks_empty_before = reg_batch.mutexLockCount();
+    reg_batch.ensureIds("pts", EntityKind::PointEntity, {}, {}, {});
+    reg_batch.ensureIdsGroupedByTime("pts", EntityKind::PointEntity, {}, {});
+    reg_batch.ensureIdsAtTime("pts", EntityKind::PointEntity, TimeFrameIndex{0}, 0, {});
+    reg_batch.ensureSequentialIds("clock", EntityKind::TimeEntity, TimeFrameIndex{0}, {});
+    CHECK(reg_batch.mutexLockCount() == locks_empty_before);
+
+    // 1. Fresh ensureIds (explicit times + local_indices)
+    std::vector<TimeFrameIndex> const times_1{
+            TimeFrameIndex{10}, TimeFrameIndex{10}, TimeFrameIndex{25}, TimeFrameIndex{40}};
+    std::vector<int> const locals_1{0, 1, 0, 0};
+    std::vector<EntityId> single_1(times_1.size());
+    for (std::size_t i = 0; i < times_1.size(); ++i) {
+        single_1[i] = reg_single.ensureId(c_single, EntityKind::PointEntity, times_1[i], locals_1[i]);
+    }
+    std::vector<EntityId> batch_1(times_1.size());
+    reg_batch.ensureIds(c_batch, EntityKind::PointEntity, times_1, locals_1, batch_1);
+    REQUIRE(batch_1 == single_1);
+
+    // 2. Tombstone element 1, then run mixed non-monotonic + duplicate batch
+    reg_single.markDeleted(single_1[1]);
+    reg_batch.markDeleted(batch_1[1]);
+    CHECK(reg_batch.containerMeta(c_batch).value().live_element_count == 3U);
+
+    std::vector<TimeFrameIndex> const times_2{
+            TimeFrameIndex{40},
+            TimeFrameIndex{10},
+            TimeFrameIndex{10},
+            TimeFrameIndex{5},
+            TimeFrameIndex{5}};
+    std::vector<int> const locals_2{0, 1, 0, 0, 0};// non-monotonic + tombstoned (10,1) + duplicate (5,0)
+    std::vector<EntityId> single_2(times_2.size());
+    for (std::size_t i = 0; i < times_2.size(); ++i) {
+        single_2[i] = reg_single.ensureId("pts", EntityKind::PointEntity, times_2[i], locals_2[i]);
+    }
+    std::vector<EntityId> batch_2(times_2.size());
+    reg_batch.ensureIds("pts", EntityKind::PointEntity, times_2, locals_2, batch_2);
+    REQUIRE(batch_2 == single_2);
+    CHECK(batch_2[1] != batch_1[1]);// Tombstoned (10,1) was never resurrected
+    CHECK(batch_2[3] == batch_2[4]);// Duplicate tuple within batch deduplicated identically
+
+    // 3. ensureIdsAtTime equivalence on existing and fresh frames
+    std::vector<EntityId> single_3(5);
+    for (int i = 0; i < 5; ++i) {
+        single_3[static_cast<std::size_t>(i)] =
+                reg_single.ensureId(c_single, EntityKind::PointEntity, TimeFrameIndex{10}, i);
+    }
+    std::vector<EntityId> batch_3(5);
+    reg_batch.ensureIdsAtTime(c_batch, EntityKind::PointEntity, TimeFrameIndex{10}, 0, batch_3);
+    REQUIRE(batch_3 == single_3);
+
+    // 4. Tombstoning all remaining live elements drops live_element_count to 0 and re-enables fresh fast path
+    for (std::uint64_t raw = 1U; raw <= reg_batch.slotCount(); ++raw) {
+        EntityId const id{raw};
+        if (id != c_batch && reg_batch.isAlive(id)) {
+            reg_single.markDeleted(id);
+            reg_batch.markDeleted(id);
+        }
+    }
+    REQUIRE(reg_batch.containerMeta(c_batch).value().live_element_count == 0U);
+
+    std::vector<EntityId> single_4(8);
+    for (int i = 0; i < 8; ++i) {
+        single_4[static_cast<std::size_t>(i)] =
+                reg_single.ensureId("pts", EntityKind::PointEntity, TimeFrameIndex{100 + i}, 0);
+    }
+    std::vector<EntityId> batch_4(8);
+    reg_batch.ensureSequentialIds("pts", EntityKind::PointEntity, TimeFrameIndex{100}, batch_4);
+    REQUIRE(batch_4 == single_4);
+    for (std::size_t i = 1; i < batch_4.size(); ++i) {
+        CHECK(batch_4[i].id == batch_4[i - 1U].id + 1U);
+    }
 }

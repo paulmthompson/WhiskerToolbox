@@ -15,6 +15,7 @@
 #include "Entity/EntityTypes.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -52,6 +53,7 @@ struct ContainerMeta {
     AnchorState anchor_state{AnchorState::LiveInMemory};   ///< Materialization / DAG anchor state
     std::uint32_t head_op_id{0};                           ///< Latest incoming OpNode index in provenance arena (Phase 5)
     std::uint64_t merkle_hash{0};                          ///< Current revision Merkle hash (Phase 5)
+    std::size_t live_element_count{0};                     ///< Live non-container element/frame slots owned by this meta
     EntityKind container_kind{EntityKind::ContainerEntity};///< `ContainerEntity` or `TimeFrameEntity`
 };
 
@@ -97,7 +99,7 @@ public:
     /**
      * @brief Get or create an EntityId for `(data_key, kind, time, local_index)`.
      *
-     * @param data_key Logical key for the owning data object or TimeFrame (empty allowed)
+     * @param data_key Logical key for the owning data object or TimeFrame (empty allowed; zero string alloc on hit)
      * @param kind Entity kind (Point, Line, Event, Interval, Mask, TimeEntity, ContainerEntity, TimeFrameEntity)
      * @param time TimeFrameIndex for the entity (interval start_time for IntervalEntity)
      * @param local_index True 0-based ordinal at @p time
@@ -106,10 +108,113 @@ public:
      * @pre local_index >= 0 (enforcement: assert)
      * @note Thread-safe
      */
-    [[nodiscard]] EntityId ensureId(std::string const & data_key,
+    [[nodiscard]] EntityId ensureId(std::string_view data_key,
                                     EntityKind kind,
                                     TimeFrameIndex const & time,
                                     int local_index);
+
+    /**
+     * @brief Get or create an element/frame EntityId directly under an owning `ContainerEntity` / `TimeFrameEntity`.
+     *
+     * Zero string-key hashing or allocation.
+     *
+     * @pre owner_container_id must identify a registered container or clock entity (enforcement: assert)
+     * @pre local_index >= 0 (enforcement: assert)
+     * @note Thread-safe
+     */
+    [[nodiscard]] EntityId ensureId(EntityId owner_container_id,
+                                    EntityKind kind,
+                                    TimeFrameIndex const & time,
+                                    int local_index);
+
+    /**
+     * @brief Batch-register EntityIds for parallel `(times, local_indices)` spans under a single mutex lock.
+     *
+     * Automatically uses the single-resize fresh contiguous `[base_id, base_id + N)` fast path when
+     * the owning container currently has zero live elements and `(times, local_indices)` are strictly increasing.
+     *
+     * @pre times.size() == local_indices.size() && times.size() == out_ids.size() (enforcement: assert)
+     * @pre every entry in local_indices is >= 0 (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once; 0 times when `times.empty()`)
+     */
+    void ensureIds(std::string_view data_key,
+                   EntityKind kind,
+                   std::span<TimeFrameIndex const> times,
+                   std::span<int const> local_indices,
+                   std::span<EntityId> out_ids);
+
+    /**
+     * @brief Batch-register EntityIds for parallel `(times, local_indices)` spans under @p owner_container_id.
+     * @pre times.size() == local_indices.size() && times.size() == out_ids.size() (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureIds(EntityId owner_container_id,
+                   EntityKind kind,
+                   std::span<TimeFrameIndex const> times,
+                   std::span<int const> local_indices,
+                   std::span<EntityId> out_ids);
+
+    /**
+     * @brief Batch-register EntityIds for a span of timestamps grouped into contiguous equal-time runs.
+     *
+     * Computes 0-based `local_index` on the fly (`0` at each new timestamp, incrementing within
+     * contiguous equal-timestamp runs) with zero temporary index-buffer allocation and 1 mutex lock.
+     * Uses the single-resize fresh contiguous `[base_id, base_id + N)` fast path when the container
+     * currently has zero live elements and @p grouped_times is monotonically non-decreasing.
+     *
+     * @pre grouped_times.size() == out_ids.size() (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureIdsGroupedByTime(std::string_view data_key,
+                                EntityKind kind,
+                                std::span<TimeFrameIndex const> grouped_times,
+                                std::span<EntityId> out_ids);
+
+    /**
+     * @brief `ContainerEntity`-addressed overload of `ensureIdsGroupedByTime` (zero string hashing).
+     * @pre grouped_times.size() == out_ids.size() (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureIdsGroupedByTime(EntityId owner_container_id,
+                                EntityKind kind,
+                                std::span<TimeFrameIndex const> grouped_times,
+                                std::span<EntityId> out_ids);
+
+    /**
+     * @brief Batch-register `out_ids.size()` entities at a single @p time with ordinals
+     *        `[start_local_index, start_local_index + out_ids.size())` under 1 mutex lock.
+     *
+     * @pre start_local_index >= 0 (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureIdsAtTime(std::string_view data_key,
+                         EntityKind kind,
+                         TimeFrameIndex time,
+                         int start_local_index,
+                         std::span<EntityId> out_ids);
+
+    /**
+     * @brief `ContainerEntity`-addressed overload of `ensureIdsAtTime` (zero string hashing).
+     * @pre start_local_index >= 0 (enforcement: assert)
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureIdsAtTime(EntityId owner_container_id,
+                         EntityKind kind,
+                         TimeFrameIndex time,
+                         int start_local_index,
+                         std::span<EntityId> out_ids);
+
+    /**
+     * @brief Batch-register `out_ids.size()` entities at sequential timestamps
+     *        `[start_time, start_time + out_ids.size())` with `local_index = 0` under 1 mutex lock.
+     *
+     * Ideal for dense `TimeEntity` frame registration (`TimeFrameTableModel`, etc.).
+     * @note Thread-safe (acquires `m_mutex` at most once)
+     */
+    void ensureSequentialIds(std::string_view key,
+                             EntityKind kind,
+                             TimeFrameIndex start_time,
+                             std::span<EntityId> out_ids);
 
     /**
      * @brief Register (or promote an implicit key entry to) a `ContainerEntity` catalog slot.
@@ -143,6 +248,12 @@ public:
      * @note Thread-safe
      */
     [[nodiscard]] std::optional<EntityDescriptor> get(EntityId id) const;
+
+    /**
+     * @brief Lookup the raw 24-byte `EntitySlot` for @p id in O(1) with zero `std::string` allocation.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<EntitySlot> getSlot(EntityId id) const;
 
     /**
      * @brief Lookup `ContainerMeta` for a container/clock ID, or the owning `ContainerMeta` for an element ID.
@@ -181,7 +292,7 @@ public:
      * @brief Rebind a single element EntityId to a new owning `data_key` while keeping `(time, local_index)`.
      * @note Thread-safe; no-op if @p id is unknown
      */
-    void rebindDataKey(EntityId id, std::string const & new_data_key);
+    void rebindDataKey(EntityId id, std::string_view new_data_key);
 
     /**
      * @brief Atomically rebind an element EntityId to a new owning `data_key` and `(time, new_local_index)`.
@@ -268,6 +379,16 @@ public:
     [[nodiscard]] std::size_t memoryUsageBytes() const;
 
     /**
+     * @brief Return the cumulative number of `m_mutex` lock acquisitions on this registry.
+     *
+     * Read via relaxed atomic without acquiring `m_mutex`, enabling deterministic verification
+     * that bulk registration acquires `m_mutex` exactly once.
+     */
+    [[nodiscard]] std::uint64_t mutexLockCount() const noexcept {
+        return m_mutex_lock_count.load(std::memory_order_relaxed);
+    }
+
+    /**
      * @brief Clear all registered entities, containers, and interned keys (session reset).
      * @note Thread-safe
      */
@@ -289,9 +410,31 @@ private:
     [[nodiscard]] static bool slotMatchesKey(EntitySlot const & slot, CompactTupleKey const & key) noexcept;
 
     void resetUnlocked();
+    void recordLockAcquiredUnlocked() const noexcept {
+        m_mutex_lock_count.fetch_add(1U, std::memory_order_relaxed);
+    }
     [[nodiscard]] DataKeyId internKeyUnlocked(std::string_view key);
     [[nodiscard]] std::optional<DataKeyId> findKeyIdUnlocked(std::string_view key) const;
     [[nodiscard]] std::uint32_t ensureOrGetOwnerMetaForKeyUnlocked(DataKeyId key_id, bool is_clock);
+    [[nodiscard]] std::uint32_t resolveOwnerMetaForContainerUnlocked(EntityId owner_container_id) const noexcept;
+    [[nodiscard]] EntityId ensureIdForMetaUnlocked(std::uint32_t meta_idx,
+                                                   EntityKind kind,
+                                                   std::int64_t time_value,
+                                                   std::int32_t local_index);
+    void ensureIdsForMetaUnlocked(std::uint32_t meta_idx,
+                                  EntityKind kind,
+                                  std::span<TimeFrameIndex const> times,
+                                  std::span<int const> local_indices,
+                                  std::span<EntityId> out_ids);
+    void ensureIdsGroupedByTimeForMetaUnlocked(std::uint32_t meta_idx,
+                                               EntityKind kind,
+                                               std::span<TimeFrameIndex const> grouped_times,
+                                               std::span<EntityId> out_ids);
+    void ensureIdsAtTimeForMetaUnlocked(std::uint32_t meta_idx,
+                                        EntityKind kind,
+                                        TimeFrameIndex time,
+                                        std::int32_t start_local_index,
+                                        std::span<EntityId> out_ids);
     [[nodiscard]] EntityId registerContainerOrClockUnlocked(std::string_view key,
                                                             EntityKind container_kind,
                                                             DM_DataType data_type,
@@ -304,11 +447,14 @@ private:
 
     [[nodiscard]] EntityId findTupleUnlocked(CompactTupleKey const & key) const noexcept;
     void insertOrAssignTupleUnlocked(CompactTupleKey const & key, std::uint32_t slot_idx);
+    void insertFreshUniqueTuplePreallocatedUnlocked(CompactTupleKey const & key, std::uint32_t slot_idx) noexcept;
     void eraseTupleUnlocked(CompactTupleKey const & key, std::uint32_t expected_slot_idx) noexcept;
     void rehashTupleTableIfNeededUnlocked();
+    void reserveTupleCapacityForAdditionalLiveUnlocked(std::size_t additional_live);
     void rebuildTupleTableUnlocked(std::size_t new_bucket_count);
 
     mutable std::mutex m_mutex;
+    mutable std::atomic<std::uint64_t> m_mutex_lock_count{0};
 
     /// Direct EntityId-indexed arena (`m_slots[0]` is reserved null sentinel for `EntityId{0}`).
     std::vector<EntitySlot> m_slots;

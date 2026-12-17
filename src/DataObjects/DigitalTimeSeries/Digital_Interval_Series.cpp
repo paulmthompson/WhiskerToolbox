@@ -507,27 +507,26 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
     }
 
     auto * owning = _storage.tryGetMutableOwning();
-    TimeFrameIndex prev_start{0};
-    int local_index = 0;
-    for (size_t i = 0; i < owning->size(); ++i) {
-        if (_identity_registry) {
-            TimeFrameInterval const interval = owning->getInterval(i);
-            if (i == 0 || interval.start != prev_start) {
-                prev_start = interval.start;
-                local_index = 0;
-            } else {
-                ++local_index;
-            }
-            EntityId const id = _identity_registry->ensureId(
-                    _identity_data_key,
-                    EntityKind::IntervalEntity,
-                    interval.start,
-                    local_index);
-            owning->setEntityId(i, id);
-        } else {
-            owning->setEntityId(i, EntityId{0});
-        }
+    if (!_identity_registry) {
+        std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
+        owning->setEntityIds(std::move(zero_ids));
+        ++_version;
+        _cacheOptimizationPointers();
+        return;
     }
+
+    std::vector<TimeFrameIndex> start_times;
+    start_times.reserve(owning->size());
+    for (TimeFrameInterval const & interval: owning->intervalsSpan()) {
+        start_times.push_back(interval.start);
+    }
+    std::vector<EntityId> new_ids(owning->size(), EntityId{0});
+    _identity_registry->ensureIdsGroupedByTime(
+            _identity_data_key,
+            EntityKind::IntervalEntity,
+            start_times,
+            new_ids);
+    owning->setEntityIds(std::move(new_ids));
 
     ++_version;
     _cacheOptimizationPointers();

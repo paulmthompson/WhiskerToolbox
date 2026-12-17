@@ -1,9 +1,11 @@
 /**
  * @file EntityRegistry.cpp
- * @brief Flat-arena implementation of EntityRegistry with interned keys and ContainerMeta catalog
+ * @brief Flat-arena implementation of EntityRegistry with interned keys, ContainerMeta catalog,
+ *        single-lock batch registration, and fresh contiguous range allocation.
  */
 #include "EntityRegistry.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <limits>
 #include <mutex>
@@ -94,9 +96,22 @@ std::uint32_t EntityRegistry::ensureOrGetOwnerMetaForKeyUnlocked(DataKeyId key_i
             .anchor_state = AnchorState::LiveInMemory,
             .head_op_id = 0U,
             .merkle_hash = 0ULL,
+            .live_element_count = 0U,
             .container_kind = is_clock ? EntityKind::TimeFrameEntity : EntityKind::ContainerEntity});
     alias_map.emplace(key_id, meta_idx);
     return meta_idx;
+}
+
+std::uint32_t EntityRegistry::resolveOwnerMetaForContainerUnlocked(
+        EntityId owner_container_id) const noexcept {
+    if (owner_container_id.id == 0U || owner_container_id.id >= m_slots.size()) {
+        return 0U;
+    }
+    EntitySlot const & owner_slot = m_slots[owner_container_id.id];
+    if (!isContainerLevelEntityKind(owner_slot.kind)) {
+        return 0U;
+    }
+    return owner_slot.owner_or_meta_idx;
 }
 
 EntityId EntityRegistry::findTupleUnlocked(CompactTupleKey const & key) const noexcept {
@@ -120,6 +135,12 @@ EntityId EntityRegistry::findTupleUnlocked(CompactTupleKey const & key) const no
 
 void EntityRegistry::rebuildTupleTableUnlocked(std::size_t new_bucket_count) {
     assert((new_bucket_count & (new_bucket_count - 1U)) == 0U && new_bucket_count >= 16U);
+    if (m_tuple_live_count == 0U) {
+        m_tuple_buckets.assign(new_bucket_count, kEmptyBucket);
+        m_tuple_tombstone_count = 0U;
+        return;
+    }
+
     std::vector<std::uint32_t> new_buckets(new_bucket_count, kEmptyBucket);
     std::size_t const mask = new_bucket_count - 1U;
     std::size_t reinserted = 0;
@@ -169,6 +190,24 @@ void EntityRegistry::rehashTupleTableIfNeededUnlocked() {
     rebuildTupleTableUnlocked(next_cap);
 }
 
+void EntityRegistry::reserveTupleCapacityForAdditionalLiveUnlocked(std::size_t additional_live) {
+    if (additional_live == 0U) {
+        return;
+    }
+    std::size_t const required_with_tombstones =
+            (m_tuple_live_count + m_tuple_tombstone_count + additional_live) * 2U;
+    if (!m_tuple_buckets.empty() && required_with_tombstones <= m_tuple_buckets.size()) {
+        return;
+    }
+
+    std::size_t const required_live_buckets = (m_tuple_live_count + additional_live) * 2U;
+    std::size_t target_cap = m_tuple_buckets.empty() ? 64U : m_tuple_buckets.size();
+    while (target_cap < required_live_buckets) {
+        target_cap *= 2U;
+    }
+    rebuildTupleTableUnlocked(target_cap);
+}
+
 void EntityRegistry::insertOrAssignTupleUnlocked(CompactTupleKey const & key, std::uint32_t slot_idx) {
     assert(slot_idx != kEmptyBucket && slot_idx != kTombstoneBucket);
     rehashTupleTableIfNeededUnlocked();
@@ -201,6 +240,31 @@ void EntityRegistry::insertOrAssignTupleUnlocked(CompactTupleKey const & key, st
     }
 }
 
+void EntityRegistry::insertFreshUniqueTuplePreallocatedUnlocked(
+        CompactTupleKey const & key,
+        std::uint32_t slot_idx) noexcept {
+    assert(!m_tuple_buckets.empty());
+    assert((m_tuple_live_count + m_tuple_tombstone_count + 1U) * 2U <= m_tuple_buckets.size());
+
+    std::size_t const mask = m_tuple_buckets.size() - 1U;
+    std::size_t idx = hashTupleKey(key) & mask;
+    for (std::size_t step = 1U;; ++step) {
+        std::uint32_t const bucket = m_tuple_buckets[idx];
+        if (bucket == kEmptyBucket) {
+            m_tuple_buckets[idx] = slot_idx;
+            ++m_tuple_live_count;
+            return;
+        }
+        if (bucket == kTombstoneBucket) {
+            m_tuple_buckets[idx] = slot_idx;
+            --m_tuple_tombstone_count;
+            ++m_tuple_live_count;
+            return;
+        }
+        idx = (idx + step) & mask;
+    }
+}
+
 void EntityRegistry::eraseTupleUnlocked(
         CompactTupleKey const & key,
         std::uint32_t expected_slot_idx) noexcept {
@@ -225,20 +289,16 @@ void EntityRegistry::eraseTupleUnlocked(
     }
 }
 
-EntityId EntityRegistry::ensureId(std::string const & data_key,
-                                  EntityKind kind,
-                                  TimeFrameIndex const & time,
-                                  int local_index) {
+EntityId EntityRegistry::ensureIdForMetaUnlocked(
+        std::uint32_t meta_idx,
+        EntityKind kind,
+        std::int64_t time_value,
+        std::int32_t local_index) {
     assert(local_index >= 0);
-
-    std::scoped_lock const lock(m_mutex);
-
-    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
-    DataKeyId const key_id = internKeyUnlocked(data_key);
-    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    assert(meta_idx > 0U && meta_idx < m_containers.size());
 
     CompactTupleKey const tuple_key{
-            .time_value = time.getValue(),
+            .time_value = time_value,
             .owner_meta_idx = meta_idx,
             .local_index = local_index,
             .kind = kind};
@@ -251,7 +311,7 @@ EntityId EntityRegistry::ensureId(std::string const & data_key,
     EntityId const id{raw_id};
 
     m_slots.push_back(EntitySlot{
-            .time_value = time.getValue(),
+            .time_value = time_value,
             .local_index = local_index,
             .edit_version = 1U,
             .owner_or_meta_idx = meta_idx,
@@ -259,12 +319,423 @@ EntityId EntityRegistry::ensureId(std::string const & data_key,
             .flags = EntitySlot::kAliveFlag,
             .reserved = 0U});
 
-    if (isContainerLevelEntityKind(kind) && !m_containers[meta_idx].container_id.isValid()) {
-        m_containers[meta_idx].container_id = id;
+    if (isContainerLevelEntityKind(kind)) {
+        if (!m_containers[meta_idx].container_id.isValid()) {
+            m_containers[meta_idx].container_id = id;
+        }
+    } else {
+        ++m_containers[meta_idx].live_element_count;
     }
 
     insertOrAssignTupleUnlocked(tuple_key, raw_id);
     return id;
+}
+
+void EntityRegistry::ensureIdsForMetaUnlocked(
+        std::uint32_t meta_idx,
+        EntityKind kind,
+        std::span<TimeFrameIndex const> times,
+        std::span<int const> local_indices,
+        std::span<EntityId> out_ids) {
+    assert(times.size() == local_indices.size());
+    assert(times.size() == out_ids.size());
+    std::size_t const n = times.size();
+    if (n == 0U) {
+        return;
+    }
+
+    bool strictly_increasing = true;
+    assert(local_indices[0] >= 0);
+    for (std::size_t i = 1U; i < n; ++i) {
+        assert(local_indices[i] >= 0);
+        std::int64_t const prev_t = times[i - 1U].getValue();
+        std::int64_t const curr_t = times[i].getValue();
+        if (curr_t < prev_t || (curr_t == prev_t && local_indices[i] <= local_indices[i - 1U])) {
+            strictly_increasing = false;
+        }
+    }
+
+    if (strictly_increasing &&
+        !isContainerLevelEntityKind(kind) &&
+        m_containers[meta_idx].live_element_count == 0U) {
+        assert(m_slots.size() + n <= static_cast<std::size_t>(kTombstoneBucket));
+        reserveTupleCapacityForAdditionalLiveUnlocked(n);
+
+        std::size_t const base_idx = m_slots.size();
+        m_slots.resize(base_idx + n);
+
+        for (std::size_t i = 0U; i < n; ++i) {
+            auto const raw_id = static_cast<std::uint32_t>(base_idx + i);
+            std::int64_t const t_val = times[i].getValue();
+            std::int32_t const loc_idx = local_indices[i];
+
+            m_slots[base_idx + i] = EntitySlot{
+                    .time_value = t_val,
+                    .local_index = loc_idx,
+                    .edit_version = 1U,
+                    .owner_or_meta_idx = meta_idx,
+                    .kind = kind,
+                    .flags = EntitySlot::kAliveFlag,
+                    .reserved = 0U};
+            out_ids[i] = EntityId{raw_id};
+
+            insertFreshUniqueTuplePreallocatedUnlocked(
+                    CompactTupleKey{
+                            .time_value = t_val,
+                            .owner_meta_idx = meta_idx,
+                            .local_index = loc_idx,
+                            .kind = kind},
+                    raw_id);
+        }
+        m_containers[meta_idx].live_element_count += n;
+        return;
+    }
+
+    for (std::size_t i = 0U; i < n; ++i) {
+        out_ids[i] = ensureIdForMetaUnlocked(meta_idx, kind, times[i].getValue(), local_indices[i]);
+    }
+}
+
+void EntityRegistry::ensureIdsGroupedByTimeForMetaUnlocked(
+        std::uint32_t meta_idx,
+        EntityKind kind,
+        std::span<TimeFrameIndex const> grouped_times,
+        std::span<EntityId> out_ids) {
+    assert(grouped_times.size() == out_ids.size());
+    std::size_t const n = grouped_times.size();
+    if (n == 0U) {
+        return;
+    }
+
+    bool monotonic_non_decreasing = true;
+    for (std::size_t i = 1U; i < n; ++i) {
+        if (grouped_times[i] < grouped_times[i - 1U]) {
+            monotonic_non_decreasing = false;
+            break;
+        }
+    }
+
+    if (monotonic_non_decreasing &&
+        !isContainerLevelEntityKind(kind) &&
+        m_containers[meta_idx].live_element_count == 0U) {
+        assert(m_slots.size() + n <= static_cast<std::size_t>(kTombstoneBucket));
+        reserveTupleCapacityForAdditionalLiveUnlocked(n);
+
+        std::size_t const base_idx = m_slots.size();
+        m_slots.resize(base_idx + n);
+
+        std::int64_t prev_t = 0;
+        std::int32_t local_idx = 0;
+        for (std::size_t i = 0U; i < n; ++i) {
+            std::int64_t const curr_t = grouped_times[i].getValue();
+            if (i == 0U || curr_t != prev_t) {
+                prev_t = curr_t;
+                local_idx = 0;
+            } else {
+                ++local_idx;
+            }
+            auto const raw_id = static_cast<std::uint32_t>(base_idx + i);
+
+            m_slots[base_idx + i] = EntitySlot{
+                    .time_value = curr_t,
+                    .local_index = local_idx,
+                    .edit_version = 1U,
+                    .owner_or_meta_idx = meta_idx,
+                    .kind = kind,
+                    .flags = EntitySlot::kAliveFlag,
+                    .reserved = 0U};
+            out_ids[i] = EntityId{raw_id};
+
+            insertFreshUniqueTuplePreallocatedUnlocked(
+                    CompactTupleKey{
+                            .time_value = curr_t,
+                            .owner_meta_idx = meta_idx,
+                            .local_index = local_idx,
+                            .kind = kind},
+                    raw_id);
+        }
+        m_containers[meta_idx].live_element_count += n;
+        return;
+    }
+
+    std::int64_t prev_t = 0;
+    std::int32_t local_idx = 0;
+    for (std::size_t i = 0U; i < n; ++i) {
+        std::int64_t const curr_t = grouped_times[i].getValue();
+        if (i == 0U || curr_t != prev_t) {
+            prev_t = curr_t;
+            local_idx = 0;
+        } else {
+            ++local_idx;
+        }
+        out_ids[i] = ensureIdForMetaUnlocked(meta_idx, kind, curr_t, local_idx);
+    }
+}
+
+void EntityRegistry::ensureIdsAtTimeForMetaUnlocked(
+        std::uint32_t meta_idx,
+        EntityKind kind,
+        TimeFrameIndex time,
+        std::int32_t start_local_index,
+        std::span<EntityId> out_ids) {
+    assert(start_local_index >= 0);
+    std::size_t const n = out_ids.size();
+    if (n == 0U) {
+        return;
+    }
+
+    std::int64_t const time_value = time.getValue();
+
+    if (!isContainerLevelEntityKind(kind) && m_containers[meta_idx].live_element_count == 0U) {
+        assert(m_slots.size() + n <= static_cast<std::size_t>(kTombstoneBucket));
+        reserveTupleCapacityForAdditionalLiveUnlocked(n);
+
+        std::size_t const base_idx = m_slots.size();
+        m_slots.resize(base_idx + n);
+
+        for (std::size_t i = 0U; i < n; ++i) {
+            auto const raw_id = static_cast<std::uint32_t>(base_idx + i);
+            auto const loc_idx = start_local_index + static_cast<std::int32_t>(i);
+
+            m_slots[base_idx + i] = EntitySlot{
+                    .time_value = time_value,
+                    .local_index = loc_idx,
+                    .edit_version = 1U,
+                    .owner_or_meta_idx = meta_idx,
+                    .kind = kind,
+                    .flags = EntitySlot::kAliveFlag,
+                    .reserved = 0U};
+            out_ids[i] = EntityId{raw_id};
+
+            insertFreshUniqueTuplePreallocatedUnlocked(
+                    CompactTupleKey{
+                            .time_value = time_value,
+                            .owner_meta_idx = meta_idx,
+                            .local_index = loc_idx,
+                            .kind = kind},
+                    raw_id);
+        }
+        m_containers[meta_idx].live_element_count += n;
+        return;
+    }
+
+    for (std::size_t i = 0U; i < n; ++i) {
+        auto const loc_idx = start_local_index + static_cast<std::int32_t>(i);
+        out_ids[i] = ensureIdForMetaUnlocked(meta_idx, kind, time_value, loc_idx);
+    }
+}
+
+EntityId EntityRegistry::ensureId(std::string_view data_key,
+                                  EntityKind kind,
+                                  TimeFrameIndex const & time,
+                                  int local_index) {
+    assert(local_index >= 0);
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(data_key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    return ensureIdForMetaUnlocked(meta_idx, kind, time.getValue(), local_index);
+}
+
+EntityId EntityRegistry::ensureId(EntityId owner_container_id,
+                                  EntityKind kind,
+                                  TimeFrameIndex const & time,
+                                  int local_index) {
+    assert(local_index >= 0);
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    assert(meta_idx != 0U && "ensureId(owner_container_id, ...): invalid container/clock EntityId");
+    if (meta_idx == 0U) {
+        return EntityId{0};
+    }
+    return ensureIdForMetaUnlocked(meta_idx, kind, time.getValue(), local_index);
+}
+
+void EntityRegistry::ensureIds(std::string_view data_key,
+                               EntityKind kind,
+                               std::span<TimeFrameIndex const> times,
+                               std::span<int const> local_indices,
+                               std::span<EntityId> out_ids) {
+    assert(times.size() == local_indices.size());
+    assert(times.size() == out_ids.size());
+    if (times.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(data_key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    ensureIdsForMetaUnlocked(meta_idx, kind, times, local_indices, out_ids);
+}
+
+void EntityRegistry::ensureIds(EntityId owner_container_id,
+                               EntityKind kind,
+                               std::span<TimeFrameIndex const> times,
+                               std::span<int const> local_indices,
+                               std::span<EntityId> out_ids) {
+    assert(times.size() == local_indices.size());
+    assert(times.size() == out_ids.size());
+    if (times.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    assert(meta_idx != 0U && "ensureIds(owner_container_id, ...): invalid container/clock EntityId");
+    if (meta_idx == 0U) {
+        std::ranges::fill(out_ids, EntityId{0});
+        return;
+    }
+    ensureIdsForMetaUnlocked(meta_idx, kind, times, local_indices, out_ids);
+}
+
+void EntityRegistry::ensureIdsGroupedByTime(std::string_view data_key,
+                                            EntityKind kind,
+                                            std::span<TimeFrameIndex const> grouped_times,
+                                            std::span<EntityId> out_ids) {
+    assert(grouped_times.size() == out_ids.size());
+    if (grouped_times.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(data_key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    ensureIdsGroupedByTimeForMetaUnlocked(meta_idx, kind, grouped_times, out_ids);
+}
+
+void EntityRegistry::ensureIdsGroupedByTime(EntityId owner_container_id,
+                                            EntityKind kind,
+                                            std::span<TimeFrameIndex const> grouped_times,
+                                            std::span<EntityId> out_ids) {
+    assert(grouped_times.size() == out_ids.size());
+    if (grouped_times.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    assert(meta_idx != 0U &&
+           "ensureIdsGroupedByTime(owner_container_id, ...): invalid container/clock EntityId");
+    if (meta_idx == 0U) {
+        std::ranges::fill(out_ids, EntityId{0});
+        return;
+    }
+    ensureIdsGroupedByTimeForMetaUnlocked(meta_idx, kind, grouped_times, out_ids);
+}
+
+void EntityRegistry::ensureIdsAtTime(std::string_view data_key,
+                                     EntityKind kind,
+                                     TimeFrameIndex time,
+                                     int start_local_index,
+                                     std::span<EntityId> out_ids) {
+    assert(start_local_index >= 0);
+    if (out_ids.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(data_key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    ensureIdsAtTimeForMetaUnlocked(meta_idx, kind, time, start_local_index, out_ids);
+}
+
+void EntityRegistry::ensureIdsAtTime(EntityId owner_container_id,
+                                     EntityKind kind,
+                                     TimeFrameIndex time,
+                                     int start_local_index,
+                                     std::span<EntityId> out_ids) {
+    assert(start_local_index >= 0);
+    if (out_ids.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    assert(meta_idx != 0U &&
+           "ensureIdsAtTime(owner_container_id, ...): invalid container/clock EntityId");
+    if (meta_idx == 0U) {
+        std::ranges::fill(out_ids, EntityId{0});
+        return;
+    }
+    ensureIdsAtTimeForMetaUnlocked(meta_idx, kind, time, start_local_index, out_ids);
+}
+
+void EntityRegistry::ensureSequentialIds(std::string_view key,
+                                         EntityKind kind,
+                                         TimeFrameIndex start_time,
+                                         std::span<EntityId> out_ids) {
+    std::size_t const n = out_ids.size();
+    if (n == 0U) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    std::int64_t const base_time = start_time.getValue();
+
+    if (!isContainerLevelEntityKind(kind) && m_containers[meta_idx].live_element_count == 0U) {
+        assert(m_slots.size() + n <= static_cast<std::size_t>(kTombstoneBucket));
+        reserveTupleCapacityForAdditionalLiveUnlocked(n);
+
+        std::size_t const base_idx = m_slots.size();
+        m_slots.resize(base_idx + n);
+
+        for (std::size_t i = 0U; i < n; ++i) {
+            auto const raw_id = static_cast<std::uint32_t>(base_idx + i);
+            std::int64_t const curr_t = base_time + static_cast<std::int64_t>(i);
+
+            m_slots[base_idx + i] = EntitySlot{
+                    .time_value = curr_t,
+                    .local_index = 0,
+                    .edit_version = 1U,
+                    .owner_or_meta_idx = meta_idx,
+                    .kind = kind,
+                    .flags = EntitySlot::kAliveFlag,
+                    .reserved = 0U};
+            out_ids[i] = EntityId{raw_id};
+
+            insertFreshUniqueTuplePreallocatedUnlocked(
+                    CompactTupleKey{
+                            .time_value = curr_t,
+                            .owner_meta_idx = meta_idx,
+                            .local_index = 0,
+                            .kind = kind},
+                    raw_id);
+        }
+        m_containers[meta_idx].live_element_count += n;
+        return;
+    }
+
+    for (std::size_t i = 0U; i < n; ++i) {
+        std::int64_t const curr_t = base_time + static_cast<std::int64_t>(i);
+        out_ids[i] = ensureIdForMetaUnlocked(meta_idx, kind, curr_t, 0);
+    }
 }
 
 EntityId EntityRegistry::registerContainerOrClockUnlocked(
@@ -310,6 +781,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
                 .anchor_state = anchor_state,
                 .head_op_id = 0U,
                 .merkle_hash = 0ULL,
+                .live_element_count = 0U,
                 .container_kind = container_kind});
         if (key_id != 0U) {
             alias_map[key_id] = meta_idx;
@@ -350,6 +822,7 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
                                            EntityId clock_entity_id,
                                            AnchorState anchor_state) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     return registerContainerOrClockUnlocked(
             data_key, EntityKind::ContainerEntity, data_type, clock_entity_id, anchor_state);
 }
@@ -357,12 +830,14 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
 EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
                                            AnchorState anchor_state) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     return registerContainerOrClockUnlocked(
             time_key, EntityKind::TimeFrameEntity, DM_DataType::Time, EntityId{0}, anchor_state);
 }
 
 std::optional<EntityDescriptor> EntityRegistry::get(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return std::nullopt;
@@ -376,8 +851,19 @@ std::optional<EntityDescriptor> EntityRegistry::get(EntityId id) const {
             .local_index = slot.local_index};
 }
 
+std::optional<EntitySlot> EntityRegistry::getSlot(EntityId id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return std::nullopt;
+    }
+    return m_slots[id.id];
+}
+
 std::optional<ContainerMeta> EntityRegistry::containerMeta(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return std::nullopt;
@@ -391,6 +877,7 @@ std::optional<ContainerMeta> EntityRegistry::containerMeta(EntityId id) const {
 
 EntityId EntityRegistry::ownerContainer(EntityId element_id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (element_id.id == 0U || element_id.id >= m_slots.size()) {
         return EntityId{0};
@@ -407,6 +894,7 @@ EntityId EntityRegistry::findContainerByKey(std::string_view data_key) const {
         return EntityId{0};
     }
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     auto const key_id = findKeyIdUnlocked(data_key);
     if (!key_id.has_value()) {
@@ -428,6 +916,7 @@ EntityId EntityRegistry::findTimeFrameByKey(std::string_view time_key) const {
         return EntityId{0};
     }
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     auto const key_id = findKeyIdUnlocked(time_key);
     if (!key_id.has_value()) {
@@ -467,6 +956,14 @@ void EntityRegistry::rebindElementUnlocked(
             .kind = slot.kind};
     eraseTupleUnlocked(old_key, raw_id);
 
+    if (slot.isAlive() &&
+        !isContainerLevelEntityKind(slot.kind) &&
+        slot.owner_or_meta_idx != new_meta_idx) {
+        assert(m_containers[slot.owner_or_meta_idx].live_element_count > 0U);
+        --m_containers[slot.owner_or_meta_idx].live_element_count;
+        ++m_containers[new_meta_idx].live_element_count;
+    }
+
     slot.owner_or_meta_idx = new_meta_idx;
     slot.time_value = new_time_value;
     slot.local_index = new_local_index;
@@ -485,14 +982,16 @@ void EntityRegistry::rebindKey(EntityId id, TimeFrameIndex const & time, int loc
     assert(local_index >= 0);
 
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     if (id.id == 0U || id.id >= m_slots.size()) {
         return;
     }
     rebindElementUnlocked(id, m_slots[id.id].owner_or_meta_idx, time.getValue(), local_index);
 }
 
-void EntityRegistry::rebindDataKey(EntityId id, std::string const & new_data_key) {
+void EntityRegistry::rebindDataKey(EntityId id, std::string_view new_data_key) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return;
@@ -515,6 +1014,7 @@ void EntityRegistry::rebindOwnerAndIndex(
     assert(new_local_index >= 0);
 
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     if (id.id == 0U || id.id >= m_slots.size()) {
         return;
     }
@@ -536,6 +1036,7 @@ void EntityRegistry::rebindOwnerAndIndex(
     assert(new_local_index >= 0);
 
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     if (id.id == 0U || id.id >= m_slots.size() ||
         new_owner_container_id.id == 0U || new_owner_container_id.id >= m_slots.size()) {
         return;
@@ -550,6 +1051,7 @@ void EntityRegistry::rebindOwnerAndIndex(
 
 void EntityRegistry::rebindContainerKey(EntityId container_id, std::string_view new_key) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (container_id.id == 0U || container_id.id >= m_slots.size()) {
         return;
@@ -582,6 +1084,7 @@ void EntityRegistry::rebindContainerKey(EntityId container_id, std::string_view 
 
 void EntityRegistry::markDeleted(EntityId id) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return;
@@ -611,17 +1114,22 @@ void EntityRegistry::markDeleted(EntityId id) {
                 alias_map.erase(it);
             }
         }
+    } else {
+        assert(m_containers[slot.owner_or_meta_idx].live_element_count > 0U);
+        --m_containers[slot.owner_or_meta_idx].live_element_count;
     }
 }
 
 bool EntityRegistry::isAlive(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     return id.id > 0U && id.id < m_slots.size() && m_slots[id.id].isAlive();
 }
 
 std::uint32_t EntityRegistry::editVersion(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return 0U;
@@ -631,6 +1139,7 @@ std::uint32_t EntityRegistry::editVersion(EntityId id) const {
 
 VersionedEntityId EntityRegistry::versionedId(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id == 0U || id.id >= m_slots.size()) {
         return VersionedEntityId{};
@@ -640,6 +1149,7 @@ VersionedEntityId EntityRegistry::versionedId(EntityId id) const {
 
 void EntityRegistry::bumpVersion(EntityId id) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     if (id.id > 0U && id.id < m_slots.size() && m_slots[id.id].isAlive()) {
         ++m_slots[id.id].edit_version;
@@ -648,6 +1158,7 @@ void EntityRegistry::bumpVersion(EntityId id) {
 
 void EntityRegistry::bumpVersions(std::span<EntityId const> ids) {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     for (EntityId const id: ids) {
         if (id.id > 0U && id.id < m_slots.size() && m_slots[id.id].isAlive()) {
@@ -658,12 +1169,14 @@ void EntityRegistry::bumpVersions(std::span<EntityId const> ids) {
 
 std::size_t EntityRegistry::slotCount() const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     return m_slots.size() > 1U ? (m_slots.size() - 1U) : 0U;
 }
 
 std::size_t EntityRegistry::memoryUsageBytes() const {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
 
     std::size_t bytes = 0U;
     bytes += m_slots.capacity() * sizeof(EntitySlot);
@@ -686,5 +1199,6 @@ std::size_t EntityRegistry::memoryUsageBytes() const {
 
 void EntityRegistry::clear() {
     std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
     resetUnlocked();
 }

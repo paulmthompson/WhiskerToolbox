@@ -21,6 +21,7 @@
 #include "TimeFrame/interval_data.hpp"//
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <memory>
 #include <optional>
@@ -448,15 +449,15 @@ public:
             return;
         }
 
-        EntityKind const kind = getEntityKind();
-
         // Fast in-place path for owning storage: leaves _times, _data, and _time_ranges
-        // untouched (zero TData payload copies, zero temporary std::map<TimeFrameIndex, int>).
+        // untouched (zero TData payload copies, zero temporary maps, 1 EntityRegistry mutex lock).
         if (auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
             if (_identity_registry) {
-                owning->rebuildEntityIdsInPlace(
-                        [this](size_t /*i*/, TimeFrameIndex time, int local_index) {
-                            return _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
+                owning->rebuildEntityIdsBatch(
+                        [this](std::span<TimeFrameIndex const> times,
+                               std::span<EntityId> out_ids) {
+                            _identity_registry->ensureIdsGroupedByTime(
+                                    _identity_data_key, getEntityKind(), times, out_ids);
                         });
             } else {
                 owning->clearEntityIdsInPlace();
@@ -465,24 +466,20 @@ public:
             return;
         }
 
-        // Fallback for non-owning (view/lazy) storage: materialize into owning storage with new EntityIds
+        // Fallback for non-owning (view/lazy) storage: materialize into owning storage, then batch-assign IDs
         OwningRaggedStorage<TData> new_storage;
         new_storage.reserve(_storage.size());
 
-        // Track local indices per time for EntityId generation
-        std::map<TimeFrameIndex, int> time_local_indices;
-
         for (size_t i = 0; i < _storage.size(); ++i) {
-            TimeFrameIndex const time = _storage.getTime(i);
-            TData const & data = _storage.getData(i);
-
-            int const local_index = time_local_indices[time]++;
-            EntityId entity_id = EntityId(0);
-            if (_identity_registry) {
-                entity_id = _identity_registry->ensureId(_identity_data_key, kind, time, local_index);
-            }
-
-            new_storage.append(time, data, entity_id);
+            new_storage.append(_storage.getTime(i), _storage.getData(i), EntityId(0));
+        }
+        if (_identity_registry) {
+            new_storage.rebuildEntityIdsBatch(
+                    [this](std::span<TimeFrameIndex const> times,
+                           std::span<EntityId> out_ids) {
+                        _identity_registry->ensureIdsGroupedByTime(
+                                _identity_data_key, getEntityKind(), times, out_ids);
+                    });
         }
 
         _storage = RaggedStorageWrapper<TData>(std::move(new_storage));
@@ -1127,19 +1124,25 @@ public:
             return;
         }
 
-        size_t old_count = 0;
+        std::array<EntityId, 16> small_ids{};
+        std::vector<EntityId> large_ids;
+        std::span<EntityId> batch_ids;
         if (_identity_registry) {
             auto const [start, end] = _storage.getTimeRange(time);
-            old_count = end - start;
+            int const start_local_index = static_cast<int>(end - start);
+            if (data_to_add.size() <= small_ids.size()) {
+                batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
+            } else {
+                large_ids.resize(data_to_add.size(), EntityId(0));
+                batch_ids = std::span<EntityId>{large_ids};
+            }
+            _identity_registry->ensureIdsAtTime(
+                    _identity_data_key, getEntityKind(), time, start_local_index, batch_ids);
         }
 
         _invalidateStorageCache();
         for (size_t i = 0; i < data_to_add.size(); ++i) {
-            EntityId entity_id = EntityId(0);
-            if (_identity_registry) {
-                int const local_index = static_cast<int>(old_count + i);
-                entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
-            }
+            EntityId const entity_id = _identity_registry ? batch_ids[i] : EntityId(0);
             _storage.append(time, data_to_add[i], entity_id);
         }
         _updateStorageCache();
@@ -1164,19 +1167,25 @@ public:
             return;
         }
 
-        size_t old_count = 0;
+        std::array<EntityId, 16> small_ids{};
+        std::vector<EntityId> large_ids;
+        std::span<EntityId> batch_ids;
         if (_identity_registry) {
             auto const [start, end] = _storage.getTimeRange(time);
-            old_count = end - start;
+            int const start_local_index = static_cast<int>(end - start);
+            if (data_to_add.size() <= small_ids.size()) {
+                batch_ids = std::span<EntityId>{small_ids.data(), data_to_add.size()};
+            } else {
+                large_ids.resize(data_to_add.size(), EntityId(0));
+                batch_ids = std::span<EntityId>{large_ids};
+            }
+            _identity_registry->ensureIdsAtTime(
+                    _identity_data_key, getEntityKind(), time, start_local_index, batch_ids);
         }
 
         _invalidateStorageCache();
         for (size_t i = 0; i < data_to_add.size(); ++i) {
-            EntityId entity_id = EntityId(0);
-            if (_identity_registry) {
-                int const local_index = static_cast<int>(old_count + i);
-                entity_id = _identity_registry->ensureId(_identity_data_key, getEntityKind(), time, local_index);
-            }
+            EntityId const entity_id = _identity_registry ? batch_ids[i] : EntityId(0);
             _storage.append(time, std::move(data_to_add[i]), entity_id);
         }
         _updateStorageCache();

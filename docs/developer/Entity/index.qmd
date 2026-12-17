@@ -71,7 +71,11 @@ std::string_view const name = entityKindToString(kind);      // "ContainerEntity
 
 ### EntityRegistry
 
-Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every session `EntityId` directly at `m_slots[id.id]` in a 24-byte `EntitySlot` vector (`static_assert(sizeof(EntitySlot) == 24)`), interning logical string keys once (`DataKeyId`), cataloging `ContainerMeta` entries for `DataObject`s (`ContainerEntity`) and `TimeFrame`s (`TimeFrameEntity`), and indexing live tuples via a compact open-addressed table (`~8 MB` total RAM for 200,000 entities):
+Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every session `EntityId` directly at `m_slots[id.id]` in a 24-byte `EntitySlot` vector (`static_assert(sizeof(EntitySlot) == 24)`), interning logical string keys once (`DataKeyId`), cataloging `ContainerMeta` entries (including `live_element_count`) for `DataObject`s (`ContainerEntity`) and `TimeFrame`s (`TimeFrameEntity`), and indexing live tuples via a compact open-addressed table (`~8 MB` total RAM for 200,000 entities):
+
+- **Zero-allocation `std::string_view` & `EntityId`-addressed overloads:** `ensureId` and all batch `ensureIds*` methods accept either a `std::string_view` key (interned via heterogeneous transparent hashing) or an `EntityId owner_container_id` (`ContainerEntity` / `TimeFrameEntity`) directly.
+- **Zero-string `getSlot(EntityId)` lookup:** Returns the 24-byte `EntitySlot` by value without materializing an `EntityDescriptor` `std::string`.
+- **Single-lock batch registration & fresh contiguous `[base_id, base_id + N)` fast path:** `ensureIds()`, `ensureIdsGroupedByTime()`, `ensureIdsAtTime()`, and `ensureSequentialIds()` acquire `m_mutex` **once** per bulk call (`mutexLockCount()` tracks acquisitions via relaxed atomic). Whenever the target container has `live_element_count == 0` (newly created or fully cleared) and input tuples are strictly increasing/unique, `EntityRegistry` resizes `m_slots` once (`[base_id, base_id + N)`) and pre-reserves `m_tuple_buckets` in a single pass with zero per-element hash-lookup probes.
 
 ``` cpp
 #include "Entity/EntityRegistry.hpp"
@@ -83,11 +87,19 @@ EntityId const cam_clock = registry.registerTimeFrame("camera");
 EntityId const mask_container =
         registry.registerContainer("masks", DM_DataType::Mask, cam_clock);
 
-// Get or create an EntityId for an element tuple (idempotent while alive)
-EntityId const id = registry.ensureId("masks", EntityKind::MaskEntity,
-                                      TimeFrameIndex{10}, 0);
+// Single-lock bulk registration (allocates contiguous [base_id, base_id + N) on fresh container)
+std::vector<TimeFrameIndex> const frame_times = {
+        TimeFrameIndex{10}, TimeFrameIndex{10}, TimeFrameIndex{11}};
+std::vector<EntityId> batch_ids(frame_times.size());
+registry.ensureIdsGroupedByTime(mask_container, EntityKind::MaskEntity,
+                                frame_times, batch_ids);
 
-// Direct O(1) slot & owner lookup
+// Get or create a single EntityId by key or owner_container_id (idempotent while alive)
+EntityId const id = registry.ensureId(mask_container, EntityKind::MaskEntity,
+                                      TimeFrameIndex{10}, 0); // == batch_ids[0]
+
+// Direct O(1) slot (zero string copy), descriptor, & owner lookup
+auto const slot = registry.getSlot(id);
 auto const desc = registry.get(id);
 EntityId const owner = registry.ownerContainer(id);          // mask_container
 std::uint32_t const ver = registry.editVersion(id);          // 1

@@ -537,6 +537,53 @@ TEST_CASE("Step 1.3 Integration - Multi-step compaction, clearAtTime, partial ev
     }
 }
 
+TEST_CASE("Step 1.4 Integration - DataManager::setData bulk registration acquires EntityRegistry mutex once for 200k masks",
+          "[entity][oracle_v2][regression][step1_4]") {
+    using Neuralyzer::Entity::validateEntityInvariants;
+
+    commands::CommandGuard const command_guard;
+    DataManager dm;
+    EntityRegistry const * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    // Pre-build a 200,000-mask MaskData outside DataManager (with sentinel EntityId{0})
+    constexpr std::size_t kNumMasks = 200'000U;
+    std::vector<std::pair<TimeFrameIndex, Mask2D>> raw_masks;
+    raw_masks.reserve(kNumMasks);
+    Mask2D const tiny_mask{std::vector<std::uint32_t>{1U}, std::vector<std::uint32_t>{1U}};
+    for (std::size_t i = 0; i < kNumMasks; ++i) {
+        raw_masks.emplace_back(TimeFrameIndex{static_cast<std::int64_t>(i / 2U)}, tiny_mask);
+    }
+    auto masks = std::make_shared<MaskData>(std::move(raw_masks));
+
+    std::uint64_t const locks_before_masks = reg->mutexLockCount();
+    dm.setData("masks_200k", masks, TimeKey("time"));
+    std::uint64_t const mask_lock_delta = reg->mutexLockCount() - locks_before_masks;
+
+    // Exit Gate: 200k-mask registration in DataManager::setData acquires m_mutex 1 time
+    REQUIRE(mask_lock_delta == 1U);
+    REQUIRE(masks->getTotalEntryCount() == kNumMasks);
+
+    // Also verify DigitalEventSeries and DigitalIntervalSeries bulk setData acquire m_mutex once each
+    auto events = std::make_shared<DigitalEventSeries>(
+            std::vector<TimeFrameIndex>{TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}});
+    std::uint64_t const locks_before_events = reg->mutexLockCount();
+    dm.setData("events_bulk", events, TimeKey("time"));
+    REQUIRE(reg->mutexLockCount() - locks_before_events == 1U);
+
+    auto intervals = std::make_shared<DigitalIntervalSeries>(
+            std::vector<TimeFrameInterval>{
+                    TimeFrameInterval{TimeFrameIndex{10}, TimeFrameIndex{20}},
+                    TimeFrameInterval{TimeFrameIndex{30}, TimeFrameIndex{40}}});
+    std::uint64_t const locks_before_intervals = reg->mutexLockCount();
+    dm.setData("intervals_bulk", intervals, TimeKey("time"));
+    REQUIRE(reg->mutexLockCount() - locks_before_intervals == 1U);
+
+    auto const inv = validateEntityInvariants(dm);
+    INFO("validateEntityInvariants violations count = " << inv.violations.size());
+    REQUIRE(inv.ok());
+}
+
 // ============================================================================
 // Track B Step 4.1 Lineage Regressions (Bug E1, E2, E3)
 // ============================================================================

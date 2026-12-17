@@ -302,17 +302,12 @@ void DigitalEventSeries::rebuildAllEntityIds() {
         return;
     }
 
-    std::vector<EntityId> new_ids;
-    new_ids.reserve(owning->size());
-
-    for (size_t i = 0; i < owning->size(); ++i) {
-        EntityId const id = _identity_registry->ensureId(
-                _identity_data_key,
-                EntityKind::EventEntity,
-                owning->getEvent(i),
-                0);
-        new_ids.push_back(id);
-    }
+    std::vector<EntityId> new_ids(owning->size(), EntityId{0});
+    _identity_registry->ensureIdsGroupedByTime(
+            _identity_data_key,
+            EntityKind::EventEntity,
+            owning->eventsSpan(),
+            new_ids);
 
     owning->setEntityIds(std::move(new_ids));
     ++_version;
