@@ -521,3 +521,129 @@ TEST_CASE("EntityRegistry v2 [Step 1.4] - Batch ensureIds variants match single-
         CHECK(batch_4[i].id == batch_4[i - 1U].id + 1U);
     }
 }
+
+TEST_CASE("EntityRegistry v2 - Authoritative renameContainer, collision guard, key history, and re-entrant catalogObservers",
+          "[entityregistry][v2][naming][catalog]") {
+    EntityRegistry registry;
+
+    int catalog_fires = 0;
+    std::string latest_observed_name;
+    std::size_t latest_live_container_count = 0;
+
+    // Observer callback re-enters EntityRegistry methods on the same thread (verifies m_mutex is released first)
+    int const cb_id = registry.catalogObservers().addObserver([&]() {
+        ++catalog_fires;
+        auto const live = registry.liveContainers();
+        latest_live_container_count = live.size();
+        if (!live.empty()) {
+            latest_observed_name = registry.containerName(live.back());
+        }
+    },
+                                                              "CatalogReentrancyProbe");
+
+    // 1. Register clocks and containers (each new catalog registration fires catalogObservers once)
+    EntityId const cam_clock = registry.registerTimeFrame("camera");
+    CHECK(catalog_fires == 1);
+    EntityId const ephys_clock = registry.registerTimeFrame("ephys");
+    CHECK(catalog_fires == 2);
+
+    EntityId const masks_a = registry.registerContainer("masks", DM_DataType::Mask, cam_clock);
+    CHECK(catalog_fires == 3);
+    CHECK(latest_live_container_count == 1U);
+    CHECK(latest_observed_name == "masks");
+
+    EntityId const lines_b = registry.registerContainer("lines", DM_DataType::Line, cam_clock);
+    CHECK(catalog_fires == 4);
+
+    // Re-registering identical metadata on an already-live key is an idempotent no-op (0 fires)
+    CHECK(registry.registerContainer("masks", DM_DataType::Mask, cam_clock) == masks_a);
+    CHECK(catalog_fires == 4);
+
+    // 2. Populate element entities; element operations NEVER fire catalogObservers or pollute liveContainers()
+    EntityId const m_elem = registry.ensureId(masks_a, EntityKind::MaskEntity, TimeFrameIndex{7}, 0);
+    std::vector<EntityId> bulk_elems(512);
+    registry.ensureSequentialIds("masks", EntityKind::MaskEntity, TimeFrameIndex{100}, bulk_elems);
+    registry.markDeleted(bulk_elems[0]);
+    CHECK(catalog_fires == 4);
+    CHECK(registry.containerName(masks_a) == "masks");
+    CHECK(registry.containerName(m_elem) == "masks");
+    CHECK(registry.containerName(cam_clock) == "camera");
+
+    // Narrow catalog listing filters by DM_DataType without scanning element slots
+    CHECK(registry.liveTimeFrames() == std::vector<EntityId>{cam_clock, ephys_clock});
+    CHECK(registry.liveContainers() == std::vector<EntityId>{masks_a, lines_b});
+    CHECK(registry.liveContainers(DM_DataType::Mask) == std::vector<EntityId>{masks_a});
+    CHECK(registry.liveContainers(DM_DataType::Line) == std::vector<EntityId>{lines_b});
+    CHECK(registry.liveContainers(DM_DataType::Tensor).empty());
+
+    // 3. Collision rejection & invalid-target guards
+    // Same-name rename is an idempotent success (0 observer fires)
+    CHECK(registry.renameContainer(masks_a, "masks"));
+    CHECK(catalog_fires == 4);
+
+    // Colliding against another live ContainerEntity is rejected cleanly (0 observer fires)
+    CHECK_FALSE(registry.renameContainer(masks_a, "lines"));
+    CHECK(catalog_fires == 4);
+    CHECK(registry.findContainerByKey("masks") == masks_a);
+    CHECK(registry.findContainerByKey("lines") == lines_b);
+    CHECK(registry.containerName(masks_a) == "masks");
+    CHECK(registry.containerName(lines_b) == "lines");
+
+    // Colliding against another live TimeFrameEntity in clock namespace is rejected
+    CHECK_FALSE(registry.renameContainer(cam_clock, "ephys"));
+    CHECK(catalog_fires == 4);
+
+    // Cross-namespace isolation: ContainerEntity CAN take the name "camera" while TimeFrameEntity "camera" is live
+    CHECK(registry.renameContainer(masks_a, "camera"));
+    CHECK(catalog_fires == 5);
+    CHECK(registry.findContainerByKey("camera") == masks_a);
+    CHECK(registry.findTimeFrameByKey("camera") == cam_clock);
+    CHECK(registry.containerName(m_elem) == "camera");
+
+    // Colliding against an implicit key-only container with live elements is rejected;
+    // once all implicit elements are tombstoned, the vacated key can be claimed
+    EntityId const imp_elem = registry.ensureId("implicit_pts", EntityKind::PointEntity, TimeFrameIndex{1}, 0);
+    CHECK_FALSE(registry.renameContainer(masks_a, "implicit_pts"));
+    registry.markDeleted(imp_elem);
+    CHECK(registry.renameContainer(masks_a, "implicit_pts"));
+    CHECK(catalog_fires == 6);
+    CHECK(registry.findContainerByKey("implicit_pts") == masks_a);
+
+    // Reject non-container element IDs, unknown IDs, and sentinel 0
+    CHECK_FALSE(registry.renameContainer(EntityId{0}, "bad"));
+    CHECK_FALSE(registry.renameContainer(EntityId{999999}, "bad"));
+    CHECK_FALSE(registry.renameContainer(m_elem, "bad"));
+
+    // 4. Key history & lifecycle resolution (never existed vs renamed vs superseded vs deleted)
+    CHECK(registry.historicalContainersForKey("never_existed").empty());
+    CHECK(registry.historicalContainersForKey("masks") == std::vector<EntityId>{masks_a});
+    CHECK(registry.historicalContainersForKey("camera") == std::vector<EntityId>{masks_a});
+    CHECK(registry.historicalTimeFramesForKey("camera") == std::vector<EntityId>{cam_clock});
+
+    // New container takes the vacated name "masks" -> history records [masks_a, masks_v2] chronologically
+    EntityId const masks_v2 = registry.registerContainer("masks", DM_DataType::Mask, cam_clock);
+    CHECK(catalog_fires == 7);
+    CHECK(registry.findContainerByKey("masks") == masks_v2);
+    CHECK(registry.historicalContainersForKey("masks") == std::vector<EntityId>{masks_a, masks_v2});
+
+    // Tombstoning masks_v2 unbinds active alias, fires catalogObservers, preserves historical name & history,
+    // and rejects subsequent rename attempts on the tombstoned container
+    registry.markDeleted(masks_v2);
+    CHECK(catalog_fires == 8);
+    CHECK(registry.findContainerByKey("masks") == EntityId{0});
+    CHECK_FALSE(registry.isAlive(masks_v2));
+    CHECK(registry.containerName(masks_v2) == "masks");
+    CHECK(registry.historicalContainersForKey("masks") == std::vector<EntityId>{masks_a, masks_v2});
+    CHECK(registry.liveContainers() == std::vector<EntityId>{masks_a, lines_b});
+    CHECK_FALSE(registry.renameContainer(masks_v2, "resurrect_attempt"));
+
+    // Detaching to empty key "" allows multiple anonymous containers without collision
+    EntityId const anon_1 = registry.registerContainer("", DM_DataType::Tensor);
+    CHECK(registry.renameContainer(lines_b, ""));
+    CHECK(registry.containerName(anon_1).empty());
+    CHECK(registry.containerName(lines_b).empty());
+    CHECK(registry.findContainerByKey("lines") == EntityId{0});
+    CHECK(registry.historicalContainersForKey("lines") == std::vector<EntityId>{lines_b});
+
+    registry.catalogObservers().removeObserver(cb_id);
+}

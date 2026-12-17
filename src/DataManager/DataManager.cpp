@@ -451,8 +451,11 @@ DataManager::DataManager() {
     // Initialize TableRegistry
     _table_registry = std::make_unique<TableRegistry>(*this);
 
-    // Initialize EntityRegistry
+    // Initialize EntityRegistry and forward container/clock catalog changes to DataManager observers
     _entity_registry = std::make_unique<EntityRegistry>();
+    _entity_catalog_observer_id = _entity_registry->catalogObservers().addObserver(
+            [this]() { _notifyObservers(); },
+            "DataManagerEntityCatalogForwarder");
 
     // Initialize EntityGroupManager
     _entity_group_manager = std::make_unique<EntityGroupManager>();
@@ -469,6 +472,11 @@ DataManager::DataManager() {
 }
 
 DataManager::~DataManager() {
+    if (_entity_registry && _entity_catalog_observer_id != -1) {
+        _entity_registry->catalogObservers().removeObserver(_entity_catalog_observer_id);
+        _entity_catalog_observer_id = -1;
+    }
+
     // Clear data objects first to release their references to EntityRegistry
     _data.clear();
 

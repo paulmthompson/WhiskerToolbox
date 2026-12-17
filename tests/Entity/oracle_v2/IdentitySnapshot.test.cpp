@@ -276,6 +276,25 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - diffIdentitySnapshots captures PureMint
         CHECK(fresh_media.version() == 2U);
         fresh_media.updateWidth(320);
         CHECK(fresh_media.version() == 3U);
+
+        // EntityRegistry catalog mutations forward directly to DataManager observers
+        int dm_catalog_forwards = 0;
+        int const dm_fwd_cb = dm.addObserver([&]() { ++dm_catalog_forwards; }, "catalog_forward_test");
+        EntityRegistry * reg = dm.getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
+        EntityId const c_det = reg->registerContainer("direct_reg_tensor", DM_DataType::Tensor);
+        CHECK(dm_catalog_forwards == 1);
+        CHECK(reg->renameContainer(c_det, "direct_reg_tensor_renamed"));
+        CHECK(dm_catalog_forwards == 2);
+        CHECK_FALSE(reg->renameContainer(c_det, "pts"));// Collides with implicit live "pts" elements!
+        CHECK(dm_catalog_forwards == 2);
+        reg->markDeleted(c_det);
+        CHECK(dm_catalog_forwards == 3);
+        CHECK(reg->historicalContainersForKey("direct_reg_tensor") == std::vector<EntityId>{c_det});
+        CHECK(reg->historicalContainersForKey("direct_reg_tensor_renamed") == std::vector<EntityId>{c_det});
+
+        dm.removeObserver(dm_fwd_cb);
     }
 }
 

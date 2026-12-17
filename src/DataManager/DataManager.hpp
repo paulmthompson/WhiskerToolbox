@@ -416,6 +416,7 @@ private:
 
     // ======= Identity / Entity registry =======
     std::unique_ptr<EntityRegistry> _entity_registry;
+    int _entity_catalog_observer_id{-1};
     std::unique_ptr<EntityGroupManager> _entity_group_manager;
 
     // ======= Lineage registry =======
