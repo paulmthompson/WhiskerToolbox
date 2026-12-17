@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -360,15 +360,40 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#entityregistry" id="toc-entityregistry" class="nav-link active" data-scroll-target="#entityregistry">EntityRegistry</a>
   <ul class="collapse">
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
-  <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
+  <li><a href="#function-entityregistry" id="toc-function-entityregistry" class="nav-link" data-scroll-target="#function-entityregistry">function EntityRegistry</a></li>
   <li><a href="#function-ensureid" id="toc-function-ensureid" class="nav-link" data-scroll-target="#function-ensureid">function ensureId</a></li>
+  <li><a href="#function-ensureid-1" id="toc-function-ensureid-1" class="nav-link" data-scroll-target="#function-ensureid-1">function ensureId</a></li>
+  <li><a href="#function-ensureids" id="toc-function-ensureids" class="nav-link" data-scroll-target="#function-ensureids">function ensureIds</a></li>
+  <li><a href="#function-ensureids-1" id="toc-function-ensureids-1" class="nav-link" data-scroll-target="#function-ensureids-1">function ensureIds</a></li>
+  <li><a href="#function-ensureidsgroupedbytime" id="toc-function-ensureidsgroupedbytime" class="nav-link" data-scroll-target="#function-ensureidsgroupedbytime">function ensureIdsGroupedByTime</a></li>
+  <li><a href="#function-ensureidsgroupedbytime-1" id="toc-function-ensureidsgroupedbytime-1" class="nav-link" data-scroll-target="#function-ensureidsgroupedbytime-1">function ensureIdsGroupedByTime</a></li>
+  <li><a href="#function-ensureidsattime" id="toc-function-ensureidsattime" class="nav-link" data-scroll-target="#function-ensureidsattime">function ensureIdsAtTime</a></li>
+  <li><a href="#function-ensureidsattime-1" id="toc-function-ensureidsattime-1" class="nav-link" data-scroll-target="#function-ensureidsattime-1">function ensureIdsAtTime</a></li>
+  <li><a href="#function-ensuresequentialids" id="toc-function-ensuresequentialids" class="nav-link" data-scroll-target="#function-ensuresequentialids">function ensureSequentialIds</a></li>
+  <li><a href="#function-registercontainer" id="toc-function-registercontainer" class="nav-link" data-scroll-target="#function-registercontainer">function registerContainer</a></li>
+  <li><a href="#function-registertimeframe" id="toc-function-registertimeframe" class="nav-link" data-scroll-target="#function-registertimeframe">function registerTimeFrame</a></li>
   <li><a href="#function-get" id="toc-function-get" class="nav-link" data-scroll-target="#function-get">function get</a></li>
+  <li><a href="#function-getslot" id="toc-function-getslot" class="nav-link" data-scroll-target="#function-getslot">function getSlot</a></li>
+  <li><a href="#function-containermeta" id="toc-function-containermeta" class="nav-link" data-scroll-target="#function-containermeta">function containerMeta</a></li>
+  <li><a href="#function-ownercontainer" id="toc-function-ownercontainer" class="nav-link" data-scroll-target="#function-ownercontainer">function ownerContainer</a></li>
+  <li><a href="#function-findcontainerbykey" id="toc-function-findcontainerbykey" class="nav-link" data-scroll-target="#function-findcontainerbykey">function findContainerByKey</a></li>
+  <li><a href="#function-findtimeframebykey" id="toc-function-findtimeframebykey" class="nav-link" data-scroll-target="#function-findtimeframebykey">function findTimeFrameByKey</a></li>
   <li><a href="#function-rebindkey" id="toc-function-rebindkey" class="nav-link" data-scroll-target="#function-rebindkey">function rebindKey</a></li>
   <li><a href="#function-rebinddatakey" id="toc-function-rebinddatakey" class="nav-link" data-scroll-target="#function-rebinddatakey">function rebindDataKey</a></li>
+  <li><a href="#function-rebindownerandindex" id="toc-function-rebindownerandindex" class="nav-link" data-scroll-target="#function-rebindownerandindex">function rebindOwnerAndIndex</a></li>
+  <li><a href="#function-rebindownerandindex-1" id="toc-function-rebindownerandindex-1" class="nav-link" data-scroll-target="#function-rebindownerandindex-1">function rebindOwnerAndIndex</a></li>
+  <li><a href="#function-rebindcontainerkey" id="toc-function-rebindcontainerkey" class="nav-link" data-scroll-target="#function-rebindcontainerkey">function rebindContainerKey</a></li>
   <li><a href="#function-markdeleted" id="toc-function-markdeleted" class="nav-link" data-scroll-target="#function-markdeleted">function markDeleted</a></li>
   <li><a href="#function-isalive" id="toc-function-isalive" class="nav-link" data-scroll-target="#function-isalive">function isAlive</a></li>
+  <li><a href="#function-editversion" id="toc-function-editversion" class="nav-link" data-scroll-target="#function-editversion">function editVersion</a></li>
+  <li><a href="#function-versionedid" id="toc-function-versionedid" class="nav-link" data-scroll-target="#function-versionedid">function versionedId</a></li>
+  <li><a href="#function-bumpversion" id="toc-function-bumpversion" class="nav-link" data-scroll-target="#function-bumpversion">function bumpVersion</a></li>
+  <li><a href="#function-bumpversions" id="toc-function-bumpversions" class="nav-link" data-scroll-target="#function-bumpversions">function bumpVersions</a></li>
+  <li><a href="#function-slotcount" id="toc-function-slotcount" class="nav-link" data-scroll-target="#function-slotcount">function slotCount</a></li>
+  <li><a href="#function-memoryusagebytes" id="toc-function-memoryusagebytes" class="nav-link" data-scroll-target="#function-memoryusagebytes">function memoryUsageBytes</a></li>
+  <li><a href="#function-mutexlockcount" id="toc-function-mutexlockcount" class="nav-link" data-scroll-target="#function-mutexlockcount">function mutexLockCount</a></li>
   <li><a href="#function-clear" id="toc-function-clear" class="nav-link" data-scroll-target="#function-clear">function clear</a></li>
   </ul></li>
   </ul></li>
@@ -400,7 +425,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="entityregistry" class="level1">
 <h1>EntityRegistry</h1>
-<p>Central registry of session-scoped entity identifiers. <a href="#detailed-description">More…</a></p>
+<p>Central thread-safe flat-arena registry of session-scoped entity, container, and clock IDs.</p>
 <p><code>#include &lt;EntityRegistry.hpp&gt;</code></p>
 <section id="public-functions" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
@@ -413,147 +438,479 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-entityregistry">EntityRegistry</a></strong>()</td>
+</tr>
+<tr class="even">
 <td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureid">ensureId</a></strong>(std::string const &amp; data_key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Get or create an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for the tuple.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureid">ensureId</a></strong>(std::string_view data_key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Get or create an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for <code>(data_key, kind, time, local_index)</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureid">ensureId</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> owner_container_id, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Get or create an element/frame <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> directly under an owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code>.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureids">ensureIds</a></strong>(std::string_view data_key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, std::span&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &gt; times, std::span&lt; int const &gt; local_indices, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br>Batch-register EntityIds for parallel <code>(times, local_indices)</code> spans under a single mutex lock.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureids">ensureIds</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> owner_container_id, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, std::span&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &gt; times, std::span&lt; int const &gt; local_indices, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br>Batch-register EntityIds for parallel <code>(times, local_indices)</code> spans under <code>owner_container_id</code>.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureidsgroupedbytime">ensureIdsGroupedByTime</a></strong>(std::string_view data_key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, std::span&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &gt; grouped_times, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br>Batch-register EntityIds for a span of timestamps grouped into contiguous equal-time runs.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureidsgroupedbytime">ensureIdsGroupedByTime</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> owner_container_id, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, std::span&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &gt; grouped_times, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br><code>ContainerEntity</code>-addressed overload of <code>[ensureIdsGroupedByTime](/api_generated/Classes/classEntityRegistry.md#function-ensureidsgroupedbytime)</code> (zero string hashing).</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureidsattime">ensureIdsAtTime</a></strong>(std::string_view data_key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, int start_local_index, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br>Batch-register <code>out_ids.size()</code> entities at a single <code>time</code> with ordinals <code>[start_local_index, start_local_index + out_ids.size())</code> under 1 mutex lock.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensureidsattime">ensureIdsAtTime</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> owner_container_id, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, int start_local_index, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br><code>ContainerEntity</code>-addressed overload of <code>[ensureIdsAtTime](/api_generated/Classes/classEntityRegistry.md#function-ensureidsattime)</code> (zero string hashing).</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ensuresequentialids">ensureSequentialIds</a></strong>(std::string_view key, <a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a> kind, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> start_time, std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; out_ids)<br>Batch-register <code>out_ids.size()</code> entities at sequential timestamps <code>[start_time, start_time + out_ids.size())</code> with <code>local_index = 0</code> under 1 mutex lock.</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-registercontainer">registerContainer</a></strong>(std::string_view data_key, <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> data_type, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> clock_entity_id =<a href="../../api_generated/Classes/structEntityId.html">EntityId</a>{0}, <a href="../../api_generated/Files/EntityRegistry_8hpp.html#enum-anchorstate">AnchorState</a> anchor_state =<a href="../../api_generated/Files/EntityRegistry_8hpp.html#enumvalue-liveinmemory">AnchorState::LiveInMemory</a>)<br>Register (or promote an implicit key entry to) a <code>ContainerEntity</code> catalog slot.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-registertimeframe">registerTimeFrame</a></strong>(std::string_view time_key, <a href="../../api_generated/Files/EntityRegistry_8hpp.html#enum-anchorstate">AnchorState</a> anchor_state =<a href="../../api_generated/Files/EntityRegistry_8hpp.html#enumvalue-liveinmemory">AnchorState::LiveInMemory</a>)<br>Register (or promote an implicit clock-key entry to) a <code>TimeFrameEntity</code> catalog slot.</td>
+</tr>
+<tr class="odd">
 <td>std::optional&lt; <a href="../../api_generated/Classes/structEntityDescriptor.html">EntityDescriptor</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-get">get</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Lookup descriptor for an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a>.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-get">get</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Lookup historical or live descriptor for an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> in O(1).</td>
+</tr>
+<tr class="even">
+<td>std::optional&lt; <a href="../../api_generated/Classes/structEntitySlot.html">EntitySlot</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-getslot">getSlot</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Lookup the raw 24-byte <code>[EntitySlot](/api_generated/Classes/structEntitySlot.md)</code> for <code>id</code> in O(1) with zero <code>std::string</code> allocation.</td>
+</tr>
+<tr class="odd">
+<td>std::optional&lt; <a href="../../api_generated/Classes/structContainerMeta.html">ContainerMeta</a> &gt;</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-containermeta">containerMeta</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Lookup <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> for a container/clock ID, or the owning <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> for an element ID.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-ownercontainer">ownerContainer</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> element_id) const<br>Return the owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code> ID for <code>element_id</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if unknown or owned by an implicit key-only container.</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-findcontainerbykey">findContainerByKey</a></strong>(std::string_view data_key) const<br>Resolve the live <code>ContainerEntity</code> currently bound to <code>data_key</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if none.</td>
+</tr>
+<tr class="even">
+<td><a href="../../api_generated/Classes/structEntityId.html">EntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-findtimeframebykey">findTimeFrameByKey</a></strong>(std::string_view time_key) const<br>Resolve the live <code>TimeFrameEntity</code> currently bound to <code>time_key</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if none.</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindkey">rebindKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new (time, local_index) tuple.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindkey">rebindKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int local_index)<br>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new <code>(time, local_index)</code> tuple within its current owner.</td>
 </tr>
 <tr class="even">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebinddatakey">rebindDataKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, std::string const &amp; new_data_key)<br>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning data_key.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebinddatakey">rebindDataKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, std::string_view new_data_key)<br>Rebind a single element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>data_key</code> while keeping <code>(time, local_index)</code>.</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-markdeleted">markDeleted</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id)<br>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted while preserving its historical descriptor.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindownerandindex">rebindOwnerAndIndex</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, std::string_view new_data_key, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int new_local_index)<br>Atomically rebind an element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>data_key</code> and <code>(time, new_local_index)</code>.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindownerandindex">rebindOwnerAndIndex</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> new_owner_container_id, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> const &amp; time, int new_local_index)<br>Atomically rebind an element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code> and <code>(time, new_local_index)</code>.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-rebindcontainerkey">rebindContainerKey</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> container_id, std::string_view new_key)<br>Rename or promote a <code>ContainerEntity</code> / <code>TimeFrameEntity</code> to <code>new_key</code> in O(1).</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-markdeleted">markDeleted</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id)<br>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted (<code>isAlive(id) == false</code>) while preserving <code>get(id)</code>.</td>
+</tr>
+<tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-isalive">isAlive</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Check whether an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> is currently registered and not deleted.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-isalive">isAlive</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Check whether <code>id</code> was allocated on this registry and has not been tombstoned.</td>
+</tr>
+<tr class="even">
+<td>std::uint32_t</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-editversion">editVersion</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Return the current monotonic 32-bit <code>edit_version</code> of <code>id</code> (starts at <code>1</code>; <code>0</code> if unknown).</td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Classes/structVersionedEntityId.html">VersionedEntityId</a></td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-versionedid">versionedId</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id) const<br>Return <code>{id, editVersion(id)}</code> for a registered <code>id</code>, or <code>{[EntityId](/api_generated/Classes/structEntityId.md){0}, 0}</code> if unknown.</td>
+</tr>
+<tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-bumpversion">bumpVersion</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> id)<br>Increment <code>edit_version</code> of a live registered entity or container by 1.</td>
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-clear">clear</a></strong>()<br>Clear all registered entities (session reset).</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-bumpversions">bumpVersions</a></strong>(std::span&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &gt; ids)<br>Increment <code>edit_version</code> of a batch of live registered entities under a single mutex lock.</td>
+</tr>
+<tr class="even">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-slotcount">slotCount</a></strong>() const<br>Return the total number of EntityIds allocated in this session (live + tombstoned).</td>
+</tr>
+<tr class="odd">
+<td>std::size_t</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-memoryusagebytes">memoryUsageBytes</a></strong>() const<br>Return an estimate of dynamic heap memory (in bytes) owned by this <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a>.</td>
+</tr>
+<tr class="even">
+<td>std::uint64_t</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-mutexlockcount">mutexLockCount</a></strong>() const<br>Return the cumulative number of <code>m_mutex</code> lock acquisitions on this registry.</td>
+</tr>
+<tr class="odd">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html#function-clear">clear</a></strong>()<br>Clear all registered entities, containers, and interned keys (session reset).</td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="detailed-description" class="level2">
-<h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> EntityRegistry<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Central registry of session-scoped entity identifiers.</p>
-<p>Provides deterministic, session-local mapping between (data_key, kind, time, local_index) tuples and opaque <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> values. Thread-safe for concurrent access.</p>
-</section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
+<section id="function-entityregistry" class="level3">
+<h3 class="anchored" data-anchor-id="function-entityregistry">function EntityRegistry</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>EntityRegistry<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="function-ensureid" class="level3">
 <h3 class="anchored" data-anchor-id="function-ensureid">function ensureId</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>EntityId ensureId<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> local_index</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get or create an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for the tuple.</p>
+<p>Get or create an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for <code>(data_key, kind, time, local_index)</code>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>data_key</strong> Logical key for the data object (opaque; empty allowed)</li>
-<li><strong>kind</strong> Entity kind (<a href="../../api_generated/Classes/structPoint.html">Point</a>, <a href="../../api_generated/Classes/structLine.html">Line</a>, Event, <a href="../../api_generated/Files/interval__data_8hpp.html#using-interval">Interval</a>, Mask, TimeEntity)</li>
-<li><strong>time</strong> <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> for the entity</li>
-<li><strong>local_index</strong> Stable 0-based index within that time. For IntervalEntity, this is the interval end time (not a storage index).</li>
+<li><strong>data_key</strong> Logical key for the owning data object or <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> (empty allowed; zero string alloc on hit)</li>
+<li><strong>kind</strong> Entity kind (<a href="../../api_generated/Classes/structPoint.html">Point</a>, <a href="../../api_generated/Classes/structLine.html">Line</a>, Event, <a href="../../api_generated/Files/interval__data_8hpp.html#using-interval">Interval</a>, Mask, TimeEntity, ContainerEntity, TimeFrameEntity)</li>
+<li><strong>time</strong> <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> for the entity (interval start_time for IntervalEntity)</li>
+<li><strong>local_index</strong> True 0-based ordinal at <code>time</code></li>
 </ul>
-<p><strong>Return</strong>: <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for the tuple; same tuple always returns the same id</p>
+<p><strong>Return</strong>: <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> for the tuple; idempotent while alive, never resurrects tombstoned IDs</p>
 <p><strong>Note</strong>: Thread-safe</p>
 <p><strong>Precondition</strong>: local_index &gt;= 0 (enforcement: assert)</p>
 </section>
+<section id="function-ensureid-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureid-1">function ensureId</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>EntityId ensureId<span class="op">(</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> local_index</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get or create an element/frame <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> directly under an owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code>.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+<p><strong>Precondition</strong>:</p>
+<ul>
+<li>owner_container_id must identify a registered container or clock entity (enforcement: assert)</li>
+<li>local_index &gt;= 0 (enforcement: assert)</li>
+</ul>
+<p>Zero string-key hashing or allocation.</p>
+</section>
+<section id="function-ensureids" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureids">function ensureIds</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIds<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> TimeFrameIndex <span class="at">const</span> <span class="op">&gt;</span> times<span class="op">,</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">int</span> <span class="at">const</span> <span class="op">&gt;</span> local_indices<span class="op">,</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batch-register EntityIds for parallel <code>(times, local_indices)</code> spans under a single mutex lock.</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once; 0 times when <code>times.empty()</code>)</p>
+<p><strong>Precondition</strong>:</p>
+<ul>
+<li>times.size() == local_indices.size() &amp;&amp; times.size() == out_ids.size() (enforcement: assert)</li>
+<li>every entry in local_indices is &gt;= 0 (enforcement: assert)</li>
+</ul>
+<p>Automatically uses the single-resize fresh contiguous <code>[base_id, base_id + N)</code> fast path when the owning container currently has zero live elements and <code>(times, local_indices)</code> are strictly increasing.</p>
+</section>
+<section id="function-ensureids-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureids-1">function ensureIds</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIds<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> TimeFrameIndex <span class="at">const</span> <span class="op">&gt;</span> times<span class="op">,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> <span class="dt">int</span> <span class="at">const</span> <span class="op">&gt;</span> local_indices<span class="op">,</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batch-register EntityIds for parallel <code>(times, local_indices)</code> spans under <code>owner_container_id</code>.</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p><strong>Precondition</strong>: times.size() == local_indices.size() &amp;&amp; times.size() == out_ids.size() (enforcement: assert)</p>
+</section>
+<section id="function-ensureidsgroupedbytime" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureidsgroupedbytime">function ensureIdsGroupedByTime</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIdsGroupedByTime<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> TimeFrameIndex <span class="at">const</span> <span class="op">&gt;</span> grouped_times<span class="op">,</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batch-register EntityIds for a span of timestamps grouped into contiguous equal-time runs.</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p><strong>Precondition</strong>: grouped_times.size() == out_ids.size() (enforcement: assert)</p>
+<p>Computes 0-based <code>local_index</code> on the fly (<code>0</code> at each new timestamp, incrementing within contiguous equal-timestamp runs) with zero temporary index-buffer allocation and 1 mutex lock. Uses the single-resize fresh contiguous <code>[base_id, base_id + N)</code> fast path when the container currently has zero live elements and <code>grouped_times</code> is monotonically non-decreasing.</p>
+</section>
+<section id="function-ensureidsgroupedbytime-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureidsgroupedbytime-1">function ensureIdsGroupedByTime</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIdsGroupedByTime<span class="op">(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> TimeFrameIndex <span class="at">const</span> <span class="op">&gt;</span> grouped_times<span class="op">,</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>ContainerEntity</code>-addressed overload of <code>[ensureIdsGroupedByTime](/api_generated/Classes/classEntityRegistry.md#function-ensureidsgroupedbytime)</code> (zero string hashing).</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p><strong>Precondition</strong>: grouped_times.size() == out_ids.size() (enforcement: assert)</p>
+</section>
+<section id="function-ensureidsattime" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureidsattime">function ensureIdsAtTime</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIdsAtTime<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> start_local_index<span class="op">,</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batch-register <code>out_ids.size()</code> entities at a single <code>time</code> with ordinals <code>[start_local_index, start_local_index + out_ids.size())</code> under 1 mutex lock.</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p><strong>Precondition</strong>: start_local_index &gt;= 0 (enforcement: assert)</p>
+</section>
+<section id="function-ensureidsattime-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensureidsattime-1">function ensureIdsAtTime</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureIdsAtTime<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> start_local_index<span class="op">,</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>ContainerEntity</code>-addressed overload of <code>[ensureIdsAtTime](/api_generated/Classes/classEntityRegistry.md#function-ensureidsattime)</code> (zero string hashing).</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p><strong>Precondition</strong>: start_local_index &gt;= 0 (enforcement: assert)</p>
+</section>
+<section id="function-ensuresequentialids" class="level3">
+<h3 class="anchored" data-anchor-id="function-ensuresequentialids">function ensureSequentialIds</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> ensureSequentialIds<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view key<span class="op">,</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">,</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex start_time<span class="op">,</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> out_ids</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batch-register <code>out_ids.size()</code> entities at sequential timestamps <code>[start_time, start_time + out_ids.size())</code> with <code>local_index = 0</code> under 1 mutex lock.</p>
+<p><strong>Note</strong>: Thread-safe (acquires <code>m_mutex</code> at most once)</p>
+<p>Ideal for dense <code>TimeEntity</code> frame registration (<code>[TimeFrameTableModel](/api_generated/Classes/classTimeFrameTableModel.md)</code>, etc.).</p>
+</section>
+<section id="function-registercontainer" class="level3">
+<h3 class="anchored" data-anchor-id="function-registercontainer">function registerContainer</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>EntityId registerContainer<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    DM_DataType <span class="dt">data_type</span><span class="op">,</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    EntityId clock_entity_id <span class="op">=</span>EntityId<span class="op">{</span><span class="dv">0</span><span class="op">},</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    AnchorState anchor_state <span class="op">=</span>AnchorState<span class="op">::</span>LiveInMemory</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Register (or promote an implicit key entry to) a <code>ContainerEntity</code> catalog slot.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+<p>If <code>data_key</code> is empty, allocates an independent unbound <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> and <code>ContainerEntity</code> ID (suitable for detached preview DataObjects). If <code>data_key</code> is non-empty and an implicit <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> without a <code>container_id</code> already exists for <code>data_key</code>, attaches the newly minted <code>ContainerEntity</code> ID to that existing <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> so previously registered elements under <code>data_key</code> automatically report it as their owner.</p>
+</section>
+<section id="function-registertimeframe" class="level3">
+<h3 class="anchored" data-anchor-id="function-registertimeframe">function registerTimeFrame</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>EntityId registerTimeFrame<span class="op">(</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view time_key<span class="op">,</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    AnchorState anchor_state <span class="op">=</span>AnchorState<span class="op">::</span>LiveInMemory</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Register (or promote an implicit clock-key entry to) a <code>TimeFrameEntity</code> catalog slot.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
 <section id="function-get" class="level3">
 <h3 class="anchored" data-anchor-id="function-get">function get</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> EntityDescriptor <span class="op">&gt;</span> get<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Lookup descriptor for an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> EntityDescriptor <span class="op">&gt;</span> get<span class="op">(</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Lookup historical or live descriptor for an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> in O(1).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to look up (e.g.&nbsp;from ensureId or from group/lineage).</li>
+<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to look up.</li>
 </ul>
-<p><strong>Return</strong>: <a href="../../api_generated/Classes/structEntityDescriptor.html">EntityDescriptor</a> if the id was ever produced by ensureId on this registry, otherwise std::nullopt. No preconditions on id; unknown ids return nullopt.</p>
+<p><strong>Return</strong>: <a href="../../api_generated/Classes/structEntityDescriptor.html">EntityDescriptor</a> if <code>id</code> was ever allocated on this registry (before <code>[clear()](/api_generated/Classes/classEntityRegistry.md#function-clear)</code>), otherwise <code>std::nullopt</code>.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-getslot" class="level3">
+<h3 class="anchored" data-anchor-id="function-getslot">function getSlot</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> EntitySlot <span class="op">&gt;</span> getSlot<span class="op">(</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Lookup the raw 24-byte <code>[EntitySlot](/api_generated/Classes/structEntitySlot.md)</code> for <code>id</code> in O(1) with zero <code>std::string</code> allocation.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-containermeta" class="level3">
+<h3 class="anchored" data-anchor-id="function-containermeta">function containerMeta</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> ContainerMeta <span class="op">&gt;</span> containerMeta<span class="op">(</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Lookup <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> for a container/clock ID, or the owning <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> for an element ID.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-ownercontainer" class="level3">
+<h3 class="anchored" data-anchor-id="function-ownercontainer">function ownerContainer</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>EntityId ownerContainer<span class="op">(</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>    EntityId element_id</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code> ID for <code>element_id</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if unknown or owned by an implicit key-only container.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-findcontainerbykey" class="level3">
+<h3 class="anchored" data-anchor-id="function-findcontainerbykey">function findContainerByKey</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>EntityId findContainerByKey<span class="op">(</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view data_key</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Resolve the live <code>ContainerEntity</code> currently bound to <code>data_key</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if none.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-findtimeframebykey" class="level3">
+<h3 class="anchored" data-anchor-id="function-findtimeframebykey">function findTimeFrameByKey</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>EntityId findTimeFrameByKey<span class="op">(</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view time_key</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Resolve the live <code>TimeFrameEntity</code> currently bound to <code>time_key</code>, or <code>[EntityId](/api_generated/Classes/structEntityId.md){0}</code> if none.</p>
 <p><strong>Note</strong>: Thread-safe</p>
 </section>
 <section id="function-rebindkey" class="level3">
 <h3 class="anchored" data-anchor-id="function-rebindkey">function rebindKey</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindKey<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> local_index</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new (time, local_index) tuple.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> previously allocated by ensureId on this registry</li>
-<li><strong>time</strong> New <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> for the entity</li>
-<li><strong>local_index</strong> New local_index (interval end for IntervalEntity)</li>
-</ul>
-<p><strong>Note</strong>: Thread-safe; no-op if id is unknown</p>
-<p><strong>Precondition</strong>:</p>
-<ul>
-<li>local_index &gt;= 0 (enforcement: assert)</li>
-<li>id was previously registered via ensureId</li>
-</ul>
-<p>Updates both lookup maps so ensureId on the new tuple returns the same id. Used when interval bounds change but the logical entity identity is preserved.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindKey<span class="op">(</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> local_index</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new <code>(time, local_index)</code> tuple within its current owner.</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>id</code> is unknown</p>
+<p><strong>Precondition</strong>: local_index &gt;= 0 (enforcement: assert)</p>
 </section>
 <section id="function-rebinddatakey" class="level3">
 <h3 class="anchored" data-anchor-id="function-rebinddatakey">function rebindDataKey</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindDataKey<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> new_data_key</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Rebind an existing <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning data_key.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> previously allocated by ensureId on this registry</li>
-<li><strong>new_data_key</strong> New logical <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> key for the entity</li>
-</ul>
-<p><strong>Note</strong>: Thread-safe; no-op if id is unknown or already bound to new_data_key</p>
-<p>Updates both lookup maps so <code>get(id)-&gt;data_key</code> reflects the new owner and <code>ensureId(new_data_key, ...)</code> resolves to the same id. Used when an entity is moved between DataObjects via <code>moveByEntityIds()</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb20"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindDataKey<span class="op">(</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view new_data_key</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Rebind a single element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>data_key</code> while keeping <code>(time, local_index)</code>.</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>id</code> is unknown</p>
+</section>
+<section id="function-rebindownerandindex" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebindownerandindex">function rebindOwnerAndIndex</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb21"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindOwnerAndIndex<span class="op">(</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view new_data_key<span class="op">,</span></span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> new_local_index</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Atomically rebind an element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>data_key</code> and <code>(time, new_local_index)</code>.</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>id</code> is unknown or is a container-level entity</p>
+<p><strong>Precondition</strong>: new_local_index &gt;= 0 (enforcement: assert)</p>
+<p>Used when moving elements across containers (<code>moveByEntityIds</code>) or compacting same-frame sibling <code>local_index</code>es so two live entities never collide on <code>(owner, kind, time, local_index)</code>.</p>
+</section>
+<section id="function-rebindownerandindex-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebindownerandindex-1">function rebindOwnerAndIndex</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb22"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindOwnerAndIndex<span class="op">(</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">,</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    EntityId new_owner_container_id<span class="op">,</span></span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> new_local_index</span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Atomically rebind an element <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to a new owning <code>ContainerEntity</code> / <code>TimeFrameEntity</code> and <code>(time, new_local_index)</code>.</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>id</code> or <code>new_owner_container_id</code> is unknown</p>
+<p><strong>Precondition</strong>: new_local_index &gt;= 0 (enforcement: assert)</p>
+</section>
+<section id="function-rebindcontainerkey" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebindcontainerkey">function rebindContainerKey</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> rebindContainerKey<span class="op">(</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    EntityId container_id<span class="op">,</span></span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string_view new_key</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Rename or promote a <code>ContainerEntity</code> / <code>TimeFrameEntity</code> to <code>new_key</code> in O(1).</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>container_id</code> is not a registered container/clock entity</p>
+<p>Updates 1 <code>[ContainerMeta::current_key_id](/api_generated/Classes/structContainerMeta.md#variable-current-key-id)</code> entry without touching any owned element slots, rehashing the tuple table, or advancing <code>edit_version</code>.</p>
 </section>
 <section id="function-markdeleted" class="level3">
 <h3 class="anchored" data-anchor-id="function-markdeleted">function markDeleted</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> markDeleted<span class="op">(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted while preserving its historical descriptor.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to mark deleted</li>
-</ul>
-<p><strong>Note</strong>: Thread-safe; idempotent and no-op if id is unknown</p>
-<p>Marks <code>id</code> as no longer alive (<code>isAlive(id) == false</code>) and removes its tuple mapping from <code>m_tuple_to_id</code> so recreating an entity at the same <code>(data_key, kind, time, local_index)</code> allocates a fresh <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> rather than resurrecting the deleted one. <code>get(id)</code> continues to return the historical <a href="../../api_generated/Classes/structEntityDescriptor.html">EntityDescriptor</a> for lineage and audit inspection.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> markDeleted<span class="op">(</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Tombstone an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> as deleted (<code>isAlive(id) == false</code>) while preserving <code>get(id)</code>.</p>
+<p><strong>Note</strong>: Thread-safe; idempotent and no-op if <code>id</code> is unknown</p>
 </section>
 <section id="function-isalive" class="level3">
 <h3 class="anchored" data-anchor-id="function-isalive">function isAlive</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isAlive<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Check whether an <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> is currently registered and not deleted.</p>
-<p><strong>Parameters</strong>:</p>
-<ul>
-<li><strong>id</strong> <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> to query</li>
-</ul>
-<p><strong>Return</strong>: true iff <code>id</code> was registered via ensureId on this registry and has not been tombstoned by <a href="../../api_generated/Classes/classEntityRegistry.html#function-markdeleted">markDeleted()</a></p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> isAlive<span class="op">(</span></span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Check whether <code>id</code> was allocated on this registry and has not been tombstoned.</p>
 <p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-editversion" class="level3">
+<h3 class="anchored" data-anchor-id="function-editversion">function editVersion</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>uint32_t editVersion<span class="op">(</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the current monotonic 32-bit <code>edit_version</code> of <code>id</code> (starts at <code>1</code>; <code>0</code> if unknown).</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-versionedid" class="level3">
+<h3 class="anchored" data-anchor-id="function-versionedid">function versionedId</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>VersionedEntityId versionedId<span class="op">(</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return <code>{id, editVersion(id)}</code> for a registered <code>id</code>, or <code>{[EntityId](/api_generated/Classes/structEntityId.md){0}, 0}</code> if unknown.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-bumpversion" class="level3">
+<h3 class="anchored" data-anchor-id="function-bumpversion">function bumpVersion</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> bumpVersion<span class="op">(</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    EntityId id</span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Increment <code>edit_version</code> of a live registered entity or container by 1.</p>
+<p><strong>Note</strong>: Thread-safe; no-op if <code>id</code> is unknown or tombstoned</p>
+</section>
+<section id="function-bumpversions" class="level3">
+<h3 class="anchored" data-anchor-id="function-bumpversions">function bumpVersions</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> bumpVersions<span class="op">(</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>span<span class="op">&lt;</span> EntityId <span class="at">const</span> <span class="op">&gt;</span> ids</span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Increment <code>edit_version</code> of a batch of live registered entities under a single mutex lock.</p>
+<p><strong>Note</strong>: Thread-safe; skips unknown or tombstoned IDs</p>
+</section>
+<section id="function-slotcount" class="level3">
+<h3 class="anchored" data-anchor-id="function-slotcount">function slotCount</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t slotCount<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the total number of EntityIds allocated in this session (live + tombstoned).</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-memoryusagebytes" class="level3">
+<h3 class="anchored" data-anchor-id="function-memoryusagebytes">function memoryUsageBytes</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t memoryUsageBytes<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return an estimate of dynamic heap memory (in bytes) owned by this <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a>.</p>
+<p><strong>Note</strong>: Thread-safe</p>
+</section>
+<section id="function-mutexlockcount" class="level3">
+<h3 class="anchored" data-anchor-id="function-mutexlockcount">function mutexLockCount</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>uint64_t mutexLockCount<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the cumulative number of <code>m_mutex</code> lock acquisitions on this registry.</p>
+<p>Read via relaxed atomic without acquiring <code>m_mutex</code>, enabling deterministic verification that bulk registration acquires <code>m_mutex</code> exactly once.</p>
 </section>
 <section id="function-clear" class="level3">
 <h3 class="anchored" data-anchor-id="function-clear">function clear</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Clear all registered entities (session reset).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> clear<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clear all registered entities, containers, and interned keys (session reset).</p>
 <p><strong>Note</strong>: Thread-safe</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:06 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:00 +0000</p>
 
 
 </section>

@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -361,6 +361,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#public-functions" id="toc-public-functions" class="nav-link" data-scroll-target="#public-functions">Public Functions</a></li>
   <li><a href="#additional-inherited-members" id="toc-additional-inherited-members" class="nav-link" data-scroll-target="#additional-inherited-members">Additional inherited members</a></li>
+  <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
   <li><a href="#public-functions-documentation" id="toc-public-functions-documentation" class="nav-link" data-scroll-target="#public-functions-documentation">Public Functions Documentation</a>
   <ul class="collapse">
   <li><a href="#function-datamanagerentitydatasource" id="toc-function-datamanagerentitydatasource" class="nav-link" data-scroll-target="#function-datamanagerentitydatasource">function DataManagerEntityDataSource</a></li>
@@ -403,6 +404,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="neuralyzerlineagedatamanagerentitydatasource" class="level1">
 <h1>Neuralyzer::Lineage::DataManagerEntityDataSource</h1>
+<p>Implements IEntityDataSource using <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> for data access. <a href="#detailed-description">More…</a></p>
 <p><code>#include &lt;DataManagerEntityDataSource.hpp&gt;</code></p>
 <p>Inherits from <a href="../../api_generated/Classes/classNeuralyzer_1_1Entity_1_1Lineage_1_1IEntityDataSource.html">Neuralyzer::Entity::Lineage::IEntityDataSource</a></p>
 <section id="public-functions" class="level2">
@@ -441,7 +443,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getentityids">getEntityIds</a></strong>(std::string const &amp; data_key, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, std::size_t local_index) const override<br>Get EntityIds from a container at a specific time and index.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getentityids">getEntityIds</a></strong>(std::string const &amp; data_key, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, std::size_t local_index) const override<br>Get EntityIds from a container at a specific time and local index.</td>
 </tr>
 <tr class="even">
 <td>virtual std::vector&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt;</td>
@@ -449,11 +451,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>virtual std::unordered_set&lt; <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt;</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getallentityids">getAllEntityIds</a></strong>(std::string const &amp; data_key) const override<br>Get all EntityIds in a container (across all times).</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getallentityids">getAllEntityIds</a></strong>(std::string const &amp; data_key) const override<br>Get all EntityIds in a container across all times.</td>
 </tr>
 <tr class="even">
 <td>virtual std::size_t</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getelementcount">getElementCount</a></strong>(std::string const &amp; data_key, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const override<br>Get the count of elements at a specific time.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html#function-getelementcount">getElementCount</a></strong>(std::string const &amp; data_key, <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time) const override<br>Get the count of elements at (or covering) a specific time.</td>
 </tr>
 </tbody>
 </table>
@@ -476,114 +478,117 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 </section>
+<section id="detailed-description" class="level2">
+<h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> Neuralyzer<span class="op">::</span>Lineage<span class="op">::</span>DataManagerEntityDataSource<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Implements IEntityDataSource using <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> for data access.</p>
+<p><strong>Note</strong>: This class does not own the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> pointer. The caller must ensure the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> outlives this object.</p>
+<p>This adapter bridges the abstract <a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1Entity.html">Entity</a> lineage system to the concrete <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> storage. It contains all the type-specific dispatch logic needed to extract EntityIds from various data types (<a href="../../api_generated/Classes/classLineData.html">LineData</a>, <a href="../../api_generated/Classes/classMaskData.html">MaskData</a>, <a href="../../api_generated/Classes/classPointData.html">PointData</a>, <a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a>, <a href="../../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a>) using O(log N) binary search over sorted time series and O(log N + k) prefix-max-end narrowing for overlapping interval series.</p>
+</section>
 <section id="public-functions-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
 <section id="function-datamanagerentitydatasource" class="level3">
 <h3 class="anchored" data-anchor-id="function-datamanagerentitydatasource">function DataManagerEntityDataSource</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> DataManagerEntityDataSource<span class="op">(</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">*</span> dm</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">explicit</span> DataManagerEntityDataSource<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">*</span> dm</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Construct a data source adapter for a <a href="../../api_generated/Classes/classDataManager.html">DataManager</a>.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
-<li><strong>dm</strong> Pointer to the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> (caller owns, must outlive this object)</li>
+<li><strong>dm</strong> Pointer to the <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> (caller owns, must outlive this object; nullptr yields empty results)</li>
 </ul>
 <p><strong>Note</strong>: Non-const because <a href="../../api_generated/Classes/classDataManager.html#function-getdata">DataManager::getData()</a> is not const-qualified</p>
 </section>
 <section id="function-datamanagerentitydatasource-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-datamanagerentitydatasource-1">function ~DataManagerEntityDataSource</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>DataManagerEntityDataSource<span class="op">()</span> <span class="kw">override</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="op">~</span>DataManagerEntityDataSource<span class="op">()</span> <span class="kw">override</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Default destructor.</p>
 </section>
 <section id="function-datamanagerentitydatasource-2" class="level3">
 <h3 class="anchored" data-anchor-id="function-datamanagerentitydatasource-2">function DataManagerEntityDataSource</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="at">const</span> <span class="op">&amp;</span> </span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-operator" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator">function operator=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource<span class="op">(</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="at">const</span> <span class="op">&amp;</span> </span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="function-datamanagerentitydatasource-3" class="level3">
-<h3 class="anchored" data-anchor-id="function-datamanagerentitydatasource-3">function DataManagerEntityDataSource</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="op">&amp;&amp;</span> </span>
+<section id="function-operator" class="level3">
+<h3 class="anchored" data-anchor-id="function-operator">function operator=</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="at">const</span> <span class="op">&amp;</span> </span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="function-operator-1" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-1">function operator=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<section id="function-datamanagerentitydatasource-3" class="level3">
+<h3 class="anchored" data-anchor-id="function-datamanagerentitydatasource-3">function DataManagerEntityDataSource</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource<span class="op">(</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="op">&amp;&amp;</span> </span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+<section id="function-operator-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-operator-1">function operator=</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>DataManagerEntityDataSource <span class="op">&amp;</span> <span class="kw">operator</span><span class="op">=(</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    DataManagerEntityDataSource <span class="op">&amp;&amp;</span> </span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="op">=</span><span class="kw">delete</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
 <section id="function-getentityids" class="level3">
 <h3 class="anchored" data-anchor-id="function-getentityids">function getEntityIds</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getEntityIds<span class="op">(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t local_index</span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get EntityIds from a container at a specific time and index.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getEntityIds<span class="op">(</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t local_index</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get EntityIds from a container at a specific time and local index.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>data_key</strong> Container identifier</li>
-<li><strong>time</strong> Time frame index</li>
-<li><strong>local_index</strong> Index within that time (for ragged containers)</li>
+<li><strong>time</strong> Time frame index in <code>data_key's</code> coordinate space</li>
+<li><strong>local_index</strong> 0-based ordinal index within <code>time</code></li>
 </ul>
-<p><strong>Return</strong>: EntityIds found at that location (empty if none/not found)</p>
+<p><strong>Return</strong>: Single-element vector containing the matching <a href="../../api_generated/Classes/structEntityId.html">EntityId</a>, or empty if out of range / not found</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classNeuralyzer_1_1Entity_1_1Lineage_1_1IEntityDataSource.html#function-getentityids">Neuralyzer::Entity::Lineage::IEntityDataSource::getEntityIds</a></p>
-<p>Dispatches to the appropriate data type based on the container’s type and extracts EntityIds at the specified time and local index.</p>
 </section>
 <section id="function-getallentityidsattime" class="level3">
 <h3 class="anchored" data-anchor-id="function-getallentityidsattime">function getAllEntityIdsAtTime</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getAllEntityIdsAtTime<span class="op">(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getAllEntityIdsAtTime<span class="op">(</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get ALL EntityIds from a container at a specific time.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>data_key</strong> Container identifier</li>
-<li><strong>time</strong> Time frame index</li>
+<li><strong>time</strong> Time frame index in <code>data_key's</code> coordinate space</li>
 </ul>
-<p><strong>Return</strong>: All EntityIds at that time</p>
+<p><strong>Return</strong>: All EntityIds at (or covering, for intervals) <code>time</code> in storage order</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classNeuralyzer_1_1Entity_1_1Lineage_1_1IEntityDataSource.html#function-getallentityidsattime">Neuralyzer::Entity::Lineage::IEntityDataSource::getAllEntityIdsAtTime</a></p>
-<p>Returns all entity IDs at the given time point, regardless of local index.</p>
 </section>
 <section id="function-getallentityids" class="level3">
 <h3 class="anchored" data-anchor-id="function-getallentityids">function getAllEntityIds</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getAllEntityIds<span class="op">(</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key</span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get all EntityIds in a container (across all times).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>unordered_set<span class="op">&lt;</span> EntityId <span class="op">&gt;</span> getAllEntityIds<span class="op">(</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get all EntityIds in a container across all times.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>data_key</strong> Container identifier</li>
 </ul>
 <p><strong>Return</strong>: Set of all EntityIds in the container</p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classNeuralyzer_1_1Entity_1_1Lineage_1_1IEntityDataSource.html#function-getallentityids">Neuralyzer::Entity::Lineage::IEntityDataSource::getAllEntityIds</a></p>
-<p>Returns the complete set of entity IDs stored in the container. Dispatches to the appropriate extraction method based on data type.</p>
 </section>
 <section id="function-getelementcount" class="level3">
 <h3 class="anchored" data-anchor-id="function-getelementcount">function getElementCount</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>size_t getElementCount<span class="op">(</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the count of elements at a specific time.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">virtual</span> <span class="bu">std::</span>size_t getElementCount<span class="op">(</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="kw">override</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Get the count of elements at (or covering) a specific time.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
 <li><strong>data_key</strong> Container identifier</li>
-<li><strong>time</strong> Time frame index</li>
+<li><strong>time</strong> Time frame index in <code>data_key's</code> coordinate space</li>
 </ul>
-<p><strong>Return</strong>: Number of elements at that time</p>
+<p><strong>Return</strong>: Number of elements at <code>time</code></p>
 <p><strong>Reimplements</strong>: <a href="../../api_generated/Classes/classNeuralyzer_1_1Entity_1_1Lineage_1_1IEntityDataSource.html#function-getelementcount">Neuralyzer::Entity::Lineage::IEntityDataSource::getElementCount</a></p>
-<p>Returns the number of entities at a time point, enabling iteration over all elements for AllToOne resolution.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:06 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:01 +0000</p>
 
 
 </section>

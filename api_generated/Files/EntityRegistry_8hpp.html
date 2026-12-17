@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -360,7 +360,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#srcentityentityregistry.hpp" id="toc-srcentityentityregistry.hpp" class="nav-link active" data-scroll-target="#srcentityentityregistry.hpp">src/Entity/EntityRegistry.hpp</a>
   <ul class="collapse">
   <li><a href="#classes" id="toc-classes" class="nav-link" data-scroll-target="#classes">Classes</a></li>
+  <li><a href="#types" id="toc-types" class="nav-link" data-scroll-target="#types">Types</a></li>
   <li><a href="#detailed-description" id="toc-detailed-description" class="nav-link" data-scroll-target="#detailed-description">Detailed Description</a></li>
+  <li><a href="#types-documentation" id="toc-types-documentation" class="nav-link" data-scroll-target="#types-documentation">Types Documentation</a>
+  <ul class="collapse">
+  <li><a href="#enum-anchorstate" id="toc-enum-anchorstate" class="nav-link" data-scroll-target="#enum-anchorstate">enum AnchorState</a></li>
+  <li><a href="#using-datakeyid" id="toc-using-datakeyid" class="nav-link" data-scroll-target="#using-datakeyid">using DataKeyId</a></li>
+  </ul></li>
   <li><a href="#source-code" id="toc-source-code" class="nav-link" data-scroll-target="#source-code">Source code</a></li>
   </ul></li>
   </ul>
@@ -391,7 +397,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="srcentityentityregistry.hpp" class="level1">
 <h1>src/Entity/EntityRegistry.hpp</h1>
-<p>Thread-safe registry for session-scoped entity identifiers. <a href="#detailed-description">More…</a></p>
+<p>Thread-safe flat-arena registry for session-scoped entity, container, and clock identifiers. <a href="#detailed-description">More…</a></p>
 <section id="classes" class="level2">
 <h2 class="anchored" data-anchor-id="classes">Classes</h2>
 <table class="caption-top table">
@@ -403,61 +409,358 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structContainerMeta.html">ContainerMeta</a></strong> <br>Session catalog entry for a DataObject (<code>ContainerEntity</code>) or <a href="">TimeFrame</a> (<code>TimeFrameEntity</code>).</td>
+</tr>
+<tr class="even">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structEntitySlot.html">EntitySlot</a></strong> <br>Compact 24-byte direct-indexed arena slot for an allocated <a href="">EntityId</a> (<code>m_slots[id.id]</code>).</td>
+</tr>
+<tr class="odd">
+<td>struct</td>
+<td><strong><a href="../../api_generated/Classes/structCompactTupleKey.html">CompactTupleKey</a></strong> <br>Zero-string reverse-lookup tuple key used inside <a href="">EntityRegistry</a>.</td>
+</tr>
+<tr class="even">
 <td>class</td>
-<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a></strong> <br>Central registry of session-scoped entity identifiers.</td>
+<td><strong><a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a></strong> <br>Central thread-safe flat-arena registry of session-scoped entity, container, and clock IDs.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="types" class="level2">
+<h2 class="anchored" data-anchor-id="types">Types</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>enum class std::uint8_t</td>
+<td><strong><a href="../../api_generated/Files/EntityRegistry_8hpp.html#enum-anchorstate">AnchorState</a></strong> { LiveInMemory = 0, PinnedByConsumer = 1, DiskBackedAnchor = 2, GeneratorAnchor = 3, EvictedEphemeral = 4}<br>Materialization / lifecycle state of a ContainerEntity or TimeFrameEntity in <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a>.</td>
+</tr>
+<tr class="even">
+<td>using std::uint32_t</td>
+<td><strong><a href="../../api_generated/Files/EntityRegistry_8hpp.html#using-datakeyid">DataKeyId</a></strong> <br>Interned logical string-key identifier inside <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a> (<code>0</code> = empty <code>""</code> / detached).</td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="detailed-description" class="level2">
 <h2 class="anchored" data-anchor-id="detailed-description">Detailed Description</h2>
-<p>Thread-safe registry for session-scoped entity identifiers.</p>
-<p>Provides deterministic, session-local mapping between (data_key, kind, time, local_index) tuples and opaque <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> values. All operations are thread-safe.</p>
+<p>Thread-safe flat-arena registry for session-scoped entity, container, and clock identifiers.</p>
+<p>Stores session-scoped entities in a direct <code>[EntityId](/api_generated/Classes/structEntityId.md)</code>-indexed <code>std::vector&lt;[EntitySlot](/api_generated/Classes/structEntitySlot.md)&gt;</code> (24 B/slot), interns logical key strings once (<code>[DataKeyId](/api_generated/Files/EntityRegistry_8hpp.md#using-datakeyid)</code>), tracks <code>[ContainerMeta](/api_generated/Classes/structContainerMeta.md)</code> entries for <code>DataObject</code> containers (<code>ContainerEntity</code>) and <code>[TimeFrame](/api_generated/Classes/classTimeFrame.md)</code> clocks (<code>TimeFrameEntity</code>), and maintains a compact open-addressed <code>(owner_meta_idx, kind, time_value, local_index) -&gt; [EntityId](/api_generated/Classes/structEntityId.md)</code> index.</p>
+</section>
+<section id="types-documentation" class="level2">
+<h2 class="anchored" data-anchor-id="types-documentation">Types Documentation</h2>
+<section id="enum-anchorstate" class="level3">
+<h3 class="anchored" data-anchor-id="enum-anchorstate">enum AnchorState</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Enumerator</th>
+<th>Value</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LiveInMemory</td>
+<td>0</td>
+<td>Materialized in <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> (or live detached DataObject).</td>
+</tr>
+<tr class="even">
+<td>PinnedByConsumer</td>
+<td>1</td>
+<td>Retained in memory as an active consumer checkpoint.</td>
+</tr>
+<tr class="odd">
+<td>DiskBackedAnchor</td>
+<td>2</td>
+<td>Root container backed by a reproducible file on disk.</td>
+</tr>
+<tr class="even">
+<td>GeneratorAnchor</td>
+<td>3</td>
+<td>Root container synthesized deterministically from parameters.</td>
+</tr>
+<tr class="odd">
+<td>EvictedEphemeral</td>
+<td>4</td>
+<td>Unloaded intermediate container whose provenance recipe remains in DAG.</td>
+</tr>
+</tbody>
+</table>
+<p>Materialization / lifecycle state of a ContainerEntity or TimeFrameEntity in <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a>.</p>
+</section>
+<section id="using-datakeyid" class="level3">
+<h3 class="anchored" data-anchor-id="using-datakeyid">using DataKeyId</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> DataKeyId <span class="op">=</span>  <span class="bu">std::</span>uint32_t<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Interned logical string-key identifier inside <a href="../../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a> (<code>0</code> = empty <code>""</code> / detached).</p>
+</section>
 </section>
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef ENTITYREGISTRY_HPP</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define ENTITYREGISTRY_HPP</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrameIndex.hpp"</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;mutex&gt;</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;unordered_map&gt;</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;unordered_set&gt;</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> EntityRegistry <span class="op">{</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId ensureId<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> data_key<span class="op">,</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>                                    EntityKind kind<span class="op">,</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>                                    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>                                    <span class="dt">int</span> local_index<span class="op">);</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>optional<span class="op">&lt;</span>EntityDescriptor<span class="op">&gt;</span> get<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindKey<span class="op">(</span>EntityId id<span class="op">,</span> TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span> <span class="dt">int</span> local_index<span class="op">);</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindDataKey<span class="op">(</span>EntityId id<span class="op">,</span> <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> new_data_key<span class="op">);</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> markDeleted<span class="op">(</span>EntityId id<span class="op">);</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> isAlive<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> clear<span class="op">();</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="kw">private</span><span class="op">:</span></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>    <span class="at">mutable</span> <span class="bu">std::</span>mutex <span class="va">m_mutex</span><span class="op">;</span><span class="co">// Protects all member variables</span></span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>EntityTupleKey<span class="op">,</span> EntityId<span class="op">,</span> EntityTupleKeyHash<span class="op">&gt;</span> <span class="va">m_tuple_to_id</span><span class="op">;</span></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>EntityId<span class="op">,</span> EntityDescriptor<span class="op">&gt;</span> <span class="va">m_id_to_descriptor</span><span class="op">;</span></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> <span class="va">m_deleted_ids</span><span class="op">;</span></span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="va">m_next_id</span><span class="op">{</span><span class="dv">1</span><span class="op">};</span><span class="co">// Start from 1 since 0 is used as sentinel "no entity" value</span></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ENTITYREGISTRY_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#ifndef ENTITYREGISTRY_HPP</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define ENTITYREGISTRY_HPP</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"DataTypeEnum/DM_DataType.hpp"</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrameIndex.hpp"</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;atomic&gt;</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cstddef&gt;</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;cstdint&gt;</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;mutex&gt;</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;span&gt;</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string&gt;</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;string_view&gt;</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;unordered_map&gt;</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> DataKeyId <span class="op">=</span> <span class="bu">std::</span>uint32_t<span class="op">;</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> AnchorState <span class="op">:</span> <span class="bu">std::</span>uint8_t <span class="op">{</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    LiveInMemory <span class="op">=</span> <span class="dv">0</span><span class="op">,</span>    </span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    PinnedByConsumer <span class="op">=</span> <span class="dv">1</span><span class="op">,</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    DiskBackedAnchor <span class="op">=</span> <span class="dv">2</span><span class="op">,</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    GeneratorAnchor <span class="op">=</span> <span class="dv">3</span><span class="op">,</span> </span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    EvictedEphemeral <span class="op">=</span> <span class="dv">4</span> </span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ContainerMeta <span class="op">{</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    EntityId container_id<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                              </span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    DataKeyId current_key_id<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                           </span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>    DM_DataType <span class="dt">data_type</span><span class="op">{</span>DM_DataType<span class="op">::</span>Unknown<span class="op">};</span>           </span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>    EntityId clock_entity_id<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                           </span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>    AnchorState anchor_state<span class="op">{</span>AnchorState<span class="op">::</span>LiveInMemory<span class="op">};</span>   </span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t head_op_id<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                           </span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint64_t merkle_hash<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                          </span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t live_element_count<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                     </span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a>    EntityKind container_kind<span class="op">{</span>EntityKind<span class="op">::</span>ContainerEntity<span class="op">};</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> EntitySlot <span class="op">{</span></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="bu">std::</span>uint8_t kAliveFlag <span class="op">=</span> <span class="bn">0x01</span><span class="bu">U</span><span class="op">;</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int64_t time_value<span class="op">{</span><span class="dv">0</span><span class="op">};</span>              </span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int32_t local_index<span class="op">{</span><span class="dv">0</span><span class="op">};</span>             </span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t edit_version<span class="op">{</span><span class="dv">1</span><span class="op">};</span>           </span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t owner_or_meta_idx<span class="op">{</span><span class="dv">0</span><span class="op">};</span>      </span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">{</span>EntityKind<span class="op">::</span>PointEntity<span class="op">};</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint8_t flags<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                   </span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint16_t reserved<span class="op">{</span><span class="dv">0</span><span class="op">};</span>               </span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">constexpr</span> <span class="dt">bool</span> isAlive<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="op">(</span>flags <span class="op">&amp;</span> kAliveFlag<span class="op">)</span> <span class="op">!=</span> <span class="dv">0</span><span class="bu">U</span><span class="op">;</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="kw">static_assert</span><span class="op">(</span><span class="kw">sizeof</span><span class="op">(</span>EntitySlot<span class="op">)</span> <span class="op">==</span> <span class="dv">24</span><span class="op">,</span> <span class="st">"EntitySlot must remain exactly 24 bytes"</span><span class="op">);</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CompactTupleKey <span class="op">{</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int64_t time_value<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t owner_meta_idx<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int32_t local_index<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a>    EntityKind kind<span class="op">{</span>EntityKind<span class="op">::</span>PointEntity<span class="op">};</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="kw">constexpr</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">==(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;)</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">=</span> <span class="cf">default</span><span class="op">;</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> EntityRegistry <span class="op">{</span></span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span><span class="op">:</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a>    EntityRegistry<span class="op">();</span></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId ensureId<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a>                                    EntityKind kind<span class="op">,</span></span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a>                                    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>                                    <span class="dt">int</span> local_index<span class="op">);</span></span>
+<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId ensureId<span class="op">(</span>EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a>                                    EntityKind kind<span class="op">,</span></span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>                                    TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a>                                    <span class="dt">int</span> local_index<span class="op">);</span></span>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIds<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a>                   EntityKind kind<span class="op">,</span></span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> times<span class="op">,</span></span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">int</span> <span class="at">const</span><span class="op">&gt;</span> local_indices<span class="op">,</span></span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIds<span class="op">(</span>EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a>                   EntityKind kind<span class="op">,</span></span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> times<span class="op">,</span></span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">int</span> <span class="at">const</span><span class="op">&gt;</span> local_indices<span class="op">,</span></span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a>                   <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsGroupedByTime<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a>                                EntityKind kind<span class="op">,</span></span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a>                                <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> grouped_times<span class="op">,</span></span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a>                                <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsGroupedByTime<span class="op">(</span>EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a>                                EntityKind kind<span class="op">,</span></span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a>                                <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> grouped_times<span class="op">,</span></span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a>                                <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsAtTime<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a>                         EntityKind kind<span class="op">,</span></span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a>                         TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a>                         <span class="dt">int</span> start_local_index<span class="op">,</span></span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a>                         <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsAtTime<span class="op">(</span>EntityId owner_container_id<span class="op">,</span></span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a>                         EntityKind kind<span class="op">,</span></span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>                         TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a>                         <span class="dt">int</span> start_local_index<span class="op">,</span></span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a>                         <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureSequentialIds<span class="op">(</span><span class="bu">std::</span>string_view key<span class="op">,</span></span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a>                             EntityKind kind<span class="op">,</span></span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>                             TimeFrameIndex start_time<span class="op">,</span></span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a>                             <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId registerContainer<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">,</span></span>
+<span id="cb2-122"><a href="#cb2-122" aria-hidden="true" tabindex="-1"></a>                                             DM_DataType <span class="dt">data_type</span><span class="op">,</span></span>
+<span id="cb2-123"><a href="#cb2-123" aria-hidden="true" tabindex="-1"></a>                                             EntityId clock_entity_id <span class="op">=</span> EntityId<span class="op">{</span><span class="dv">0</span><span class="op">},</span></span>
+<span id="cb2-124"><a href="#cb2-124" aria-hidden="true" tabindex="-1"></a>                                             AnchorState anchor_state <span class="op">=</span> AnchorState<span class="op">::</span>LiveInMemory<span class="op">);</span></span>
+<span id="cb2-125"><a href="#cb2-125" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-126"><a href="#cb2-126" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId registerTimeFrame<span class="op">(</span><span class="bu">std::</span>string_view time_key<span class="op">,</span></span>
+<span id="cb2-127"><a href="#cb2-127" aria-hidden="true" tabindex="-1"></a>                                             AnchorState anchor_state <span class="op">=</span> AnchorState<span class="op">::</span>LiveInMemory<span class="op">);</span></span>
+<span id="cb2-128"><a href="#cb2-128" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-129"><a href="#cb2-129" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>optional<span class="op">&lt;</span>EntityDescriptor<span class="op">&gt;</span> get<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-130"><a href="#cb2-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-131"><a href="#cb2-131" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>optional<span class="op">&lt;</span>EntitySlot<span class="op">&gt;</span> getSlot<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-132"><a href="#cb2-132" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-133"><a href="#cb2-133" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>optional<span class="op">&lt;</span>ContainerMeta<span class="op">&gt;</span> containerMeta<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-134"><a href="#cb2-134" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId ownerContainer<span class="op">(</span>EntityId element_id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId findContainerByKey<span class="op">(</span><span class="bu">std::</span>string_view data_key<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId findTimeFrameByKey<span class="op">(</span><span class="bu">std::</span>string_view time_key<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindKey<span class="op">(</span>EntityId id<span class="op">,</span> TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span> <span class="dt">int</span> local_index<span class="op">);</span></span>
+<span id="cb2-142"><a href="#cb2-142" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-143"><a href="#cb2-143" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindDataKey<span class="op">(</span>EntityId id<span class="op">,</span> <span class="bu">std::</span>string_view new_data_key<span class="op">);</span></span>
+<span id="cb2-144"><a href="#cb2-144" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-145"><a href="#cb2-145" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindOwnerAndIndex<span class="op">(</span>EntityId id<span class="op">,</span></span>
+<span id="cb2-146"><a href="#cb2-146" aria-hidden="true" tabindex="-1"></a>                             <span class="bu">std::</span>string_view new_data_key<span class="op">,</span></span>
+<span id="cb2-147"><a href="#cb2-147" aria-hidden="true" tabindex="-1"></a>                             TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb2-148"><a href="#cb2-148" aria-hidden="true" tabindex="-1"></a>                             <span class="dt">int</span> new_local_index<span class="op">);</span></span>
+<span id="cb2-149"><a href="#cb2-149" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-150"><a href="#cb2-150" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindOwnerAndIndex<span class="op">(</span>EntityId id<span class="op">,</span></span>
+<span id="cb2-151"><a href="#cb2-151" aria-hidden="true" tabindex="-1"></a>                             EntityId new_owner_container_id<span class="op">,</span></span>
+<span id="cb2-152"><a href="#cb2-152" aria-hidden="true" tabindex="-1"></a>                             TimeFrameIndex <span class="at">const</span> <span class="op">&amp;</span> time<span class="op">,</span></span>
+<span id="cb2-153"><a href="#cb2-153" aria-hidden="true" tabindex="-1"></a>                             <span class="dt">int</span> new_local_index<span class="op">);</span></span>
+<span id="cb2-154"><a href="#cb2-154" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-155"><a href="#cb2-155" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindContainerKey<span class="op">(</span>EntityId container_id<span class="op">,</span> <span class="bu">std::</span>string_view new_key<span class="op">);</span></span>
+<span id="cb2-156"><a href="#cb2-156" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-157"><a href="#cb2-157" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> markDeleted<span class="op">(</span>EntityId id<span class="op">);</span></span>
+<span id="cb2-158"><a href="#cb2-158" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-159"><a href="#cb2-159" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="dt">bool</span> isAlive<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-160"><a href="#cb2-160" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-161"><a href="#cb2-161" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>uint32_t editVersion<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-162"><a href="#cb2-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-163"><a href="#cb2-163" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> VersionedEntityId versionedId<span class="op">(</span>EntityId id<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-164"><a href="#cb2-164" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-165"><a href="#cb2-165" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> bumpVersion<span class="op">(</span>EntityId id<span class="op">);</span></span>
+<span id="cb2-166"><a href="#cb2-166" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-167"><a href="#cb2-167" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> bumpVersions<span class="op">(</span><span class="bu">std::</span>span<span class="op">&lt;</span>EntityId <span class="at">const</span><span class="op">&gt;</span> ids<span class="op">);</span></span>
+<span id="cb2-168"><a href="#cb2-168" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-169"><a href="#cb2-169" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>size_t slotCount<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-170"><a href="#cb2-170" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-171"><a href="#cb2-171" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>size_t memoryUsageBytes<span class="op">()</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-172"><a href="#cb2-172" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-173"><a href="#cb2-173" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>uint64_t mutexLockCount<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb2-174"><a href="#cb2-174" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">m_mutex_lock_count</span><span class="op">.</span>load<span class="op">(</span><span class="bu">std::</span>memory_order_relaxed<span class="op">);</span></span>
+<span id="cb2-175"><a href="#cb2-175" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-176"><a href="#cb2-176" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-177"><a href="#cb2-177" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> clear<span class="op">();</span></span>
+<span id="cb2-178"><a href="#cb2-178" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-179"><a href="#cb2-179" aria-hidden="true" tabindex="-1"></a><span class="kw">private</span><span class="op">:</span></span>
+<span id="cb2-180"><a href="#cb2-180" aria-hidden="true" tabindex="-1"></a>    <span class="kw">struct</span> TransparentStringHash <span class="op">{</span></span>
+<span id="cb2-181"><a href="#cb2-181" aria-hidden="true" tabindex="-1"></a>        <span class="kw">using</span> is_transparent <span class="op">=</span> <span class="dt">void</span><span class="op">;</span></span>
+<span id="cb2-182"><a href="#cb2-182" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-183"><a href="#cb2-183" aria-hidden="true" tabindex="-1"></a>        <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>size_t <span class="kw">operator</span><span class="op">()(</span><span class="bu">std::</span>string_view sv<span class="op">)</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb2-184"><a href="#cb2-184" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> <span class="bu">std::</span>hash<span class="op">&lt;</span><span class="bu">std::</span>string_view<span class="op">&gt;{}(</span>sv<span class="op">);</span></span>
+<span id="cb2-185"><a href="#cb2-185" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb2-186"><a href="#cb2-186" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
+<span id="cb2-187"><a href="#cb2-187" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-188"><a href="#cb2-188" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="bu">std::</span>uint32_t kEmptyBucket <span class="op">=</span> <span class="dv">0</span><span class="bu">U</span><span class="op">;</span></span>
+<span id="cb2-189"><a href="#cb2-189" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="bu">std::</span>uint32_t kTombstoneBucket <span class="op">=</span> <span class="bn">0xFFFFFFFF</span><span class="bu">U</span><span class="op">;</span></span>
+<span id="cb2-190"><a href="#cb2-190" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-191"><a href="#cb2-191" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="at">static</span> <span class="bu">std::</span>size_t hashTupleKey<span class="op">(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> k<span class="op">)</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-192"><a href="#cb2-192" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="at">static</span> <span class="dt">bool</span> slotMatchesKey<span class="op">(</span>EntitySlot <span class="at">const</span> <span class="op">&amp;</span> slot<span class="op">,</span> CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">)</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-193"><a href="#cb2-193" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-194"><a href="#cb2-194" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> resetUnlocked<span class="op">();</span></span>
+<span id="cb2-195"><a href="#cb2-195" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> recordLockAcquiredUnlocked<span class="op">()</span> <span class="at">const</span> <span class="kw">noexcept</span> <span class="op">{</span></span>
+<span id="cb2-196"><a href="#cb2-196" aria-hidden="true" tabindex="-1"></a>        <span class="va">m_mutex_lock_count</span><span class="op">.</span>fetch_add<span class="op">(</span><span class="dv">1</span><span class="bu">U</span><span class="op">,</span> <span class="bu">std::</span>memory_order_relaxed<span class="op">);</span></span>
+<span id="cb2-197"><a href="#cb2-197" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-198"><a href="#cb2-198" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> DataKeyId internKeyUnlocked<span class="op">(</span><span class="bu">std::</span>string_view key<span class="op">);</span></span>
+<span id="cb2-199"><a href="#cb2-199" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>optional<span class="op">&lt;</span>DataKeyId<span class="op">&gt;</span> findKeyIdUnlocked<span class="op">(</span><span class="bu">std::</span>string_view key<span class="op">)</span> <span class="at">const</span><span class="op">;</span></span>
+<span id="cb2-200"><a href="#cb2-200" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>uint32_t ensureOrGetOwnerMetaForKeyUnlocked<span class="op">(</span>DataKeyId key_id<span class="op">,</span> <span class="dt">bool</span> is_clock<span class="op">);</span></span>
+<span id="cb2-201"><a href="#cb2-201" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> <span class="bu">std::</span>uint32_t resolveOwnerMetaForContainerUnlocked<span class="op">(</span>EntityId owner_container_id<span class="op">)</span> <span class="at">const</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-202"><a href="#cb2-202" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId ensureIdForMetaUnlocked<span class="op">(</span><span class="bu">std::</span>uint32_t meta_idx<span class="op">,</span></span>
+<span id="cb2-203"><a href="#cb2-203" aria-hidden="true" tabindex="-1"></a>                                                   EntityKind kind<span class="op">,</span></span>
+<span id="cb2-204"><a href="#cb2-204" aria-hidden="true" tabindex="-1"></a>                                                   <span class="bu">std::</span>int64_t time_value<span class="op">,</span></span>
+<span id="cb2-205"><a href="#cb2-205" aria-hidden="true" tabindex="-1"></a>                                                   <span class="bu">std::</span>int32_t local_index<span class="op">);</span></span>
+<span id="cb2-206"><a href="#cb2-206" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsForMetaUnlocked<span class="op">(</span><span class="bu">std::</span>uint32_t meta_idx<span class="op">,</span></span>
+<span id="cb2-207"><a href="#cb2-207" aria-hidden="true" tabindex="-1"></a>                                  EntityKind kind<span class="op">,</span></span>
+<span id="cb2-208"><a href="#cb2-208" aria-hidden="true" tabindex="-1"></a>                                  <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> times<span class="op">,</span></span>
+<span id="cb2-209"><a href="#cb2-209" aria-hidden="true" tabindex="-1"></a>                                  <span class="bu">std::</span>span<span class="op">&lt;</span><span class="dt">int</span> <span class="at">const</span><span class="op">&gt;</span> local_indices<span class="op">,</span></span>
+<span id="cb2-210"><a href="#cb2-210" aria-hidden="true" tabindex="-1"></a>                                  <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-211"><a href="#cb2-211" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsGroupedByTimeForMetaUnlocked<span class="op">(</span><span class="bu">std::</span>uint32_t meta_idx<span class="op">,</span></span>
+<span id="cb2-212"><a href="#cb2-212" aria-hidden="true" tabindex="-1"></a>                                               EntityKind kind<span class="op">,</span></span>
+<span id="cb2-213"><a href="#cb2-213" aria-hidden="true" tabindex="-1"></a>                                               <span class="bu">std::</span>span<span class="op">&lt;</span>TimeFrameIndex <span class="at">const</span><span class="op">&gt;</span> grouped_times<span class="op">,</span></span>
+<span id="cb2-214"><a href="#cb2-214" aria-hidden="true" tabindex="-1"></a>                                               <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-215"><a href="#cb2-215" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> ensureIdsAtTimeForMetaUnlocked<span class="op">(</span><span class="bu">std::</span>uint32_t meta_idx<span class="op">,</span></span>
+<span id="cb2-216"><a href="#cb2-216" aria-hidden="true" tabindex="-1"></a>                                        EntityKind kind<span class="op">,</span></span>
+<span id="cb2-217"><a href="#cb2-217" aria-hidden="true" tabindex="-1"></a>                                        TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb2-218"><a href="#cb2-218" aria-hidden="true" tabindex="-1"></a>                                        <span class="bu">std::</span>int32_t start_local_index<span class="op">,</span></span>
+<span id="cb2-219"><a href="#cb2-219" aria-hidden="true" tabindex="-1"></a>                                        <span class="bu">std::</span>span<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> out_ids<span class="op">);</span></span>
+<span id="cb2-220"><a href="#cb2-220" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId registerContainerOrClockUnlocked<span class="op">(</span><span class="bu">std::</span>string_view key<span class="op">,</span></span>
+<span id="cb2-221"><a href="#cb2-221" aria-hidden="true" tabindex="-1"></a>                                                            EntityKind container_kind<span class="op">,</span></span>
+<span id="cb2-222"><a href="#cb2-222" aria-hidden="true" tabindex="-1"></a>                                                            DM_DataType <span class="dt">data_type</span><span class="op">,</span></span>
+<span id="cb2-223"><a href="#cb2-223" aria-hidden="true" tabindex="-1"></a>                                                            EntityId clock_entity_id<span class="op">,</span></span>
+<span id="cb2-224"><a href="#cb2-224" aria-hidden="true" tabindex="-1"></a>                                                            AnchorState anchor_state<span class="op">);</span></span>
+<span id="cb2-225"><a href="#cb2-225" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebindElementUnlocked<span class="op">(</span>EntityId id<span class="op">,</span></span>
+<span id="cb2-226"><a href="#cb2-226" aria-hidden="true" tabindex="-1"></a>                               <span class="bu">std::</span>uint32_t new_meta_idx<span class="op">,</span></span>
+<span id="cb2-227"><a href="#cb2-227" aria-hidden="true" tabindex="-1"></a>                               <span class="bu">std::</span>int64_t new_time_value<span class="op">,</span></span>
+<span id="cb2-228"><a href="#cb2-228" aria-hidden="true" tabindex="-1"></a>                               <span class="bu">std::</span>int32_t new_local_index<span class="op">);</span></span>
+<span id="cb2-229"><a href="#cb2-229" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-230"><a href="#cb2-230" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[</span><span class="at">nodiscard</span><span class="op">]]</span> EntityId findTupleUnlocked<span class="op">(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">)</span> <span class="at">const</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-231"><a href="#cb2-231" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> insertOrAssignTupleUnlocked<span class="op">(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>uint32_t slot_idx<span class="op">);</span></span>
+<span id="cb2-232"><a href="#cb2-232" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> insertFreshUniqueTuplePreallocatedUnlocked<span class="op">(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>uint32_t slot_idx<span class="op">)</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-233"><a href="#cb2-233" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> eraseTupleUnlocked<span class="op">(</span>CompactTupleKey <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>uint32_t expected_slot_idx<span class="op">)</span> <span class="kw">noexcept</span><span class="op">;</span></span>
+<span id="cb2-234"><a href="#cb2-234" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rehashTupleTableIfNeededUnlocked<span class="op">();</span></span>
+<span id="cb2-235"><a href="#cb2-235" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> reserveTupleCapacityForAdditionalLiveUnlocked<span class="op">(</span><span class="bu">std::</span>size_t additional_live<span class="op">);</span></span>
+<span id="cb2-236"><a href="#cb2-236" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> rebuildTupleTableUnlocked<span class="op">(</span><span class="bu">std::</span>size_t new_bucket_count<span class="op">);</span></span>
+<span id="cb2-237"><a href="#cb2-237" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-238"><a href="#cb2-238" aria-hidden="true" tabindex="-1"></a>    <span class="at">mutable</span> <span class="bu">std::</span>mutex <span class="va">m_mutex</span><span class="op">;</span></span>
+<span id="cb2-239"><a href="#cb2-239" aria-hidden="true" tabindex="-1"></a>    <span class="at">mutable</span> <span class="bu">std::</span>atomic<span class="op">&lt;</span><span class="bu">std::</span>uint64_t<span class="op">&gt;</span> <span class="va">m_mutex_lock_count</span><span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-240"><a href="#cb2-240" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-241"><a href="#cb2-241" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>EntitySlot<span class="op">&gt;</span> <span class="va">m_slots</span><span class="op">;</span></span>
+<span id="cb2-242"><a href="#cb2-242" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-243"><a href="#cb2-243" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>ContainerMeta<span class="op">&gt;</span> <span class="va">m_containers</span><span class="op">;</span></span>
+<span id="cb2-244"><a href="#cb2-244" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-245"><a href="#cb2-245" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">&gt;</span> <span class="va">m_key_names</span><span class="op">;</span></span>
+<span id="cb2-246"><a href="#cb2-246" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">,</span> DataKeyId<span class="op">,</span> TransparentStringHash<span class="op">,</span> <span class="bu">std::</span>equal_to<span class="op">&lt;&gt;&gt;</span> <span class="va">m_key_to_id</span><span class="op">;</span></span>
+<span id="cb2-247"><a href="#cb2-247" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-248"><a href="#cb2-248" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>DataKeyId<span class="op">,</span> <span class="bu">std::</span>uint32_t<span class="op">&gt;</span> <span class="va">m_data_key_to_meta</span><span class="op">;</span></span>
+<span id="cb2-249"><a href="#cb2-249" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_map<span class="op">&lt;</span>DataKeyId<span class="op">,</span> <span class="bu">std::</span>uint32_t<span class="op">&gt;</span> <span class="va">m_clock_key_to_meta</span><span class="op">;</span></span>
+<span id="cb2-250"><a href="#cb2-250" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-251"><a href="#cb2-251" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="bu">std::</span>uint32_t<span class="op">&gt;</span> <span class="va">m_tuple_buckets</span><span class="op">;</span></span>
+<span id="cb2-252"><a href="#cb2-252" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t <span class="va">m_tuple_live_count</span><span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-253"><a href="#cb2-253" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t <span class="va">m_tuple_tombstone_count</span><span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-254"><a href="#cb2-254" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-255"><a href="#cb2-255" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-256"><a href="#cb2-256" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span><span class="co">// ENTITYREGISTRY_HPP</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:09 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:02 +0000</p>
 
 
 </section>

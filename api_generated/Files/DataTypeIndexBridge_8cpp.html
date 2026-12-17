@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -464,14 +464,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span>DM_DataType<span class="op">&gt;</span> containerTypeIndexToDmDataType<span class="op">(</span><span class="bu">std::</span>type_index <span class="dt">container_type</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="bu">std::</span>unordered_map<span class="op">&lt;</span><span class="bu">std::</span>type_index<span class="op">,</span> DM_DataType<span class="op">&gt;</span> <span class="at">const</span> map <span class="op">=</span> <span class="op">{</span></span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>MaskData<span class="op">),</span> DM_DataType<span class="op">::</span>Mask<span class="op">},</span></span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>LineData<span class="op">),</span> DM_DataType<span class="op">::</span>Line<span class="op">},</span></span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>PointData<span class="op">),</span> DM_DataType<span class="op">::</span>Points<span class="op">},</span></span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>AnalogTimeSeries<span class="op">),</span> DM_DataType<span class="op">::</span>Analog<span class="op">},</span></span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>RaggedAnalogTimeSeries<span class="op">),</span> DM_DataType<span class="op">::</span>RaggedAnalog<span class="op">},</span></span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>DigitalEventSeries<span class="op">),</span> DM_DataType<span class="op">::</span>DigitalEvent<span class="op">},</span></span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>DigitalIntervalSeries<span class="op">),</span> DM_DataType<span class="op">::</span>DigitalInterval<span class="op">},</span></span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>TensorData<span class="op">),</span> DM_DataType<span class="op">::</span>Tensor<span class="op">},</span></span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>MaskData<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>MaskData<span class="op">&gt;()},</span></span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>LineData<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>LineData<span class="op">&gt;()},</span></span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>PointData<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>PointData<span class="op">&gt;()},</span></span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>AnalogTimeSeries<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>AnalogTimeSeries<span class="op">&gt;()},</span></span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>RaggedAnalogTimeSeries<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>RaggedAnalogTimeSeries<span class="op">&gt;()},</span></span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>DigitalEventSeries<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>DigitalEventSeries<span class="op">&gt;()},</span></span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>DigitalIntervalSeries<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>DigitalIntervalSeries<span class="op">&gt;()},</span></span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="kw">typeid</span><span class="op">(</span>TensorData<span class="op">),</span> containerToDmDataType<span class="op">&lt;</span>TensorData<span class="op">&gt;()},</span></span>
 <span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>    <span class="op">};</span></span>
 <span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> it <span class="op">=</span> map<span class="op">.</span>find<span class="op">(</span><span class="dt">container_type</span><span class="op">);</span></span>
@@ -483,7 +483,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace Neuralyzer::TypeTraits</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:09 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:02 +0000</p>
 
 
 </section>

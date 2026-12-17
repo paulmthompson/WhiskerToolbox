@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -410,7 +410,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-data-key">data_key</a></strong> <br><a href="">DataManager</a> key for the data object.</td>
+<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-data-key">data_key</a></strong> <br><a href="">DataManager</a> key for the owning data object or <a href="">TimeFrame</a>.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Files/EntityTypes_8hpp.html#enum-entitykind">EntityKind</a></td>
@@ -418,11 +418,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>std::int64_t</td>
-<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-time-value">time_value</a></strong> <br>Time index value of the entity (session index).</td>
+<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-time-value">time_value</a></strong> <br><a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> value (interval start_time for IntervalEntity; 0 for containers/clocks).</td>
 </tr>
 <tr class="even">
 <td>int</td>
-<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-local-index">local_index</a></strong></td>
+<td><strong><a href="../../api_generated/Classes/structEntityDescriptor.html#variable-local-index">local_index</a></strong> <br>True 0-based ordinal at time_value across all discrete element kinds.</td>
 </tr>
 </tbody>
 </table>
@@ -432,7 +432,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="variable-data_key" class="level3">
 <h3 class="anchored" data-anchor-id="variable-data_key">variable data_key</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string data_key<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><a href="">DataManager</a> key for the data object.</p>
+<p><a href="">DataManager</a> key for the owning data object or <a href="">TimeFrame</a>.</p>
 </section>
 <section id="variable-kind" class="level3">
 <h3 class="anchored" data-anchor-id="variable-kind">variable kind</h3>
@@ -442,14 +442,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="variable-time_value" class="level3">
 <h3 class="anchored" data-anchor-id="variable-time_value">variable time_value</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>int64_t time_value<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Time index value of the entity (session index).</p>
+<p><a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> value (interval start_time for IntervalEntity; 0 for containers/clocks).</p>
 </section>
 <section id="variable-local_index" class="level3">
 <h3 class="anchored" data-anchor-id="variable-local_index">variable local_index</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">int</span> local_index<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Stable index within the time (0-based). For IntervalEntity, stores the interval end time instead of a storage index.</p>
+<p>True 0-based ordinal at time_value across all discrete element kinds.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:04 +0000</p>
+<p>Updated on 2026-12-17 at 16:46:59 +0000</p>
 
 
 </section>

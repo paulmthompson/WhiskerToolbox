@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -389,6 +389,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-entityidsspan" id="toc-function-entityidsspan" class="nav-link" data-scroll-target="#function-entityidsspan">function entityIdsSpan</a></li>
   <li><a href="#function-getmutabledata" id="toc-function-getmutabledata" class="nav-link" data-scroll-target="#function-getmutabledata">function getMutableData</a></li>
   <li><a href="#function-rebuildentityidsinplace" id="toc-function-rebuildentityidsinplace" class="nav-link" data-scroll-target="#function-rebuildentityidsinplace">function rebuildEntityIdsInPlace</a></li>
+  <li><a href="#function-rebuildentityidsbatch" id="toc-function-rebuildentityidsbatch" class="nav-link" data-scroll-target="#function-rebuildentityidsbatch">function rebuildEntityIdsBatch</a></li>
   <li><a href="#function-clearentityidsinplace" id="toc-function-clearentityidsinplace" class="nav-link" data-scroll-target="#function-clearentityidsinplace">function clearEntityIdsInPlace</a></li>
   <li><a href="#function-timeranges" id="toc-function-timeranges" class="nav-link" data-scroll-target="#function-timeranges">function timeRanges</a></li>
   </ul></li>
@@ -535,10 +536,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-rebuildentityidsinplace">rebuildEntityIdsInPlace</a></strong>(IdGenerator &amp;&amp; gen)<br>Replace all EntityIds in place and rebuild only the <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> lookup index.</td>
 </tr>
 <tr class="even">
+<td>template &lt;typename BatchPopulator &gt; <br>void</td>
+<td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-rebuildentityidsbatch">rebuildEntityIdsBatch</a></strong>(BatchPopulator &amp;&amp; populate_batch)<br>Populate <code>_entity_ids</code> in a single batch callback and rebuild <code>_entity_to_index</code> once.</td>
+</tr>
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-clearentityidsinplace">clearEntityIdsInPlace</a></strong>()<br>Reset all EntityIds to <a href="../../api_generated/Classes/structEntityId.html">EntityId(0)</a> in place without copying data or rebuilding _time_ranges.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>std::span&lt; <a href="../../api_generated/Files/RaggedStorage_8hpp.html#using-raggedtimerangeentry">RaggedTimeRangeEntry</a> const &gt;</td>
 <td><strong><a href="../../api_generated/Classes/classOwningRaggedStorage.html#function-timeranges">timeRanges</a></strong>() const<br>Get the sorted flat time ranges span for iteration.</td>
 </tr>
@@ -825,17 +830,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Leaves _times, _data, and _time_ranges completely untouched (zero payload copies, zero _time_ranges rebuild). Relies on the <a href="../../api_generated/Classes/classOwningRaggedStorage.html">OwningRaggedStorage</a> invariant that each distinct <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> occupies a single contiguous block in _times.</p>
 </section>
+<section id="function-rebuildentityidsbatch" class="level3">
+<h3 class="anchored" data-anchor-id="function-rebuildentityidsbatch">function rebuildEntityIdsBatch</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span><span class="kw">typename</span> BatchPopulator <span class="op">&gt;</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> rebuildEntityIdsBatch<span class="op">(</span></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>    BatchPopulator <span class="op">&amp;&amp;</span> populate_batch</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Populate <code>_entity_ids</code> in a single batch callback and rebuild <code>_entity_to_index</code> once.</p>
+<p><strong>Template Parameters</strong>:</p>
+<ul>
+<li><strong>BatchPopulator</strong> Callable taking <code>(std::span&lt;[TimeFrameIndex](/api_generated/Classes/structTimeFrameIndex.md) const&gt; [times](/api_generated/Classes/classOwningRaggedStorage.md#function-times), std::span&lt;[EntityId](/api_generated/Classes/structEntityId.md)&gt; out_ids)</code></li>
+</ul>
+</section>
 <section id="function-clearentityidsinplace" class="level3">
 <h3 class="anchored" data-anchor-id="function-clearentityidsinplace">function clearEntityIdsInPlace</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> clearEntityIdsInPlace<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> clearEntityIdsInPlace<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Reset all EntityIds to <a href="../../api_generated/Classes/structEntityId.html">EntityId(0)</a> in place without copying data or rebuilding _time_ranges.</p>
 </section>
 <section id="function-timeranges" class="level3">
 <h3 class="anchored" data-anchor-id="function-timeranges">function timeRanges</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> RaggedTimeRangeEntry <span class="at">const</span> <span class="op">&gt;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>span<span class="op">&lt;</span> RaggedTimeRangeEntry <span class="at">const</span> <span class="op">&gt;</span> timeRanges<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Get the sorted flat time ranges span for iteration.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:05 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:00 +0000</p>
 
 
 </section>

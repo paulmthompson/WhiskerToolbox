@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -365,6 +365,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-elementtocontainer" id="toc-function-elementtocontainer" class="nav-link" data-scroll-target="#function-elementtocontainer">function elementToContainer</a></li>
   <li><a href="#function-containertoelement" id="toc-function-containertoelement" class="nav-link" data-scroll-target="#function-containertoelement">function containerToElement</a></li>
   <li><a href="#function-containertostring" id="toc-function-containertostring" class="nav-link" data-scroll-target="#function-containertostring">function containerToString</a></li>
+  <li><a href="#function-containertostring-1" id="toc-function-containertostring-1" class="nav-link" data-scroll-target="#function-containertostring-1">function containerToString</a></li>
   <li><a href="#function-stringtocontainer" id="toc-function-stringtocontainer" class="nav-link" data-scroll-target="#function-stringtocontainer">function stringToContainer</a></li>
   <li><a href="#function-iscontainerragged" id="toc-function-iscontainerragged" class="nav-link" data-scroll-target="#function-iscontainerragged">function isContainerRagged</a></li>
   </ul></li>
@@ -397,7 +398,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="neuralyzertypetraitstypeindexmapper" class="level1">
 <h1>Neuralyzer::TypeTraits::TypeIndexMapper</h1>
-<p>Runtime mapping between element/container types, strings, and raggedness.</p>
+<p>Runtime and compile-time mapping between element/container types, strings, and raggedness.</p>
 <p><code>#include &lt;ContainerTypeIndex.hpp&gt;</code></p>
 <section id="public-functions" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
@@ -418,14 +419,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-containertoelement">containerToElement</a></strong>(std::type_index container_type)<br>Map container type_index to element type_index.</td>
 </tr>
 <tr class="odd">
-<td>std::string</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-containertostring">containerToString</a></strong>(std::type_index container_type)<br>Long container name (e.g.&nbsp;“MaskData”) or “Unknown”.</td>
+<td>template &lt;HasDataTraits Container&gt; <br>std::string_view</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-containertostring">containerToString</a></strong>()<br>Compile-time canonical container name (e.g.&nbsp;“MaskData”).</td>
 </tr>
 <tr class="even">
+<td>std::string</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-containertostring">containerToString</a></strong>(std::type_index container_type)<br>Runtime long container name (e.g.&nbsp;“MaskData”) or “Unknown”.</td>
+</tr>
+<tr class="odd">
 <td>std::type_index</td>
 <td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-stringtocontainer">stringToContainer</a></strong>(std::string const &amp; name)<br>Resolve long or short container name to type_index.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html#function-iscontainerragged">isContainerRagged</a></strong>(std::type_index container_type)<br>Whether the container holds multiple elements per time frame.</td>
 </tr>
@@ -451,16 +456,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-containertostring" class="level3">
 <h3 class="anchored" data-anchor-id="function-containertostring">function containerToString</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>string containerToString<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">container_type</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Long container name (e.g.&nbsp;“MaskData”) or “Unknown”.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span>HasDataTraits Container<span class="op">&gt;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="kw">inline</span> <span class="bu">std::</span>string_view containerToString<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Compile-time canonical container name (e.g.&nbsp;“MaskData”).</p>
+</section>
+<section id="function-containertostring-1" class="level3">
+<h3 class="anchored" data-anchor-id="function-containertostring-1">function containerToString</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>string containerToString<span class="op">(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">container_type</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Runtime long container name (e.g.&nbsp;“MaskData”) or “Unknown”.</p>
 </section>
 <section id="function-stringtocontainer" class="level3">
 <h3 class="anchored" data-anchor-id="function-stringtocontainer">function stringToContainer</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>type_index stringToContainer<span class="op">(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="bu">std::</span>type_index stringToContainer<span class="op">(</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Resolve long or short container name to type_index.</p>
 <p><strong>Exceptions</strong>:</p>
 <ul>
@@ -469,13 +480,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="function-iscontainerragged" class="level3">
 <h3 class="anchored" data-anchor-id="function-iscontainerragged">function isContainerRagged</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">bool</span> isContainerRagged<span class="op">(</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">container_type</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> <span class="dt">bool</span> isContainerRagged<span class="op">(</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>type_index <span class="dt">container_type</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Whether the container holds multiple elements per time frame.</p>
 <p><strong>Return</strong>: false for unknown types.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:06 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:01 +0000</p>
 
 
 </section>

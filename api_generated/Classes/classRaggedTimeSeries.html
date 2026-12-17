@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -432,6 +432,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#function-getentitykind" id="toc-function-getentitykind" class="nav-link" data-scroll-target="#function-getentitykind">function getEntityKind</a></li>
   <li><a href="#function-_ensureowningstorage" id="toc-function-_ensureowningstorage" class="nav-link" data-scroll-target="#function-_ensureowningstorage">function _ensureOwningStorage</a></li>
+  <li><a href="#function-_compactsameframeordinals" id="toc-function-_compactsameframeordinals" class="nav-link" data-scroll-target="#function-_compactsameframeordinals">function _compactSameFrameOrdinals</a></li>
   <li><a href="#function-_appendpreservedentries" id="toc-function-_appendpreservedentries" class="nav-link" data-scroll-target="#function-_appendpreservedentries">function _appendPreservedEntries</a></li>
   <li><a href="#function-_appendpreservedentries-1" id="toc-function-_appendpreservedentries-1" class="nav-link" data-scroll-target="#function-_appendpreservedentries-1">function _appendPreservedEntries</a></li>
   <li><a href="#function-_clearattime" id="toc-function-_clearattime" class="nav-link" data-scroll-target="#function-_clearattime">function _clearAtTime</a></li>
@@ -770,21 +771,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>void</td>
-<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--appendpreservedentries">_appendPreservedEntries</a></strong>(std::vector&lt; std::tuple&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, TData, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; &gt; const &amp; entries, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)<br>Append multiple entries preserving EntityIds with a single cache update.</td>
+<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--compactsameframeordinals">_compactSameFrameOrdinals</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time)<br>Rebind surviving elements at <code>time</code> to their contiguous 0-based <code>local_index</code>es under <code>[_identity_data_key](/api_generated/Classes/classRaggedTimeSeries.md#variable--identity-data-key)</code>.</td>
 </tr>
 <tr class="even">
+<td>void</td>
+<td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--appendpreservedentries">_appendPreservedEntries</a></strong>(std::vector&lt; std::tuple&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, TData, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; &gt; const &amp; entries, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)<br>Append multiple entries preserving EntityIds with a single cache update.</td>
+</tr>
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--appendpreservedentries">_appendPreservedEntries</a></strong>(std::vector&lt; std::tuple&lt; <a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a>, TData, <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> &gt; &gt; &amp;&amp; entries, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--clearattime">_clearAtTime</a></strong>(<a href="../../api_generated/Classes/structTimeFrameIndex.html">TimeFrameIndex</a> time, <a href="../../api_generated/Files/Observer__Data_8hpp.html#enum-notifyobservers">NotifyObservers</a> notify)<br>Clear all data at a specific time (internal helper).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--updatestoragecache">_updateStorageCache</a></strong>() const<br>Update the cached storage pointers.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>void</td>
 <td><strong><a href="../../api_generated/Classes/classRaggedTimeSeries.html#function--invalidatestoragecache">_invalidateStorageCache</a></strong>() const<br>Invalidate the storage cache.</td>
 </tr>
@@ -1678,12 +1683,19 @@ inline auto flattened_data() const</code></pre>
 <p>Materialize View/Lazy storage to owning storage in-place.</p>
 <p>Mutation operations require owning storage. If the current backend is a view or lazy storage, replaces <code>_storage</code> with a materialized copy.</p>
 </section>
+<section id="function-_compactsameframeordinals" class="level3">
+<h3 class="anchored" data-anchor-id="function-_compactsameframeordinals">function _compactSameFrameOrdinals</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb63"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _compactSameFrameOrdinals<span class="op">(</span></span>
+<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time</span>
+<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Rebind surviving elements at <code>time</code> to their contiguous 0-based <code>local_index</code>es under <code>[_identity_data_key](/api_generated/Classes/classRaggedTimeSeries.md#variable--identity-data-key)</code>.</p>
+</section>
 <section id="function-_appendpreservedentries" class="level3">
 <h3 class="anchored" data-anchor-id="function-_appendpreservedentries">function _appendPreservedEntries</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb63"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _appendPreservedEntries<span class="op">(</span></span>
-<span id="cb63-2"><a href="#cb63-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>tuple<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> TData<span class="op">,</span> EntityId <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entries<span class="op">,</span></span>
-<span id="cb63-3"><a href="#cb63-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
-<span id="cb63-4"><a href="#cb63-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb64"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _appendPreservedEntries<span class="op">(</span></span>
+<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>tuple<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> TData<span class="op">,</span> EntityId <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entries<span class="op">,</span></span>
+<span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
+<span id="cb64-4"><a href="#cb64-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Append multiple entries preserving EntityIds with a single cache update.</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1694,17 +1706,17 @@ inline auto flattened_data() const</code></pre>
 </section>
 <section id="function-_appendpreservedentries-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-_appendpreservedentries-1">function _appendPreservedEntries</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb64"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb64-1"><a href="#cb64-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _appendPreservedEntries<span class="op">(</span></span>
-<span id="cb64-2"><a href="#cb64-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>tuple<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> TData<span class="op">,</span> EntityId <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&amp;&amp;</span> entries<span class="op">,</span></span>
-<span id="cb64-3"><a href="#cb64-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
-<span id="cb64-4"><a href="#cb64-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _appendPreservedEntries<span class="op">(</span></span>
+<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="bu">std::</span>tuple<span class="op">&lt;</span> TimeFrameIndex<span class="op">,</span> TData<span class="op">,</span> EntityId <span class="op">&gt;</span> <span class="op">&gt;</span> <span class="op">&amp;&amp;</span> entries<span class="op">,</span></span>
+<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
+<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-_clearattime" class="level3">
 <h3 class="anchored" data-anchor-id="function-_clearattime">function _clearAtTime</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> _clearAtTime<span class="op">(</span></span>
-<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
-<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
-<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> _clearAtTime<span class="op">(</span></span>
+<span id="cb66-2"><a href="#cb66-2" aria-hidden="true" tabindex="-1"></a>    TimeFrameIndex time<span class="op">,</span></span>
+<span id="cb66-3"><a href="#cb66-3" aria-hidden="true" tabindex="-1"></a>    NotifyObservers notify</span>
+<span id="cb66-4"><a href="#cb66-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Clear all data at a specific time (internal helper).</p>
 <p><strong>Parameters</strong>:</p>
 <ul>
@@ -1716,13 +1728,13 @@ inline auto flattened_data() const</code></pre>
 </section>
 <section id="function-_updatestoragecache" class="level3">
 <h3 class="anchored" data-anchor-id="function-_updatestoragecache">function _updateStorageCache</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _updateStorageCache<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _updateStorageCache<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Update the cached storage pointers.</p>
 <p>Called after any modification to the storage to update the cache. If storage is contiguous (owning), the cache will be valid. If storage is non-contiguous (view), the cache will be invalid.</p>
 </section>
 <section id="function-_invalidatestoragecache" class="level3">
 <h3 class="anchored" data-anchor-id="function-_invalidatestoragecache">function _invalidateStorageCache</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _invalidateStorageCache<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> _invalidateStorageCache<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Invalidate the storage cache.</p>
 <p>Called before modifications to ensure cache is refreshed after.</p>
 </section>
@@ -1731,35 +1743,35 @@ inline auto flattened_data() const</code></pre>
 <h2 class="anchored" data-anchor-id="protected-attributes-documentation">Protected Attributes Documentation</h2>
 <section id="variable-_storage" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_storage">variable _storage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a>RaggedStorageWrapper<span class="op">&lt;</span> TData <span class="op">&gt;</span> _storage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a>RaggedStorageWrapper<span class="op">&lt;</span> TData <span class="op">&gt;</span> _storage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Storage for time series data using type-erased wrapper Default-constructs with <a href="../../api_generated/Classes/classOwningRaggedStorage.html">OwningRaggedStorage</a> backend</p>
 </section>
 <section id="variable-_cached_storage" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_cached_storage">variable _cached_storage</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a>RaggedStorageCache<span class="op">&lt;</span> TData <span class="op">&gt;</span> _cached_storage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a>RaggedStorageCache<span class="op">&lt;</span> TData <span class="op">&gt;</span> _cached_storage<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Cached pointers for fast-path iteration when storage is contiguous This cache is invalidated when storage is modified</p>
 </section>
 <section id="variable-_image_size" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_image_size">variable _image_size</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a>ImageSize _image_size<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a>ImageSize _image_size<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><a href="../../api_generated/Classes/structImage.html">Image</a> size metadata.</p>
 </section>
 <section id="variable-_time_frame" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_time_frame">variable _time_frame</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeFrame <span class="op">&gt;</span> _time_frame <span class="op">{</span><span class="kw">nullptr</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> TimeFrame <span class="op">&gt;</span> _time_frame <span class="op">{</span><span class="kw">nullptr</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Associated time frame for temporal indexing.</p>
 </section>
 <section id="variable-_identity_data_key" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_identity_data_key">variable _identity_data_key</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string _identity_data_key<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string _identity_data_key<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Data key for <a href="">EntityRegistry</a> lookups.</p>
 </section>
 <section id="variable-_identity_registry" class="level3">
 <h3 class="anchored" data-anchor-id="variable-_identity_registry">variable _identity_registry</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a>EntityRegistry <span class="op">*</span> _identity_registry <span class="op">{</span><span class="kw">nullptr</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb74"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a>EntityRegistry <span class="op">*</span> _identity_registry <span class="op">{</span><span class="kw">nullptr</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Pointer to <a href="">EntityRegistry</a> for automatic <a href="../../api_generated/Classes/structEntityId.html">EntityId</a> management.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:05 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:00 +0000</p>
 
 
 </section>

@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -116,6 +116,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../site_libs/quarto-diagram/mermaid-init.js"></script>
 <link href="../../site_libs/quarto-diagram/mermaid.css" rel="stylesheet">
 
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
 
 <link rel="stylesheet" href="../../styles.css">
 </head>
@@ -1609,58 +1638,93 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="core-components">Core Components</h2>
 <section id="entitytypes" class="level3">
 <h3 class="anchored" data-anchor-id="entitytypes">EntityTypes</h3>
-<p>Located in <code>Entity/EntityTypes.hpp</code>, defines the fundamental types:</p>
+<p>Located in <code>Entity/EntityId.hpp</code> and <code>Entity/EntityTypes.hpp</code>, defines the fundamental types:</p>
 <ul>
-<li><strong><code>EntityId</code></strong>: Strongly-typed identifier for entities (wraps <code>uint64_t</code>)</li>
-<li><strong><code>EntityKind</code></strong>: Enumeration of entity categories (Point, Line, Event, Interval, Mask)</li>
-<li><strong><code>EntityDescriptor</code></strong>: Combines data_key, kind, time_value, and local_index</li>
+<li><strong><code>EntityId</code></strong>: Strongly-typed 64-bit session identifier (<code>0</code> = null / unregistered sentinel; <code>isValid()</code> checks <code>id != 0</code>)</li>
+<li><strong><code>VersionedEntityId</code></strong>: Pair <code>{EntityId id; uint32_t version;}</code> (<code>constexpr</code> ordered and hashable) for provenance DAG edges and staleness-checked handles</li>
+<li><strong><code>EntityKind</code></strong>: Enumeration of all entity categories:
+<ul>
+<li>Discrete data-element kinds (<code>isDiscreteElementEntityKind(kind) == true</code>): <code>PointEntity</code> (<code>0</code>), <code>LineEntity</code> (<code>1</code>), <code>EventEntity</code> (<code>2</code>), <code>IntervalEntity</code> (<code>3</code>), <code>MaskEntity</code> (<code>4</code>)</li>
+<li>Frame-level clock index kind: <code>TimeEntity</code> (<code>5</code>)</li>
+<li>Container &amp; clock kinds (<code>isContainerLevelEntityKind(kind) == true</code>): <code>ContainerEntity</code> (<code>6</code>, for all 8 <code>DataObject</code> types) and <code>TimeFrameEntity</code> (<code>7</code>, for <code>TimeFrame</code> clocks)</li>
+</ul></li>
+<li><strong><code>entityKindToString(EntityKind)</code></strong>: <code>constexpr</code> helper returning the canonical enumerator string name via an exhaustive <code>switch</code></li>
+<li><strong><code>EntityDescriptor</code></strong>: Combines <code>data_key</code>, <code>kind</code>, <code>time_value</code>, and <code>local_index</code></li>
 <li><strong><code>EntityTupleKey</code></strong>: Composite key for entity registry lookups</li>
-<li><strong><code>DataEntry&lt;T&gt;</code></strong>: Template wrapper pairing data with EntityId</li>
+<li><strong><code>DataEntry&lt;T&gt;</code></strong>: Template wrapper pairing data with <code>EntityId</code></li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">// EntityId requires explicit construction</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>EntityId id<span class="op">(</span><span class="dv">42</span><span class="op">);</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">// EntityIds are comparable and hashable</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span>id <span class="op">==</span> EntityId<span class="op">(</span><span class="dv">42</span><span class="op">))</span> <span class="op">{</span> <span class="co">/* ... */</span> <span class="op">}</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">// Use in unordered containers (std::hash specialization provided)</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> entity_set<span class="op">;</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>entity_set<span class="op">.</span>insert<span class="op">(</span>id<span class="op">);</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="co">// EntityKind enumeration</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>EntityKind kind <span class="op">=</span> EntityKind<span class="op">::</span>MaskEntity<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">// EntityId requires explicit construction; 0 is the invalid/unregistered sentinel</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>EntityId <span class="at">const</span> id<span class="op">{</span><span class="dv">42</span><span class="op">};</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="at">const</span> valid <span class="op">=</span> id<span class="op">.</span>isValid<span class="op">();</span> <span class="co">// true</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co">// VersionedEntityId pairs an EntityId with a 32-bit edit_version</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>VersionedEntityId <span class="at">const</span> rev<span class="op">{.</span>id <span class="op">=</span> id<span class="op">,</span> <span class="op">.</span>version <span class="op">=</span> <span class="dv">1</span><span class="bu">U</span><span class="op">};</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co">// Both EntityId and VersionedEntityId are constexpr-comparable and hashable</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> entity_set<span class="op">{</span>id<span class="op">};</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>unordered_set<span class="op">&lt;</span>VersionedEntityId<span class="op">&gt;</span> versioned_set<span class="op">{</span>rev<span class="op">};</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co">// EntityKind enumeration &amp; classification predicates</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>EntityKind <span class="at">const</span> kind <span class="op">=</span> EntityKind<span class="op">::</span>ContainerEntity<span class="op">;</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="at">const</span> is_element <span class="op">=</span> isDiscreteElementEntityKind<span class="op">(</span>kind<span class="op">);</span>   <span class="co">// false</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="at">const</span> is_container <span class="op">=</span> isContainerLevelEntityKind<span class="op">(</span>kind<span class="op">);</span>  <span class="co">// true</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string_view <span class="at">const</span> name <span class="op">=</span> entityKindToString<span class="op">(</span>kind<span class="op">);</span>      <span class="co">// "ContainerEntity"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="entityregistry" class="level3">
 <h3 class="anchored" data-anchor-id="entityregistry">EntityRegistry</h3>
-<p>Thread-safe registry that maps (data_key, kind, time, local_index) tuples to unique EntityIds:</p>
+<p>Thread-safe flat-arena registry (<code>src/Entity/EntityRegistry.hpp</code>) storing every session <code>EntityId</code> directly at <code>m_slots[id.id]</code> in a 24-byte <code>EntitySlot</code> vector (<code>static_assert(sizeof(EntitySlot) == 24)</code>), interning logical string keys once (<code>DataKeyId</code>), cataloging <code>ContainerMeta</code> entries (including <code>live_element_count</code>) for <code>DataObject</code>s (<code>ContainerEntity</code>) and <code>TimeFrame</code>s (<code>TimeFrameEntity</code>), and indexing live tuples via a compact open-addressed table (<code>~8 MB</code> total RAM for 200,000 entities):</p>
+<ul>
+<li><strong>Zero-allocation <code>std::string_view</code> &amp; <code>EntityId</code>-addressed overloads:</strong> <code>ensureId</code> and all batch <code>ensureIds*</code> methods accept either a <code>std::string_view</code> key (interned via heterogeneous transparent hashing) or an <code>EntityId owner_container_id</code> (<code>ContainerEntity</code> / <code>TimeFrameEntity</code>) directly.</li>
+<li><strong>Zero-string <code>getSlot(EntityId)</code> lookup:</strong> Returns the 24-byte <code>EntitySlot</code> by value without materializing an <code>EntityDescriptor</code> <code>std::string</code>.</li>
+<li><strong>Single-lock batch registration &amp; fresh contiguous <code>[base_id, base_id + N)</code> fast path:</strong> <code>ensureIds()</code>, <code>ensureIdsGroupedByTime()</code>, <code>ensureIdsAtTime()</code>, and <code>ensureSequentialIds()</code> acquire <code>m_mutex</code> <strong>once</strong> per bulk call (<code>mutexLockCount()</code> tracks acquisitions via relaxed atomic). Whenever the target container has <code>live_element_count == 0</code> (newly created or fully cleared) and input tuples are strictly increasing/unique, <code>EntityRegistry</code> resizes <code>m_slots</code> once (<code>[base_id, base_id + N)</code>) and pre-reserves <code>m_tuple_buckets</code> in a single pass with zero per-element hash-lookup probes.</li>
+</ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityRegistry.hpp"</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>EntityRegistry registry<span class="op">;</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">// Get or create an EntityId for the tuple (idempotent)</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>EntityId id <span class="op">=</span> registry<span class="op">.</span>ensureId<span class="op">(</span><span class="st">"masks"</span><span class="op">,</span> EntityKind<span class="op">::</span>MaskEntity<span class="op">,</span> </span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>                                 TimeFrameIndex<span class="op">(</span><span class="dv">10</span><span class="op">),</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">// Lookup descriptor for an EntityId</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> desc <span class="op">=</span> registry<span class="op">.</span>get<span class="op">(</span>id<span class="op">);</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">(</span>desc<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Data key: "</span> <span class="op">&lt;&lt;</span> desc<span class="op">-&gt;</span>data_key <span class="op">&lt;&lt;</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>cout <span class="op">&lt;&lt;</span> <span class="st">"Time: "</span> <span class="op">&lt;&lt;</span> desc<span class="op">-&gt;</span>time_value <span class="op">&lt;&lt;</span> <span class="st">"</span><span class="sc">\n</span><span class="st">"</span><span class="op">;</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">// Clear all entities (session reset)</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>clear<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">// Register a clock and an owning container in the session catalog</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>EntityId <span class="at">const</span> cam_clock <span class="op">=</span> registry<span class="op">.</span>registerTimeFrame<span class="op">(</span><span class="st">"camera"</span><span class="op">);</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>EntityId <span class="at">const</span> mask_container <span class="op">=</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        registry<span class="op">.</span>registerContainer<span class="op">(</span><span class="st">"masks"</span><span class="op">,</span> DM_DataType<span class="op">::</span>Mask<span class="op">,</span> cam_clock<span class="op">);</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">// Single-lock bulk registration (allocates contiguous [base_id, base_id + N) on fresh container)</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>TimeFrameIndex<span class="op">&gt;</span> <span class="at">const</span> frame_times <span class="op">=</span> <span class="op">{</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex<span class="op">{</span><span class="dv">10</span><span class="op">},</span> TimeFrameIndex<span class="op">{</span><span class="dv">10</span><span class="op">},</span> TimeFrameIndex<span class="op">{</span><span class="dv">11</span><span class="op">}};</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>vector<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> batch_ids<span class="op">(</span>frame_times<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>ensureIdsGroupedByTime<span class="op">(</span>mask_container<span class="op">,</span> EntityKind<span class="op">::</span>MaskEntity<span class="op">,</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>                                frame_times<span class="op">,</span> batch_ids<span class="op">);</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="co">// Get or create a single EntityId by key or owner_container_id (idempotent while alive)</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>EntityId <span class="at">const</span> id <span class="op">=</span> registry<span class="op">.</span>ensureId<span class="op">(</span>mask_container<span class="op">,</span> EntityKind<span class="op">::</span>MaskEntity<span class="op">,</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>                                      TimeFrameIndex<span class="op">{</span><span class="dv">10</span><span class="op">},</span> <span class="dv">0</span><span class="op">);</span> <span class="co">// == batch_ids[0]</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">// Direct O(1) slot (zero string copy), descriptor, &amp; owner lookup</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> <span class="at">const</span> slot <span class="op">=</span> registry<span class="op">.</span>getSlot<span class="op">(</span>id<span class="op">);</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> <span class="at">const</span> desc <span class="op">=</span> registry<span class="op">.</span>get<span class="op">(</span>id<span class="op">);</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>EntityId <span class="at">const</span> owner <span class="op">=</span> registry<span class="op">.</span>ownerContainer<span class="op">(</span>id<span class="op">);</span>          <span class="co">// mask_container</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>uint32_t <span class="at">const</span> ver <span class="op">=</span> registry<span class="op">.</span>editVersion<span class="op">(</span>id<span class="op">);</span>          <span class="co">// 1</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="co">// O(1) container rename updates 1 ContainerMeta entry without touching element slots</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>rebindContainerKey<span class="op">(</span>mask_container<span class="op">,</span> <span class="st">"whisker_masks"</span><span class="op">);</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">// Atomic element ownership + local_index rebind and non-resurrecting tombstoning</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>rebindOwnerAndIndex<span class="op">(</span>id<span class="op">,</span> <span class="st">"other_masks"</span><span class="op">,</span> TimeFrameIndex<span class="op">{</span><span class="dv">10</span><span class="op">},</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>bumpVersion<span class="op">(</span>id<span class="op">);</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>markDeleted<span class="op">(</span>id<span class="op">);</span>                                    <span class="co">// isAlive(id) == false; get(id) preserved</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="co">// Clear all entities, containers, and interned keys (session reset)</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>registry<span class="op">.</span>clear<span class="op">();</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><strong>Thread Safety</strong>: <code>EntityRegistry</code> uses <code>std::mutex</code> internally and is safe to use from multiple threads.</p>
 <section id="interval-entities" class="level4">
 <h4 class="anchored" data-anchor-id="interval-entities">Interval entities</h4>
-<p>For <code>EntityKind::IntervalEntity</code>, the registry tuple is <code>(data_key, start, end)</code>:</p>
+<p>For <code>EntityKind::IntervalEntity</code>, <code>EntityRegistry</code> uses the same uniform 0-based ordinal scheme as all other discrete element kinds:</p>
 <ul>
-<li><code>time</code> / <code>time_value</code> — interval start (<code>TimeFrameIndex</code>)</li>
-<li><code>local_index</code> — interval end (not a storage index)</li>
+<li><code>time</code> / <code>time_value</code> — interval start (<code>TimeFrameIndex</code>, full signed 64-bit <code>int64_t</code>, supporting negative trial-relative bounds and 64-bit hardware clock ticks <code>&gt; INT_MAX</code>)</li>
+<li><code>local_index</code> — 0-based ordinal among intervals sharing the exact same <code>start</code> timestamp (<code>0</code> in <code>IntervalLayout::Disjoint</code>; <code>0, 1, ...</code> in sorted <code>(start, end)</code> order for <code>IntervalLayout::Overlapping</code>)</li>
 </ul>
-<p><code>DigitalIntervalSeries</code> keys new intervals this way via <code>ensureId</code>. When intervals merge (for example, extending an interval end in the DataInspector), the <code>EntityId</code> from the earliest-start merged interval is preserved and the registry entry is rebound to the new bounds via <code>rebindKey</code>. Reverse lookup uses the <code>EntityId</code> stored on the interval (<code>findByEntityId</code>), not the registry index.</p>
+<p>When disjoint intervals merge (for example, extending an interval in <code>DataInspector</code>), the <code>EntityId</code> from the earliest-start merged interval is preserved and rebound to <code>(new_start, 0)</code> via <code>rebindKey</code>. Reverse lookup in <code>DigitalIntervalSeries</code> uses <code>findByEntityId(entity_id)</code>.</p>
 </section>
 </section>
 <section id="entitygroupmanager" class="level3">
@@ -2322,7 +2386,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="performance-considerations" class="level2">
 <h2 class="anchored" data-anchor-id="performance-considerations">Performance Considerations</h2>
 <ul>
-<li><strong>EntityRegistry</strong>: O(1) lookup and insertion via hash maps</li>
+<li><strong>EntityRegistry</strong>: Direct <span class="math inline">\(O(1)\)</span> array indexing (<code>m_slots[id.id]</code>, 24 bytes/slot) for <code>get()</code>, <code>isAlive()</code>, <code>ownerContainer()</code>, and <code>editVersion()</code>; <span class="math inline">\(O(1)\)</span> open-addressed <code>CompactTupleKey</code> lookup for <code>ensureId()</code>; <span class="math inline">\(O(1)\)</span> container rename via <code>ContainerMeta</code> (<code>~8 MB</code> total footprint for 200,000 entities)</li>
 <li><strong>EntityGroupManager</strong>: O(1) for membership queries; O(n) for batch operations</li>
 <li><strong>LineageRegistry</strong>: O(1) for single-key queries; O(n) for chain traversal</li>
 <li><strong>LineageResolver</strong>: Resolution cost depends on lineage depth and data source implementation; <code>resolveAllToOneToRoot</code> is O(n × depth) for n elements at a time point</li>
@@ -2331,6 +2395,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="see-also" class="level2">
 <h2 class="anchored" data-anchor-id="see-also">See Also</h2>
 <ul>
+<li><a href="entity_lineage_v2_roadmap.md">Entity &amp; Lineage v2 Roadmap</a> - Two-track Relational Container-ECS &amp; Provenance DAG architecture</li>
+<li><a href="../../developer/Entity/shadow_oracle_v2_roadmap.html"><code>ShadowOracle</code> v2 Roadmap</a> - Declarative <code>IdentityContract</code> buckets, <code>ParameterSchema</code> synthesis, &amp; metamorphic lineage testing</li>
+<li><a href="../../developer/DataManager/Entity/EntityInvariantChecker.html">Entity Invariant Checker</a> - <code>validateEntityInvariants()</code> &amp; baseline <code>ShadowOracle</code> v1 harness</li>
 <li><a href="../transforms/index.qmd">Transform Pipeline</a> - Data transformation system</li>
 <li><a href="../data_manager.qmd">DataManager</a> - Central data storage</li>
 </ul>

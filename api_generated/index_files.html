@@ -47,9 +47,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -707,9 +707,9 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_faa080263d4fe97ea77e83c28db60c51.html#dir-src/datamanager/lineage">src/DataManager/Lineage</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8cpp.html#file-datamanagerentitydatasource.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8hpp.html#file-datamanagerentitydatasource.hpp">hpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8test_8cpp.html#file-datamanagerentitydatasource.test.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8cpp.html#file-datamanagerentitydatasource.cpp">cpp</a></strong> <br>Implementation of DataManagerEntityDataSource with O(log N) binary-search lookups.</li>
+<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8hpp.html#file-datamanagerentitydatasource.hpp">hpp</a></strong> <br>DataManager-backed IEntityDataSource with O(log N) temporal point/range entity lookups.</li>
+<li><strong>file <a href="../api_generated/Files/DataManagerEntityDataSource_8test_8cpp.html#file-datamanagerentitydatasource.test.cpp">cpp</a></strong> <br>Unit and 200k-element O(log N) scaling tests for <a href="../api_generated/Classes/classNeuralyzer_1_1Lineage_1_1DataManagerEntityDataSource.html">DataManagerEntityDataSource</a>.</li>
 <li><strong>file <a href="../api_generated/Files/EntityResolver_8cpp.html#file-entityresolver.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/EntityResolver_8hpp.html#file-entityresolver.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/EntityResolver_8test_8cpp.html#file-entityresolver.test.cpp">cpp</a></strong></li>
@@ -1137,10 +1137,10 @@ ul.task-list li input[type="checkbox"] {
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_948771d1bcee34938d60cb21bfcbb636.html#dir-src/dataobjects/digitaltimeseries">src/DataObjects/DigitalTimeSeries</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/Digital__Event__Series_8cpp.html#file-digital-event-series.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Digital__Event__Series_8cpp.html#file-digital-event-series.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> with <a href="../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a> liveness and ownership sync.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Event__Series_8hpp.html#file-digital-event-series.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> class for managing time-stamped discrete events.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Event__Series_8test_8cpp.html#file-digital-event-series.test.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series_8cpp.html#file-digital-interval-series.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/Digital__Interval__Series_8cpp.html#file-digital-interval-series.cpp">cpp</a></strong> <br>Implementation of <a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> with 0-based IntervalEntity ordinals and liveness sync.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series_8hpp.html#file-digital-interval-series.hpp">hpp</a></strong> <br><a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> class for managing time interval data with entity tracking.</li>
 <li><strong>file <a href="../api_generated/Files/Digital__Interval__Series_8test_8cpp.html#file-digital-interval-series.test.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/EventWithId_8hpp.html#file-eventwithid.hpp">hpp</a></strong></li>
@@ -1159,7 +1159,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/LazyDigitalIntervalStorage_8hpp.html#file-lazydigitalintervalstorage.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/OwningDigitalEventStorage_8cpp.html#file-owningdigitaleventstorage.cpp">cpp</a></strong> <br>Implementation of owning digital event storage backend.</li>
 <li><strong>file <a href="../api_generated/Files/OwningDigitalEventStorage_8hpp.html#file-owningdigitaleventstorage.hpp">hpp</a></strong> <br>Owning digital event storage backend.</li>
-<li><strong>file <a href="../api_generated/Files/OwningDigitalIntervalStorage_8cpp.html#file-owningdigitalintervalstorage.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/OwningDigitalIntervalStorage_8cpp.html#file-owningdigitalintervalstorage.cpp">cpp</a></strong> <br>SoA owning storage for <a href="../api_generated/Classes/classDigitalIntervalSeries.html">DigitalIntervalSeries</a> ordered canonically by (start, end).</li>
 <li><strong>file <a href="../api_generated/Files/OwningDigitalIntervalStorage_8hpp.html#file-owningdigitalintervalstorage.hpp">hpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/RelativeOwningDigitalEventStorage_8cpp.html#file-relativeowningdigitaleventstorage.cpp">cpp</a></strong> <br>Implementation of relative owning digital event storage backend.</li>
 <li><strong>file <a href="../api_generated/Files/RelativeOwningDigitalEventStorage_8hpp.html#file-relativeowningdigitaleventstorage.hpp">hpp</a></strong> <br>Immutable owning digital event storage for relative <a href="../api_generated/Classes/classClockTicks.html">ClockTicks</a>.</li>
@@ -1267,8 +1267,8 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>dir <a href="../api_generated/Files/dir_c20d8d1245639b4537b33b0b34c8d086.html#dir-src/dataobjects/raggedtimeseries/include/raggedtimeseries">src/DataObjects/RaggedTimeSeries/include/RaggedTimeSeries</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/RaggedStorage_8hpp.html#file-raggedstorage.hpp">hpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/RaggedTimeSeries_8hpp.html#file-raggedtimeseries.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/RaggedStorage_8hpp.html#file-raggedstorage.hpp">hpp</a></strong> <br>SoA owning, view, and lazy storage backends for <a href="../api_generated/Classes/classRaggedTimeSeries.html">RaggedTimeSeries</a>.</li>
+<li><strong>file <a href="../api_generated/Files/RaggedTimeSeries_8hpp.html#file-raggedtimeseries.hpp">hpp</a></strong> <br>SoA ragged time series template base for <a href="../api_generated/Classes/classPointData.html">PointData</a>, <a href="../api_generated/Classes/classLineData.html">LineData</a>, and <a href="../api_generated/Classes/classMaskData.html">MaskData</a> with <a href="../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a> liveness, ownership rebinding, and same-frame ordinal compaction.</li>
 <li><strong>file <a href="../api_generated/Files/map__timeseries_8hpp.html#file-map-timeseries.hpp">hpp</a></strong></li>
 </ul></li>
 </ul></li>
@@ -1312,7 +1312,7 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li><strong>dir <a href="../api_generated/Files/dir_11e4c72436c1a2b5e68cb74e78acd684.html#dir-src/dataobjects/typetraits/include/typetraits">src/DataObjects/TypeTraits/include/TypeTraits</a></strong>
 <ul>
-<li><strong>file <a href="../api_generated/Files/DataTypeTraits_8hpp.html#file-datatypetraits.hpp">hpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/DataTypeTraits_8hpp.html#file-datatypetraits.hpp">hpp</a></strong> <br>Compile-time traits, concepts, and consteval metadata queries for DataObject containers.</li>
 </ul></li>
 </ul></li>
 </ul></li>
@@ -1541,9 +1541,9 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/EntityGroupManager_8cpp.html#file-entitygroupmanager.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/EntityGroupManager_8hpp.html#file-entitygroupmanager.hpp">hpp</a></strong> <br>User-defined grouping of entities with observer notifications.</li>
 <li><strong>file <a href="../api_generated/Files/EntityGroupManager_8test_8cpp.html#file-entitygroupmanager.test.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/EntityId_8hpp.html#file-entityid.hpp">hpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/EntityRegistry_8cpp.html#file-entityregistry.cpp">cpp</a></strong></li>
-<li><strong>file <a href="../api_generated/Files/EntityRegistry_8hpp.html#file-entityregistry.hpp">hpp</a></strong> <br>Thread-safe registry for session-scoped entity identifiers.</li>
+<li><strong>file <a href="../api_generated/Files/EntityId_8hpp.html#file-entityid.hpp">hpp</a></strong> <br>Session-unique 64-bit opaque identifier for entities, containers, and clocks.</li>
+<li><strong>file <a href="../api_generated/Files/EntityRegistry_8cpp.html#file-entityregistry.cpp">cpp</a></strong> <br>Flat-arena implementation of <a href="../api_generated/Classes/classEntityRegistry.html">EntityRegistry</a> with interned keys, <a href="../api_generated/Classes/structContainerMeta.html">ContainerMeta</a> catalog, single-lock batch registration, and fresh contiguous range allocation.</li>
+<li><strong>file <a href="../api_generated/Files/EntityRegistry_8hpp.html#file-entityregistry.hpp">hpp</a></strong> <br>Thread-safe flat-arena registry for session-scoped entity, container, and clock identifiers.</li>
 <li><strong>file <a href="../api_generated/Files/EntityTypes_8hpp.html#file-entitytypes.hpp">hpp</a></strong> <br>Core type definitions for the Entity identification system.</li>
 <li><strong>dir <a href="../api_generated/Files/dir_f1d06360f1a516320b36870b776db523.html#dir-src/entity/lineage">src/Entity/Lineage</a></strong>
 <ul>
@@ -2702,7 +2702,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/TimeFrameDataView_8hpp.html#file-timeframedataview.hpp">hpp</a></strong> <br>Table view widget for <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> objects.</li>
 <li><strong>file <a href="../api_generated/Files/TimeFrameInspector_8cpp.html#file-timeframeinspector.cpp">cpp</a></strong></li>
 <li><strong>file <a href="../api_generated/Files/TimeFrameInspector_8hpp.html#file-timeframeinspector.hpp">hpp</a></strong> <br>Inspector widget for <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> objects.</li>
-<li><strong>file <a href="../api_generated/Files/TimeFrameTableModel_8cpp.html#file-timeframetablemodel.cpp">cpp</a></strong></li>
+<li><strong>file <a href="../api_generated/Files/TimeFrameTableModel_8cpp.html#file-timeframetablemodel.cpp">cpp</a></strong> <br>Table model displaying <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> samples and their registered TimeEntity groups.</li>
 <li><strong>file <a href="../api_generated/Files/TimeFrameTableModel_8hpp.html#file-timeframetablemodel.hpp">hpp</a></strong> <br>Table model for displaying <a href="../api_generated/Classes/classTimeFrame.html">TimeFrame</a> values.</li>
 </ul></li>
 <li><strong>dir <a href="../api_generated/Files/dir_74b6456a4542e7ebc699710cd7394bae.html#dir-src/whiskertoolbox/datainspector-widget/utils">src/WhiskerToolbox/DataInspector_Widget/utils</a></strong>
@@ -4116,7 +4116,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>file <a href="../api_generated/Files/tableview__design__doc_8md.html#file-tableview-design-doc.md">tableview_design_doc.md</a></strong></li>
 </ul>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:12 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:04 +0000</p>
 
 
 </section>

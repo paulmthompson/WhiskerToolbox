@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -365,12 +365,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#function-entityid" id="toc-function-entityid" class="nav-link" data-scroll-target="#function-entityid">function EntityId</a></li>
   <li><a href="#function-entityid-1" id="toc-function-entityid-1" class="nav-link" data-scroll-target="#function-entityid-1">function EntityId</a></li>
+  <li><a href="#function-isvalid" id="toc-function-isvalid" class="nav-link" data-scroll-target="#function-isvalid">function isValid</a></li>
   <li><a href="#function-operator" id="toc-function-operator" class="nav-link" data-scroll-target="#function-operator">function operator==</a></li>
-  <li><a href="#function-operator-1" id="toc-function-operator-1" class="nav-link" data-scroll-target="#function-operator-1">function operator!=</a></li>
-  <li><a href="#function-operator-2" id="toc-function-operator-2" class="nav-link" data-scroll-target="#function-operator-2">function operator&lt;</a></li>
-  <li><a href="#function-operator-3" id="toc-function-operator-3" class="nav-link" data-scroll-target="#function-operator-3">function operator&gt;</a></li>
-  <li><a href="#function-operator-4" id="toc-function-operator-4" class="nav-link" data-scroll-target="#function-operator-4">function operator&lt;=</a></li>
-  <li><a href="#function-operator-5" id="toc-function-operator-5" class="nav-link" data-scroll-target="#function-operator-5">function operator&gt;=</a></li>
+  <li><a href="#function-operator-1" id="toc-function-operator-1" class="nav-link" data-scroll-target="#function-operator-1">function operator&lt;=&gt;</a></li>
   </ul></li>
   <li><a href="#public-attributes-documentation" id="toc-public-attributes-documentation" class="nav-link" data-scroll-target="#public-attributes-documentation">Public Attributes Documentation</a>
   <ul class="collapse">
@@ -405,7 +402,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="entityid" class="level1">
 <h1>EntityId</h1>
-<p>Opaque identifier for a discrete entity (point, line, event, interval) for the current session.</p>
+<p>Opaque 64-bit identifier for a discrete element, time point, DataObject container, or <a href="">TimeFrame</a> clock within the current session (<code>0</code> = null / unregistered sentinel).</p>
 <p><code>#include &lt;EntityId.hpp&gt;</code></p>
 <section id="public-functions" class="level2">
 <h2 class="anchored" data-anchor-id="public-functions">Public Functions</h2>
@@ -418,36 +415,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td></td>
+<td>constexpr</td>
 <td><strong><a href="../../api_generated/Classes/structEntityId.html#function-entityid">EntityId</a></strong>() =default</td>
 </tr>
 <tr class="even">
-<td></td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-entityid">EntityId</a></strong>(uint64_t value)</td>
+<td>constexpr</td>
+<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-entityid">EntityId</a></strong>(std::uint64_t value)</td>
 </tr>
 <tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator==">operator==</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
+<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-isvalid">isValid</a></strong>() const</td>
 </tr>
 <tr class="even">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator!=">operator!=</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
+<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator==">operator==</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const =default</td>
 </tr>
 <tr class="odd">
-<td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator<">operator&lt;</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
-</tr>
-<tr class="even">
-<td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator>">operator&gt;</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
-</tr>
-<tr class="odd">
-<td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator<=">operator&lt;=</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
-</tr>
-<tr class="even">
-<td>bool</td>
-<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator>=">operator&gt;=</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const</td>
+<td>auto</td>
+<td><strong><a href="../../api_generated/Classes/structEntityId.html#function-operator<=>">operator&lt;=&gt;</a></strong>(<a href="../../api_generated/Classes/structEntityId.html">EntityId</a> const &amp; other) const =default</td>
 </tr>
 </tbody>
 </table>
@@ -463,7 +448,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>uint64_t</td>
+<td>std::uint64_t</td>
 <td><strong><a href="../../api_generated/Classes/structEntityId.html#variable-id">id</a></strong></td>
 </tr>
 </tbody>
@@ -473,58 +458,38 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="public-functions-documentation">Public Functions Documentation</h2>
 <section id="function-entityid" class="level3">
 <h3 class="anchored" data-anchor-id="function-entityid">function EntityId</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>EntityId<span class="op">()</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">constexpr</span> EntityId<span class="op">()</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-entityid-1" class="level3">
 <h3 class="anchored" data-anchor-id="function-entityid-1">function EntityId</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">explicit</span> EntityId<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">uint64_t</span> value</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="kw">explicit</span> <span class="kw">constexpr</span> EntityId<span class="op">(</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint64_t value</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="function-isvalid" class="level3">
+<h3 class="anchored" data-anchor-id="function-isvalid">function isValid</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> isValid<span class="op">()</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-operator" class="level3">
 <h3 class="anchored" data-anchor-id="function-operator">function operator==</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">==(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> <span class="kw">operator</span><span class="op">==(</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-operator-1" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-1">function operator!=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">!=(</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-operator-2" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-2">function operator&lt;</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">&lt;(</span></span>
+<h3 class="anchored" data-anchor-id="function-operator-1">function operator&lt;=&gt;</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> <span class="kw">operator</span><span class="op">&lt;=&gt;(</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-operator-3" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-3">function operator&gt;</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">&gt;(</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-operator-4" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-4">function operator&lt;=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">&lt;=(</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="function-operator-5" class="level3">
-<h3 class="anchored" data-anchor-id="function-operator-5">function operator&gt;=</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">bool</span> <span class="kw">operator</span><span class="op">&gt;=(</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    EntityId <span class="at">const</span> <span class="op">&amp;</span> other</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span> <span class="at">const</span> <span class="op">=</span><span class="cf">default</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="public-attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="public-attributes-documentation">Public Attributes Documentation</h2>
 <section id="variable-id" class="level3">
 <h3 class="anchored" data-anchor-id="variable-id">variable id</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="dt">uint64_t</span> id <span class="op">{</span><span class="dv">0</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>uint64_t id <span class="op">{</span><span class="dv">0</span><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:04 +0000</p>
+<p>Updated on 2026-12-17 at 16:46:59 +0000</p>
 
 
 </section>

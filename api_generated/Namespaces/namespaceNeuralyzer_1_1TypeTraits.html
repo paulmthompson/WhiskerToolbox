@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-3d4cbcbeff456f75233eedaeae73b90d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-93f03a56f27d58bc5b64c91fd7656c28.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -377,10 +377,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-trydmdatatypetocontainertypeindex" id="toc-function-trydmdatatypetocontainertypeindex" class="nav-link" data-scroll-target="#function-trydmdatatypetocontainertypeindex">function tryDmDataTypeToContainerTypeIndex</a></li>
   <li><a href="#function-dmdatatypetocontainertypeindex" id="toc-function-dmdatatypetocontainertypeindex" class="nav-link" data-scroll-target="#function-dmdatatypetocontainertypeindex">function dmDataTypeToContainerTypeIndex</a></li>
   <li><a href="#function-containertypeindextodmdatatype" id="toc-function-containertypeindextodmdatatype" class="nav-link" data-scroll-target="#function-containertypeindextodmdatatype">function containerTypeIndexToDmDataType</a></li>
+  <li><a href="#function-containertostring" id="toc-function-containertostring" class="nav-link" data-scroll-target="#function-containertostring">function containerToString</a></li>
+  <li><a href="#function-containertodmdatatype" id="toc-function-containertodmdatatype" class="nav-link" data-scroll-target="#function-containertodmdatatype">function containerToDmDataType</a></li>
   </ul></li>
   <li><a href="#attributes-documentation" id="toc-attributes-documentation" class="nav-link" data-scroll-target="#attributes-documentation">Attributes Documentation</a>
   <ul class="collapse">
   <li><a href="#variable-has_element_type_v" id="toc-variable-has_element_type_v" class="nav-link" data-scroll-target="#variable-has_element_type_v">variable has_element_type_v</a></li>
+  <li><a href="#variable-container_name_v" id="toc-variable-container_name_v" class="nav-link" data-scroll-target="#variable-container_name_v">variable container_name_v</a></li>
+  <li><a href="#variable-dm_data_type_v" id="toc-variable-dm_data_type_v" class="nav-link" data-scroll-target="#variable-dm_data_type_v">variable dm_data_type_v</a></li>
   <li><a href="#variable-is_ragged_v" id="toc-variable-is_ragged_v" class="nav-link" data-scroll-target="#variable-is_ragged_v">variable is_ragged_v</a></li>
   <li><a href="#variable-is_temporal_v" id="toc-variable-is_temporal_v" class="nav-link" data-scroll-target="#variable-is_temporal_v">variable is_temporal_v</a></li>
   <li><a href="#variable-has_entity_ids_v" id="toc-variable-has_entity_ids_v" class="nav-link" data-scroll-target="#variable-has_entity_ids_v">variable has_entity_ids_v</a></li>
@@ -467,7 +471,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>class</td>
-<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html">Neuralyzer::TypeTraits::TypeIndexMapper</a></strong> <br>Runtime mapping between element/container types, strings, and raggedness.</td>
+<td><strong><a href="../../api_generated/Classes/classNeuralyzer_1_1TypeTraits_1_1TypeIndexMapper.html">Neuralyzer::TypeTraits::TypeIndexMapper</a></strong> <br>Runtime and compile-time mapping between element/container types, strings, and raggedness.</td>
 </tr>
 <tr class="even">
 <td>struct</td>
@@ -539,6 +543,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>std::optional&lt; <a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a> &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#function-containertypeindextodmdatatype">containerTypeIndexToDmDataType</a></strong>(std::type_index container_type)<br>Reverse map container type_index to <a href="">DM_DataType</a> when unambiguous.</td>
 </tr>
+<tr class="even">
+<td>template &lt;HasDataTraits Container&gt; <br>std::string_view</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#function-containertostring">containerToString</a></strong>()<br>Compile-time canonical C++ class name for <code>Container</code> (e.g., “PointData”, “TensorData”).</td>
+</tr>
+<tr class="odd">
+<td>template &lt;HasDataTraits Container&gt; <br><a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#function-containertodmdatatype">containerToDmDataType</a></strong>()<br>Compile-time <a href="../../api_generated/Classes/classDataManager.html">DataManager</a><a href="">DM_DataType</a> mapping for <code>Container</code>.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -555,6 +567,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>bool</td>
 <td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#variable-has-element-type-v">has_element_type_v</a></strong> <br>True when the container supports element-level transform pipelines (has elements()).</td>
+</tr>
+<tr class="even">
+<td>std::string_view</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#variable-container-name-v">container_name_v</a></strong></td>
+</tr>
+<tr class="odd">
+<td><a href="../../api_generated/Files/DM__DataType_8hpp.html#enum-dm-datatype">DM_DataType</a></td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceNeuralyzer_1_1TypeTraits.html#variable-dm-data-type-v">dm_data_type_v</a></strong></td>
 </tr>
 <tr class="even">
 <td>bool</td>
@@ -636,32 +656,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Reverse map container type_index to <a href="">DM_DataType</a> when unambiguous.</p>
 </section>
+<section id="function-containertostring" class="level3">
+<h3 class="anchored" data-anchor-id="function-containertostring">function containerToString</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span>HasDataTraits Container<span class="op">&gt;</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string_view containerToString<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Compile-time canonical C++ class name for <code>Container</code> (e.g., “PointData”, “TensorData”).</p>
+<p>Evaluated strictly at compile time; fails via static_assert if DataTraits::type_name is empty.</p>
+</section>
+<section id="function-containertodmdatatype" class="level3">
+<h3 class="anchored" data-anchor-id="function-containertodmdatatype">function containerToDmDataType</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span> <span class="op">&lt;</span>HasDataTraits Container<span class="op">&gt;</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>DM_DataType containerToDmDataType<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Compile-time <a href="../../api_generated/Classes/classDataManager.html">DataManager</a><a href="">DM_DataType</a> mapping for <code>Container</code>.</p>
+<p>Evaluated strictly at compile time; fails via static_assert if DataTraits::dm_data_type is Unknown.</p>
+</section>
 </section>
 <section id="attributes-documentation" class="level2">
 <h2 class="anchored" data-anchor-id="attributes-documentation">Attributes Documentation</h2>
 <section id="variable-has_element_type_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-has_element_type_v">variable has_element_type_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_element_type_v <span class="op">=</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>        ElementForSafe<span class="op">&lt;</span>Container<span class="op">&gt;::</span>is_valid <span class="op">&amp;&amp;</span> HasElements<span class="op">&lt;</span>Container<span class="op">&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_element_type_v <span class="op">=</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>        ElementForSafe<span class="op">&lt;</span>Container<span class="op">&gt;::</span>is_valid <span class="op">&amp;&amp;</span> HasElements<span class="op">&lt;</span>Container<span class="op">&gt;;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True when the container supports element-level transform pipelines (has elements()).</p>
+</section>
+<section id="variable-container_name_v" class="level3">
+<h3 class="anchored" data-anchor-id="variable-container_name_v">variable container_name_v</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>string_view container_name_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>type_name<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="variable-dm_data_type_v" class="level3">
+<h3 class="anchored" data-anchor-id="variable-dm_data_type_v">variable dm_data_type_v</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>DM_DataType dm_data_type_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span><span class="dt">dm_data_type</span><span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-is_ragged_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_ragged_v">variable is_ragged_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_ragged_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_ragged<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_ragged_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_ragged<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-is_temporal_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_temporal_v">variable is_temporal_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_temporal_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_temporal<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_temporal_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_temporal<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-has_entity_ids_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-has_entity_ids_v">variable has_entity_ids_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_entity_ids_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>has_entity_ids<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> has_entity_ids_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>has_entity_ids<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="variable-is_spatial_v" class="level3">
 <h3 class="anchored" data-anchor-id="variable-is_spatial_v">variable is_spatial_v</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_spatial_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_spatial<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> is_spatial_v <span class="op">=</span> <span class="dt">TraitsOf_t</span><span class="op">&lt;</span>T<span class="op">&gt;::</span>is_spatial<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:50:06 +0000</p>
+<p>Updated on 2026-12-17 at 16:47:01 +0000</p>
 
 
 </section>
