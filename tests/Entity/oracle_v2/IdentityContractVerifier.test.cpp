@@ -151,8 +151,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 0 (IdentityInvariant) accepts qu
 
         IdentitySnapshot const after = captureIdentitySnapshot(fix.dm);
         TombstoneLedger ledger;
-        EntityInvariantOptions inv_opts;
-        inv_opts.check_event_local_index_zero = false;
+        EntityInvariantOptions const inv_opts{};
 
         auto const report = verifyLiveContractTransition(
                 fix.dm,
@@ -264,8 +263,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
 
     SECTION("Valid in-place geometry mutation passes live verifier") {
         TombstoneLedger ledger;
-        EntityInvariantOptions inv_opts;
-        inv_opts.check_event_local_index_zero = false;
+        EntityInvariantOptions const inv_opts{};
 
         ContractTargetScope scope = ContractTargetScope::forTarget("pts", "PointData::getMutableData");
         scope.check_registry_local_index = true;
@@ -332,8 +330,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 2 (PureMint) enforces fresh disj
 
     SECTION("Valid addAtTime and copyByEntityIds pass live verifier") {
         TombstoneLedger ledger;
-        EntityInvariantOptions inv_opts;
-        inv_opts.check_event_local_index_zero = false;
+        EntityInvariantOptions const inv_opts{};
 
         IdentitySnapshot const s0 = captureIdentitySnapshot(fix.dm);
         (void) pts->addAtTime(TimeFrameIndex{5}, Point2D<float>{7.0f, 8.0f}, NotifyObservers::No);
@@ -457,8 +454,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 3 (MonotonicTombstone) catches m
 
     SECTION("Valid deleteByEntityIds and whole-container DeleteData") {
         TombstoneLedger ledger;
-        EntityInvariantOptions inv_opts;
-        inv_opts.check_event_local_index_zero = false;
+        EntityInvariantOptions const inv_opts{};
 
         auto const r_live = verifyLiveContractTransition(
                 fix.dm,
@@ -564,8 +560,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 4 (PartitionTransfer) enforces s
 
     SECTION("Valid moveByEntityIds passes live verifier with group membership conserved") {
         TombstoneLedger ledger;
-        EntityInvariantOptions inv_opts;
-        inv_opts.check_event_local_index_zero = false;
+        EntityInvariantOptions const inv_opts{};
 
         auto const report = verifyLiveContractTransition(
                 fix.dm,

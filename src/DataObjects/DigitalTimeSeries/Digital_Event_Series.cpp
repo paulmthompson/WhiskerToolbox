@@ -1,3 +1,8 @@
+/**
+ * @file Digital_Event_Series.cpp
+ * @brief Implementation of DigitalEventSeries with EntityRegistry liveness and ownership sync.
+ */
+
 #include "Digital_Event_Series.hpp"
 
 #include "storage/OwningDigitalEventStorage.hpp"
@@ -36,16 +41,14 @@ void DigitalEventSeries::addEvent(TimeFrameIndex const event_time) {
 
     auto * owning = _storage.tryGetMutableOwning();
 
-    // Generate EntityId if registry is set
+    // Generate EntityId if registry is set (DigitalEventSeries has unique timestamps -> local_index = 0)
     EntityId entity_id{0};
     if (_identity_registry) {
-        // Use size as local index for consistent ID generation
-        size_t const local_idx = owning->size();
         entity_id = _identity_registry->ensureId(
                 _identity_data_key,
                 EntityKind::EventEntity,
                 event_time,
-                static_cast<int>(local_idx));
+                0);
     }
 
     bool const added = owning->addEvent(event_time, entity_id);
@@ -64,15 +67,20 @@ bool DigitalEventSeries::removeEvent(TimeFrameIndex const event_time) {
     if (!owning_const) {
         throw std::runtime_error("Cannot remove events from view or lazy storage");
     }
-    if (!owning_const->findByTime(event_time).has_value()) {
+    auto const idx_opt = owning_const->findByTime(event_time);
+    if (!idx_opt.has_value()) {
         _assertCacheCoherent();
         return false;
     }
+    EntityId const removed_id = owning_const->getEntityId(*idx_opt);
 
     auto * owning = _storage.tryGetMutableOwning();
     bool const removed = owning->removeEvent(event_time);
 
     if (removed) {
+        if (_identity_registry && removed_id != EntityId{0}) {
+            _identity_registry->markDeleted(removed_id);
+        }
         ++_version;
         _cacheOptimizationPointers();
         notifyObservers();
@@ -113,6 +121,14 @@ void DigitalEventSeries::clear() {
 
     bool const had_events = !owning_const->empty();
     if (had_events) {
+        if (_identity_registry) {
+            for (size_t i = 0; i < owning_const->size(); ++i) {
+                EntityId const eid = owning_const->getEntityId(i);
+                if (eid != EntityId{0}) {
+                    _identity_registry->markDeleted(eid);
+                }
+            }
+        }
         // Uses DigitalEventStorageWrapper::clear(), which resets shared storage in O(1) without cloning
         _storage.clear();
         ++_version;
@@ -125,21 +141,31 @@ std::size_t DigitalEventSeries::moveByEntityIds(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,
         NotifyObservers const notify) {
-    if (!_storage.tryGetOwning() || !target._storage.tryGetOwning()) {
+    auto const * src_owning_const = _storage.tryGetOwning();
+    auto const * dst_owning_const = target._storage.tryGetOwning();
+    if (!src_owning_const || !dst_owning_const) {
         throw std::runtime_error("Cannot move events to or from view or lazy storage");
     }
+    if (&target == this || entity_ids.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
 
-    // Collect events to move (iterate in order to preserve ordering)
+    // Collect events to move, skipping timestamps already occupied in target so colliding
+    // events remain intact in source rather than becoming orphaned ghosts.
     struct EventEntry {
         TimeFrameIndex time;
         EntityId id;
     };
     std::vector<EventEntry> to_move;
 
-    for (size_t i = 0; i < _storage.size(); ++i) {
-        EntityId const eid = _storage.getEntityId(i);
+    for (size_t i = 0; i < src_owning_const->size(); ++i) {
+        EntityId const eid = src_owning_const->getEntityId(i);
         if (entity_ids.contains(eid)) {
-            to_move.push_back({_storage.getEvent(i), eid});
+            TimeFrameIndex const event_time = src_owning_const->getEvent(i);
+            if (!dst_owning_const->findByTime(event_time).has_value()) {
+                to_move.push_back({event_time, eid});
+            }
         }
     }
 
@@ -153,13 +179,16 @@ std::size_t DigitalEventSeries::moveByEntityIds(
         target.addEvent(entry.time, entry.id, NotifyObservers::No);
     }
 
-    // Detach source once for the entire batch, then remove all matched EntityIds in place
+    // Detach source once for the entire batch, then remove all moved EntityIds and rebind owners
     auto * owning = _storage.tryGetMutableOwning();
+    std::string_view const new_owner_key =
+            (_identity_registry && target._identity_registry == _identity_registry)
+                    ? std::string_view{target._identity_data_key}
+                    : std::string_view{};
     for (auto const & entry: to_move) {
         owning->removeByEntityId(entry.id);
-        if (_identity_registry && target._identity_registry == _identity_registry &&
-            !target._identity_data_key.empty()) {
-            _identity_registry->rebindDataKey(entry.id, target._identity_data_key);
+        if (_identity_registry && entry.id != EntityId{0}) {
+            _identity_registry->rebindOwnerAndIndex(entry.id, new_owner_key, entry.time, 0);
         }
     }
     ++_version;
@@ -277,12 +306,11 @@ void DigitalEventSeries::rebuildAllEntityIds() {
     new_ids.reserve(owning->size());
 
     for (size_t i = 0; i < owning->size(); ++i) {
-        // Use index as local_index for stable ID generation
         EntityId const id = _identity_registry->ensureId(
                 _identity_data_key,
                 EntityKind::EventEntity,
-                TimeFrameIndex{static_cast<int64_t>(i)},
-                static_cast<int>(i));
+                owning->getEvent(i),
+                0);
         new_ids.push_back(id);
     }
 

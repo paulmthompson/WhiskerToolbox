@@ -23,16 +23,18 @@ For every owning discrete container registered in `DataManager` (`PointData`, `L
 
 ---
 
-## 2. Known-Bug `[!shouldfail]` Regression Suite (`tests/Entity/oracle_v2/KnownBugsRegression.test.cpp`)
+## 2. Known-Bug Regression Suite (`tests/Entity/oracle_v2/KnownBugsRegression.test.cpp`)
 
-`KnownBugsRegression.test.cpp` expresses each known v1 entity/storage and lineage bug directly in its desired post-fix form (`REQUIRE(report.ok())` via `IdentityContractVerifier` or `EntityResolver`) tagged with Catch2 `[!shouldfail]` so `ctest` stays green today and automatically flags when a production fix in Track A Step 1.3 or Track B Step 4.1 turns a test green:
-  - **Bug A (`RaggedTimeSeries.hpp:873`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision.
-  - **Bug B (`EntityRegistry.cpp:85`):** `rebindDataKey` into an already-occupied `(dst_key, time, local_index)` tuple overwriting the existing entry.
-  - **Bug C (`Digital_Event_Series.cpp:284` & `line 43`):** `rebuildAllEntityIds()` passing flat array index `i` instead of `owning->getEvent(i)` as `TimeFrameIndex` (corrupting `EntityDescriptor::time_value` on loaded event series) and `addEvent()` passing `owning->size()` as `local_index`.
-  - **Bug D (`Digital_Event_Series.cpp:73, 117`) & Missing Owning-Storage Tombstones/Rebinds:** `DigitalEventSeries::removeEvent()` / `clear()`, `RaggedTimeSeries` delete/move, and `DigitalIntervalSeries` remove/coalesce leaving dead entities `isAlive() == true` or bound to stale `data_key`s.
-  - **Bug E (`LineageResolver.cpp:57, 132, 157`, `EntityResolver.cpp:83`):** `ImplicitEntityMapping` returning `{}` on `resolveByEntityId()` and misaligning positional `OneToOneByTime` when upstream elements are dropped, `EntityMappedLineage` returning `{}` on positional `resolveToRoot()` across 2-hop `MaskData -> LineData -> AnalogTimeSeries` chains, and `EntityResolver::resolveByEntityIdToRoot()` stopping after 1 hop.
-  - **Bug F (`Digital_Event_Series.cpp:152–164`):** `DigitalEventSeries::moveByEntityIds()` onto an already-occupied destination timestamp silently fails `target.addEvent()`, yet removes the event from `source`, rebinds `data_key` to `target`, and increments the moved count—leaving an orphaned `isAlive() == true` ghost entity in `EntityRegistry` (confirmed fix semantic: **skip / leave in source by default** so `PartitionTransfer` identity conservation holds).
-  - **Bug G (`Digital_Interval_Series.cpp:350–365`):** `DigitalIntervalSeries::setEventAtTime(t, false)` splitting an interval removes the original interval without `markDeleted()` and inserts the two split pieces with sentinel `EntityId{0}`.
+`KnownBugsRegression.test.cpp` expresses each v1 entity/storage and lineage bug directly in its final post-fix form (`REQUIRE(report.ok())` via `IdentityContractVerifier` or `EntityResolver`):
+  - **✅ Fixed in Track A Step 1.3 (Active Green Regression Gates — 17 Test Cases):**
+    - **Bug A (`RaggedTimeSeries.hpp`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision — fixed via `markDeleted()` + `_compactSameFrameOrdinals()` across `PointData`, `LineData`, and `MaskData`.
+    - **Bugs B1 & B2 (`RaggedTimeSeries.hpp` & `EntityRegistry.cpp`):** `moveByEntityIds` onto an already-occupied destination timestamp — fixed via `rebindOwnerAndIndex()` assigning destination 0-based ordinals and compacting surviving source siblings.
+    - **Bug C (`Digital_Event_Series.cpp`):** `rebuildAllEntityIds()` passing flat array index `i` instead of `owning->getEvent(i)` and `addEvent()` passing `owning->size()` instead of `0` as `local_index` — fixed to use `owning->getEvent(i)` and `local_index = 0`.
+    - **Bugs D1–D5 (`DigitalEventSeries`, `DigitalIntervalSeries`, `RaggedTimeSeries`):** `DigitalEventSeries::removeEvent()` / `clear()`, `RaggedTimeSeries::clearByEntityId()` / `clearByEntityIds()` / `clearAtTime()`, and `DigitalIntervalSeries::removeInterval()` / `removeIntervals()` / disjoint coalescing now tombstone removed/absorbed `EntityId`s via `markDeleted()` while preserving Copy-on-Write view isolation.
+    - **Bug F (`Digital_Event_Series.cpp`):** `DigitalEventSeries::moveByEntityIds()` onto an already-occupied destination timestamp now **skips / leaves colliding timestamps in `source` by default**, returning only the count actually moved and preserving `PartitionTransfer` identity conservation.
+    - **Bug G (`Digital_Interval_Series.cpp`):** `DigitalIntervalSeries::setEventAtTime(t, false)` splitting an interval now tombstones the parent interval's `EntityId` via `markDeleted()` and mints fresh registered `EntityId`s for both child intervals.
+  - **⏳ Tagged `[!shouldfail]` Until Track B Step 4.1 (3 Test Cases):**
+    - **Bugs E1–E3 (`LineageResolver.cpp`, `EntityResolver.cpp`):** `ImplicitEntityMapping` returning `{}` on `resolveByEntityId()` and misaligning positional `OneToOneByTime` when upstream elements are dropped, `EntityMappedLineage` returning `{}` on positional `resolveToRoot()` across 2-hop `MaskData -> LineData -> AnalogTimeSeries` chains, and `EntityResolver::resolveByEntityIdToRoot()` stopping after 1 hop.
 
 ---
 
