@@ -7,7 +7,7 @@
  *   query and mutator on PointData, LineData, MaskData, DigitalEventSeries,
  *   DigitalIntervalSeries, AnalogTimeSeries, and TensorData to its IdentityContract bucket
  *   (Buckets 0-5).
- * - Per-type definitions live in `oracle_v2/method_tables/*MethodTable.cpp`; execution runners
+ * - Per-type definitions live in `oracle_v2/method_tables/<Type>MethodTable.cpp`; execution runners
  *   live in `oracle_v2/MethodTableFuzzer.hpp`.
  *
  * Forward-Compatibility Boundary (C++26 P2996 + P3394):

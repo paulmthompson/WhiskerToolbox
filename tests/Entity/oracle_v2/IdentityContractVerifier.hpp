@@ -87,6 +87,10 @@ struct ContractTargetScope {
     /// Enforce strict within-time 0-based local_index equality on RegistrySlotSnapshot descriptors.
     bool check_registry_local_index{false};
 
+    /// True when primary_key identifies a TimeFrame clock (TimeKey) rather than a DataObject container
+    /// (e.g. DataManager::ensureTimeEntityId / ensureTimeEntityIds under Bucket 2 PureMint).
+    bool target_is_clock{false};
+
     [[nodiscard]] static ContractTargetScope readOnly(std::string label = {}) {
         ContractTargetScope s;
         s.operation_label = std::move(label);
@@ -97,6 +101,14 @@ struct ContractTargetScope {
         ContractTargetScope s;
         s.operation_label = std::move(label);
         s.primary_key = std::move(key);
+        return s;
+    }
+
+    [[nodiscard]] static ContractTargetScope forClock(std::string time_key, std::string label = {}) {
+        ContractTargetScope s;
+        s.operation_label = std::move(label);
+        s.primary_key = std::move(time_key);
+        s.target_is_clock = true;
         return s;
     }
 

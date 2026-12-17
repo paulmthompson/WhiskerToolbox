@@ -25,6 +25,8 @@
 #include "TimeFrame/TimeFrame.hpp"
 
 #include "nlohmann/json.hpp"
+#include <algorithm>
+#include <numeric>
 #include <rfl.hpp>
 
 #include "CoreUtilities/string_manip.hpp"
@@ -820,15 +822,17 @@ std::vector<EntityId> DataManager::ensureTimeEntityIds(
     if (count <= 0) {
         return ids;
     }
-    ids.reserve(static_cast<std::size_t>(count));
-    for (auto idx = start; idx <= end; ++idx) {
-        ids.push_back(ensureTimeEntityId(time_key, idx));
-    }
+    ids.resize(static_cast<std::size_t>(count));
+    _entity_registry->ensureSequentialIds(
+            time_key.str(), EntityKind::TimeEntity, start, ids);
     return ids;
 }
 
 std::optional<std::pair<TimeKey, TimeFrameIndex>>
 DataManager::resolveTimeEntity(EntityId id) const {
+    if (!_entity_registry->isAlive(id)) {
+        return std::nullopt;
+    }
     auto desc = _entity_registry->get(id);
     if (!desc.has_value()) {
         return std::nullopt;
@@ -847,6 +851,9 @@ DataManager::getTimeIndicesInGroup(GroupId group_id, TimeKey const & time_key) c
     result.reserve(entities.size());
 
     for (auto const & entity_id: entities) {
+        if (!_entity_registry->isAlive(entity_id)) {
+            continue;
+        }
         auto desc = _entity_registry->get(entity_id);
         if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
             continue;
@@ -874,6 +881,9 @@ DataManager::getTimeIndicesInGroupConverted(GroupId group_id, TimeKey const & ta
     result.reserve(entities.size());
 
     for (auto const & entity_id: entities) {
+        if (!_entity_registry->isAlive(entity_id)) {
+            continue;
+        }
         auto desc = _entity_registry->get(entity_id);
         if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
             continue;
@@ -992,7 +1002,7 @@ static std::string substituteVariablesInJsonString(
         }
         if (resolved) {
             // Convert all '\' to '/' in the resolved value before injection
-            std::replace(value.begin(), value.end(), '\\', '/');
+            std::ranges::replace(value, '\\', '/');
             result.replace(pos, end - pos + 1, value);
             pos += value.size();
         } else {
@@ -1097,7 +1107,7 @@ bool ensureDefaultTimeFrameFallback(DataManager & dm) {
     }
 
     std::vector<int> times(static_cast<std::size_t>(chosen->frame_count));
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
 
     auto new_timeframe = std::make_shared<TimeFrame>(times);
     if (!dm.setTime(TimeKey("time"), new_timeframe, true)) {
