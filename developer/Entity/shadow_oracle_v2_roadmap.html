@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.11.9">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>shadow_oracle_v2_roadmap – Neuralyzer</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-447e42e69aaa9833c0ba1b986f430b20.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+<link rel="stylesheet" href="../../styles.css">
+</head>
+
+<body class="nav-fixed quarto-light"><a id="quarto-skip-link" class="visually-hidden-focusable" href="#quarto-document-content">Skip to main content</a><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          toggle.setAttribute("aria-checked", alternate ? "true" : "false");
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+    }
+    // Hack to workaround the fact that safari doesn't
+    // properly recolor the scrollbar when toggling (#1455).
+    // Not run on load: stylesheets are set before first paint there, and
+    // scrolling would undo the scroll to a URL fragment (#14973).
+    // The one pixel nudge keeps the reader where they were.
+    const refreshSafariScrollbar = () => {
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        const scrollY = window.scrollY;
+        window.scrollTo(0, scrollY > 0 ? scrollY - 1 : 1);
+        setTimeout(() => {
+          window.scrollTo(0, scrollY);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      refreshSafariScrollbar();
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark" aria-label="Site">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Neuralyzer</span>
+    </a>
+  </div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../introduction.html"> 
+<span class="menu-text">Introduction</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../learning-resources/index.html"> 
+<span class="menu-text">Learning Resources</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-reference-guides" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Reference Guides</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="nav-menu-reference-guides">    
+        <li>
+    <a class="dropdown-item" href="../../user_guide/index.html">
+ <span class="dropdown-text">User Guide</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../developer/index.html">
+ <span class="dropdown-text">Developer Guide</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../api_generated/index_classes.html">
+ <span class="dropdown-text">API Reference</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/paulmthompson/WhiskerToolbox"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <button type="button" role="switch" aria-checked="false" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode" aria-label="Toggle dark mode"><i class="bi"></i></button>
+</div>
+            <div id="quarto-search" class="" title="Search"></div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#shadoworacle-v2-scalable-contract-bucket-schema-driven-metamorphic-testing-roadmap" id="toc-shadoworacle-v2-scalable-contract-bucket-schema-driven-metamorphic-testing-roadmap" class="nav-link active" data-scroll-target="#shadoworacle-v2-scalable-contract-bucket-schema-driven-metamorphic-testing-roadmap"><code>ShadowOracle</code> v2 — Scalable Contract-Bucket, Schema-Driven, &amp; Metamorphic Testing Roadmap</a>
+  <ul class="collapse">
+  <li><a href="#motivation-design-goal-from-on_textmethods-bespoke-code-to-o1-scaling-contracts" id="toc-motivation-design-goal-from-on_textmethods-bespoke-code-to-o1-scaling-contracts" class="nav-link" data-scroll-target="#motivation-design-goal-from-on_textmethods-bespoke-code-to-o1-scaling-contracts">1. Motivation &amp; Design Goal: From <span class="math inline">\(O(N_{\text{methods}})\)</span> Bespoke Code to <span class="math inline">\(O(1)\)</span>-Scaling Contracts</a>
+  <ul class="collapse">
+  <li><a href="#core-principle-of-shadoworacle-v2" id="toc-core-principle-of-shadoworacle-v2" class="nav-link" data-scroll-target="#core-principle-of-shadoworacle-v2">Core Principle of <code>ShadowOracle</code> v2</a></li>
+  </ul></li>
+  <li><a href="#core-architecture-of-shadoworacle-v2" id="toc-core-architecture-of-shadoworacle-v2" class="nav-link" data-scroll-target="#core-architecture-of-shadoworacle-v2">2. Core Architecture of <code>ShadowOracle</code> v2</a>
+  <ul class="collapse">
+  <li><a href="#universal-identitysnapshot-session-tombstoneledger" id="toc-universal-identitysnapshot-session-tombstoneledger" class="nav-link" data-scroll-target="#universal-identitysnapshot-session-tombstoneledger">2.1 Universal <code>IdentitySnapshot</code> &amp; Session <code>TombstoneLedger</code></a></li>
+  <li><a href="#the-seven-declarative-identitycontract-buckets" id="toc-the-seven-declarative-identitycontract-buckets" class="nav-link" data-scroll-target="#the-seven-declarative-identitycontract-buckets">2.2 The Seven Declarative <code>IdentityContract</code> Buckets</a></li>
+  <li><a href="#registry-metadata-tagging-parameterschema-driven-fuzz-synthesis" id="toc-registry-metadata-tagging-parameterschema-driven-fuzz-synthesis" class="nav-link" data-scroll-target="#registry-metadata-tagging-parameterschema-driven-fuzz-synthesis">2.3 Registry Metadata Tagging &amp; <code>ParameterSchema</code>-Driven Fuzz Synthesis</a></li>
+  <li><a href="#metamorphic-counterfactual-lineage-oracle-algebraic-laws" id="toc-metamorphic-counterfactual-lineage-oracle-algebraic-laws" class="nav-link" data-scroll-target="#metamorphic-counterfactual-lineage-oracle-algebraic-laws">2.4 Metamorphic Counterfactual Lineage Oracle &amp; Algebraic Laws</a></li>
+  <li><a href="#optional-debug-build-runtime-guard-commandcontractguard" id="toc-optional-debug-build-runtime-guard-commandcontractguard" class="nav-link" data-scroll-target="#optional-debug-build-runtime-guard-commandcontractguard">2.5 Optional Debug-Build Runtime Guard (<code>CommandContractGuard</code>)</a></li>
+  <li><a href="#forward-compatibility-with-c26-static-reflection-p2996-p3394" id="toc-forward-compatibility-with-c26-static-reflection-p2996-p3394" class="nav-link" data-scroll-target="#forward-compatibility-with-c26-static-reflection-p2996-p3394">2.6 Forward-Compatibility With C++26 Static Reflection (P2996 + P3394)</a></li>
+  </ul></li>
+  <li><a href="#multi-phase-incremental-implementation-plan" id="toc-multi-phase-incremental-implementation-plan" class="nav-link" data-scroll-target="#multi-phase-incremental-implementation-plan">3. Multi-Phase Incremental Implementation Plan</a>
+  <ul class="collapse">
+  <li><a href="#phase-s1-identitysnapshot-tombstoneledger-universal-bucket-05-verifiers-complete" id="toc-phase-s1-identitysnapshot-tombstoneledger-universal-bucket-05-verifiers-complete" class="nav-link" data-scroll-target="#phase-s1-identitysnapshot-tombstoneledger-universal-bucket-05-verifiers-complete">Phase S1: <code>IdentitySnapshot</code>, <code>TombstoneLedger</code>, &amp; Universal Bucket 0–5 Verifiers (✅ Complete)</a></li>
+  <li><a href="#phase-s2-declarative-dataobjectmethodtablet-cow-view-isolation-law-a3" id="toc-phase-s2-declarative-dataobjectmethodtablet-cow-view-isolation-law-a3" class="nav-link" data-scroll-target="#phase-s2-declarative-dataobjectmethodtablet-cow-view-isolation-law-a3">Phase S2: Declarative <code>DataObjectMethodTable&lt;T&gt;</code> &amp; CoW View Isolation (<code>Law A3</code>)</a></li>
+  <li><a href="#phase-s3-registry-identitycontract-tags-parameterschema-synthesizer-auto-fuzzed-icommands" id="toc-phase-s3-registry-identitycontract-tags-parameterschema-synthesizer-auto-fuzzed-icommands" class="nav-link" data-scroll-target="#phase-s3-registry-identitycontract-tags-parameterschema-synthesizer-auto-fuzzed-icommands">Phase S3: Registry <code>IdentityContract</code> Tags, <code>ParameterSchema</code> Synthesizer, &amp; Auto-Fuzzed <code>ICommand</code>s</a></li>
+  <li><a href="#phase-s4-registry-driven-transformsv2-auto-fuzzer-metamorphic-counterfactual-lineage-oracle" id="toc-phase-s4-registry-driven-transformsv2-auto-fuzzer-metamorphic-counterfactual-lineage-oracle" class="nav-link" data-scroll-target="#phase-s4-registry-driven-transformsv2-auto-fuzzer-metamorphic-counterfactual-lineage-oracle">Phase S4: Registry-Driven <code>TransformsV2</code> Auto-Fuzzer &amp; Metamorphic Counterfactual Lineage Oracle</a></li>
+  <li><a href="#phase-s5-coverage-guided-google-fuzztest-integration-trace-shrinking-n-200000-big-o-gate" id="toc-phase-s5-coverage-guided-google-fuzztest-integration-trace-shrinking-n-200000-big-o-gate" class="nav-link" data-scroll-target="#phase-s5-coverage-guided-google-fuzztest-integration-trace-shrinking-n-200000-big-o-gate">Phase S5: Coverage-Guided Google <code>FuzzTest</code> Integration, Trace Shrinking, &amp; <span class="math inline">\(N = 200{,}000\)</span> Big-O Gate</a></li>
+  </ul></li>
+  <li><a href="#co-evolution-matrix-shadoworacle-v2-leftrightarrow-entity-lineage-v2" id="toc-co-evolution-matrix-shadoworacle-v2-leftrightarrow-entity-lineage-v2" class="nav-link" data-scroll-target="#co-evolution-matrix-shadoworacle-v2-leftrightarrow-entity-lineage-v2">4. Co-Evolution Matrix (<code>ShadowOracle</code> v2 <span class="math inline">\(\leftrightarrow\)</span> Entity &amp; Lineage v2)</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"></header>
+
+
+
+
+
+<section id="shadoworacle-v2-scalable-contract-bucket-schema-driven-metamorphic-testing-roadmap" class="level1">
+<h1><code>ShadowOracle</code> v2 — Scalable Contract-Bucket, Schema-Driven, &amp; Metamorphic Testing Roadmap</h1>
+<p><strong>Status:</strong> Active Implementation (Phase S1 Complete; <code>ShadowOracle</code> v1 retired after Step S1.3 parity validation)<br>
+<strong>Related Documents:</strong> <a href="../../developer/DataManager/Entity/EntityInvariantChecker.html">Entity Invariant Checker &amp; <code>ShadowOracle</code> Harness</a> · <a href="entity_lineage_v2_roadmap.md">Entity &amp; Lineage System v2 Roadmap</a> · <a href="../../developer/architecture/cpp26_reflection_opportunities.html">C++26 Static Reflection Opportunities</a> · <a href="../../developer/Entity/index.html">Entity Library (<code>index.qmd</code>)</a></p>
+<hr>
+<section id="motivation-design-goal-from-on_textmethods-bespoke-code-to-o1-scaling-contracts" class="level2">
+<h2 class="anchored" data-anchor-id="motivation-design-goal-from-on_textmethods-bespoke-code-to-o1-scaling-contracts">1. Motivation &amp; Design Goal: From <span class="math inline">\(O(N_{\text{methods}})\)</span> Bespoke Code to <span class="math inline">\(O(1)\)</span>-Scaling Contracts</h2>
+<p><code>ShadowOracle</code> v1 (retired after Phase S1 parity validation) proved the value of randomized stateful verification immediately: on its very first runs, it uncovered undocumented synchronization and lineage bugs across <code>DigitalEventSeries</code>, <code>LineageResolver</code>, and <code>EntityResolver</code> alongside the previously audited <code>RaggedTimeSeries</code> and <code>EntityRegistry</code> gaps.</p>
+<p>However, <code>ShadowOracle</code> v1 is an <strong>operational shadow model</strong>—it re-implements each tested operation (<code>addEvent</code>, <code>moveEventsByIds</code>, <code>copyRaggedByIds</code>, <code>deriveMaskToLine</code>) inside a parallel 900-line test class. That design faces three scaling walls as WhiskerToolbox grows:</p>
+<ol type="1">
+<li><strong>Linear Code Bloat (<span class="math inline">\(O(N_{\text{methods}})\)</span>):</strong> Covering all 8 <code>DataObject</code> types, ~25 <code>ICommand</code>s in <code>CommandRegistry</code>, and 60+ <code>TransformsV2</code> algorithms in <code>ElementRegistry</code> / <code>ContainerRegistry</code> would require thousands of lines of duplicate shadow logic.</li>
+<li><strong>Silent Coverage Blind Spots:</strong> Whenever a developer adds a new <code>ICommand</code> or <code>TransformsV2</code> algorithm, nothing forces it into the bespoke test harness.</li>
+<li><strong>Brittle Oracle Maintenance:</strong> Changing a transform’s domain behavior requires updating two implementations instead of testing the structural contract that entity identity and lineage actually promise.</li>
+</ol>
+<section id="core-principle-of-shadoworacle-v2" class="level3">
+<h3 class="anchored" data-anchor-id="core-principle-of-shadoworacle-v2">Core Principle of <code>ShadowOracle</code> v2</h3>
+<p>Build <strong><code>ShadowOracle</code> v2</strong> around <strong>four composable primitives whose test code size stays <span class="math inline">\(O(1)\)</span> as the repository adds new commands and transforms</strong>:</p>
+<pre class="mermaid"><code>flowchart LR
+    Reg["1. Action Sources\n• DataObjectMethodTable&lt;T&gt;\n• CommandRegistry (ParameterSchema)\n• TransformsV2 Registries (ParameterSchema)"] --&gt; SnapBefore["2. Pre-Snapshot\nS_before = captureIdentitySnapshot(dm)"]
+    SnapBefore --&gt; Exec["Execute Operation\n(C++ Method / ICommand / Pipeline)"]
+    Exec --&gt; SnapAfter["3. Post-Snapshot\nS_after = captureIdentitySnapshot(dm)\n+ validateEntityInvariants(dm)"]
+    SnapAfter --&gt; Check["4. Universal Verifiers\n• Bucket 0–6 IdentityContract Predicate\n• TombstoneLedger (Non-Resurrection)\n• Metamorphic Counterfactual Lineage Check\n• Undo / View-Isolation / Rename Algebraic Laws"]</code></pre>
+<hr>
+</section>
+</section>
+<section id="core-architecture-of-shadoworacle-v2" class="level2">
+<h2 class="anchored" data-anchor-id="core-architecture-of-shadoworacle-v2">2. Core Architecture of <code>ShadowOracle</code> v2</h2>
+<section id="universal-identitysnapshot-session-tombstoneledger" class="level3">
+<h3 class="anchored" data-anchor-id="universal-identitysnapshot-session-tombstoneledger">2.1 Universal <code>IdentitySnapshot</code> &amp; Session <code>TombstoneLedger</code></h3>
+<p>Instead of predicting <em>how</em> a method computes new geometry or timestamps, <code>ShadowOracle</code> v2 snapshots the complete identity and ownership state of a <code>DataManager</code> before and after an action (~80 lines of generic extraction code):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ElementIdentityRecord <span class="op">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    EntityId id<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int64_t time_value<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>int32_t local_index<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t edit_version<span class="op">{</span><span class="dv">1</span><span class="op">};</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> ContainerIdentitySnapshot <span class="op">{</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    EntityId container_id<span class="op">{</span><span class="dv">0</span><span class="op">};</span>                <span class="co">// 0 in v1; ContainerEntity ID once Track A Phase 2 lands</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string current_key<span class="op">;</span>                 <span class="co">// DataManager string alias ("" if detached)</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    DM_DataType <span class="dt">data_type</span><span class="op">{};</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string time_key<span class="op">;</span>                    <span class="co">// Bound TimeFrame key / TimeFrameEntity ID</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint32_t container_version<span class="op">{</span><span class="dv">1</span><span class="op">};</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>uint64_t merkle_hash<span class="op">{</span><span class="dv">0</span><span class="op">};</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>ElementIdentityRecord<span class="op">&gt;</span> elements<span class="op">;</span> <span class="co">// Ordered SoA element identities</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> element_id_set<span class="op">;</span> <span class="co">// O(1) set-algebra queries</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> IdentitySnapshot <span class="op">{</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span><span class="bu">std::</span>string<span class="op">,</span> ContainerIdentitySnapshot<span class="op">&gt;</span> containers_by_key<span class="op">;</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>map<span class="op">&lt;</span>GroupId<span class="op">,</span> <span class="bu">std::</span>set<span class="op">&lt;</span>EntityId<span class="op">&gt;&gt;</span> groups<span class="op">;</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> all_live_ids<span class="op">;</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">/// Persistent cross-step ledger (~10 lines of state across a 100-step fuzz trace)</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> TombstoneLedger <span class="op">{</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ever_seen_ids<span class="op">;</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ever_tombstoned_ids<span class="op">;</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Why <code>TombstoneLedger</code> is the only cross-step memory needed:</strong> Single-step <code>S_before -&gt; S_after</code> diffs verify local transitions, while <code>TombstoneLedger</code> guarantees across a 200-step trace that <strong>no deleted <code>EntityId</code> is ever resurrected (<code>ever_tombstoned_ids ∩ S_after.all_live_ids == ∅</code>)</strong> and <strong>no <code>"PureMint"</code> operation ever collides with a historical ID (<code>minted_ids ∩ ever_seen_ids == ∅</code>)</strong>.</p>
+<hr>
+</section>
+<section id="the-seven-declarative-identitycontract-buckets" class="level3">
+<h3 class="anchored" data-anchor-id="the-seven-declarative-identitycontract-buckets">2.2 The Seven Declarative <code>IdentityContract</code> Buckets</h3>
+<p>Every testable operation declares a 1-byte <code>IdentityContract</code> tag (<code>src/Entity/IdentityContract.hpp</code>), checked by a single universal transition verifier <code>verifyContractTransition(contract, target_scope, S_before, S_after, ledger)</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> IdentityContract <span class="op">:</span> <span class="bu">std::</span>uint8_t <span class="op">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    IdentityInvariant <span class="op">=</span> <span class="dv">0</span><span class="op">,</span>       <span class="co">///&lt; Queries, CoW views, exporters, RenameData, RenameTimeFrame</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    InPlaceValueMutation <span class="op">=</span> <span class="dv">1</span><span class="op">,</span>    <span class="co">///&lt; Mutable geometry handles, Mode 2 1:1 in-place transforms (A -&gt; A)</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    PureMint <span class="op">=</span> <span class="dv">2</span><span class="op">,</span>                <span class="co">///&lt; addAtTime, addEvent, LoadData, SynthesizeData, Copy, CloneData</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    MonotonicTombstone <span class="op">=</span> <span class="dv">3</span><span class="op">,</span>      <span class="co">///&lt; clearByEntityIds, clearAtTime, removeEvent, clear, DeleteData</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    PartitionTransfer <span class="op">=</span> <span class="dv">4</span><span class="op">,</span>       <span class="co">///&lt; moveByEntityIds(A -&gt; B), MoveByTimeRange(A -&gt; B)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    CoalesceOrBranch <span class="op">=</span> <span class="dv">5</span><span class="op">,</span>        <span class="co">///&lt; Overlapping interval coalescing, 1:k split/merge in place</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    DerivedTransformMapping <span class="op">=</span> <span class="dv">6</span>  <span class="co">///&lt; Out-of-place TransformsV2 pipelines &amp; TensorDesignBuilder</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="formal-pre-to-post-predicates-checked-automatically-per-bucket" class="level4">
+<h4 class="anchored" data-anchor-id="formal-pre-to-post-predicates-checked-automatically-per-bucket">Formal Pre <span class="math inline">\(\to\)</span> Post Predicates Checked Automatically Per Bucket</h4>
+<ol type="1">
+<li><strong><code>Bucket 0: IdentityInvariant</code></strong>
+<ul>
+<li>For every container <span class="math inline">\(C\)</span> (allowing <code>old_key -&gt; new_key</code> key rename when <code>op == Rename</code>): <code>C_after.container_id == C_before.container_id</code>, <code>C_after.elements == C_before.elements</code>, <code>C_after.container_version == C_before.container_version</code>, <code>C_after.merkle_hash == C_before.merkle_hash</code>.</li>
+<li><code>S_after.groups == S_before.groups</code> and <code>S_after.all_live_ids == S_before.all_live_ids</code>.</li>
+</ul></li>
+<li><strong><code>Bucket 1: InPlaceValueMutation</code> (Target Container <span class="math inline">\(A\)</span>)</strong>
+<ul>
+<li>For all <span class="math inline">\(C \neq A\)</span>: <code>C_after == C_before</code>.</li>
+<li>For <span class="math inline">\(A\)</span>: <code>A_after.container_id == A_before.container_id</code> and ordered <code>EntityId</code> sequence <code>[e.id for e in A_after.elements] == [e.id for e in A_before.elements]</code> (<code>0</code> minted, <code>0</code> tombstoned, 100% of <code>EntityGroupManager</code> memberships preserved).</li>
+<li>Once Track A versioning lands: <code>A_after.container_version &gt; A_before.container_version</code> whenever values changed.</li>
+</ul></li>
+<li><strong><code>Bucket 2: PureMint</code> (Target Container <span class="math inline">\(B\)</span>, Optional Source <span class="math inline">\(A\)</span>)</strong>
+<ul>
+<li>For all <span class="math inline">\(C \neq B\)</span>: <code>C_after == C_before</code> (if copying from <span class="math inline">\(A\)</span>, <span class="math inline">\(A\)</span> is 100% untouched).</li>
+<li><code>B_before.element_id_set ⊆ B_after.element_id_set</code>.</li>
+<li>Every newly added ID <span class="math inline">\(e \in B_{\text{after}} \setminus B_{\text{before}}\)</span> satisfies <span class="math inline">\(e \notin \text{ledger.ever\_seen\_ids}\)</span> and <code>registry.isAlive(e) == true</code>.</li>
+</ul></li>
+<li><strong><code>Bucket 3: MonotonicTombstone</code> (Target Container <span class="math inline">\(A\)</span>)</strong>
+<ul>
+<li>For all <span class="math inline">\(C \neq A\)</span>: <code>C_after == C_before</code>.</li>
+<li><code>A_after.element_id_set ⊆ A_before.element_id_set</code> (<code>0</code> new IDs minted).</li>
+<li>Every removed ID <span class="math inline">\(e \in A_{\text{before}} \setminus A_{\text{after}}\)</span> satisfies <code>registry.isAlive(e) == false</code> and is inserted into <code>ledger.ever_tombstoned_ids</code>.</li>
+</ul></li>
+<li><strong><code>Bucket 4: PartitionTransfer</code> (Source <span class="math inline">\(A \to\)</span> Destination <span class="math inline">\(B\)</span>)</strong>
+<ul>
+<li>For all <span class="math inline">\(C \notin \{A, B\}\)</span>: <code>C_after == C_before</code>.</li>
+<li><strong>Set Conservation:</strong> <span class="math inline">\((A_{\text{after}} \cup B_{\text{after}}) == (A_{\text{before}} \cup B_{\text{before}})\)</span> and <span class="math inline">\((A_{\text{after}} \cap B_{\text{after}}) == \emptyset\)</span>.</li>
+<li><code>0</code> IDs minted, <code>0</code> IDs tombstoned; every transferred <span class="math inline">\(e \in A_{\text{before}} \setminus A_{\text{after}}\)</span> now has <code>owner == B</code>, <code>isAlive(e) == true</code>, and unchanged membership across all <code>S_after.groups</code>.</li>
+</ul></li>
+<li><strong><code>Bucket 5: CoalesceOrBranch</code> (Target Container <span class="math inline">\(A\)</span>)</strong>
+<ul>
+<li>Every vanished ID <span class="math inline">\(e \in A_{\text{before}} \setminus A_{\text{after}}\)</span> satisfies <code>registry.isAlive(e) == false</code> (<code>ever_tombstoned_ids.insert(e)</code>).</li>
+<li>Every newly created ID <span class="math inline">\(e' \in A_{\text{after}} \setminus A_{\text{before}}\)</span> satisfies <span class="math inline">\(e' \notin \text{ledger.ever\_seen\_ids}\)</span>.</li>
+</ul></li>
+<li><strong><code>Bucket 6: DerivedTransformMapping</code> (Inputs <span class="math inline">\(\{X_1, \dots, X_k\} \to\)</span> Output <span class="math inline">\(Y\)</span>)</strong>
+<ul>
+<li>Every upstream input <span class="math inline">\(X_i\)</span> satisfies <code>X_i_after == X_i_before</code> (100% untouched).</li>
+<li>Output <span class="math inline">\(Y\)</span> mints fresh IDs disjoint from <code>ledger.ever_seen_ids</code> and passes the <strong>Metamorphic Counterfactual Lineage Oracle</strong> (§2.4).</li>
+</ul></li>
+</ol>
+<hr>
+</section>
+</section>
+<section id="registry-metadata-tagging-parameterschema-driven-fuzz-synthesis" class="level3">
+<h3 class="anchored" data-anchor-id="registry-metadata-tagging-parameterschema-driven-fuzz-synthesis">2.3 Registry Metadata Tagging &amp; <code>ParameterSchema</code>-Driven Fuzz Synthesis</h3>
+<p>WhiskerToolbox already centralizes command and transform schemas via <code>reflect-cpp</code> and <code>ParameterSchema</code>: - <code>commands::CommandInfo</code> (<code>src/Commands/Core/CommandInfo.hpp</code>) holds <code>ParameterSchema parameter_schema</code>, <code>supports_undo</code>, and <code>supported_data_types</code>. - <code>TransformMetadata</code> (<code>src/TransformsV2/core/ElementRegistry.hpp</code>) and <code>ContainerTransformMetadata</code> (<code>src/TransformsV2/extension/ContainerRegistry.hpp</code>) hold <code>input_type</code>, <code>output_type</code>, <code>is_deterministic</code>, and <code>annotate_schema</code>.</p>
+<p>To let <code>ShadowOracle</code> v2 discover and fuzz <strong>100% of registered commands and transforms automatically</strong>:</p>
+<ol type="1">
+<li><strong>Add <code>IdentityContract identity_contract</code> to <code>CommandInfo</code>, <code>TransformMetadata</code>, and <code>ContainerTransformMetadata</code>:</strong>
+<ul>
+<li>Out-of-place <code>TransformsV2</code> transforms default automatically to <code>IdentityContract::DerivedTransformMapping</code> (zero manual boilerplate across 60+ existing transforms!).</li>
+<li>Commands declare their bucket once in <code>register_core_commands.cpp</code> (e.g., <code>MoveByTimeRange -&gt; PartitionTransfer</code>, <code>CopyByTimeRange -&gt; PureMint</code>, <code>SaveData -&gt; IdentityInvariant</code>, <code>RenameData -&gt; IdentityInvariant</code>).</li>
+<li>A 10-line <strong>Registry Completeness Gate</strong> asserts that every entry in <code>CommandRegistry</code>, <code>ElementRegistry</code>, and <code>ContainerRegistry</code> has an explicit <code>IdentityContract</code> (or documented opt-out for filesystem-external ops).</li>
+</ul></li>
+<li><strong>Add Optional Semantic Role Hints (<code>SchemaFieldSemantic</code>) to <code>ParameterFieldDescriptor</code> (<code>src/ParameterSchema/ParameterSchema.hpp</code>):</strong>
+<ul>
+<li><p>Right now, fields like <code>"source_key"</code>, <code>"destination_key"</code>, <code>"data_key"</code>, and <code>"source_time_key"</code> in <code>CommandUIHints.hpp</code> are plain <code>"std::string"</code> descriptors.</p></li>
+<li><p>Adding a lightweight semantic tag on <code>ParameterFieldDescriptor</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> SchemaFieldSemantic <span class="op">:</span> <span class="bu">std::</span>uint8_t <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    PlainValue <span class="op">=</span> <span class="dv">0</span><span class="op">,</span>        <span class="co">///&lt; Standard numeric/bool/enum/string value synthesized from min/max/allowed_values</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    ExistingDataKey <span class="op">=</span> <span class="dv">1</span><span class="op">,</span>   <span class="co">///&lt; Bind to a live DataManager key (filtered by allowed DM_DataType if specified)</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    TargetDataKey <span class="op">=</span> <span class="dv">2</span><span class="op">,</span>     <span class="co">///&lt; Bind to a compatible existing target key or fresh output key</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    ExistingTimeKey <span class="op">=</span> <span class="dv">3</span><span class="op">,</span>   <span class="co">///&lt; Bind to a registered TimeKey in DataManager</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    NewTimeKey <span class="op">=</span> <span class="dv">4</span><span class="op">,</span>        <span class="co">///&lt; Mint a fresh TimeKey name (e.g., UpsampleTimeFrame output)</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    EntityGroupId <span class="op">=</span> <span class="dv">5</span><span class="op">,</span>     <span class="co">///&lt; Bind to a live GroupId in EntityGroupManager</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    FrameIndex <span class="op">=</span> <span class="dv">6</span><span class="op">,</span>        <span class="co">///&lt; Synthesize within active TimeFrame range [0, max_frame]</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    ScratchFilePath <span class="op">=</span> <span class="dv">7</span>    <span class="co">///&lt; Bind to an ephemeral /tmp scratch path (for SaveData / LoadData round-trips)</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<li><p><strong>Dual Payoff:</strong></p>
+<ol type="1">
+<li><code>SchemaParamSynthesizer</code> (~120 lines) can generate valid random JSON parameters for <strong>any</strong> <code>ParameterSchema</code> (handling <code>min_value</code>/<code>max_value</code>, <code>is_exclusive_min</code>, <code>allowed_values</code>, <code>is_optional</code>, <code>is_vector</code>, <code>nested_schema</code>, <code>variant_alternatives</code>, and live <code>DataManager</code> keys) with <strong>zero per-command generator code</strong>.</li>
+<li><code>AutoParamWidget</code> / Guided Command Editors can use the exact same <code>SchemaFieldSemantic</code> hint to render type-filtered <code>DataManager</code> key combo boxes instead of raw free-text fields!</li>
+</ol></li>
+</ul></li>
+<li><strong>Compact Templated <code>DataObjectMethodTable&lt;T&gt;</code> for Low-Level C++ Container Methods (~100 Lines Total):</strong>
+<ul>
+<li>For direct C++ methods on <code>DataObject</code>s (outside <code>CommandRegistry</code>), one templated table over <code>RaggedTimeSeries&lt;T&gt;</code> (<code>PointData</code>, <code>LineData</code>, <code>MaskData</code>) plus small tables for <code>DigitalEventSeries</code> and <code>DigitalIntervalSeries</code> bind each C++ method (<code>addAtTime</code>, <code>clearByEntityIds</code>, <code>clearAtTime</code>, <code>moveByEntityIds</code>, <code>copyByEntityIds</code>, <code>mergeOverwriteTo</code>, <code>getMutableData</code>, <code>createView</code>, <code>createFullView</code>, <code>viewInRange</code>, <code>addEvent</code>, <code>removeEvent</code>, <code>removeInterval</code>, <code>setEventAtTime</code>) to its <code>IdentityContract</code> bucket.</li>
+</ul></li>
+</ol>
+<hr>
+</section>
+<section id="metamorphic-counterfactual-lineage-oracle-algebraic-laws" class="level3">
+<h3 class="anchored" data-anchor-id="metamorphic-counterfactual-lineage-oracle-algebraic-laws">2.4 Metamorphic Counterfactual Lineage Oracle &amp; Algebraic Laws</h3>
+<p>To verify lineage accuracy across arbitrary multi-step <code>TransformsV2</code> pipelines <strong>without re-implementing any transform’s math</strong>:</p>
+<ol type="1">
+<li><strong>Law M1 — Non-Ancestor Invariance (Soundness / Zero Missed Dependencies):</strong>
+<ul>
+<li>Execute any deterministic pipeline <span class="math inline">\(Y = P(X)\)</span> (1 to 4 chained transforms discovered from <code>ElementRegistry</code> / <code>ContainerRegistry</code>), pick a random output element <span class="math inline">\(y_j\)</span> at time <span class="math inline">\(t_j\)</span>, and query its claimed root ancestors <span class="math inline">\(R(y_j) = \text{resolveToRoot}(Y, y_j)\)</span> (or <code>resolveInfluenceWindow(Y, [t_j, t_j])</code> once <code>CouplingStencil</code> lands in Track B Step 4.2).</li>
+<li>Clone <span class="math inline">\(X \to X'\)</span>, <strong>perturb or delete</strong> input elements in <span class="math inline">\(X' \setminus R(y_j)\)</span>, and re-run <span class="math inline">\(Y' = P(X')\)</span>.</li>
+<li><strong>Assertion:</strong> The value of the element corresponding to <span class="math inline">\(y_j\)</span> in <span class="math inline">\(Y'\)</span> <strong>must equal</strong> <span class="math inline">\(y_j\)</span> in <span class="math inline">\(Y\)</span> (within floating-point tolerance / exact equality). Any change proves <code>resolveToRoot</code> or <code>CouplingStencil</code> missed a causal dependency!</li>
+</ul></li>
+<li><strong>Law M2 — Localized Ancestor Sensitivity (Catches Off-by-One Survivor Bitmask Shifts):</strong>
+<ul>
+<li>Clone <span class="math inline">\(X \to X''\)</span>, perturb <strong>only</strong> a single claimed root ancestor <span class="math inline">\(r \in R(y_j)\)</span>, and re-run <span class="math inline">\(Y'' = P(X'')\)</span>.</li>
+<li><strong>Assertion:</strong> No output element <span class="math inline">\(y_k\)</span> with <span class="math inline">\(r \notin R(y_k)\)</span> may change! If <code>BitmaskSurvivor1To1</code> shifted by 1 index after a failed <code>MaskToLine</code> element, perturbing <span class="math inline">\(r\)</span> will mutate a neighbor <span class="math inline">\(y_{j \pm 1}\)</span> whose claimed root set does not contain <span class="math inline">\(r\)</span>, immediately tripping Law M2!</li>
+</ul></li>
+<li><strong>Law A1 — <code>ICommand</code> <code>execute()</code> + <code>undo()</code> Round-Trip:</strong>
+<ul>
+<li>Whenever <code>CommandInfo::supports_undo == true</code>, capture <code>S_0</code>, run <code>cmd-&gt;execute(ctx)</code> (verifying <code>CommandInfo::identity_contract</code> on <code>S_0 -&gt; S_1</code>), then run <code>cmd-&gt;undo(ctx)</code> <span class="math inline">\(\to S_2\)</span> and assert <code>validateEntityInvariants(dm).ok()</code>, container key/element restoration, and non-resurrection of any newly minted <code>S_1</code> IDs if re-executed.</li>
+</ul></li>
+<li><strong>Law A2 — <code>Rename</code> &amp; Alias Commutativity:</strong>
+<ul>
+<li>Executing <code>RenameData(A -&gt; A_renamed)</code> before vs.&nbsp;after a pipeline or group assignment yields identical <code>resolveToRoot</code> <code>EntityId</code> sets, identical <code>EntityGroupManager</code> memberships, and identical <code>merkle_hash</code>.</li>
+</ul></li>
+<li><strong>Law A3 — Frozen Copy-on-Write View Isolation:</strong>
+<ul>
+<li>Periodically pin a read-only CoW view (<code>createView</code> / <code>createFullView</code>) of an active container at step <span class="math inline">\(k\)</span> alongside its expected <code>(time, EntityId, value_hash)</code> vector; verify at steps <span class="math inline">\(k+1 \dots M\)</span> that arbitrary Bucket 1–5 mutations on the owning source container <strong>never</strong> alter, shift, or invalidate the frozen view.</li>
+</ul></li>
+</ol>
+<hr>
+</section>
+<section id="optional-debug-build-runtime-guard-commandcontractguard" class="level3">
+<h3 class="anchored" data-anchor-id="optional-debug-build-runtime-guard-commandcontractguard">2.5 Optional Debug-Build Runtime Guard (<code>CommandContractGuard</code>)</h3>
+<p>Because <code>CommandInfo::identity_contract</code> lives in production metadata (<code>src/Commands/Core/CommandInfo.hpp</code>), we can optionally enable a lightweight <code>#ifndef NDEBUG</code> check inside <code>commands::executeSingleCommand()</code> (<code>SequenceExecution.cpp</code>) when a debug flag is set—verifying <code>IdentityContract</code> and <code>validateEntityInvariants(dm)</code> during <strong>real interactive GUI usage and integration tests</strong>, not just synthetic fuzz runs.</p>
+<hr>
+</section>
+<section id="forward-compatibility-with-c26-static-reflection-p2996-p3394" class="level3">
+<h3 class="anchored" data-anchor-id="forward-compatibility-with-c26-static-reflection-p2996-p3394">2.6 Forward-Compatibility With C++26 Static Reflection (P2996 + P3394)</h3>
+<p>In C++23, <code>reflect-cpp</code> reflects aggregate <em>data fields</em> (<code>rfl::fields&lt;Params&gt;()</code>), which gives us zero-boilerplate discovery for <code>CommandRegistry</code> and <code>TransformsV2</code> parameter structs—<strong>but C++23 cannot reflect C++ class member functions</strong>, requiring the ~100-line <code>DataObjectMethodTable&lt;T&gt;</code> in Phase S2 and string-keyed <code>requireField(schema, ...)</code> annotations in <code>CommandUIHints.hpp</code>.</p>
+<p>Both Phase S2 (<code>DataObjectMethodTable&lt;T&gt;</code>) and Phase S3 (<code>SchemaFieldSemantic</code>) are intentionally structured behind narrow boundaries so that once compiler baselines adopt <strong>C++26 Static Reflection (P2996)</strong> and <strong>Annotations for Reflection (P3394)</strong> (see <a href="../../developer/architecture/cpp26_reflection_opportunities.html">C++26 Static Reflection Opportunities</a>):</p>
+<ol type="1">
+<li><strong>Deleting <code>DataObjectMethodTable&lt;T&gt;</code> via Member-Function Reflection (<code>std::meta::members_of(^^T)</code>):</strong>
+<ul>
+<li><p><strong>Zero-Annotation <code>Bucket 0</code> Auto-Discovery for <code>const</code> Methods:</strong> Every public <code>const</code> member function (<code>std::meta::is_const(fn)</code>) on every <code>DataObject</code> is automatically discovered at compile time and fuzz-tested under <code>IdentityContract::IdentityInvariant</code>—guaranteeing that no getter, range view, or <code>createView()</code> helper silently mutates identity or registry state.</p></li>
+<li><p><strong>Inline P3394 <code>[[= entity::contract(...)]]</code> on Mutators:</strong> Non-<code>const</code> public mutators carry their contract directly on the method declaration:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="op">[[=</span><span class="at"> entity</span><span class="op">::</span><span class="at">contract</span><span class="op">(</span><span class="at">IdentityContract</span><span class="op">::</span><span class="at">PureMint</span><span class="op">)]]</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>EntityId addAtTime<span class="op">(</span>TimeFrameIndex time<span class="op">,</span> TData <span class="at">const</span> <span class="op">&amp;</span> data<span class="op">,</span> NotifyObservers notify<span class="op">);</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="op">[[=</span><span class="at"> entity</span><span class="op">::</span><span class="at">contract</span><span class="op">(</span><span class="at">IdentityContract</span><span class="op">::</span><span class="at">MonotonicTombstone</span><span class="op">)]]</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t clearByEntityIds<span class="op">(</span><span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entity_ids<span class="op">,</span> NotifyObservers notify<span class="op">);</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="op">[[=</span><span class="at"> entity</span><span class="op">::</span><span class="at">contract</span><span class="op">(</span><span class="at">IdentityContract</span><span class="op">::</span><span class="at">PartitionTransfer</span><span class="op">)]]</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>size_t moveByEntityIds<span class="op">(</span>DerivedTarget <span class="op">&amp;</span> target<span class="op">,</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>                            <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> entity_ids<span class="op">,</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>                            NotifyObservers notify<span class="op">);</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<li><p><strong>Automatic Argument Synthesis &amp; Spliced Invocation (<code>obj.[:fn:](args...)</code>):</strong> <code>ShadowOracle</code> v2 inspects <code>std::meta::parameters_of(fn)</code> (<code>TimeFrameIndex</code>, <code>EntityId</code>, <code>std::unordered_set&lt;EntityId&gt;</code>, <code>NotifyObservers</code>, <code>DerivedTarget &amp;</code>, <code>TData</code>), synthesizes valid arguments from the live <code>DataManager</code> / <code>IdentitySnapshot</code>, and invokes <code>container.[:fn:](...)</code> directly—deleting <code>DataObjectMethodTable&lt;T&gt;</code> completely.</p></li>
+</ul></li>
+<li><strong><code>consteval</code> Compile-Time Completeness Gate (Zero Untagged Mutators):</strong>
+<ul>
+<li>Instead of waiting for a runtime registry smoke test, a <code>consteval</code> check over <code>std::meta::members_of(^^Container)</code> fails to compile the moment a developer adds a new non-<code>const</code> public method to any <code>DataObject</code> without an <code>[[= entity::contract(...)]]</code> (or <code>[[= entity::untracked]]</code>) annotation.</li>
+</ul></li>
+<li><strong>Inline P3394 Field-Role Annotations on Command &amp; Transform Parameter Structs:</strong>
+<ul>
+<li><p>String-based <code>requireField(schema, "source_key")</code> calls in <code>CommandUIHints.hpp</code> collapse directly onto the struct definition:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> <span class="op">[[=</span><span class="at"> entity</span><span class="op">::</span><span class="at">contract</span><span class="op">(</span><span class="at">IdentityContract</span><span class="op">::</span><span class="at">PartitionTransfer</span><span class="op">)]]</span> MoveByTimeRangeParams <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[=</span><span class="at"> schema</span><span class="op">::</span><span class="at">existing_data_key</span><span class="op">]]</span> <span class="bu">std::</span>string source_key<span class="op">;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[=</span><span class="at"> schema</span><span class="op">::</span><span class="at">target_data_key</span><span class="op">]]</span>   <span class="bu">std::</span>string destination_key<span class="op">;</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[=</span><span class="at"> schema</span><span class="op">::</span><span class="at">frame_index</span><span class="op">]]</span>       <span class="bu">std::</span>int64_t start_frame<span class="op">;</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">[[=</span><span class="at"> schema</span><span class="op">::</span><span class="at">frame_index</span><span class="op">]]</span>       <span class="bu">std::</span>int64_t end_frame<span class="op">;</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
+<li><p><code>ExtractParameterSchema.hpp</code> reads those annotations once via <code>std::meta::annotations_of_with_type(...)</code>, simultaneously driving <code>AutoParamWidget</code> dropdowns, <code>CommandInfo::identity_contract</code>, <code>ShadowOracle</code> v2’s <code>SchemaParamSynthesizer</code>, and Google <code>FuzzTest</code> <code>makeFuzzDomain&lt;T&gt;()</code>.</p></li>
+</ul></li>
+</ol>
+<hr>
+</section>
+</section>
+<section id="multi-phase-incremental-implementation-plan" class="level2">
+<h2 class="anchored" data-anchor-id="multi-phase-incremental-implementation-plan">3. Multi-Phase Incremental Implementation Plan</h2>
+<p><code>ShadowOracle</code> v2 is organized in modular headers and tests under <code>tests/Entity/oracle_v2/</code> (and <code>tests/fuzz/integration/</code>) across <strong>five incremental phases</strong>:</p>
+<hr>
+<section id="phase-s1-identitysnapshot-tombstoneledger-universal-bucket-05-verifiers-complete" class="level3">
+<h3 class="anchored" data-anchor-id="phase-s1-identitysnapshot-tombstoneledger-universal-bucket-05-verifiers-complete">Phase S1: <code>IdentitySnapshot</code>, <code>TombstoneLedger</code>, &amp; Universal Bucket 0–5 Verifiers (✅ Complete)</h3>
+<ul>
+<li><strong>Behavioral Risk:</strong> 🟢 <strong>Low</strong> (test-only infrastructure; zero production edits).</li>
+<li><strong>Co-Evolution Alignment:</strong> Ready immediately right after Entity Track A Step 0.1 / Phase 1.</li>
+</ul>
+<section id="step-s1.1-implement-identitysnapshot-snapshotdiff-tombstoneledger-complete" class="level4">
+<h4 class="anchored" data-anchor-id="step-s1.1-implement-identitysnapshot-snapshotdiff-tombstoneledger-complete">Step S1.1 — Implement <code>IdentitySnapshot</code>, <code>SnapshotDiff</code>, &amp; <code>TombstoneLedger</code> (✅ Complete)</h4>
+<ul>
+<li><strong>Work:</strong> Built <code>tests/Entity/oracle_v2/IdentitySnapshot.hpp/.cpp</code> and <code>tests/Entity/oracle_v2/IdentitySnapshot.test.cpp</code> extracting <code>ContainerIdentitySnapshot</code> across all entity-bearing <code>DataObject</code>s (<code>PointData</code>, <code>LineData</code>, <code>MaskData</code>, <code>DigitalEventSeries</code>, <code>DigitalIntervalSeries</code>) plus <code>AnalogTimeSeries</code> and <code>TensorData</code> counts/versions, <code>ClockIdentitySnapshot</code> (<code>TimeFrame</code> clocks and registered <code>TimeEntity</code> slots), <code>GroupIdentitySnapshot</code> (<code>EntityGroupManager</code> memberships), flat-vector <code>diffIdentitySnapshots()</code>, human-readable diff formatting (<code>formatSnapshotDiff()</code>), and a direct-indexed <span class="math inline">\(O(1)\)</span> <code>TombstoneLedger</code>.</li>
+<li><strong>Exit Gate:</strong> Verified via <code>ctest</code> (<code>56/56</code> passing under ASan): non-mutating idempotent capture across all <code>DataObject</code> types (zero observer fires), <code>PureMint</code> / <code>MonotonicTombstone</code> / <code>PartitionTransfer</code> / <code>InPlaceValueMutation</code> delta verification, <code>TombstoneLedger</code> resurrection detection, and 1,000-element multi-container snapshot + diff latency gate.</li>
+</ul>
+</section>
+<section id="step-s1.2-implement-universal-bucket-05-transition-verifiers-complete" class="level4">
+<h4 class="anchored" data-anchor-id="step-s1.2-implement-universal-bucket-05-transition-verifiers-complete">Step S1.2 — Implement Universal Bucket 0–5 Transition Verifiers (✅ Complete)</h4>
+<ul>
+<li><strong>Work:</strong> Built <code>tests/Entity/oracle_v2/IdentityContractVerifier.hpp/.cpp</code> and <code>tests/Entity/oracle_v2/IdentityContractVerifier.test.cpp</code> (plus direct-indexed interned <code>RegistrySlotSnapshot</code> capture in <code>IdentitySnapshot</code>) implementing <code>IdentityContract</code> (<code>Buckets 0–6</code>), <code>ContractTargetScope</code> factory helpers, <code>verifyContractTransition()</code> (set-algebraic pre/post verification and <code>TombstoneLedger</code> progression), and <code>verifyLiveContractTransition()</code> (<code>verifyContractTransition</code> + <code>validateEntityInvariants(dm)</code>).</li>
+<li><strong>Exit Gate:</strong> Verified via <code>ctest</code> (<code>62/62</code> passing under ASan, <code>0</code> <code>clang-tidy</code> warnings): unit tests feeding live valid and synthetically corrupted transitions across Buckets <code>0–6</code> confirm 100% detection of duplicate mints, missing tombstones, resurrected IDs, leaked owners, conservation drops, and mutated bystanders/upstream inputs.</li>
+</ul>
+</section>
+<section id="step-s1.3-parity-validation-shouldfail-regression-consolidation-complete" class="level4">
+<h4 class="anchored" data-anchor-id="step-s1.3-parity-validation-shouldfail-regression-consolidation-complete">Step S1.3 — Parity Validation &amp; <code>[!shouldfail]</code> Regression Consolidation (✅ Complete)</h4>
+<ul>
+<li><strong>Work:</strong> Verified that <code>captureIdentitySnapshot(dm)</code> + <code>verifyContractTransition(...)</code> (plus live <code>(owner_key, kind, time_value, local_index)</code> primary-tuple collision detection in <code>IdentityContractVerifier</code>) catches all 6 live v1 entity/storage bug classes (<strong>Bugs A, B, C, D, F, and G</strong> across <code>PointData</code>, <code>LineData</code>, <code>MaskData</code>, <code>DigitalEventSeries</code>, and <code>DigitalIntervalSeries</code>) with zero method-specific shadow state. Retired the 1,370-line bespoke <code>ShadowOracle</code> v1 file and consolidated Bugs A–G into final-form Catch2 <code>[!shouldfail]</code> regression tests in <code>tests/Entity/oracle_v2/KnownBugsRegression.test.cpp</code>.</li>
+<li><strong>Exit Gate:</strong> All <code>[!shouldfail]</code> known-bug regressions (<code>Bugs A–G</code>) and <code>ShadowOracle</code> v2 unit/contract suites pass <code>ctest</code> under ASan with <code>0</code> <code>clang-tidy</code> warnings.</li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="phase-s2-declarative-dataobjectmethodtablet-cow-view-isolation-law-a3" class="level3">
+<h3 class="anchored" data-anchor-id="phase-s2-declarative-dataobjectmethodtablet-cow-view-isolation-law-a3">Phase S2: Declarative <code>DataObjectMethodTable&lt;T&gt;</code> &amp; CoW View Isolation (<code>Law A3</code>)</h3>
+<ul>
+<li><strong>Behavioral Risk:</strong> 🟢 <strong>Low</strong> (test-only).</li>
+<li><strong>Co-Evolution Alignment:</strong> Runs alongside Entity Track A Phases 1–3 (<code>EntityRegistry</code> flat arena, owning-storage sync, <code>ContainerIdentity</code>, and lazy <code>_entity_to_index</code>).</li>
+</ul>
+<section id="step-s2.1-templated-dataobjectmethodtablet-covering-all-dataobject-c-mutators-queries" class="level4">
+<h4 class="anchored" data-anchor-id="step-s2.1-templated-dataobjectmethodtablet-covering-all-dataobject-c-mutators-queries">Step S2.1 — Templated <code>DataObjectMethodTable&lt;T&gt;</code> Covering All <code>DataObject</code> C++ Mutators &amp; Queries</h4>
+<ul>
+<li><strong>Work:</strong> Create a ~100-line declarative table binding every public C++ method on <code>RaggedTimeSeries&lt;T&gt;</code> (<code>PointData</code>, <code>LineData</code>, <code>MaskData</code>), <code>DigitalEventSeries</code>, <code>DigitalIntervalSeries</code>, <code>AnalogTimeSeries</code>, and <code>TensorData</code> (including <code>mergeOverwriteTo</code>, <code>setEventAtTime</code>, <code>createView</code>, <code>createFullView</code>, <code>viewInRange</code>, <code>getMutableData</code>) to its <code>IdentityContract</code> bucket.</li>
+<li><strong>Exit Gate:</strong> 1,000-seed randomized method-bucket fuzzer executes 50,000+ operations across all <code>DataObject</code> types in <code>&lt; 1.5 s</code> under ASan.</li>
+</ul>
+</section>
+<section id="step-s2.2-frozen-copy-on-write-view-isolation-law-a3-multi-clock-timeentity-invariants" class="level4">
+<h4 class="anchored" data-anchor-id="step-s2.2-frozen-copy-on-write-view-isolation-law-a3-multi-clock-timeentity-invariants">Step S2.2 — Frozen Copy-on-Write View Isolation (<code>Law A3</code>) &amp; Multi-Clock <code>TimeEntity</code> Invariants</h4>
+<ul>
+<li><strong>Work:</strong> Maintain a rolling pool of live <code>createView()</code> / <code>createFullView()</code> snapshots captured mid-trace and assert bit-for-bit invariance across all subsequent Bucket 1–5 mutations on their owning parent containers.</li>
+<li><strong>Exit Gate:</strong> Any CoW detach regression or shared-buffer mutation immediately fails <code>Law A3</code> with the exact offending seed and step index.</li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="phase-s3-registry-identitycontract-tags-parameterschema-synthesizer-auto-fuzzed-icommands" class="level3">
+<h3 class="anchored" data-anchor-id="phase-s3-registry-identitycontract-tags-parameterschema-synthesizer-auto-fuzzed-icommands">Phase S3: Registry <code>IdentityContract</code> Tags, <code>ParameterSchema</code> Synthesizer, &amp; Auto-Fuzzed <code>ICommand</code>s</h3>
+<ul>
+<li><strong>Behavioral Risk:</strong> 🟢 <strong>Low</strong> (additive metadata fields on <code>CommandInfo</code> and <code>ParameterFieldDescriptor</code>).</li>
+<li><strong>Co-Evolution Alignment:</strong> Pairs directly with Entity Track A Step 2.3 (<code>RenameData</code>, <code>RenameTimeFrame</code>, <code>DeleteData</code>, <code>SetTimeFrame</code>, <code>MoveByEntityIds</code>, <code>DeleteByEntityIds</code>).</li>
+</ul>
+<section id="step-s3.1-add-identitycontract-to-commandinfo-schemafieldsemantic-to-parameterfielddescriptor" class="level4">
+<h4 class="anchored" data-anchor-id="step-s3.1-add-identitycontract-to-commandinfo-schemafieldsemantic-to-parameterfielddescriptor">Step S3.1 — Add <code>IdentityContract</code> to <code>CommandInfo</code> &amp; <code>SchemaFieldSemantic</code> to <code>ParameterFieldDescriptor</code></h4>
+<ul>
+<li><strong>Work:</strong> Add <code>IdentityContract identity_contract</code> to <code>commands::CommandInfo</code> (<code>src/Commands/Core/CommandInfo.hpp</code>), add <code>SchemaFieldSemantic</code> to <code>ParameterFieldDescriptor</code> (<code>src/ParameterSchema/ParameterSchema.hpp</code>), annotate core commands in <code>CommandUIHints.hpp</code> / <code>register_core_commands.cpp</code>, and add a <strong>Registry Completeness Test</strong> asserting every registered command declares an <code>IdentityContract</code>.</li>
+<li><strong>Exit Gate:</strong> 100% of registered commands in <code>CommandRegistry</code> carry valid <code>IdentityContract</code> and <code>ParameterSchema</code> field-role annotations.</li>
+</ul>
+</section>
+<section id="step-s3.2-build-generic-schemaparamsynthesizer-auto-fuzz-all-registered-icommands-law-a1-law-a2" class="level4">
+<h4 class="anchored" data-anchor-id="step-s3.2-build-generic-schemaparamsynthesizer-auto-fuzz-all-registered-icommands-law-a1-law-a2">Step S3.2 — Build Generic <code>SchemaParamSynthesizer</code> &amp; Auto-Fuzz All Registered <code>ICommand</code>s (<code>Law A1</code> &amp; <code>Law A2</code>)</h4>
+<ul>
+<li><strong>Work:</strong> Implement <code>SchemaParamSynthesizer</code> generating valid random JSON arguments directly from <code>ParameterSchema</code> + current <code>DataManager</code> keys/clocks/groups. Randomly invoke commands from <code>CommandRegistry</code>, verify their declared <code>IdentityContract</code>, test <code>execute() + undo()</code> round-trips (<code>Law A1</code>) on every undoable command, and test <code>RenameData</code> / <code>RenameTimeFrame</code> commutativity (<code>Law A2</code>).</li>
+<li><strong>Exit Gate:</strong> Adding a new <code>ICommand</code> to <code>CommandRegistry</code> automatically enrolls it in 1,000-seed fuzzing + <code>undo()</code> verification with <strong>zero</strong> edits to the test harness.</li>
+</ul>
+</section>
+<section id="step-s3.3-optional-debug-build-commandcontractguard-in-sequenceexecution" class="level4">
+<h4 class="anchored" data-anchor-id="step-s3.3-optional-debug-build-commandcontractguard-in-sequenceexecution">Step S3.3 — Optional Debug-Build <code>CommandContractGuard</code> in <code>SequenceExecution</code></h4>
+<ul>
+<li><strong>Work:</strong> Add an opt-in debug check in <code>commands::executeSequence()</code> verifying <code>CommandInfo::identity_contract</code> + <code>validateEntityInvariants(dm)</code> during debug test runs and interactive GUI sessions.</li>
+<li><strong>Exit Gate:</strong> Existing <code>Commands</code> unit/integration tests pass with <code>CommandContractGuard</code> enabled.</li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="phase-s4-registry-driven-transformsv2-auto-fuzzer-metamorphic-counterfactual-lineage-oracle" class="level3">
+<h3 class="anchored" data-anchor-id="phase-s4-registry-driven-transformsv2-auto-fuzzer-metamorphic-counterfactual-lineage-oracle">Phase S4: Registry-Driven <code>TransformsV2</code> Auto-Fuzzer &amp; Metamorphic Counterfactual Lineage Oracle</h3>
+<ul>
+<li><strong>Behavioral Risk:</strong> 🟢 <strong>Low</strong> (additive metadata field on <code>TransformMetadata</code> / <code>ContainerTransformMetadata</code>; zero changes to transform math functions).</li>
+<li><strong>Co-Evolution Alignment:</strong> Pairs directly with Lineage Track B Phases 4–5 (<code>BitmaskSurvivor1To1</code>, <code>CouplingStencil</code>, multi-in/out <code>OpNode</code> DAG, and automatic <code>TransformsV2</code> recording).</li>
+</ul>
+<section id="step-s4.1-auto-discover-fuzz-all-elementregistry-and-containerregistry-transforms-bucket-6-bucket-1-mode-2-in-place" class="level4">
+<h4 class="anchored" data-anchor-id="step-s4.1-auto-discover-fuzz-all-elementregistry-and-containerregistry-transforms-bucket-6-bucket-1-mode-2-in-place">Step S4.1 — Auto-Discover &amp; Fuzz All <code>ElementRegistry</code> and <code>ContainerRegistry</code> Transforms (<code>Bucket 6</code> &amp; <code>Bucket 1</code> Mode 2 In-Place)</h4>
+<ul>
+<li><strong>Work:</strong> Add <code>IdentityContract</code> (defaulting to <code>DerivedTransformMapping</code> out-of-place and <code>InPlaceValueMutation</code> / <code>MonotonicTombstone</code> for Mode 2 in-place revisions) to <code>TransformMetadata</code> and <code>ContainerTransformMetadata</code>. Use <code>SchemaParamSynthesizer</code> to build and execute random 1-to-4 step <code>TransformPipeline</code>s across all deterministic registered transforms.</li>
+<li><strong>Exit Gate:</strong> All deterministic <code>TransformsV2</code> algorithms execute cleanly under random schema-valid parameters and pass <code>Bucket 6</code> / <code>Bucket 1</code> contracts + <code>validateEntityInvariants(dm)</code>.</li>
+</ul>
+</section>
+<section id="step-s4.2-implement-metamorphic-counterfactual-lineage-checker-law-m1-non-ancestor-invariance-law-m2-localized-sensitivity" class="level4">
+<h4 class="anchored" data-anchor-id="step-s4.2-implement-metamorphic-counterfactual-lineage-checker-law-m1-non-ancestor-invariance-law-m2-localized-sensitivity">Step S4.2 — Implement Metamorphic Counterfactual Lineage Checker (<code>Law M1</code> Non-Ancestor Invariance &amp; <code>Law M2</code> Localized Sensitivity)</h4>
+<ul>
+<li><strong>Work:</strong> After executing each synthesized multi-step pipeline <span class="math inline">\(Y = P(X)\)</span> (including pipelines with element drops, reductions, and windowed filters), sample output elements <span class="math inline">\(y_j\)</span>, resolve claimed root ancestors <code>resolveToRoot(Y, y_j)</code> / <code>resolveInfluenceWindow(Y, [t_j, t_j])</code>, and run counterfactual perturbed replays <span class="math inline">\(P(X')\)</span> and <span class="math inline">\(P(X'')\)</span> verifying <code>Law M1</code> and <code>Law M2</code>.</li>
+<li><strong>Exit Gate:</strong> Deliberately injecting a 1-bit shift in <code>BitmaskSurvivor1To1</code> or shrinking a <code>WindowStencil</code> radius by 1 sample is immediately caught by <code>Law M2</code> / <code>Law M1</code> without any transform-specific oracle code.</li>
+</ul>
+<hr>
+</section>
+</section>
+<section id="phase-s5-coverage-guided-google-fuzztest-integration-trace-shrinking-n-200000-big-o-gate" class="level3">
+<h3 class="anchored" data-anchor-id="phase-s5-coverage-guided-google-fuzztest-integration-trace-shrinking-n-200000-big-o-gate">Phase S5: Coverage-Guided Google <code>FuzzTest</code> Integration, Trace Shrinking, &amp; <span class="math inline">\(N = 200{,}000\)</span> Big-O Gate</h3>
+<ul>
+<li><strong>Behavioral Risk:</strong> 🟢 <strong>Low</strong> (fuzz &amp; benchmark targets under <code>tests/fuzz/</code> and <code>tests/Entity/</code>).</li>
+<li><strong>Co-Evolution Alignment:</strong> Final hardening gate across completed Track A + Track B.</li>
+</ul>
+<section id="step-s5.1-coverage-guided-fuzz_test-target-with-automatic-counterexample-shrinking" class="level4">
+<h4 class="anchored" data-anchor-id="step-s5.1-coverage-guided-fuzz_test-target-with-automatic-counterexample-shrinking">Step S5.1 — Coverage-Guided <code>FUZZ_TEST</code> Target With Automatic Counterexample Shrinking</h4>
+<ul>
+<li><strong>Work:</strong> Wrap the <code>ShadowOracle</code> v2 action-stream interpreter in a structured Google <code>FuzzTest</code> target (<code>tests/fuzz/integration/fuzz_shadow_oracle_v2.cpp</code>) accepting <code>std::vector&lt;FuzzActionDescriptor&gt;</code>. When a 60-step failure occurs, <code>FuzzTest</code> automatically shrinks the action vector down to a minimal 2–4 step C++ reproducer and prints the exact human-readable command/method trace.</li>
+<li><strong>Exit Gate:</strong> Runs cleanly in both unit-test mode (<code>ctest</code>) and continuous coverage-guided fuzzing mode.</li>
+</ul>
+</section>
+<section id="step-s5.2-empirical-om-scaling-memory-budget-gate-at-n-200000" class="level4">
+<h4 class="anchored" data-anchor-id="step-s5.2-empirical-om-scaling-memory-budget-gate-at-n-200000">Step S5.2 — Empirical <span class="math inline">\(O(M)\)</span> Scaling &amp; Memory Budget Gate at <span class="math inline">\(N = 200{,}000\)</span></h4>
+<ul>
+<li><strong>Work:</strong> Construct <span class="math inline">\(N = 200{,}000\)</span> source entities, run random chains of <span class="math inline">\(M \in \{1, 8, 32\}\)</span> steps (mixing 10%-drop <code>MaskToLine</code>, windowed filters, <code>MoveByEntityIds</code>, <code>RenameData</code>, and reductions), and assert:
+<ul>
+<li>Single-element <code>resolveToRoot</code> latency at <span class="math inline">\(N = 200{,}000\)</span> is within <span class="math inline">\(\le 2\times\)</span> of <span class="math inline">\(N = 1{,}000\)</span> (<span class="math inline">\(O(1)\)</span> in <span class="math inline">\(N\)</span>).</li>
+<li>Latency scales linearly in step depth <span class="math inline">\(M\)</span> (<span class="math inline">\(\le O(M)\)</span>).</li>
+<li>Peak lineage arena overhead for a 200k-element 10%-drop step stays within the compact bitmask budget (<code>&lt; 64 KB</code> vs.&nbsp;<code>&gt; 15 MB</code> in v1 <code>EntityMappedLineage</code>).</li>
+</ul></li>
+</ul>
+<hr>
+</section>
+</section>
+</section>
+<section id="co-evolution-matrix-shadoworacle-v2-leftrightarrow-entity-lineage-v2" class="level2">
+<h2 class="anchored" data-anchor-id="co-evolution-matrix-shadoworacle-v2-leftrightarrow-entity-lineage-v2">4. Co-Evolution Matrix (<code>ShadowOracle</code> v2 <span class="math inline">\(\leftrightarrow\)</span> Entity &amp; Lineage v2)</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 23%">
+<col style="width: 23%">
+<col style="width: 29%">
+<col style="width: 23%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;"><code>ShadowOracle</code> v2 Phase</th>
+<th style="text-align: left;">Unlocks Verification For</th>
+<th style="text-align: center;">Behavioral Risk</th>
+<th style="text-align: left;">Net Test-Code Scaling</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><strong>Phase S1 (Done)</strong> (<code>IdentitySnapshot</code> + Buckets 0–6 + <code>[!shouldfail]</code> Regressions)</td>
+<td style="text-align: left;">Entity Track A Phase 1 (<code>EntityRegistry</code> flat arena &amp; owning-storage liveness/<code>local_index</code> sync; <code>ShadowOracle</code> v1 retired)</td>
+<td style="text-align: center;">🟢 Low</td>
+<td style="text-align: left;">Universal verifier + <code>KnownBugsRegression.test.cpp</code> (<code>0</code> method-specific shadow state)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Phase S2</strong> (<code>DataObjectMethodTable</code> + <code>Law A3</code> CoW)</td>
+<td style="text-align: left;">Entity Track A Phases 2–3 (<code>ContainerIdentity</code>, <code>getData(EntityId)</code>, lazy <code>_entity_to_index</code>)</td>
+<td style="text-align: center;">🟢 Low</td>
+<td style="text-align: left;">~100 lines templated table covers all 8 <code>DataObject</code>s</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Phase S3</strong> (<code>CommandRegistry</code> + <code>SchemaParamSynthesizer</code> + <code>Undo</code>)</td>
+<td style="text-align: left;">Entity Track A Step 2.3 (<code>RenameData</code>, <code>SetTimeFrame</code>, <code>MoveByEntityIds</code>, <code>DeleteData</code>) &amp; all future <code>ICommand</code>s</td>
+<td style="text-align: center;">🟢 Low</td>
+<td style="text-align: left;"><strong><span class="math inline">\(0\)</span> lines per new <code>ICommand</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Phase S4</strong> (<code>TransformsV2</code> + Metamorphic <code>Laws M1/M2</code>)</td>
+<td style="text-align: left;">Lineage Track B Phases 4–6 (<code>BitmaskSurvivor1To1</code>, <code>CouplingStencil</code>, <code>OpNode</code> DAG, <code>TensorData</code> summaries)</td>
+<td style="text-align: center;">🟢 Low</td>
+<td style="text-align: left;"><strong><span class="math inline">\(0\)</span> lines per new <code>TransformsV2</code> algorithm</strong></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><strong>Phase S5</strong> (<code>FUZZ_TEST</code> Shrinking + 200k Big-O Gate)</td>
+<td style="text-align: left;">Continuous regression fuzzing, minimal counterexample shrinking, &amp; <span class="math inline">\(O(M)\)</span> latency/memory SLA</td>
+<td style="text-align: center;">🟢 Low</td>
+<td style="text-align: left;">~120 lines <code>FUZZ_TEST</code> adapter</td>
+</tr>
+</tbody>
+</table>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const toggle = window.document.createElement('button');
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", "false");
+      toggle.classList.add('top-right');
+      toggle.classList.add('quarto-color-scheme-toggle');
+      toggle.setAttribute("aria-label", "Toggle dark mode");
+      toggle.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      toggle.appendChild(i);
+      // Put the toggle in a landmark of its own, so that landmark navigation
+      // can reach it.
+      //
+      // The container is always a fresh direct child of body, and the toggle is
+      // never moved into page furniture that the theme or the author controls.
+      // The toggle is positioned against the page, so any ancestor that
+      // establishes a containing block captures it: a positioned element or a
+      // grid for position: absolute, and transform, filter, will-change or
+      // contain for position: fixed. A direct child of body has none of these
+      // to inherit, and the shift when one appears is silent and visual.
+      //
+      // ARIA says a document should have at most one banner, and axe reports a
+      // duplicate whether or not the banners carry distinct labels. So use a
+      // header when the page has no banner yet, and a named region otherwise.
+      //
+      // A header is a banner wherever it sits, unless it is inside sectioning
+      // content, so this cannot just look at the children of body: a custom
+      // page layout wraps the title block header in a plain div. An explicit
+      // role="banner" always counts.
+      const sectioning = 'article, aside, main, nav, section, [role="article"], [role="complementary"], [role="main"], [role="navigation"], [role="region"]';
+      const hasBanner = Array.from(
+        window.document.querySelectorAll('header:not([role]), [role="banner"]')
+      ).some(function(el) {
+        return el.hasAttribute("role") || el.closest(sectioning) === null;
+      });
+      const container = window.document.createElement(hasBanner ? "div" : "header");
+      if (hasBanner) {
+        container.setAttribute("role", "region");
+        container.setAttribute("aria-label", "Toggle dark mode");
+      }
+      container.classList.add('quarto-color-scheme-toggle-container');
+      container.appendChild(toggle);
+      window.document.body.appendChild(container);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+      window.quartoDecorateExternalLinks = function (root) {
+     var links = (root || window.document).querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+          if (!link.classList.contains('no-external-icon')) {
+          }
+        }
+      }
+      };
+      window.quartoDecorateExternalLinks(window.document);
+    // Esc closes the popup (WCAG 1.4.13) and focus leaving both trigger and
+    // popup closes it (WCAG 2.4.11); tippy handles neither for interactive popups.
+    const hideOnEscAndFocusOut = {
+      name: 'hideOnEscAndFocusOut',
+      defaultValue: true,
+      fn(instance) {
+        const dismiss = () => {
+          // A show scheduled by the trigger delay would otherwise reopen it
+          instance.clearDelayTimeouts();
+          instance.hide();
+        };
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          // Keep Esc from also reaching page handlers (e.g. reveal.js overview),
+          // except an open reveal.js slide menu, which Esc should close too.
+          // The menu handles keys only when its keyboard option is on.
+          const menuHandlesEsc = window.Reveal?.getPlugin?.('menu')?.isOpen() &&
+            window.Reveal.getConfig().menu?.keyboard !== false;
+          if (!menuHandlesEsc) {
+            event.stopPropagation();
+          }
+          if (instance.popper.contains(window.document.activeElement)) {
+            // Disabled while refocusing so the focus trigger does not reopen it
+            instance.disable();
+            instance.reference.focus();
+            instance.enable();
+          }
+          dismiss();
+        };
+        const onFocusOut = (event) => {
+          const target = event.relatedTarget;
+          if (target && !instance.reference.contains(target) &&
+              !instance.popper.contains(target)) {
+            dismiss();
+          }
+        };
+        // On the trigger too: a click trigger (code-annotations: select) has no
+        // blur handling. Attached for the instance's lifetime so leaving the
+        // trigger also cancels a show still pending on the trigger delay.
+        instance.reference.addEventListener('focusout', onFocusOut);
+        return {
+          onShow() {
+            window.document.addEventListener('keydown', onKeyDown, true);
+            instance.popper.addEventListener('focusout', onFocusOut);
+          },
+          onHide() {
+            window.document.removeEventListener('keydown', onKeyDown, true);
+            instance.popper.removeEventListener('focusout', onFocusOut);
+          },
+          onDestroy() {
+            instance.reference.removeEventListener('focusout', onFocusOut);
+          },
+        };
+      },
+    };
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+        plugins: [hideOnEscAndFocusOut],
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          // Each band is positioned against its own containing block, which is
+          // not the offsetParent of the lines, so place it from client rects.
+          const placeBand = (band, firstEl, lastEl, codeBlock) => {
+            const container = band.offsetParent;
+            if (container === null) {
+              return;
+            }
+            const containerRect = container.getBoundingClientRect();
+            // Reveal.js scales slides with a transform, so convert client
+            // pixels back to the CSS pixels of the container.
+            const scale = containerRect.height / container.offsetHeight || 1;
+            const firstRect = firstEl.getBoundingClientRect();
+            const lastRect = lastEl.getBoundingClientRect();
+            const top = (firstRect.top - containerRect.top) / scale - container.clientTop + container.scrollTop;
+            const height = (lastRect.bottom - firstRect.top) / scale;
+            band.style.top = top - 2 + "px";
+            band.style.height = height + 4 + "px";
+            if (codeBlock) {
+              // Without the copy button wrapper, the containing block is wider
+              // than the code block, so span the code block explicitly.
+              const blockRect = codeBlock.getBoundingClientRect();
+              band.style.left = (blockRect.left - containerRect.left) / scale - container.clientLeft + container.scrollLeft + "px";
+              band.style.width = blockRect.width / scale + "px";
+            }
+          };
+          if (lineIds.length > 0) {
+            const el = window.document.getElementById(lineIds[0]);
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const parent = el.parentElement.parentElement;
+            // cook up a div (if necessary) and position it
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            placeBand(div, el, lastEl, parent.closest("div.sourceCode") || parent);
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            placeBand(gutterDiv, el, lastEl);
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+  <script type="application/javascript">
+  window.quartoScrollableRegionsLabels = {"code":"Scrollable code","output":"Scrollable output"};
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
