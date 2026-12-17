@@ -511,9 +511,12 @@ TEST_CASE("Builder scenario — IntervalSourceIndex through builder",
 
     auto values = provider();
     REQUIRE(values.size() == 1);
-    // After setData, DataManager::rebuildAllEntityIds() reassigns IDs starting from 1
-    // First overlapping interval gets EntityId{1}
-    CHECK_THAT(values[0], WithinAbs(1.0f, 1e-5));
+    // After setData, DataManager assigns registered EntityIds to source_intervals;
+    // IntervalSourceIndex returns the first overlapping interval's assigned EntityId.
+    float const expected_first_id =
+            static_cast<float>(source_intervals->getStoredEntityId(0).id);
+    CHECK(expected_first_id > 0.0f);
+    CHECK_THAT(values[0], WithinAbs(expected_first_id, 1e-5));
 }
 
 TEST_CASE("Builder scenario — empty interval overlap produces default values",

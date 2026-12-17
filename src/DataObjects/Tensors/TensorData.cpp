@@ -21,6 +21,7 @@
 #include <c10/core/ScalarType.h>// at::kFloat
 #endif
 
+#include "Entity/EntityRegistry.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
@@ -971,7 +972,7 @@ void TensorData::setData(std::vector<float> const & data,
     // Update row descriptor to ordinal
     _rows = RowDescriptor::ordinal(new_shape[0]);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1007,7 +1008,7 @@ std::size_t TensorData::appendColumn(std::string name, ColumnProviderFn provider
     // Rebuild column names from storage (authoritative source)
     _dimensions.setColumnNames(lazy->columnNames());
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
     return new_col_index;
 }
@@ -1032,7 +1033,7 @@ void TensorData::removeColumn(std::size_t col) {
     // Rebuild column names from storage
     _dimensions.setColumnNames(lazy->columnNames());
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1097,7 +1098,7 @@ void TensorData::appendRow(std::span<float const> row_data) {
     // Update dimension descriptor (axis 0 size)
     _dimensions.setAxisSize(0, insert_index + 1);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1125,7 +1126,7 @@ void TensorData::appendRow(std::span<float const> row_data, TimeFrameInterval in
     _rows.appendInterval(interval);
     _dimensions.setAxisSize(0, insert_index + 1);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1164,7 +1165,7 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
     // Update dimension descriptor (axis 0 size)
     _dimensions.setAxisSize(0, new_row_count);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1198,7 +1199,7 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data,
     _rows.insertInterval(index, interval);
     _dimensions.setAxisSize(0, new_row_count);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1231,7 +1232,7 @@ void TensorData::setRow(std::size_t index, std::span<float const> row_data) {
                 "ArmadilloTensorStorage or DenseTensorStorage");
     }
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1321,7 +1322,7 @@ void TensorData::upsertRows(
     _storage = makeStorage(flat_data, {n_rows, new_cols});
     _time_frame = std::move(time_frame);
 
-    ++_edit_version;
+    _identity.bumpVersion();
     notifyObservers();
 }
 
@@ -1362,5 +1363,20 @@ std::shared_ptr<TimeFrame> TensorData::getTimeFrame() const noexcept {
 
 void TensorData::setColumnNames(std::vector<std::string> names) {
     _dimensions.setColumnNames(std::move(names));
-    ++_edit_version;
+    _identity.bumpVersion();
+}
+
+void TensorData::bindContainerIdentity(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+}
+
+EntityId TensorData::bindDetachedPreview(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    EntityId const clock_id = clock_entity_id.isValid()
+                                      ? clock_entity_id
+                                      : (_time_frame ? _time_frame->containerId() : EntityId{0});
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }

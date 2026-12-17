@@ -31,6 +31,7 @@
 #include "storage/LazyColumnTensorStorage.hpp"
 #include "storage/TensorStorageWrapper.hpp"
 
+#include "Entity/ContainerIdentity.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
@@ -747,7 +748,31 @@ public:
      * holding views or derived caches can compare `cached_version != version()` in O(1) to detect
      * whether a refresh is needed.
      */
-    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    /**
+     * @brief Return the `ContainerEntity` ID assigned to this tensor (`EntityId{0}` if unbound).
+     */
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    /**
+     * @brief Access the embedded `ContainerIdentity` for this tensor.
+     */
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    /**
+     * @brief Bind this tensor to a `ContainerEntity` slot in `EntityRegistry`.
+     */
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id) noexcept;
+
+    /**
+     * @brief Allocate or reuse a single unbound preview `ContainerEntity` (`key == ""`)
+     *        for interactive widget previews, automatically cleaned up on destruction if unsaved.
+     */
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
 
     // ========== TimeFrame ==========
 
@@ -790,7 +815,7 @@ private:
     RowDescriptor _rows;                   ///< Row type (time/interval/ordinal)
     TensorStorageWrapper _storage;         ///< Type-erased storage backend
     std::shared_ptr<TimeFrame> _time_frame;///< Absolute time reference (nullable)
-    std::uint32_t _edit_version{1};        ///< Monotonic 1-based mutation version counter
+    ContainerIdentity _identity{};         ///< Intrinsic container identity & 1-based revision counter
 };
 
 

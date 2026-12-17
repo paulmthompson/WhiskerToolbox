@@ -9,9 +9,40 @@
 #include <cassert>
 #include <limits>
 #include <mutex>
+#include <utility>
+
+namespace {
+
+void syncContainerVersionCallback(ContainerIdentity const & identity) noexcept {
+    LockedEntityRegistry const reg = acquireContainerRegistry(identity);
+    if (reg) {
+        reg->setEditVersion(identity.container_id, identity.edit_version);
+    }
+}
+
+void releaseDetachedPreviewCallback(ContainerIdentity & identity) noexcept {
+    if (!identity.container_id.isValid()) {
+        return;
+    }
+    LockedEntityRegistry const reg = acquireContainerRegistry(identity);
+    if (reg && reg->isAlive(identity.container_id) &&
+        reg->containerName(identity.container_id).empty()) {
+        reg->markDeleted(identity.container_id, NotifyObservers::No);
+    }
+}
+
+}// namespace
 
 EntityRegistry::EntityRegistry() {
     resetUnlocked();
+}
+
+EntityRegistry::~EntityRegistry() {
+    std::scoped_lock const lock(m_mutex);
+    if (m_stack_token) {
+        *m_stack_token = nullptr;
+        m_stack_token.reset();
+    }
 }
 
 void EntityRegistry::resetUnlocked() {
@@ -684,23 +715,17 @@ void EntityRegistry::ensureIdsAtTime(EntityId owner_container_id,
     ensureIdsAtTimeForMetaUnlocked(meta_idx, kind, time, start_local_index, out_ids);
 }
 
-void EntityRegistry::ensureSequentialIds(std::string_view key,
-                                         EntityKind kind,
-                                         TimeFrameIndex start_time,
-                                         std::span<EntityId> out_ids) {
+void EntityRegistry::ensureSequentialIdsForMetaUnlocked(
+        std::uint32_t meta_idx,
+        EntityKind kind,
+        TimeFrameIndex start_time,
+        std::span<EntityId> out_ids) {
     std::size_t const n = out_ids.size();
     if (n == 0U) {
         return;
     }
 
-    std::scoped_lock const lock(m_mutex);
-    recordLockAcquiredUnlocked();
-
-    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
-    DataKeyId const key_id = internKeyUnlocked(key);
-    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
     std::int64_t const base_time = start_time.getValue();
-
     if (!isContainerLevelEntityKind(kind) && m_containers[meta_idx].live_element_count == 0U) {
         assert(m_slots.size() + n <= static_cast<std::size_t>(kTombstoneBucket));
         reserveTupleCapacityForAdditionalLiveUnlocked(n);
@@ -740,6 +765,44 @@ void EntityRegistry::ensureSequentialIds(std::string_view key,
     }
 }
 
+void EntityRegistry::ensureSequentialIds(std::string_view key,
+                                         EntityKind kind,
+                                         TimeFrameIndex start_time,
+                                         std::span<EntityId> out_ids) {
+    if (out_ids.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    bool const is_clock = (kind == EntityKind::TimeEntity || kind == EntityKind::TimeFrameEntity);
+    DataKeyId const key_id = internKeyUnlocked(key);
+    std::uint32_t const meta_idx = ensureOrGetOwnerMetaForKeyUnlocked(key_id, is_clock);
+    ensureSequentialIdsForMetaUnlocked(meta_idx, kind, start_time, out_ids);
+}
+
+void EntityRegistry::ensureSequentialIds(EntityId owner_container_id,
+                                         EntityKind kind,
+                                         TimeFrameIndex start_time,
+                                         std::span<EntityId> out_ids) {
+    if (out_ids.empty()) {
+        return;
+    }
+
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    assert(meta_idx != 0U &&
+           "ensureSequentialIds(owner_container_id, ...): invalid container/clock EntityId");
+    if (meta_idx == 0U) {
+        std::ranges::fill(out_ids, EntityId{0});
+        return;
+    }
+    ensureSequentialIdsForMetaUnlocked(meta_idx, kind, start_time, out_ids);
+}
+
 void EntityRegistry::recordKeyHistoryUnlocked(
         DataKeyId key_id,
         EntityId container_id,
@@ -764,6 +827,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
         DM_DataType data_type,
         EntityId clock_entity_id,
         AnchorState anchor_state,
+        std::uint32_t initial_version,
         bool & out_catalog_changed) {
     assert(isContainerLevelEntityKind(container_kind));
     out_catalog_changed = false;
@@ -829,7 +893,7 @@ EntityId EntityRegistry::registerContainerOrClockUnlocked(
     m_slots.push_back(EntitySlot{
             .time_value = 0,
             .local_index = 0,
-            .edit_version = 1U,
+            .edit_version = std::max(1U, initial_version),
             .owner_or_meta_idx = meta_idx,
             .kind = container_kind,
             .flags = EntitySlot::kAliveFlag,
@@ -851,7 +915,8 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
                                            DM_DataType data_type,
                                            EntityId clock_entity_id,
                                            AnchorState anchor_state,
-                                           NotifyObservers notify) {
+                                           NotifyObservers notify,
+                                           std::uint32_t initial_version) {
     bool catalog_changed = false;
     EntityId id{0};
     {
@@ -863,7 +928,49 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
                 data_type,
                 clock_entity_id,
                 anchor_state,
+                initial_version,
                 catalog_changed);
+    }
+    if (catalog_changed && notify == NotifyObservers::Yes) {
+        m_catalog_observers.notifyObservers();
+    }
+    return id;
+}
+
+EntityId EntityRegistry::registerContainerWithGroupedElements(
+        std::string_view data_key,
+        DM_DataType data_type,
+        EntityId clock_entity_id,
+        AnchorState anchor_state,
+        std::uint32_t initial_version,
+        EntityKind element_kind,
+        std::span<TimeFrameIndex const> grouped_times,
+        std::span<EntityId> out_element_ids,
+        NotifyObservers notify) {
+    assert(grouped_times.size() == out_element_ids.size());
+    assert(isDiscreteElementEntityKind(element_kind));
+
+    bool catalog_changed = false;
+    EntityId id{0};
+    {
+        std::scoped_lock const lock(m_mutex);
+        recordLockAcquiredUnlocked();
+        id = registerContainerOrClockUnlocked(
+                data_key,
+                EntityKind::ContainerEntity,
+                data_type,
+                clock_entity_id,
+                anchor_state,
+                initial_version,
+                catalog_changed);
+        if (id.isValid() && id.id < m_slots.size() && m_slots[id.id].isAlive()) {
+            m_slots[id.id].edit_version = std::max(1U, initial_version);
+            if (!grouped_times.empty()) {
+                std::uint32_t const meta_idx = m_slots[id.id].owner_or_meta_idx;
+                ensureIdsGroupedByTimeForMetaUnlocked(
+                        meta_idx, element_kind, grouped_times, out_element_ids);
+            }
+        }
     }
     if (catalog_changed && notify == NotifyObservers::Yes) {
         m_catalog_observers.notifyObservers();
@@ -873,7 +980,8 @@ EntityId EntityRegistry::registerContainer(std::string_view data_key,
 
 EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
                                            AnchorState anchor_state,
-                                           NotifyObservers notify) {
+                                           NotifyObservers notify,
+                                           std::uint32_t initial_version) {
     bool catalog_changed = false;
     EntityId id{0};
     {
@@ -885,6 +993,7 @@ EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
                 DM_DataType::Time,
                 EntityId{0},
                 anchor_state,
+                initial_version,
                 catalog_changed);
     }
     if (catalog_changed && notify == NotifyObservers::Yes) {
@@ -1277,49 +1386,98 @@ bool EntityRegistry::rebindContainerKey(
     return renameContainer(container_id, new_key, notify);
 }
 
+bool EntityRegistry::markDeletedSingleUnlocked(EntityId id) {
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return false;
+    }
+    EntitySlot & slot = m_slots[id.id];
+    if (!slot.isAlive()) {
+        return false;
+    }
+
+    slot.flags = static_cast<std::uint8_t>(slot.flags & ~EntitySlot::kAliveFlag);
+
+    CompactTupleKey const key{
+            .time_value = slot.time_value,
+            .owner_meta_idx = slot.owner_or_meta_idx,
+            .local_index = slot.local_index,
+            .kind = slot.kind};
+    eraseTupleUnlocked(key, static_cast<std::uint32_t>(id.id));
+
+    if (isContainerLevelEntityKind(slot.kind)) {
+        ContainerMeta const & meta = m_containers[slot.owner_or_meta_idx];
+        auto & alias_map = (slot.kind == EntityKind::TimeFrameEntity)
+                                   ? m_clock_key_to_meta
+                                   : m_data_key_to_meta;
+        if (meta.current_key_id != 0U) {
+            if (auto const it = alias_map.find(meta.current_key_id);
+                it != alias_map.end() && it->second == slot.owner_or_meta_idx) {
+                alias_map.erase(it);
+            }
+        }
+        return true;
+    }
+
+    assert(m_containers[slot.owner_or_meta_idx].live_element_count > 0U);
+    --m_containers[slot.owner_or_meta_idx].live_element_count;
+    return false;
+}
+
 void EntityRegistry::markDeleted(EntityId id, NotifyObservers notify) {
     bool notify_catalog = false;
     {
         std::scoped_lock const lock(m_mutex);
         recordLockAcquiredUnlocked();
-
-        if (id.id == 0U || id.id >= m_slots.size()) {
-            return;
-        }
-        EntitySlot & slot = m_slots[id.id];
-        if (!slot.isAlive()) {
-            return;
-        }
-
-        slot.flags = static_cast<std::uint8_t>(slot.flags & ~EntitySlot::kAliveFlag);
-
-        CompactTupleKey const key{
-                .time_value = slot.time_value,
-                .owner_meta_idx = slot.owner_or_meta_idx,
-                .local_index = slot.local_index,
-                .kind = slot.kind};
-        eraseTupleUnlocked(key, static_cast<std::uint32_t>(id.id));
-
-        if (isContainerLevelEntityKind(slot.kind)) {
-            ContainerMeta const & meta = m_containers[slot.owner_or_meta_idx];
-            auto & alias_map = (slot.kind == EntityKind::TimeFrameEntity)
-                                       ? m_clock_key_to_meta
-                                       : m_data_key_to_meta;
-            if (meta.current_key_id != 0U) {
-                if (auto const it = alias_map.find(meta.current_key_id);
-                    it != alias_map.end() && it->second == slot.owner_or_meta_idx) {
-                    alias_map.erase(it);
-                }
-            }
-            notify_catalog = true;
-        } else {
-            assert(m_containers[slot.owner_or_meta_idx].live_element_count > 0U);
-            --m_containers[slot.owner_or_meta_idx].live_element_count;
-        }
+        notify_catalog = markDeletedSingleUnlocked(id);
     }
 
     if (notify_catalog && notify == NotifyObservers::Yes) {
         m_catalog_observers.notifyObservers();
+    }
+}
+
+void EntityRegistry::markDeletedBatch(
+        std::span<EntityId const> ids,
+        NotifyObservers notify) {
+    if (ids.empty()) {
+        return;
+    }
+    bool notify_catalog = false;
+    {
+        std::scoped_lock const lock(m_mutex);
+        recordLockAcquiredUnlocked();
+        for (EntityId const id: ids) {
+            if (markDeletedSingleUnlocked(id)) {
+                notify_catalog = true;
+            }
+        }
+    }
+    if (notify_catalog && notify == NotifyObservers::Yes) {
+        m_catalog_observers.notifyObservers();
+    }
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+void EntityRegistry::setContainerClock(EntityId container_id, EntityId clock_entity_id) {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (container_id.id == 0U || container_id.id >= m_slots.size()) {
+        return;
+    }
+    EntitySlot const & slot = m_slots[container_id.id];
+    if (slot.kind != EntityKind::ContainerEntity || !slot.isAlive()) {
+        return;
+    }
+    m_containers[slot.owner_or_meta_idx].clock_entity_id = clock_entity_id;
+}
+
+void EntityRegistry::setEditVersion(EntityId id, std::uint32_t version) {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id > 0U && id.id < m_slots.size() && m_slots[id.id].isAlive()) {
+        m_slots[id.id].edit_version = std::max(1U, version);
     }
 }
 
@@ -1414,4 +1572,120 @@ void EntityRegistry::clear() {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();
     resetUnlocked();
+}
+
+std::weak_ptr<EntityRegistry *> EntityRegistry::stackLifetimeToken() {
+    std::scoped_lock const lock(m_mutex);
+    if (!m_stack_token) {
+        m_stack_token = std::make_shared<EntityRegistry *>(this);
+    }
+    return m_stack_token;
+}
+
+LockedEntityRegistry acquireContainerRegistry(ContainerIdentity const & identity) noexcept {
+    if (!identity.container_id.isValid()) {
+        return {};
+    }
+    if (auto sp = identity.registry.lock()) {
+        EntityRegistry * const raw = sp.get();
+        return LockedEntityRegistry{
+                .shared_owner = std::move(sp),
+                .stack_token = {},
+                .ptr = raw};
+    }
+    if (auto tok = identity.stack_registry_token.lock()) {
+        EntityRegistry * const raw = *tok;
+        if (raw != nullptr) {
+            return LockedEntityRegistry{
+                    .shared_owner = {},
+                    .stack_token = std::move(tok),
+                    .ptr = raw};
+        }
+    }
+    return {};
+}
+
+void bindContainerIdentityToRegistry(
+        ContainerIdentity & identity,
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id,
+        bool owns_detached_preview_slot) noexcept {
+    if (!registry || !container_id.isValid()) {
+        identity.unbindPreservingVersion();
+        return;
+    }
+    if (identity.owns_detached_preview_slot && identity.container_id != container_id) {
+        identity.unbindPreservingVersion();
+    }
+    identity.registry = registry;
+    identity.stack_registry_token.reset();
+    identity.container_id = container_id;
+    identity.sync_version_fn = &syncContainerVersionCallback;
+    identity.release_preview_fn =
+            owns_detached_preview_slot ? &releaseDetachedPreviewCallback : nullptr;
+    identity.owns_detached_preview_slot = owns_detached_preview_slot;
+}
+
+void bindContainerIdentityToRawRegistry(
+        ContainerIdentity & identity,
+        EntityRegistry * registry,
+        EntityId container_id,
+        bool owns_detached_preview_slot) noexcept {
+    if (registry == nullptr || !container_id.isValid()) {
+        identity.unbindPreservingVersion();
+        return;
+    }
+    if (auto weak_self = registry->weak_from_this(); !weak_self.expired()) {
+        if (auto sp = weak_self.lock()) {
+            bindContainerIdentityToRegistry(
+                    identity, sp, container_id, owns_detached_preview_slot);
+            return;
+        }
+    }
+    if (identity.owns_detached_preview_slot && identity.container_id != container_id) {
+        identity.unbindPreservingVersion();
+    }
+    identity.registry.reset();
+    identity.stack_registry_token = registry->stackLifetimeToken();
+    identity.container_id = container_id;
+    identity.sync_version_fn = &syncContainerVersionCallback;
+    identity.release_preview_fn =
+            owns_detached_preview_slot ? &releaseDetachedPreviewCallback : nullptr;
+    identity.owns_detached_preview_slot = owns_detached_preview_slot;
+}
+
+EntityId registerDetachedPreviewContainer(
+        ContainerIdentity & identity,
+        std::shared_ptr<EntityRegistry> const & registry,
+        DM_DataType data_type,
+        EntityId clock_entity_id) {
+    if (!registry) {
+        identity.unbindPreservingVersion();
+        return EntityId{0};
+    }
+
+    // Single-slot reuse across 60 FPS preview updates: if already holding a live unnamed
+    // preview slot on this exact registry, update in place with zero new arena allocations.
+    if (identity.owns_detached_preview_slot && identity.container_id.isValid()) {
+        if (auto const existing_reg = identity.registry.lock();
+            existing_reg.get() == registry.get() &&
+            registry->isAlive(identity.container_id) &&
+            registry->containerName(identity.container_id).empty()) {
+            if (clock_entity_id.isValid()) {
+                registry->setContainerClock(identity.container_id, clock_entity_id);
+            }
+            identity.bumpVersion();
+            return identity.container_id;
+        }
+    }
+
+    EntityId const cid = registry->registerContainer(
+            "",
+            data_type,
+            clock_entity_id,
+            AnchorState::LiveInMemory,
+            NotifyObservers::No,
+            identity.edit_version);
+    bindContainerIdentityToRegistry(identity, registry, cid, /*owns_detached_preview_slot=*/true);
+    return cid;
 }

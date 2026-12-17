@@ -1,5 +1,6 @@
 #include "Analog_Time_Series.hpp"
 
+#include "Entity/EntityRegistry.hpp"
 #include "storage/MemoryMappedAnalogDataStorage.hpp"
 
 #include <algorithm>
@@ -23,14 +24,14 @@ AnalogTimeSeries::AnalogTimeSeries(std::map<int, float> const & analog_map)
     : _data_storage(),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(analog_map);
-    _edit_version = 1U;
+    _identity.edit_version = 1U;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, std::vector<TimeFrameIndex> time_vector)
     : _data_storage(AnalogDataStorageWrapper(VectorAnalogDataStorage(std::vector<float>()))),
       _time_storage(TimeIndexStorageFactory::createDenseFromZero(0)) {
     setData(std::move(analog_vector), std::move(time_vector));
-    _edit_version = 1U;
+    _identity.edit_version = 1U;
 }
 
 AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_samples)
@@ -41,7 +42,7 @@ AnalogTimeSeries::AnalogTimeSeries(std::vector<float> analog_vector, size_t num_
         return;
     }
     setData(std::move(analog_vector));
-    _edit_version = 1U;
+    _identity.edit_version = 1U;
 }
 
 // Private constructor for factory methods
@@ -173,7 +174,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector) {
     size_t const size = analog_vector.size();
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createDenseFromZero(size);
-    ++_edit_version;
+    _identity.bumpVersion();
     _cacheOptimizationPointers();
 }
 
@@ -185,7 +186,7 @@ void AnalogTimeSeries::setData(std::vector<float> analog_vector, std::vector<Tim
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(analog_vector)));
     _time_storage = TimeIndexStorageFactory::createFromTimeIndices(std::move(time_vector));
-    ++_edit_version;
+    _identity.bumpVersion();
     _cacheOptimizationPointers();
 }
 
@@ -202,8 +203,23 @@ void AnalogTimeSeries::setData(std::map<int, float> const & analog_map) {
 
     _data_storage = AnalogDataStorageWrapper(VectorAnalogDataStorage(std::move(data_vec)));
     _time_storage = std::make_shared<SparseTimeIndexStorage>(std::move(time_vec));
-    ++_edit_version;
+    _identity.bumpVersion();
     _cacheOptimizationPointers();
+}
+
+void AnalogTimeSeries::bindContainerIdentity(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+}
+
+EntityId AnalogTimeSeries::bindDetachedPreview(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    EntityId const clock_id = clock_entity_id.isValid()
+                                      ? clock_entity_id
+                                      : (_time_frame ? _time_frame->containerId() : EntityId{0});
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }
 
 // ========== Getting Data ==========

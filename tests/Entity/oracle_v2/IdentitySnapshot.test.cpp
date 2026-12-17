@@ -6,6 +6,7 @@
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "Commands/MutationGuard.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
@@ -14,6 +15,7 @@
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityInvariantChecker.hpp"
 #include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
@@ -306,8 +308,13 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - TombstoneLedger enforces monotonic life
     auto events = dm.getData<DigitalEventSeries>("events");
 
     TombstoneLedger ledger;
-    CHECK(ledger.recordSnapshot(captureIdentitySnapshot(dm)).empty());
-    CHECK(ledger.everSeenCount() == 0);
+    IdentitySnapshot const s_initial = captureIdentitySnapshot(dm);
+    CHECK(ledger.recordSnapshot(s_initial).empty());
+    // Default "time" TimeFrameEntity, default "media" ContainerEntity, and "events" ContainerEntity
+    CHECK(dm.getTime(TimeKey("time"))->containerId().isValid());
+    CHECK(dm.getData<MediaData>("media")->containerId().isValid());
+    CHECK(events->containerId().isValid());
+    CHECK(ledger.everSeenCount() == 3);
 
     events->addEvent(TimeFrameIndex{10});
     events->addEvent(TimeFrameIndex{20});
@@ -319,7 +326,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - TombstoneLedger enforces monotonic life
     CHECK(ledger.wasEverSeen(e10));
     CHECK(ledger.wasEverSeen(e20));
     CHECK_FALSE(ledger.isTombstoned(e10));
-    CHECK(ledger.everSeenCount() == 2);
+    CHECK(ledger.everSeenCount() == 5);
 
     REQUIRE(events->deleteByEntityIds({e10}, NotifyObservers::No) == 1);
     IdentitySnapshot const s_after_del = captureIdentitySnapshot(dm);
@@ -414,4 +421,270 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - 1000-element multi-container snapshot +
 #else
     CHECK(avg_us < 200.0);
 #endif
+}
+
+TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registry construction, preview reuse, and outliving DataManager safety",
+          "[entity][container_identity][step2_1]") {
+    commands::CommandGuard const command_guard;
+
+    SECTION("Zero-registry default construction, copy non-aliasing, move transfer, and CoW views") {
+        DataManager dm;
+        EntityRegistry const * reg = dm.getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
+        dm.setData<PointData>("pts", TimeKey("time"));
+        dm.setData<DigitalEventSeries>("events", TimeKey("time"));
+        dm.setData<DigitalIntervalSeries>("intervals", TimeKey("time"));
+        auto analog_src = std::make_shared<AnalogTimeSeries>(
+                std::vector<std::pair<TimeFrameIndex, float>>{
+                        {TimeFrameIndex{0}, 1.0f},
+                        {TimeFrameIndex{1}, 2.0f}});
+        dm.setData("analog", analog_src, TimeKey("time"));
+        auto tensor_src = std::make_shared<TensorData>(
+                TensorData::createOrdinal2D({1.0f, 2.0f, 3.0f, 4.0f}, 2, 2, {"a", "b"}));
+        dm.setData("tensor", tensor_src, TimeKey("time"));
+
+        auto pts = dm.getData<PointData>("pts");
+        auto events = dm.getData<DigitalEventSeries>("events");
+        auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
+        (void) pts->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        events->addEvent(TimeFrameIndex{2});
+        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{5}});
+
+        std::size_t const slots_before = reg->slotCount();
+        std::uint64_t const locks_before = reg->mutexLockCount();
+
+        // Default-constructed instances of all DataObjects + TimeFrame remain unbound (0 locks, 0 slots)
+        PointData const def_pts;
+        LineData const def_lines;
+        MaskData const def_masks;
+        DigitalEventSeries const def_ev;
+        DigitalIntervalSeries const def_iv;
+        AnalogTimeSeries const def_ana;
+        RaggedAnalogTimeSeries const def_rana;
+        TensorData const def_ten;
+        EmptyMediaData const def_med;
+        TimeFrame const def_tf(std::vector<int>{0, 1, 2});
+
+        CHECK_FALSE(def_pts.containerId().isValid());
+        CHECK_FALSE(def_lines.containerId().isValid());
+        CHECK_FALSE(def_masks.containerId().isValid());
+        CHECK_FALSE(def_ev.containerId().isValid());
+        CHECK_FALSE(def_iv.containerId().isValid());
+        CHECK_FALSE(def_ana.containerId().isValid());
+        CHECK_FALSE(def_rana.containerId().isValid());
+        CHECK_FALSE(def_ten.containerId().isValid());
+        CHECK_FALSE(def_med.containerId().isValid());
+        CHECK_FALSE(def_tf.containerId().isValid());
+
+        // Copy construction/cloning from bound DataObjects never aliases containerId()
+        auto const range_pts = pts->createTimeRangeCopy(TimeFrameIndex{0}, TimeFrameIndex{10});
+        DigitalEventSeries copied_ev(*events);
+        DigitalIntervalSeries copied_iv(*intervals);
+        TensorData copied_ten(*tensor_src);
+        TimeFrame const copied_tf(*dm.getTime(TimeKey("time")));
+        copied_ev.addEvent(TimeFrameIndex{99});
+        copied_iv.addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{95}});
+        copied_ten.setColumnNames({"c0", "c1"});
+        CHECK_FALSE(range_pts.containerId().isValid());
+        CHECK_FALSE(copied_ev.containerId().isValid());
+        CHECK_FALSE(copied_iv.containerId().isValid());
+        CHECK_FALSE(copied_ten.containerId().isValid());
+        CHECK_FALSE(copied_tf.containerId().isValid());
+        CHECK(range_pts.version() == 1U);
+        CHECK(copied_ev.version() == 2U);
+        CHECK(copied_iv.version() == 2U);
+        CHECK(copied_ten.version() == 2U);
+        CHECK(copied_tf.version() == 1U);
+
+        // CoW views remain unbound with 0 EntityRegistry locks
+        auto const ev_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{10});
+        auto const iv_view = DigitalIntervalSeries::createView(intervals, TimeFrameIndex{0}, TimeFrameIndex{10});
+        auto const ana_view = AnalogTimeSeries::createView(analog_src, TimeFrameIndex{0}, TimeFrameIndex{1});
+        CHECK_FALSE(ev_view->containerId().isValid());
+        CHECK_FALSE(iv_view->containerId().isValid());
+        CHECK_FALSE(ana_view->containerId().isValid());
+
+        CHECK(reg->mutexLockCount() == locks_before);
+        CHECK(reg->slotCount() == slots_before);
+
+        // Move construction transfers ContainerIdentity cleanly
+        TensorData movable_ten = TensorData::createOrdinal2D({7.0f, 8.0f}, 1, 2, {"p", "q"});
+        EntityId const movable_cid = movable_ten.bindDetachedPreview(dm.getEntityRegistryShared());
+        REQUIRE(movable_cid.isValid());
+        TensorData const moved_ten(std::move(movable_ten));
+        CHECK(moved_ten.containerId() == movable_cid);
+    }
+
+    SECTION("All hosted DataObjects and TimeFrames carry ContainerEntity/TimeFrameEntity ownership and version sync") {
+        DataManager dm;
+        EntityRegistry const * reg = dm.getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
+        std::vector<int> ticks(50);
+        std::ranges::iota(ticks, 0);
+        dm.setTime(TimeKey("cam"), std::make_shared<TimeFrame>(ticks));
+        auto cam_tf = dm.getTime(TimeKey("cam"));
+        REQUIRE(cam_tf != nullptr);
+        CHECK(cam_tf->containerId().isValid());
+        CHECK(reg->findTimeFrameByKey("cam") == cam_tf->containerId());
+
+        dm.setData<PointData>("pts", TimeKey("cam"));
+        dm.setData<LineData>("lines", TimeKey("cam"));
+        dm.setData<MaskData>("masks", TimeKey("cam"));
+        dm.setData<DigitalEventSeries>("events", TimeKey("cam"));
+        dm.setData<DigitalIntervalSeries>("intervals", TimeKey("cam"));
+        dm.setData<AnalogTimeSeries>("analog", TimeKey("cam"));
+        dm.setData<RaggedAnalogTimeSeries>("ragged_analog", TimeKey("cam"));
+        dm.setData("tensor", std::make_shared<TensorData>(TensorData::createOrdinal2D({1.0f, 2.0f}, 1, 2, {"x", "y"})),
+                   TimeKey("cam"));
+
+        auto pts = dm.getData<PointData>("pts");
+        auto lines = dm.getData<LineData>("lines");
+        auto masks = dm.getData<MaskData>("masks");
+        auto events = dm.getData<DigitalEventSeries>("events");
+        auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
+        auto analog = dm.getData<AnalogTimeSeries>("analog");
+        auto ragged_analog = dm.getData<RaggedAnalogTimeSeries>("ragged_analog");
+        auto tensor = dm.getData<TensorData>("tensor");
+        auto media = dm.getData<MediaData>("media");
+
+        EntityId const p0 = pts->addAtTime(TimeFrameIndex{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        EntityId const l0 = lines->addAtTime(TimeFrameIndex{4}, sampleLine(2.0f), NotifyObservers::No);
+        EntityId const m0 = masks->addAtTime(TimeFrameIndex{5}, sampleMask(3U), NotifyObservers::No);
+        events->addEvent(TimeFrameIndex{6});
+        EntityId const e0 = events->getStoredEntityId(0);
+        intervals->addEvent(TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{9}});
+        EntityId const iv0 = intervals->getStoredEntityId(0);
+        EntityId const t0 = dm.ensureTimeEntityId(TimeKey("cam"), TimeFrameIndex{10});
+        auto const t_seq = dm.ensureTimeEntityIds(TimeKey("cam"), TimeFrameIndex{20}, TimeFrameIndex{22});
+        REQUIRE(t_seq.size() == 3U);
+
+        // Direct ContainerEntity / TimeFrameEntity ownership (zero implicit 0-owner orphans!)
+        CHECK(reg->ownerContainer(p0) == pts->containerId());
+        CHECK(reg->ownerContainer(l0) == lines->containerId());
+        CHECK(reg->ownerContainer(m0) == masks->containerId());
+        CHECK(reg->ownerContainer(e0) == events->containerId());
+        CHECK(reg->ownerContainer(iv0) == intervals->containerId());
+        CHECK(reg->ownerContainer(t0) == cam_tf->containerId());
+        CHECK(reg->ownerContainer(t_seq[1]) == cam_tf->containerId());
+
+        // Container mutations keep DataObject::version() and EntityRegistry::editVersion() in lockstep
+        ragged_analog->setDataAtTime(
+                TimeFrameIndex{1}, std::vector<float>{1.5f, 2.5f}, NotifyObservers::No);
+        tensor->setColumnNames({"u", "v"});
+        media->updateWidth(320);
+        CHECK(ragged_analog->version() == reg->editVersion(ragged_analog->containerId()));
+        CHECK(tensor->version() == reg->editVersion(tensor->containerId()));
+        CHECK(media->version() == reg->editVersion(media->containerId()));
+        CHECK(analog->version() == reg->editVersion(analog->containerId()));
+
+        auto const inv = Neuralyzer::Entity::validateEntityInvariants(dm);
+        INFO("validateEntityInvariants violations = " << inv.violations.size());
+        CHECK(inv.ok());
+
+        // Deleting a registered CoW view tombstones only the view's ContainerEntity, NOT borrowed elements!
+        auto ev_view = DigitalEventSeries::createView(events, TimeFrameIndex{0}, TimeFrameIndex{20});
+        dm.setData("ev_view", ev_view, TimeKey("cam"));
+        EntityId const view_cid = ev_view->containerId();
+        CHECK(view_cid.isValid());
+        REQUIRE(dm.deleteData("ev_view"));
+        CHECK_FALSE(reg->isAlive(view_cid));
+        CHECK(reg->isAlive(e0));
+        CHECK(reg->ownerContainer(e0) == events->containerId());
+
+        // Overwriting an owning key tombstones old container & owned elements and mints a fresh ContainerEntity
+        EntityId const old_pts_cid = pts->containerId();
+        dm.setData<PointData>("pts", TimeKey("cam"));
+        auto new_pts = dm.getData<PointData>("pts");
+        CHECK(new_pts->containerId().isValid());
+        CHECK(new_pts->containerId() != old_pts_cid);
+        CHECK_FALSE(reg->isAlive(old_pts_cid));
+        CHECK_FALSE(reg->isAlive(p0));
+        CHECK_FALSE(pts->containerId().isValid());
+        CHECK(reg->historicalContainersForKey("pts") ==
+              std::vector<EntityId>{old_pts_cid, new_pts->containerId()});
+    }
+
+    SECTION("Detached widget preview single-slot reuse, RAII cleanup, and promotion") {
+        DataManager dm;
+        auto reg = dm.getEntityRegistryShared();
+        REQUIRE(reg != nullptr);
+        EntityId const clock_id = dm.getTime(TimeKey("time"))->containerId();
+
+        EntityId unsaved_preview_cid{0};
+        std::size_t slots_after_first_bind = 0;
+        {
+            TensorData slider_preview = TensorData::createOrdinal2D({1.0f, 2.0f}, 1, 2, {"bin", "hz"});
+            unsaved_preview_cid = slider_preview.bindDetachedPreview(reg, clock_id);
+            REQUIRE(unsaved_preview_cid.isValid());
+            CHECK(reg->isAlive(unsaved_preview_cid));
+            CHECK(reg->containerName(unsaved_preview_cid).empty());
+            slots_after_first_bind = reg->slotCount();
+
+            // 50 simulated 60 FPS slider updates allocate ZERO new arena slots!
+            for (int drag = 0; drag < 50; ++drag) {
+                EntityId const reused_cid = slider_preview.bindDetachedPreview(reg, clock_id);
+                CHECK(reused_cid == unsaved_preview_cid);
+            }
+            CHECK(reg->slotCount() == slots_after_first_bind);
+            CHECK(slider_preview.version() == 51U);
+            CHECK(reg->editVersion(unsaved_preview_cid) == 51U);
+        }
+        // Unsaved preview destructed -> automatically tombstoned in EntityRegistry!
+        CHECK_FALSE(reg->isAlive(unsaved_preview_cid));
+
+        // Promoted preview ("Save to DataManager") retains its exact ContainerEntity ID and stays alive
+        EntityId promoted_cid{0};
+        {
+            auto saved_preview = std::make_shared<TensorData>(
+                    TensorData::createOrdinal2D({3.0f, 4.0f}, 1, 2, {"bin", "hz"}));
+            promoted_cid = saved_preview->bindDetachedPreview(reg, clock_id);
+            REQUIRE(promoted_cid.isValid());
+            dm.setData("psth_saved", saved_preview, TimeKey("time"));
+            CHECK(saved_preview->containerId() == promoted_cid);
+            CHECK_FALSE(saved_preview->containerIdentity().owns_detached_preview_slot);
+        }
+        CHECK(reg->isAlive(promoted_cid));
+        CHECK(reg->findContainerByKey("psth_saved") == promoted_cid);
+        CHECK(Neuralyzer::Entity::validateEntityInvariants(dm).ok());
+    }
+
+    SECTION("Outliving DataManager and stack EntityRegistry lifetime safety under ASan") {
+        std::shared_ptr<PointData> outliving_pts;
+        std::shared_ptr<TensorData> outliving_preview;
+        {
+            DataManager ephemeral_dm;
+            ephemeral_dm.setData<PointData>("pts", TimeKey("time"));
+            outliving_pts = ephemeral_dm.getData<PointData>("pts");
+            (void) outliving_pts->addAtTime(
+                    TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+
+            outliving_preview = std::make_shared<TensorData>(
+                    TensorData::createOrdinal2D({5.0f, 6.0f}, 1, 2, {"a", "b"}));
+            (void) outliving_preview->bindDetachedPreview(ephemeral_dm.getEntityRegistryShared());
+        }// ephemeral_dm and its EntityRegistry are destroyed here!
+
+        // Post-destruction mutations and RAII teardown degrade cleanly without dangling pointers
+        EntityId const post_dm_id = outliving_pts->addAtTime(
+                TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        CHECK(post_dm_id == EntityId{0});
+        outliving_preview->setColumnNames({"c", "d"});
+        outliving_preview.reset();
+        outliving_pts.reset();
+
+        // Also verify standalone stack-allocated EntityRegistry outlived by a DataObject
+        PointData outliving_stack_pts;
+        {
+            EntityRegistry stack_reg;
+            outliving_stack_pts.setIdentityContext("stack_pts", &stack_reg);
+            EntityId const live_id = outliving_stack_pts.addAtTime(
+                    TimeFrameIndex{0}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
+            CHECK(live_id.isValid());
+        }// stack_reg destroyed here -> m_stack_token cleared!
+
+        EntityId const post_stack_id = outliving_stack_pts.addAtTime(
+                TimeFrameIndex{1}, Point2D<float>{8.0f, 8.0f}, NotifyObservers::No);
+        CHECK(post_stack_id == EntityId{0});
+    }
 }

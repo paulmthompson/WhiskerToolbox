@@ -61,6 +61,12 @@ JsonPythonEnvironmentConfigurator & jsonPythonEnvironmentConfigurator() {
     return configurator;
 }
 
+void syncTimeFrameVersionCallback(ContainerIdentity const & identity) noexcept {
+    if (LockedEntityRegistry const reg = acquireContainerRegistry(identity)) {
+        reg->setEditVersion(identity.container_id, identity.edit_version);
+    }
+}
+
 /**
  * @brief Record filesystem provenance for a successfully loaded data key.
  * @param dm DataManager owning the session lineage registry.
@@ -440,19 +446,20 @@ bool tryBatchLoadFromRegistry(
     return true;
 }
 
-DataManager::DataManager() {
+DataManager::DataManager()
+    : _entity_registry(std::make_shared<EntityRegistry>()) {
 
     _times[TimeKey("time")] = std::make_shared<TimeFrame>();
     _data["media"] = std::make_shared<EmptyMediaData>();
 
     setTimeKey("media", TimeKey("time"));
+    _bindDefaultSessionEntities();
     _output_path = std::filesystem::current_path().string();
 
     // Initialize TableRegistry
     _table_registry = std::make_unique<TableRegistry>(*this);
 
-    // Initialize EntityRegistry and forward container/clock catalog changes to DataManager observers
-    _entity_registry = std::make_unique<EntityRegistry>();
+    // Forward container/clock catalog changes to DataManager observers
     _entity_catalog_observer_id = _entity_registry->catalogObservers().addObserver(
             [this]() { _notifyObservers(); },
             "DataManagerEntityCatalogForwarder");
@@ -477,53 +484,158 @@ DataManager::~DataManager() {
         _entity_catalog_observer_id = -1;
     }
 
-    // Clear data objects first to release their references to EntityRegistry
+    // Release DataManager's references to hosted DataObjects and TimeFrames before
+    // _entity_registry drops; any external shared_ptr<DataObject> outliving DataManager
+    // holds only a weak_ptr<EntityRegistry> and degrades cleanly.
     _data.clear();
+    _times.clear();
+}
 
-    // Then clear the EntityRegistry to prevent memory leaks
-    if (_entity_registry) {
-        _entity_registry->clear();
+void DataManager::_bindDefaultSessionEntities() {
+    if (!_entity_registry) {
+        return;
     }
+
+    EntityId time_clock_id{0};
+    if (auto const tf_it = _times.find(TimeKey("time"));
+        tf_it != _times.end() && tf_it->second) {
+        time_clock_id = _entity_registry->registerTimeFrame(
+                "time",
+                AnchorState::LiveInMemory,
+                NotifyObservers::No,
+                tf_it->second->version());
+        std::uint32_t const synced_ver = _entity_registry->editVersion(time_clock_id);
+        tf_it->second->bindContainerIdentity(
+                _entity_registry,
+                time_clock_id,
+                synced_ver,
+                &syncTimeFrameVersionCallback);
+    }
+
+    if (auto const media_it = _data.find("media");
+        media_it != _data.end() &&
+        std::holds_alternative<std::shared_ptr<MediaData>>(media_it->second)) {
+        auto const & media_ptr = std::get<std::shared_ptr<MediaData>>(media_it->second);
+        if (media_ptr) {
+            EntityId const media_cid = _entity_registry->registerContainer(
+                    "media",
+                    media_ptr->dmDataType(),
+                    time_clock_id,
+                    AnchorState::LiveInMemory,
+                    NotifyObservers::No,
+                    media_ptr->version());
+            media_ptr->bindContainerIdentity(_entity_registry, media_cid);
+        }
+    }
+}
+
+void DataManager::_retireContainerInRegistry(DataTypeVariant const & variant) {
+    if (!_entity_registry) {
+        return;
+    }
+
+    std::visit(
+            [this](auto const & ptr) {
+                if (!ptr) {
+                    return;
+                }
+                using DataT = std::decay_t<decltype(*ptr)>;
+                EntityId const cid = ptr->containerId();
+                if (!cid.isValid()) {
+                    return;
+                }
+
+                std::vector<EntityId> ids_to_retire;
+                if constexpr (std::is_same_v<DataT, PointData> ||
+                              std::is_same_v<DataT, LineData> ||
+                              std::is_same_v<DataT, MaskData>) {
+                    if (ptr->isStorageContiguous() && !ptr->isLazy()) {
+                        auto const & cache = ptr->getStorageCache();
+                        if (cache.isValid()) {
+                            ids_to_retire.reserve(cache.cache_size + 1U);
+                            for (std::size_t i = 0; i < cache.cache_size; ++i) {
+                                EntityId const eid = cache.getEntityId(i);
+                                if (eid.isValid()) {
+                                    ids_to_retire.push_back(eid);
+                                }
+                            }
+                        }
+                    }
+                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
+                    if (!ptr->isView() && !ptr->isLazy() && !ptr->storesRelativeTimes()) {
+                        ids_to_retire.reserve(ptr->size() + 1U);
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            EntityId const eid = ptr->getStoredEntityId(i);
+                            if (eid.isValid()) {
+                                ids_to_retire.push_back(eid);
+                            }
+                        }
+                    }
+                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
+                    if (!ptr->isView() && !ptr->isLazy()) {
+                        ids_to_retire.reserve(ptr->size() + 1U);
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            EntityId const eid = ptr->getStoredEntityId(i);
+                            if (eid.isValid()) {
+                                ids_to_retire.push_back(eid);
+                            }
+                        }
+                    }
+                }
+
+                ids_to_retire.push_back(cid);
+                _entity_registry->markDeletedBatch(ids_to_retire, NotifyObservers::No);
+                ptr->bindContainerIdentity(nullptr, EntityId{0});
+            },
+            variant);
 }
 
 void DataManager::reset() {
     commands::warnIfOutsideCommand("reset");
     std::cout << "DataManager: Resetting to initial state..." << std::endl;
 
-    // Clear all data objects except media (which we'll reset)
+    // Unbind any live objects first so external shared_ptr handles kept across reset()
+    // cannot mutate the newly cleared session registry.
+    for (auto const & [_, variant]: _data) {
+        std::visit(
+                [](auto const & ptr) {
+                    if (ptr) {
+                        ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    }
+                },
+                variant);
+    }
+    for (auto const & [_, tf]: _times) {
+        if (tf) {
+            tf->bindContainerIdentity({}, EntityId{0});
+        }
+    }
+
     _data.clear();
-
-    // Reset media to a fresh empty MediaData object
-    _data["media"] = std::make_shared<EmptyMediaData>();
-
-    // Clear all TimeFrame objects except the default "time" frame
     _times.clear();
-
-    // Recreate the default "time" TimeFrame
-    _times[TimeKey("time")] = std::make_shared<TimeFrame>();
-
-    // Clear all data-to-timeframe mappings and recreate the default media mapping
     _time_frames.clear();
-    setTimeKey("media", TimeKey("time"));
 
-    // Notify observers that the state has changed
-    _notifyObservers();
-
-    std::cout << "DataManager: Reset complete. Default 'time' frame and 'media' data restored." << std::endl;
-
-    // Reset entity registry for a new session context
+    // Reset session registries before recreating default 'time' and 'media'
     if (_entity_registry) {
         _entity_registry->clear();
     }
-
-    // Reset entity group manager for a new session context
     if (_entity_group_manager) {
         _entity_group_manager->clear();
     }
-
     if (_lineage_registry) {
         _lineage_registry->clear();
     }
+
+    // Recreate and bind the default "time" TimeFrame and "media" EmptyMediaData
+    _times[TimeKey("time")] = std::make_shared<TimeFrame>();
+    _data["media"] = std::make_shared<EmptyMediaData>();
+    setTimeKey("media", TimeKey("time"));
+    _bindDefaultSessionEntities();
+
+    // Notify observers after default session entities are registered
+    _notifyObservers();
+
+    std::cout << "DataManager: Reset complete. Default 'time' frame and 'media' data restored." << std::endl;
 }
 
 bool DataManager::setTime(TimeKey const & key, std::shared_ptr<TimeFrame> timeframe, bool overwrite) {
@@ -533,25 +645,50 @@ bool DataManager::setTime(TimeKey const & key, std::shared_ptr<TimeFrame> timefr
         return false;
     }
 
-    if (_times.find(key) != _times.end()) {
-        if (!overwrite) {
-            std::cerr << "Error: Time key already exists in DataManager: " << key << std::endl;
-            return false;
-        }
+    auto const existing_it = _times.find(key);
+    bool const existed = (existing_it != _times.end());
+    if (existed && !overwrite) {
+        std::cerr << "Error: Time key already exists in DataManager: " << key << std::endl;
+        return false;
+    }
+
+    bool const same_ptr = existed && (existing_it->second == timeframe);
+    if (existed && !same_ptr && existing_it->second) {
+        existing_it->second->bindContainerIdentity({}, EntityId{0});
     }
 
     _times[key] = std::move(timeframe);
 
+    EntityId clock_id{0};
+    if (_entity_registry) {
+        clock_id = _entity_registry->registerTimeFrame(
+                key.str(),
+                AnchorState::LiveInMemory,
+                NotifyObservers::No,
+                _times[key]->version());
+        if (existed && !same_ptr) {
+            _entity_registry->bumpVersion(clock_id);
+        }
+        std::uint32_t const synced_ver = _entity_registry->editVersion(clock_id);
+        _times[key]->bindContainerIdentity(
+                _entity_registry,
+                clock_id,
+                synced_ver,
+                &syncTimeFrameVersionCallback);
+    }
+
     // Move ptr to new time frame to all data that hold
     for (auto const & [data_key, data]: _data) {
-        if (_time_frames.find(data_key) != _time_frames.end()) {
-            auto time_key = _time_frames[data_key];
-            if (time_key == key) {
-                std::visit([this, key](auto & x) {
-                    x->setTimeFrame(_times[key]);
-                },
-                           data);
-            }
+        if (auto const tf_it = _time_frames.find(data_key);
+            tf_it != _time_frames.end() && tf_it->second == key) {
+            std::visit([this, &key, clock_id](auto & x) {
+                x->setTimeFrame(_times[key]);
+                if (_entity_registry && x->containerId().isValid() &&
+                    !x->containerIdentity().owns_detached_preview_slot) {
+                    _entity_registry->setContainerClock(x->containerId(), clock_id);
+                }
+            },
+                       data);
         }
     }
 
@@ -573,36 +710,47 @@ std::shared_ptr<TimeFrame> DataManager::getTime(TimeKey const & key) {
 }
 
 bool DataManager::removeTime(TimeKey const & key) {
-    if (_times.find(key) == _times.end()) {
+    auto const it = _times.find(key);
+    if (it == _times.end()) {
         std::cerr << "Error: could not find time key in DataManager: " << key << std::endl;
         return false;
     }
 
-    auto it = _times.find(key);
+    if (it->second) {
+        EntityId const clock_id = it->second->containerId();
+        if (_entity_registry && clock_id.isValid()) {
+            _entity_registry->markDeleted(clock_id, NotifyObservers::No);
+        }
+        it->second->bindContainerIdentity({}, EntityId{0});
+    }
     _times.erase(it);
     return true;
 }
 
 bool DataManager::setTimeKey(std::string const & data_key, TimeKey const & time_key) {
-    if (_data.find(data_key) == _data.end()) {
+    auto const data_it = _data.find(data_key);
+    if (data_it == _data.end()) {
         std::cerr << "Error: Data key not found in DataManager: " << data_key << std::endl;
         return false;
     }
 
-    if (_times.find(time_key) == _times.end()) {
+    auto const time_it = _times.find(time_key);
+    if (time_it == _times.end()) {
         std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
         return false;
     }
 
     _time_frames[data_key] = time_key;
 
-    if (_data.find(data_key) != _data.end()) {
-        auto data = _data[data_key];
-        std::visit([this, time_key](auto & x) {
-            x->setTimeFrame(this->_times[time_key]);
-        },
-                   data);
-    }
+    EntityId const clock_id = time_it->second ? time_it->second->containerId() : EntityId{0};
+    std::visit([this, &time_it, clock_id](auto & x) {
+        x->setTimeFrame(time_it->second);
+        if (_entity_registry && x->containerId().isValid() &&
+            !x->containerIdentity().owns_detached_preview_slot) {
+            _entity_registry->setContainerClock(x->containerId(), clock_id);
+        }
+    },
+               data_it->second);
     return true;
 }
 
@@ -765,30 +913,75 @@ void DataManager::setData(std::string const & key, DataTypeVariant data, TimeKey
     }
 
     if (_data.contains(key)) {
+        _retireContainerInRegistry(_data[key]);
         _time_frames.erase(key);
         _removeLineageForKey(key);
         _data.erase(key);
         _notifyObservers();
     }
 
-    _data[key] = data;
+    _data[key] = std::move(data);
     setTimeKey(key, time_key);
 
-    if (std::holds_alternative<std::shared_ptr<LineData>>(_data[key])) {
-        std::get<std::shared_ptr<LineData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<LineData>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<PointData>>(_data[key])) {
-        std::get<std::shared_ptr<PointData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<PointData>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<DigitalEventSeries>>(_data[key])) {
-        std::get<std::shared_ptr<DigitalEventSeries>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<DigitalEventSeries>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(_data[key])) {
-        std::get<std::shared_ptr<DigitalIntervalSeries>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<DigitalIntervalSeries>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<MaskData>>(_data[key])) {
-        std::get<std::shared_ptr<MaskData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<MaskData>>(_data[key])->rebuildAllEntityIds();
+    EntityId const clock_id = _times[time_key] ? _times[time_key]->containerId() : EntityId{0};
+    if (_entity_registry) {
+        std::visit(
+                [this, &key, clock_id](auto & ptr) {
+                    if (!ptr) {
+                        return;
+                    }
+                    using DataT = std::decay_t<decltype(*ptr)>;
+
+                    // Promote a live unnamed detached preview slot in place if present,
+                    // preserving its ContainerEntity ID and revision history.
+                    if (ptr->containerIdentity().owns_detached_preview_slot &&
+                        ptr->containerId().isValid() &&
+                        _entity_registry->isAlive(ptr->containerId()) &&
+                        _entity_registry->containerName(ptr->containerId()).empty()) {
+                        EntityId const preview_cid = ptr->containerId();
+                        if (_entity_registry->renameContainer(
+                                    preview_cid, key, NotifyObservers::No)) {
+                            _entity_registry->setContainerClock(preview_cid, clock_id);
+                            ptr->bindContainerIdentity(_entity_registry, preview_cid);
+                            if constexpr (std::is_same_v<DataT, PointData> ||
+                                          std::is_same_v<DataT, LineData> ||
+                                          std::is_same_v<DataT, MaskData> ||
+                                          std::is_same_v<DataT, DigitalEventSeries> ||
+                                          std::is_same_v<DataT, DigitalIntervalSeries>) {
+                                ptr->rebuildAllEntityIds();
+                            }
+                            return;
+                        }
+                    }
+
+                    if constexpr (std::is_same_v<DataT, PointData> ||
+                                  std::is_same_v<DataT, LineData> ||
+                                  std::is_same_v<DataT, MaskData> ||
+                                  std::is_same_v<DataT, DigitalEventSeries> ||
+                                  std::is_same_v<DataT, DigitalIntervalSeries>) {
+                        static_cast<void>(
+                                ptr->bindAndRebuildEntityIds(key, _entity_registry, clock_id));
+                    } else if constexpr (std::is_same_v<DataT, MediaData>) {
+                        EntityId const cid = _entity_registry->registerContainer(
+                                key,
+                                ptr->dmDataType(),
+                                clock_id,
+                                AnchorState::LiveInMemory,
+                                NotifyObservers::No,
+                                ptr->version());
+                        ptr->bindContainerIdentity(_entity_registry, cid);
+                    } else {
+                        EntityId const cid = _entity_registry->registerContainer(
+                                key,
+                                DataT::DataTraits::dm_data_type,
+                                clock_id,
+                                AnchorState::LiveInMemory,
+                                NotifyObservers::No,
+                                ptr->version());
+                        ptr->bindContainerIdentity(_entity_registry, cid);
+                    }
+                },
+                _data[key]);
     }
 
     _notifyObservers();
@@ -797,17 +990,20 @@ void DataManager::setData(std::string const & key, DataTypeVariant data, TimeKey
 bool DataManager::deleteData(std::string const & key) {
     commands::warnIfOutsideCommand("deleteData");
     // Check if the key exists
-    if (_data.find(key) == _data.end()) {
+    auto const it = _data.find(key);
+    if (it == _data.end()) {
         std::cerr << "Error: Data key not found in DataManager: " << key << std::endl;
         return false;
     }
+
+    _retireContainerInRegistry(it->second);
 
     // Remove the time frame mapping if it exists
     _time_frames.erase(key);
     _removeLineageForKey(key);
 
     // Remove the data from storage
-    _data.erase(key);
+    _data.erase(it);
 
     // Notify all observers that data has changed
     _notifyObservers();
@@ -819,6 +1015,11 @@ bool DataManager::deleteData(std::string const & key) {
 // ======= Time Entity helpers =======
 
 EntityId DataManager::ensureTimeEntityId(TimeKey const & time_key, TimeFrameIndex index) {
+    if (auto const it = _times.find(time_key);
+        it != _times.end() && it->second && it->second->containerId().isValid()) {
+        return _entity_registry->ensureId(
+                it->second->containerId(), EntityKind::TimeEntity, index, /*local_index=*/0);
+    }
     return _entity_registry->ensureId(
             time_key.str(), EntityKind::TimeEntity, index, /*local_index=*/0);
 }
@@ -831,6 +1032,12 @@ std::vector<EntityId> DataManager::ensureTimeEntityIds(
         return ids;
     }
     ids.resize(static_cast<std::size_t>(count));
+    if (auto const it = _times.find(time_key);
+        it != _times.end() && it->second && it->second->containerId().isValid()) {
+        _entity_registry->ensureSequentialIds(
+                it->second->containerId(), EntityKind::TimeEntity, start, ids);
+        return ids;
+    }
     _entity_registry->ensureSequentialIds(
             time_key.str(), EntityKind::TimeEntity, start, ids);
     return ids;

@@ -60,8 +60,8 @@ void assignIntervalEntityIdAt(
         std::size_t idx,
         TimeFrameIndex start_time,
         EntityRegistry * registry,
-        std::string const & data_key) {
-    if (!registry) {
+        EntityId owner_container_id) {
+    if (!registry || !owner_container_id.isValid()) {
         return;
     }
     auto const [block_begin, block_end] = sameStartIndexRange(owning, start_time);
@@ -76,7 +76,7 @@ void assignIntervalEntityIdAt(
     if (owning.getEntityId(idx) == EntityId{0}) {
         auto const local_idx = static_cast<int>(idx - block_begin);
         EntityId const entity_id =
-                registry->ensureId(data_key, EntityKind::IntervalEntity, start_time, local_idx);
+                registry->ensureId(owner_container_id, EntityKind::IntervalEntity, start_time, local_idx);
         owning.setEntityId(idx, entity_id);
     }
 }
@@ -167,8 +167,7 @@ OwningDigitalIntervalStorage * DigitalIntervalSeries::_ensureMutableOwning() {
         // Non-owning (view/lazy) storage: materialize into an independent detached owning copy
         // without touching the original source or sharing its sole-owner identity context.
         auto materialized = materialize();
-        _identity_data_key.clear();
-        _identity_registry = nullptr;
+        _identity.unbindPreservingVersion();
         _storage = std::move(materialized->_storage);
         owning = _storage.tryGetMutableOwning();
         if (owning) {
@@ -208,7 +207,7 @@ void DigitalIntervalSeries::addEvent(TimeFrameInterval new_interval) {
            "DigitalIntervalSeries::addEvent: _addEventInternal must not re-detach owning storage");
 
     if (result_interval.has_value()) {
-        ++_edit_version;
+        _identity.bumpVersion();
     }
 
     _cacheOptimizationPointers();
@@ -246,12 +245,14 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
         return std::nullopt;
     }
 
+    LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+
     if (_layout == IntervalLayout::Overlapping) {
         if (owning->addInterval(new_interval, EntityId{0})) {
-            if (_identity_registry) {
+            if (reg) {
                 if (auto const idx = owning->findByInterval(new_interval)) {
                     assignIntervalEntityIdAt(
-                            *owning, *idx, new_interval.start, _identity_registry, _identity_data_key);
+                            *owning, *idx, new_interval.start, reg.get(), _identity.container_id);
                 }
             }
             return new_interval;
@@ -288,19 +289,19 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
     std::ranges::sort(indices_to_remove, std::greater<>{});
     for (size_t const idx: indices_to_remove) {
         EntityId const absorbed_id = owning->getEntityId(idx);
-        if (_identity_registry && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
-            _identity_registry->markDeleted(absorbed_id);
+        if (reg && absorbed_id != EntityId{0} && absorbed_id != inherited_id) {
+            reg->markDeleted(absorbed_id);
         }
         owning->removeAt(idx);
     }
 
-    if (_identity_registry) {
+    if (reg) {
         if (inherited_id == EntityId{0}) {
-            inherited_id = _identity_registry->ensureId(
-                    _identity_data_key, EntityKind::IntervalEntity, new_interval.start, 0);
+            inherited_id = reg->ensureId(
+                    _identity.container_id, EntityKind::IntervalEntity, new_interval.start, 0);
         } else {
-            _identity_registry->rebindKey(inherited_id, TimeFrameIndex{new_interval.start}, 0);
-            _identity_registry->bumpVersion(inherited_id);
+            reg->rebindKey(inherited_id, TimeFrameIndex{new_interval.start}, 0);
+            reg->bumpVersion(inherited_id);
         }
     }
 
@@ -313,7 +314,7 @@ std::optional<TimeFrameInterval> DigitalIntervalSeries::_addEventInternal(TimeFr
 void DigitalIntervalSeries::setEventAtTime(TimeFrameIndex time, bool const event) {
     assert(_layout == IntervalLayout::Disjoint && "setEventAtTime requires Disjoint layout");
     if (_setEventAtTimeInternal(time, event)) {
-        ++_edit_version;
+        _identity.bumpVersion();
     }
     _cacheOptimizationPointers();
     notifyObservers();
@@ -330,13 +331,13 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
         EntityId const removed_id = owning_const->getEntityId(*idx);
         auto * owning = _storage.tryGetMutableOwning();
         owning->removeAt(*idx);
-        if (_identity_registry) {
+        if (LockedEntityRegistry const reg = acquireContainerRegistry(_identity)) {
             if (removed_id != EntityId{0}) {
-                _identity_registry->markDeleted(removed_id);
+                reg->markDeleted(removed_id);
             }
-            compactIntervalOrdinalsAtStart(*owning, interval.start, _identity_registry);
+            compactIntervalOrdinalsAtStart(*owning, interval.start, reg.get());
         }
-        ++_edit_version;
+        _identity.bumpVersion();
         _cacheOptimizationPointers();
         notifyObservers();
         return true;
@@ -353,7 +354,7 @@ bool DigitalIntervalSeries::removeInterval(TimeFrameInterval const & interval) {
     }
     if (auto const idx = owning->findByInterval(interval)) {
         owning->removeAt(*idx);
-        ++_edit_version;
+        _identity.bumpVersion();
         _cacheOptimizationPointers();
         notifyObservers();
         return true;
@@ -389,16 +390,17 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
     auto const unique_end = std::ranges::unique(indices_to_remove).begin();
     indices_to_remove.erase(unique_end, indices_to_remove.end());
 
+    LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
     std::vector<EntityId> removed_ids;
     std::vector<TimeFrameIndex> affected_starts;
-    if (_identity_registry) {
+    if (reg) {
         removed_ids.reserve(indices_to_remove.size());
         affected_starts.reserve(indices_to_remove.size());
     }
 
     size_t removed_count = 0;
     for (size_t const idx: indices_to_remove) {
-        if (_identity_registry) {
+        if (reg) {
             EntityId const eid = owning->getEntityId(idx);
             if (eid != EntityId{0}) {
                 removed_ids.push_back(eid);
@@ -410,18 +412,16 @@ size_t DigitalIntervalSeries::removeIntervals(std::vector<TimeFrameInterval> con
     }
 
     if (removed_count > 0) {
-        if (_identity_registry) {
-            for (EntityId const eid: removed_ids) {
-                _identity_registry->markDeleted(eid);
-            }
+        if (reg) {
+            reg->markDeletedBatch(removed_ids, NotifyObservers::No);
             std::ranges::sort(affected_starts);
             auto const starts_end = std::ranges::unique(affected_starts).begin();
             affected_starts.erase(starts_end, affected_starts.end());
             for (TimeFrameIndex const s: affected_starts) {
-                compactIntervalOrdinalsAtStart(*owning, s, _identity_registry);
+                compactIntervalOrdinalsAtStart(*owning, s, reg.get());
             }
         }
-        ++_edit_version;
+        _identity.bumpVersion();
         _cacheOptimizationPointers();
         notifyObservers();
     } else {
@@ -460,44 +460,124 @@ bool DigitalIntervalSeries::_removeEventAtTimeInternal(TimeFrameIndex const time
     size_t const i = *match_idx;
     TimeFrameInterval const existing = owning->getInterval(i);
     EntityId const existing_id = owning->getEntityId(i);
+    LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
     if (time == existing.start && time == existing.end) {
-        if (_identity_registry && existing_id != EntityId{0}) {
-            _identity_registry->markDeleted(existing_id);
+        if (reg && existing_id != EntityId{0}) {
+            reg->markDeleted(existing_id);
         }
         owning->removeAt(i);
     } else if (time == existing.start) {
         TimeFrameIndex const new_start = time + TimeFrameIndex{1};
         owning->setInterval(i, TimeFrameInterval{new_start, existing.end});
-        if (_identity_registry && existing_id != EntityId{0}) {
-            _identity_registry->rebindKey(existing_id, new_start, 0);
-            _identity_registry->bumpVersion(existing_id);
+        if (reg && existing_id != EntityId{0}) {
+            reg->rebindKey(existing_id, new_start, 0);
+            reg->bumpVersion(existing_id);
         }
     } else if (time == existing.end) {
         owning->setInterval(i, TimeFrameInterval{existing.start, time - TimeFrameIndex{1}});
-        if (_identity_registry && existing_id != EntityId{0}) {
-            _identity_registry->bumpVersion(existing_id);
+        if (reg && existing_id != EntityId{0}) {
+            reg->bumpVersion(existing_id);
         }
     } else {
         // Split the interval: tombstone parent EntityId and mint fresh child EntityIds
         auto const preceding_event = TimeFrameInterval{existing.start, time - TimeFrameIndex{1}};
         auto const following_event = TimeFrameInterval{time + TimeFrameIndex{1}, existing.end};
-        if (_identity_registry && existing_id != EntityId{0}) {
-            _identity_registry->markDeleted(existing_id);
+        if (reg && existing_id != EntityId{0}) {
+            reg->markDeleted(existing_id);
         }
         owning->removeAt(i);
 
         EntityId left_id{0};
         EntityId right_id{0};
-        if (_identity_registry) {
-            left_id = _identity_registry->ensureId(
-                    _identity_data_key, EntityKind::IntervalEntity, preceding_event.start, 0);
-            right_id = _identity_registry->ensureId(
-                    _identity_data_key, EntityKind::IntervalEntity, following_event.start, 0);
+        if (reg) {
+            left_id = reg->ensureId(
+                    _identity.container_id, EntityKind::IntervalEntity, preceding_event.start, 0);
+            right_id = reg->ensureId(
+                    _identity.container_id, EntityKind::IntervalEntity, following_event.start, 0);
         }
         owning->addInterval(preceding_event, left_id);
         owning->addInterval(following_event, right_id);
     }
     return true;
+}
+
+void DigitalIntervalSeries::setIdentityContext(
+        std::string const & data_key,
+        EntityRegistry * registry) {
+    if (registry == nullptr) {
+        _identity.unbindPreservingVersion();
+        return;
+    }
+    EntityId const clock_id = _time_frame ? _time_frame->containerId() : EntityId{0};
+    EntityId const cid = registry->registerContainer(
+            data_key,
+            DataTraits::dm_data_type,
+            clock_id,
+            AnchorState::LiveInMemory,
+            NotifyObservers::No,
+            _identity.edit_version);
+    bindContainerIdentityToRawRegistry(_identity, registry, cid, false);
+}
+
+void DigitalIntervalSeries::bindContainerIdentity(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+}
+
+EntityId DigitalIntervalSeries::bindAndRebuildEntityIds(
+        std::string_view data_key,
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    if (!registry) {
+        _identity.unbindPreservingVersion();
+        return EntityId{0};
+    }
+
+    auto const * owning_const = _storage.tryGetOwning();
+    if (!owning_const || owning_const->empty()) {
+        EntityId const cid = registry->registerContainer(
+                data_key,
+                DataTraits::dm_data_type,
+                clock_entity_id,
+                AnchorState::LiveInMemory,
+                NotifyObservers::No,
+                _identity.edit_version);
+        bindContainerIdentityToRegistry(_identity, registry, cid, false);
+        return cid;
+    }
+
+    auto * owning = _storage.tryGetMutableOwning();
+    std::vector<TimeFrameIndex> start_times;
+    start_times.reserve(owning->size());
+    for (TimeFrameInterval const & interval: owning->intervalsSpan()) {
+        start_times.push_back(interval.start);
+    }
+    std::vector<EntityId> new_ids(owning->size(), EntityId{0});
+    ++_identity.edit_version;
+    EntityId const cid = registry->registerContainerWithGroupedElements(
+            data_key,
+            DataTraits::dm_data_type,
+            clock_entity_id,
+            AnchorState::LiveInMemory,
+            _identity.edit_version,
+            EntityKind::IntervalEntity,
+            start_times,
+            new_ids,
+            NotifyObservers::No);
+    owning->setEntityIds(std::move(new_ids));
+    _cacheOptimizationPointers();
+    bindContainerIdentityToRegistry(_identity, registry, cid, false);
+    return cid;
+}
+
+EntityId DigitalIntervalSeries::bindDetachedPreview(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    EntityId const clock_id = clock_entity_id.isValid()
+                                      ? clock_entity_id
+                                      : (_time_frame ? _time_frame->containerId() : EntityId{0});
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }
 
 void DigitalIntervalSeries::rebuildAllEntityIds() {
@@ -507,10 +587,11 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
     }
 
     auto * owning = _storage.tryGetMutableOwning();
-    if (!_identity_registry) {
+    LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+    if (!reg) {
         std::vector<EntityId> zero_ids(owning->size(), EntityId{0});
         owning->setEntityIds(std::move(zero_ids));
-        ++_edit_version;
+        ++_identity.edit_version;
         _cacheOptimizationPointers();
         return;
     }
@@ -521,14 +602,14 @@ void DigitalIntervalSeries::rebuildAllEntityIds() {
         start_times.push_back(interval.start);
     }
     std::vector<EntityId> new_ids(owning->size(), EntityId{0});
-    _identity_registry->ensureIdsGroupedByTime(
-            _identity_data_key,
+    reg->ensureIdsGroupedByTime(
+            _identity.container_id,
             EntityKind::IntervalEntity,
             start_times,
             new_ids);
     owning->setEntityIds(std::move(new_ids));
 
-    ++_edit_version;
+    _identity.bumpVersion();
     _cacheOptimizationPointers();
 }
 

@@ -1,0 +1,57 @@
+---
+title: "ContainerIdentity"
+format: html
+---
+
+# ContainerIdentity
+
+`ContainerIdentity` (`src/Entity/ContainerIdentity.hpp`) is the header-light intrinsic identity, 1-based revision counter, and provenance-DAG head embedded directly in every `DataObject` (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`, `AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `TensorData`, `MediaData`) and `TimeFrame`.
+
+## Motivation
+
+Previously, only the 5 discrete `DataObject` types stored `(std::string _identity_data_key, EntityRegistry * _identity_registry)`:
+
+1. **Stale cached strings:** Caching `std::string _identity_data_key` inside `DataObject`s meant renaming a container in `EntityRegistry` left stale strings inside live objects.
+2. **Dangling raw registry pointers:** `DataManager` owned `std::unique_ptr<EntityRegistry>` declared *below* `_data`, and external `std::shared_ptr<DataObject>` handles outliving `DataManager` could dangle on `EntityRegistry *`.
+3. **Implicit key-only ownership:** Discrete elements registered under string keys had `registry.ownerContainer(elem_id) == EntityId{0}` instead of pointing directly to their owning `ContainerEntity` or `TimeFrameEntity`.
+4. **Non-entity-bearing containers lacked intrinsic identity:** `AnalogTimeSeries`, `RaggedAnalogTimeSeries`, `TensorData`, `MediaData`, and `TimeFrame` had no `ContainerEntity` / `TimeFrameEntity` handle for provenance DAG edges or active consumer checkpoints.
+
+`ContainerIdentity` closes all four gaps without adding circular link dependencies (`TimeFrame` includes `Entity/ContainerIdentity.hpp` header-only without linking `WhiskerToolbox::Entity`).
+
+## Lifecycle & Memory-Safety Contracts
+
+```mermaid
+flowchart LR
+    Def["Default / Copy / CoW View / ShadowReplay<br/>container_id = 0, edit_version = 1<br/>(0 locks, 0 arena slots)"]
+    Prev["Detached Widget Preview<br/>bindDetachedPreview(registry)<br/>(1 unnamed slot reused at 60 FPS)"]
+    Hosted["Hosted in DataManager<br/>setData() / setTime()<br/>(1-lock atomic container + element bind)"]
+    Tomb["Retired / Unsaved Destruction<br/>markDeletedBatch() + unbind"]
+
+    Def -->|"DataManager::setData / setTime"| Hosted
+    Def -->|"bindDetachedPreview"| Prev
+    Prev -->|"Save to DataManager (renameContainer)"| Hosted
+    Prev -->|"Unsaved widget close (~ContainerIdentity)"| Tomb
+    Hosted -->|"deleteData / overwrite / removeTime"| Tomb
+```
+
+### 1. Zero-Registry Default Construction & Copy Non-Aliasing
+- **Default construction, Copy-on-Write views (`createView` / `createFullView`), `materialize()`, and `ShadowReplay` instances** remain **unbound** (`container_id == EntityId{0}`, `registry.expired() == true`, `edit_version == 1`). They acquire **zero** `EntityRegistry` mutex locks and allocate **zero** arena slots.
+- **Copy construction and copy assignment** intentionally reset the destination's `ContainerIdentity` to unbound (`container_id = EntityId{0}`, `edit_version = 1`) rather than shallow-copying `container_id`, guaranteeing two live C++ objects never alias the same sole-owner `ContainerEntity`.
+- **Move construction and move assignment** transfer the `ContainerIdentity` (including any owned detached-preview slot) and clear the moved-from source to unbound without premature preview release.
+
+### 2. Lifetime-Safe Weak `EntityRegistry` Handles
+- `DataManager` owns `_entity_registry` as a `std::shared_ptr<EntityRegistry>` declared **first** in `DataManager` (above `_times` and `_data`), exposed via `getEntityRegistryShared()` (and `getEntityRegistry()` for raw-pointer compatibility).
+- `EntityRegistry` inherits `std::enable_shared_from_this<EntityRegistry>` and also provides a lazy `stackLifetimeToken()` cleared in `~EntityRegistry()` for standalone stack-allocated `EntityRegistry` instances in unit tests.
+- `acquireContainerRegistry(ContainerIdentity const &)` safely locks either `std::weak_ptr<EntityRegistry>` or the stack lifetime token. If a `std::shared_ptr<DataObject>` or detached preview `TensorData` outlives `DataManager` (or a stack `EntityRegistry`), subsequent mutations and destruction degrade cleanly to local unbound operations with zero undefined behavior.
+
+### 3. Single-Lock Atomic Bulk Registration in `DataManager::setData`
+- For non-empty owning discrete containers (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`), `bindAndRebuildEntityIds()` calls `EntityRegistry::registerContainerWithGroupedElements(...)`, which atomically registers the `ContainerEntity`, synchronizes `edit_version`, and batch-allocates all element `EntityId`s (using the contiguous `[base_id, base_id + N)` fast path) under **1 `EntityRegistry::m_mutex` lock**.
+- All subsequent element mutations (`addAtTime`, `addEvent`, `rebindOwnerAndIndex`, `ensureTimeEntityId`, `ensureTimeEntityIds`) route through `EntityId owner_container_id` overloads (`0` string-key hashing, `registry.ownerContainer(elem_id) == obj->containerId()`, and `registry.ownerContainer(time_entity_id) == tf->containerId()`).
+
+### 4. Unified 1-Based `version()` Synchronization
+- Every real mutation on a `DataObject` calls `_identity.bumpVersion()`, advancing the unified 1-based `std::uint32_t edit_version` (`obj->version()`) and pushing it to `EntityRegistry::setEditVersion(container_id, edit_version)` when bound. No-op calls leave both unchanged.
+
+### 5. Single-Slot Detached Widget Preview Reuse
+- Interactive widgets (e.g., 60 FPS smoothing sliders producing detached `TensorData` previews) call `obj.bindDetachedPreview(dm.getEntityRegistryShared(), clock_id)`.
+- `registerDetachedPreviewContainer()` allocates **1** unnamed `ContainerEntity` (`key == ""`) on the first call and updates its `edit_version` **in place** on subsequent updates (`0` arena growth during slider drags).
+- If the widget closes without saving, `~ContainerIdentity()` automatically tombstones the unnamed preview slot. If the user clicks *"Save to DataManager"*, `DataManager::setData()` promotes the preview slot in place via `EntityRegistry::renameContainer(preview_cid, key)`, preserving its `ContainerEntity` ID.

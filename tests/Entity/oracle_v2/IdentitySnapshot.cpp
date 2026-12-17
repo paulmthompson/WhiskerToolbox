@@ -85,8 +85,10 @@ void finalizeSortedIds(ContainerIdentitySnapshot & snap) {
 
 template<typename RaggedT>
 void populateRaggedSnapshot(RaggedT const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = series.isStorageContiguous() && !series.isLazy();
     snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     PerTimeOrdinalTracker ordinals;
 
     auto const & cache = series.getStorageCache();
@@ -121,8 +123,10 @@ void populateRaggedSnapshot(RaggedT const & series, ContainerIdentitySnapshot & 
 }
 
 void populateEventSnapshot(DigitalEventSeries const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = !series.isView() && !series.isLazy() && !series.storesRelativeTimes();
     snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     snap.element_count = series.size();
     snap.elements.reserve(series.size());
 
@@ -153,8 +157,10 @@ void populateEventSnapshot(DigitalEventSeries const & series, ContainerIdentityS
 }
 
 void populateIntervalSnapshot(DigitalIntervalSeries const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = !series.isView() && !series.isLazy();
     snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     snap.element_count = series.size();
     snap.elements.reserve(series.size());
 
@@ -441,7 +447,7 @@ void captureIdentitySnapshotInto(
     for (TimeKey const & tk: tf_keys) {
         auto const tf = dm.getTime(tk);
         ClockIdentitySnapshot & clock_snap = snap.clocks_by_key[tk.str()];
-        clock_snap.clock_entity_id = EntityId{0};
+        clock_snap.clock_entity_id = tf ? tf->containerId() : EntityId{0};
         clock_snap.time_key = tk.str();
         clock_snap.frame_count = tf ? static_cast<std::size_t>(tf->getTotalFrameCount()) : 0U;
         clock_snap.edit_version = tf ? tf->version() : 1U;
@@ -508,28 +514,36 @@ void captureIdentitySnapshotInto(
                 break;
             case DM_DataType::Analog:
                 if (auto const analog = dm.getData<AnalogTimeSeries>(key)) {
+                    c_snap.container_id = analog->containerId();
                     c_snap.element_count = analog->getNumSamples();
                     c_snap.container_version = analog->version();
+                    c_snap.merkle_hash = analog->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::Tensor:
                 if (auto const tensor = dm.getData<TensorData>(key)) {
+                    c_snap.container_id = tensor->containerId();
                     c_snap.element_count = tensor->numRows();
                     c_snap.container_version = tensor->version();
+                    c_snap.merkle_hash = tensor->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::Video:
             case DM_DataType::Images:
                 if (auto const media = dm.getData<MediaData>(key)) {
+                    c_snap.container_id = media->containerId();
                     c_snap.element_count =
                             static_cast<std::size_t>(std::max(0, media->getTotalFrameCount()));
                     c_snap.container_version = media->version();
+                    c_snap.merkle_hash = media->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::RaggedAnalog:
                 if (auto const ragged_analog = dm.getData<RaggedAnalogTimeSeries>(key)) {
+                    c_snap.container_id = ragged_analog->containerId();
                     c_snap.element_count = ragged_analog->getTotalValueCount();
                     c_snap.container_version = ragged_analog->version();
+                    c_snap.merkle_hash = ragged_analog->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::Time:

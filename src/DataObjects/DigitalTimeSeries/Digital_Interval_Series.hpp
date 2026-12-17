@@ -61,6 +61,7 @@
  */
 
 #include "DigitalTimeSeries/IntervalWithId.hpp"// IntervalWithId struct for element access
+#include "Entity/ContainerIdentity.hpp"        // ContainerIdentity
 #include "Entity/EntityTypes.hpp"              // EntityId
 #include "Observer/Observer_Data.hpp"          // ObserverData base class
 #include "TimeFrame/TimeFrame.hpp"             // TimeFrame and TimeFrameIndex
@@ -73,6 +74,8 @@
 #include <memory>       // std::shared_ptr
 #include <optional>     // std::optional
 #include <ranges>       // std::ranges::views
+#include <string>       // std::string
+#include <string_view>  // std::string_view
 #include <unordered_set>// std::unordered_set
 #include <utility>      // std::pair
 #include <vector>       // std::vector
@@ -340,7 +343,7 @@ public:
             changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
         }
         if (changed) {
-            ++_edit_version;
+            _identity.bumpVersion();
         }
         _cacheOptimizationPointers();
         notifyObservers();
@@ -461,10 +464,23 @@ public:
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
     // ===== Identity =====
-    void setIdentityContext(std::string const & data_key, EntityRegistry * registry) {
-        _identity_data_key = data_key;
-        _identity_registry = registry;
-    }
+    void setIdentityContext(std::string const & data_key, EntityRegistry * registry);
+
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id) noexcept;
+
+    EntityId bindAndRebuildEntityIds(std::string_view data_key,
+                                     std::shared_ptr<EntityRegistry> const & registry,
+                                     EntityId clock_entity_id);
+
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
     void rebuildAllEntityIds();
 
     // ========== Entity Lookup Methods ==========
@@ -659,14 +675,14 @@ public:
      *       contained in an existing disjoint interval). Views do not inherit a live version link;
      *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
 
 private:
     DigitalIntervalStorageWrapper _storage;
     DigitalIntervalStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     IntervalLayout _layout{IntervalLayout::Disjoint};
-    std::uint32_t _edit_version{1};
+    ContainerIdentity _identity{};
 
     // Cache management
     void _cacheOptimizationPointers();
@@ -769,9 +785,6 @@ private:
 
         return result;
     }
-    // Identity
-    std::string _identity_data_key;
-    EntityRegistry * _identity_registry{nullptr};
 
     /**
      * @brief Get time values from TimeFrameIndex range

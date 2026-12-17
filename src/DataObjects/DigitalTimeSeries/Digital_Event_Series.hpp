@@ -60,6 +60,7 @@
  */
 
 #include "DigitalTimeSeries/EventWithId.hpp"
+#include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
@@ -72,6 +73,8 @@
 #include <memory>
 #include <ranges>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -435,22 +438,51 @@ public:
     /**
      * @brief Set the identity context for automatic EntityId assignment
      * 
-     * When set, new events added via addEvent() will automatically be assigned
-     * unique EntityIds from the registry.
+     * Registers (or binds to) the `ContainerEntity` for @p data_key in @p registry so
+     * events added via `addEvent()` automatically receive owned `EventEntity` IDs.
      * 
-     * @param data_key The key identifying this data in the registry
-     * @param registry Pointer to the EntityRegistry (must outlive this series)
+     * @param data_key The key identifying this container in the registry
+     * @param registry Pointer to the EntityRegistry (`nullptr` unbinds)
      */
-    void setIdentityContext(std::string const & data_key, EntityRegistry * registry) {
-        _identity_data_key = data_key;
-        _identity_registry = registry;
-    }
+    void setIdentityContext(std::string const & data_key, EntityRegistry * registry);
+
+    /**
+     * @brief Bind directly to a `ContainerEntity` slot in `EntityRegistry`.
+     */
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id) noexcept;
+
+    /**
+     * @brief Atomically register this container and batch-assign all owned `EventEntity` IDs
+     *        under a single `EntityRegistry` mutex lock (`DataManager::setData` fast path).
+     */
+    EntityId bindAndRebuildEntityIds(std::string_view data_key,
+                                     std::shared_ptr<EntityRegistry> const & registry,
+                                     EntityId clock_entity_id);
+
+    /**
+     * @brief Allocate or reuse a single unbound preview `ContainerEntity` (`key == ""`)
+     *        for interactive widget previews, automatically cleaned up on destruction if unsaved.
+     */
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
+    /**
+     * @brief Return the `ContainerEntity` ID assigned to this series (`EntityId{0}` if unbound).
+     */
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    /**
+     * @brief Access the embedded `ContainerIdentity` for this series.
+     */
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
 
     /**
      * @brief Rebuild all EntityIds for existing events
      * 
      * Assigns new unique EntityIds to all events using the current identity context.
-     * Requires setIdentityContext() to have been called first.
+     * Requires setIdentityContext() or bindContainerIdentity() to have been called first.
      */
     void rebuildAllEntityIds();
 
@@ -484,7 +516,7 @@ public:
      *       deleting/moving zero matching EntityIds). Views do not inherit a live version link;
      *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] std::uint32_t version() const noexcept { return _edit_version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
 
     // ========== View and Lazy Factory Methods ==========
 
@@ -619,12 +651,8 @@ private:
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
 
-    // Monotonic 1-based mutation counter (0 reserved for invalid/uninitialized version slots)
-    std::uint32_t _edit_version{1};
-
-    // Identity
-    std::string _identity_data_key;
-    EntityRegistry * _identity_registry{nullptr};
+    // Intrinsic container identity & 1-based mutation counter
+    ContainerIdentity _identity{};
 };
 
 // =============================================================================

@@ -375,9 +375,19 @@ public:
     getTimeIndicesInGroupConverted(GroupId group_id, TimeKey const & target_key) const;
 
     /**
-     * @brief Access the session-scoped EntityRegistry.
+     * @brief Access the session-scoped EntityRegistry (raw pointer for source compatibility).
      */
     [[nodiscard]] EntityRegistry * getEntityRegistry() const { return _entity_registry.get(); }
+
+    /**
+     * @brief Access the shared ownership handle to the session-scoped EntityRegistry.
+     *
+     * Used when binding `ContainerIdentity` weak handles or detached widget previews so
+     * DataObjects safely outlive DataManager without dangling pointers.
+     */
+    [[nodiscard]] std::shared_ptr<EntityRegistry> const & getEntityRegistryShared() const noexcept {
+        return _entity_registry;
+    }
 
     /**
      * @brief Access the session-scoped EntityGroupManager.
@@ -395,6 +405,10 @@ public:
     }
 
 private:
+    // ======= Identity / Entity registry (declared FIRST so it outlives _times and _data) =======
+    std::shared_ptr<EntityRegistry> _entity_registry;
+    int _entity_catalog_observer_id{-1};
+
     std::unordered_map<TimeKey, std::shared_ptr<TimeFrame>> _times;
 
     ObserverData _manager_observers = ObserverData("DataManager");
@@ -408,15 +422,14 @@ private:
 
     void _notifyObservers();
     void _removeLineageForKey(std::string const & key);
+    void _bindDefaultSessionEntities();
+    void _retireContainerInRegistry(DataTypeVariant const & variant);
 
     // ======= Table Registry and observer internals =======
     std::unique_ptr<TableRegistry> _table_registry;
     std::unordered_map<int, TableObserver> _table_observers;
     int _next_table_observer_id{1};
 
-    // ======= Identity / Entity registry =======
-    std::unique_ptr<EntityRegistry> _entity_registry;
-    int _entity_catalog_observer_id{-1};
     std::unique_ptr<EntityGroupManager> _entity_group_manager;
 
     // ======= Lineage registry =======
