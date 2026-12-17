@@ -1,3 +1,7 @@
+/**
+ * @file DataManagerEntityDataSource.cpp
+ * @brief Implementation of DataManagerEntityDataSource with O(log N) binary-search lookups
+ */
 #include "Lineage/DataManagerEntityDataSource.hpp"
 #include "DataManager.hpp"
 
@@ -7,75 +11,207 @@
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Points/Point_Data.hpp"
+#include "TimeFrame/ClockTicks.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <ranges>
+#include <span>
 
 namespace Neuralyzer::Lineage {
 
 namespace {
 
-// Helper to get EntityId at a specific local_index for RaggedTimeSeries types
+/**
+ * @brief O(log T) + O(1) random-access lookup of the @p local_index-th EntityId at @p time.
+ */
 template<typename T>
-std::optional<EntityId> getEntityIdAtLocalIndex(
-        std::shared_ptr<T> const & data,
+[[nodiscard]] std::optional<EntityId> getEntityIdAtLocalIndex(
+        T const & data,
         TimeFrameIndex time,
         std::size_t local_index) {
-    auto ids_range = data->getEntityIdsAtTime(time);
-    std::size_t idx = 0;
-    for (auto const id: ids_range) {
-        if (idx == local_index) {
-            return id;
-        }
-        ++idx;
+    auto const ids_range = data.getEntityIdsAtTime(time);
+    auto const count = static_cast<std::size_t>(std::ranges::size(ids_range));
+    if (local_index >= count) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    return ids_range[static_cast<std::ptrdiff_t>(local_index)];
 }
 
-// Helper to collect all EntityIds at a time for RaggedTimeSeries
+/**
+ * @brief Collect all EntityIds at @p time for a RaggedTimeSeries in O(log T + k).
+ */
 template<typename T>
-std::vector<EntityId> collectEntityIdsAtTime(
-        std::shared_ptr<T> const & data,
+[[nodiscard]] std::vector<EntityId> collectEntityIdsAtTime(
+        T const & data,
         TimeFrameIndex time) {
+    auto const ids_range = data.getEntityIdsAtTime(time);
+    auto const count = static_cast<std::size_t>(std::ranges::size(ids_range));
     std::vector<EntityId> result;
-    for (auto const id: data->getEntityIdsAtTime(time)) {
+    result.reserve(count);
+    for (EntityId const id: ids_range) {
         result.push_back(id);
     }
     return result;
 }
 
-// Helper to extract all EntityIds from a RaggedTimeSeries using flattened_data()
+/**
+ * @brief Count elements at @p time for a RaggedTimeSeries in O(log T) (zero element loop).
+ */
 template<typename T>
-std::unordered_set<EntityId> extractEntityIdsFromRagged(std::shared_ptr<T> const & data) {
+[[nodiscard]] std::size_t countElementsAtTime(T const & data, TimeFrameIndex time) {
+    return static_cast<std::size_t>(std::ranges::size(data.getEntityIdsAtTime(time)));
+}
+
+/**
+ * @brief Extract all EntityIds from a RaggedTimeSeries without touching geometry payloads.
+ */
+template<typename T>
+[[nodiscard]] std::unordered_set<EntityId> extractEntityIdsFromRagged(T const & data) {
     std::unordered_set<EntityId> result;
-    for (auto const & [time, entity_id, data_ref]: data->flattened_data()) {
-        result.insert(entity_id);
+    auto const & cache = data.getStorageCache();
+    if (cache.isValid()) {
+        result.reserve(cache.cache_size);
+        for (std::size_t i = 0; i < cache.cache_size; ++i) {
+            result.insert(cache.getEntityId(i));
+        }
+        return result;
+    }
+
+    auto const view = data.elementsView();
+    result.reserve(static_cast<std::size_t>(std::ranges::size(view)));
+    for (auto const elem: view) {
+        result.insert(elem.id());
     }
     return result;
 }
 
-// Helper to extract all EntityIds from types with getEntityIds() method
+/**
+ * @brief Extract all EntityIds from DigitalEventSeries / DigitalIntervalSeries directly
+ *        from stored EntityIds (no TimeFrame dependency or ClockTicks conversion).
+ */
 template<typename T>
-std::unordered_set<EntityId> extractEntityIdsFromVector(std::shared_ptr<T> const & data) {
-    auto const & ids = data->view();
+[[nodiscard]] std::unordered_set<EntityId> extractStoredEntityIds(T const & data) {
     std::unordered_set<EntityId> result;
-    for (auto const & item: ids) {
-        result.insert(item.id());
+    std::size_t const n = data.size();
+    result.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        result.insert(data.getStoredEntityId(i));
     }
     return result;
 }
 
-// Helper to count elements at a specific time for RaggedTimeSeries
-template<typename T>
-std::size_t countElementsAtTime(std::shared_ptr<T> const & data, TimeFrameIndex time) {
-    std::size_t count = 0;
-    for ([[maybe_unused]] auto const id: data->getEntityIdsAtTime(time)) {
-        ++count;
+/**
+ * @brief O(log N) equal_range over sorted DigitalEventSeries storage indices matching @p time.
+ */
+[[nodiscard]] std::pair<std::size_t, std::size_t> findEventIndexRangeAtTime(
+        DigitalEventSeries const & series,
+        TimeFrameIndex time) {
+    std::size_t const n = series.size();
+    if (n == 0) {
+        return {0, 0};
     }
-    return count;
+
+    auto const idx_range = std::views::iota(std::size_t{0}, n);
+    if (series.storesRelativeTimes()) {
+        ClockTicks const target_ticks{time.getValue()};
+        auto const eq = std::ranges::equal_range(
+                idx_range, target_ticks, {}, [&](std::size_t idx) {
+                    return series.getStoredRelativeEvent(idx);
+                });
+        auto const lo = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), eq.begin()));
+        auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), eq.end()));
+        return {lo, hi};
+    }
+
+    auto const eq = std::ranges::equal_range(
+            idx_range, time, {}, [&](std::size_t idx) {
+                return series.getStoredEvent(idx);
+            });
+    auto const lo = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), eq.begin()));
+    auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), eq.end()));
+    return {lo, hi};
+}
+
+/**
+ * @brief Pure O(log N) stabbing lookup on a Disjoint DigitalIntervalSeries (sorted by start and end).
+ */
+[[nodiscard]] std::optional<std::size_t> findDisjointIntervalContaining(
+        DigitalIntervalSeries const & series,
+        TimeFrameIndex time) {
+    std::size_t const n = series.size();
+    if (n == 0) {
+        return std::nullopt;
+    }
+
+    auto const idx_range = std::views::iota(std::size_t{0}, n);
+    auto const hi_it = std::ranges::upper_bound(
+            idx_range, time, {}, [&](std::size_t idx) {
+                return series.getStoredInterval(idx).start;
+            });
+    auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), hi_it));
+    if (hi == 0) {
+        return std::nullopt;
+    }
+
+    std::size_t const cand = hi - 1U;
+    if (series.getStoredInterval(cand).end >= time) {
+        return cand;
+    }
+    return std::nullopt;
 }
 
 }// anonymous namespace
 
 DataManagerEntityDataSource::DataManagerEntityDataSource(DataManager * dm)
     : _dm(dm) {
+}
+
+std::pair<std::size_t, std::size_t> DataManagerEntityDataSource::getOverlappingCandidateBounds(
+        std::string const & data_key,
+        DigitalIntervalSeries const & series,
+        TimeFrameIndex time) const {
+    std::size_t const n = series.size();
+    if (n == 0) {
+        return {0, 0};
+    }
+    if (series.isLazy()) {
+        return {0, n};
+    }
+
+    auto const idx_range = std::views::iota(std::size_t{0}, n);
+    auto const hi_it = std::ranges::upper_bound(
+            idx_range, time, {}, [&](std::size_t idx) {
+                return series.getStoredInterval(idx).start;
+            });
+    auto const hi = static_cast<std::size_t>(std::ranges::distance(idx_range.begin(), hi_it));
+    if (hi == 0) {
+        return {0, 0};
+    }
+
+    std::scoped_lock const lock(_cache_mutex);
+    OverlappingIntervalCache & entry = _overlapping_cache[data_key];
+    if (entry.series_ptr != &series || entry.version != series.version() || entry.size != n) {
+        entry.series_ptr = &series;
+        entry.version = series.version();
+        entry.size = n;
+        entry.prefix_max_end.resize(n, TimeFrameIndex{0});
+        TimeFrameIndex running_max = series.getStoredInterval(0).end;
+        entry.prefix_max_end[0] = running_max;
+        for (std::size_t i = 1; i < n; ++i) {
+            TimeFrameIndex const e = series.getStoredInterval(i).end;
+            if (e > running_max) {
+                running_max = e;
+            }
+            entry.prefix_max_end[i] = running_max;
+        }
+    }
+
+    std::span<TimeFrameIndex const> const prefix_span(entry.prefix_max_end.data(), hi);
+    auto const lo_it = std::ranges::lower_bound(prefix_span, time);
+    auto const lo = static_cast<std::size_t>(std::ranges::distance(prefix_span.begin(), lo_it));
+    return {lo, hi};
 }
 
 std::vector<EntityId> DataManagerEntityDataSource::getEntityIds(
@@ -90,49 +226,57 @@ std::vector<EntityId> DataManagerEntityDataSource::getEntityIds(
 
     switch (type) {
         case DM_DataType::Line:
-            if (auto data = _dm->getData<LineData>(data_key)) {
-                if (auto id = getEntityIdAtLocalIndex(data, time, local_index)) {
+            if (auto const data = _dm->getData<LineData>(data_key)) {
+                if (auto const id = getEntityIdAtLocalIndex(*data, time, local_index)) {
                     return {*id};
                 }
             }
             break;
 
         case DM_DataType::Mask:
-            if (auto data = _dm->getData<MaskData>(data_key)) {
-                if (auto id = getEntityIdAtLocalIndex(data, time, local_index)) {
+            if (auto const data = _dm->getData<MaskData>(data_key)) {
+                if (auto const id = getEntityIdAtLocalIndex(*data, time, local_index)) {
                     return {*id};
                 }
             }
             break;
 
         case DM_DataType::Points:
-            if (auto data = _dm->getData<PointData>(data_key)) {
-                if (auto id = getEntityIdAtLocalIndex(data, time, local_index)) {
+            if (auto const data = _dm->getData<PointData>(data_key)) {
+                if (auto const id = getEntityIdAtLocalIndex(*data, time, local_index)) {
                     return {*id};
                 }
             }
             break;
 
         case DM_DataType::DigitalEvent:
-            if (auto data = _dm->getData<DigitalEventSeries>(data_key)) {
-                for (size_t i = 0; i < data->size(); ++i) {
-                    if (data->getStoredEvent(i) == time) {
-                        return {data->getStoredEntityId(i)};
-                    }
+            if (auto const data = _dm->getData<DigitalEventSeries>(data_key)) {
+                auto const [lo, hi] = findEventIndexRangeAtTime(*data, time);
+                if (local_index < (hi - lo)) {
+                    return {data->getStoredEntityId(lo + local_index)};
                 }
             }
             break;
 
         case DM_DataType::DigitalInterval:
-            if (auto data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                auto const & intervals = data->view();
-                auto const * timeframe = data->getTimeFrame().get();
-                for (auto const & interval: intervals) {
-                    TimeFrameIndex const start = timeframe->getIndexAtTime(interval.value().start);
-                    TimeFrameIndex const end = timeframe->getIndexAtTime(interval.value().end);
-                    if (start <= time &&
-                        time <= end) {
-                        return {interval.id()};
+            if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
+                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
+                    if (local_index == 0) {
+                        if (auto const idx = findDisjointIntervalContaining(*data, time)) {
+                            return {data->getStoredEntityId(*idx)};
+                        }
+                    }
+                } else {
+                    auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
+                    std::size_t match_ord = 0;
+                    for (std::size_t i = lo; i < hi; ++i) {
+                        TimeFrameInterval const iv = data->getStoredInterval(i);
+                        if (iv.start <= time && time <= iv.end) {
+                            if (match_ord == local_index) {
+                                return {data->getStoredEntityId(i)};
+                            }
+                            ++match_ord;
+                        }
                     }
                 }
             }
@@ -162,44 +306,49 @@ std::vector<EntityId> DataManagerEntityDataSource::getAllEntityIdsAtTime(
 
     switch (type) {
         case DM_DataType::Line:
-            if (auto data = _dm->getData<LineData>(data_key)) {
-                return collectEntityIdsAtTime(data, time);
+            if (auto const data = _dm->getData<LineData>(data_key)) {
+                return collectEntityIdsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::Mask:
-            if (auto data = _dm->getData<MaskData>(data_key)) {
-                return collectEntityIdsAtTime(data, time);
+            if (auto const data = _dm->getData<MaskData>(data_key)) {
+                return collectEntityIdsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::Points:
-            if (auto data = _dm->getData<PointData>(data_key)) {
-                return collectEntityIdsAtTime(data, time);
+            if (auto const data = _dm->getData<PointData>(data_key)) {
+                return collectEntityIdsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::DigitalEvent:
-            if (auto data = _dm->getData<DigitalEventSeries>(data_key)) {
+            if (auto const data = _dm->getData<DigitalEventSeries>(data_key)) {
+                auto const [lo, hi] = findEventIndexRangeAtTime(*data, time);
                 std::vector<EntityId> result;
-                for (size_t i = 0; i < data->size(); ++i) {
-                    if (data->getStoredEvent(i) == time) {
-                        result.push_back(data->getStoredEntityId(i));
-                    }
+                result.reserve(hi - lo);
+                for (std::size_t i = lo; i < hi; ++i) {
+                    result.push_back(data->getStoredEntityId(i));
                 }
                 return result;
             }
             break;
 
         case DM_DataType::DigitalInterval:
-            if (auto data = _dm->getData<DigitalIntervalSeries>(data_key)) {
+            if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
+                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
+                    if (auto const idx = findDisjointIntervalContaining(*data, time)) {
+                        return {data->getStoredEntityId(*idx)};
+                    }
+                    return {};
+                }
+                auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
                 std::vector<EntityId> result;
-                auto const & intervals = data->view();
-                ClockTicks const time_ticks = data->getTimeFrame()->getTimeAtIndex(time);
-                for (auto const & interval: intervals) {
-                    if (interval.value().start <= time_ticks &&
-                        time_ticks <= interval.value().end) {
-                        result.push_back(interval.id());
+                for (std::size_t i = lo; i < hi; ++i) {
+                    TimeFrameInterval const iv = data->getStoredInterval(i);
+                    if (iv.start <= time && time <= iv.end) {
+                        result.push_back(data->getStoredEntityId(i));
                     }
                 }
                 return result;
@@ -229,36 +378,35 @@ std::unordered_set<EntityId> DataManagerEntityDataSource::getAllEntityIds(
 
     switch (type) {
         case DM_DataType::Line:
-            if (auto data = _dm->getData<LineData>(data_key)) {
-                return extractEntityIdsFromRagged(data);
+            if (auto const data = _dm->getData<LineData>(data_key)) {
+                return extractEntityIdsFromRagged(*data);
             }
             break;
 
         case DM_DataType::Mask:
-            if (auto data = _dm->getData<MaskData>(data_key)) {
-                return extractEntityIdsFromRagged(data);
+            if (auto const data = _dm->getData<MaskData>(data_key)) {
+                return extractEntityIdsFromRagged(*data);
             }
             break;
 
         case DM_DataType::Points:
-            if (auto data = _dm->getData<PointData>(data_key)) {
-                return extractEntityIdsFromRagged(data);
+            if (auto const data = _dm->getData<PointData>(data_key)) {
+                return extractEntityIdsFromRagged(*data);
             }
             break;
 
         case DM_DataType::DigitalEvent:
-            if (auto data = _dm->getData<DigitalEventSeries>(data_key)) {
-                return extractEntityIdsFromVector(data);
+            if (auto const data = _dm->getData<DigitalEventSeries>(data_key)) {
+                return extractStoredEntityIds(*data);
             }
             break;
 
         case DM_DataType::DigitalInterval:
-            if (auto data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                return extractEntityIdsFromVector(data);
+            if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
+                return extractStoredEntityIds(*data);
             }
             break;
 
-        // Types without EntityIds
         case DM_DataType::Video:
         case DM_DataType::Images:
         case DM_DataType::Analog:
@@ -283,48 +431,46 @@ std::size_t DataManagerEntityDataSource::getElementCount(
 
     switch (type) {
         case DM_DataType::RaggedAnalog:
-            if (auto data = _dm->getData<RaggedAnalogTimeSeries>(data_key)) {
-                auto values = data->getDataAtTime(time);
-                return values.size();
+            if (auto const data = _dm->getData<RaggedAnalogTimeSeries>(data_key)) {
+                return data->getDataAtTime(time).size();
             }
             break;
 
         case DM_DataType::Mask:
-            if (auto data = _dm->getData<MaskData>(data_key)) {
-                return countElementsAtTime(data, time);
+            if (auto const data = _dm->getData<MaskData>(data_key)) {
+                return countElementsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::Line:
-            if (auto data = _dm->getData<LineData>(data_key)) {
-                return countElementsAtTime(data, time);
+            if (auto const data = _dm->getData<LineData>(data_key)) {
+                return countElementsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::Points:
-            if (auto data = _dm->getData<PointData>(data_key)) {
-                return countElementsAtTime(data, time);
+            if (auto const data = _dm->getData<PointData>(data_key)) {
+                return countElementsAtTime(*data, time);
             }
             break;
 
         case DM_DataType::DigitalEvent:
-            if (auto data = _dm->getData<DigitalEventSeries>(data_key)) {
-                std::size_t count = 0;
-                for (size_t i = 0; i < data->size(); ++i) {
-                    if (data->getStoredEvent(i) == time) {
-                        ++count;
-                    }
-                }
-                return count;
+            if (auto const data = _dm->getData<DigitalEventSeries>(data_key)) {
+                auto const [lo, hi] = findEventIndexRangeAtTime(*data, time);
+                return hi - lo;
             }
             break;
 
         case DM_DataType::DigitalInterval:
-            if (auto data = _dm->getData<DigitalIntervalSeries>(data_key)) {
-                ClockTicks const time_ticks = data->getTimeFrame()->getTimeAtIndex(time);
+            if (auto const data = _dm->getData<DigitalIntervalSeries>(data_key)) {
+                if (data->layout() == IntervalLayout::Disjoint && !data->isLazy()) {
+                    return findDisjointIntervalContaining(*data, time).has_value() ? 1U : 0U;
+                }
+                auto const [lo, hi] = getOverlappingCandidateBounds(data_key, *data, time);
                 std::size_t count = 0;
-                for (auto const & interval: data->view()) {
-                    if (interval.value().start <= time_ticks && time_ticks <= interval.value().end) {
+                for (std::size_t i = lo; i < hi; ++i) {
+                    TimeFrameInterval const iv = data->getStoredInterval(i);
+                    if (iv.start <= time && time <= iv.end) {
                         ++count;
                     }
                 }
@@ -332,7 +478,6 @@ std::size_t DataManagerEntityDataSource::getElementCount(
             }
             break;
 
-        // Single-element types
         case DM_DataType::Video:
         case DM_DataType::Images:
         case DM_DataType::Analog:
