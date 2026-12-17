@@ -1,0 +1,75 @@
+---
+title: "Entity Invariant Checker & ShadowOracle Harness"
+format: html
+---
+
+# Entity Invariant Checker & `ShadowOracle` State-Machine Harness
+
+`src/DataManager/Entity/EntityInvariantChecker.hpp` (`Neuralyzer::Entity::validateEntityInvariants`) provides a zero-Qt structural audit verifying synchronization between owning `DataObject` containers hosted in a `DataManager` and the session `EntityRegistry`.
+
+It pairs with **`ShadowOracle` v2** (`tests/Entity/oracle_v2/`, see [ShadowOracle v2 Roadmap](../../Entity/shadow_oracle_v2_roadmap.md)), a scalable contract-bucket, `ParameterSchema`-driven, and metamorphic verification architecture that scales in $O(1)$ test code as new `DataObject` methods, `ICommand`s, and `TransformsV2` algorithms are added (replacing the initial `ShadowOracle` v1 prototype after Phase S1 parity validation).
+
+---
+
+## 1. Global State Invariants Audited (`validateEntityInvariants`)
+
+For every owning discrete container registered in `DataManager` (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries` — skipping read-only Copy-on-Write views and lazy views that intentionally borrow parent `EntityId`s):
+
+1. **Non-Zero Registration (`check_registered_nonzero`):** Every stored element has `id != EntityId{0}` and `EntityRegistry::get(id).has_value() == true`.
+2. **Single-Owner Uniqueness (`check_unique_single_owner`):** No `EntityId` appears twice inside the same owning container or simultaneously across two distinct owning containers.
+3. **Container Reverse-Lookup Coherence (`check_container_lookup_roundtrip`):** `getDataByEntityId(id)`, `getTimeByEntityId(id)`, and `getIntervalByEntityId(id)` round-trip back to the stored element and `TimeFrameIndex`.
+4. **Registry Liveness & Ownership (`check_registry_liveness_and_owner`):** Every live stored element satisfies `EntityRegistry::isAlive(id) == true` and matches `data_key`, `EntityKind`, and `time_value`, while every `EntityId` in `expected_deleted_ids` satisfies `isAlive(id) == false` and appears in zero owning containers.
+5. **Within-Time `local_index` Coherence (`check_local_index_coherence`):** Verifies that each stored element's `EntityDescriptor::local_index` matches its current within-frame ordinal index.
+
+---
+
+## 2. Known-Bug `[!shouldfail]` Regression Suite (`tests/Entity/oracle_v2/KnownBugsRegression.test.cpp`)
+
+`KnownBugsRegression.test.cpp` expresses each known v1 entity/storage and lineage bug directly in its desired post-fix form (`REQUIRE(report.ok())` via `IdentityContractVerifier` or `EntityResolver`) tagged with Catch2 `[!shouldfail]` so `ctest` stays green today and automatically flags when a production fix in Track A Step 1.3 or Track B Step 4.1 turns a test green:
+  - **Bug A (`RaggedTimeSeries.hpp:873`):** Same-frame `delete-then-addAtTime` duplicate `EntityId` collision.
+  - **Bug B (`EntityRegistry.cpp:85`):** `rebindDataKey` into an already-occupied `(dst_key, time, local_index)` tuple overwriting the existing entry.
+  - **Bug C (`Digital_Event_Series.cpp:284` & `line 43`):** `rebuildAllEntityIds()` passing flat array index `i` instead of `owning->getEvent(i)` as `TimeFrameIndex` (corrupting `EntityDescriptor::time_value` on loaded event series) and `addEvent()` passing `owning->size()` as `local_index`.
+  - **Bug D (`Digital_Event_Series.cpp:73, 117`) & Missing Owning-Storage Tombstones/Rebinds:** `DigitalEventSeries::removeEvent()` / `clear()`, `RaggedTimeSeries` delete/move, and `DigitalIntervalSeries` remove/coalesce leaving dead entities `isAlive() == true` or bound to stale `data_key`s.
+  - **Bug E (`LineageResolver.cpp:57, 132, 157`, `EntityResolver.cpp:83`):** `ImplicitEntityMapping` returning `{}` on `resolveByEntityId()` and misaligning positional `OneToOneByTime` when upstream elements are dropped, `EntityMappedLineage` returning `{}` on positional `resolveToRoot()` across 2-hop `MaskData -> LineData -> AnalogTimeSeries` chains, and `EntityResolver::resolveByEntityIdToRoot()` stopping after 1 hop.
+  - **Bug F (`Digital_Event_Series.cpp:152–164`):** `DigitalEventSeries::moveByEntityIds()` onto an already-occupied destination timestamp silently fails `target.addEvent()`, yet removes the event from `source`, rebinds `data_key` to `target`, and increments the moved count—leaving an orphaned `isAlive() == true` ghost entity in `EntityRegistry` (confirmed fix semantic: **skip / leave in source by default** so `PartitionTransfer` identity conservation holds).
+  - **Bug G (`Digital_Interval_Series.cpp:350–365`):** `DigitalIntervalSeries::setEventAtTime(t, false)` splitting an interval removes the original interval without `markDeleted()` and inserts the two split pieces with sentinel `EntityId{0}`.
+
+---
+
+## 3. Scaling Beyond Bespoke Oracles: Declarative `IdentityContract` Buckets
+
+An operational shadow model re-implements each tested method in parallel test code ($O(N_{\text{methods}})$ maintenance cost). To scale across all 8 `DataObject` types, all registered `ICommand`s in `CommandRegistry`, and 60+ `TransformsV2` algorithms without duplicating domain logic, **`ShadowOracle` v2** verifies transitions using:
+
+1. **A Universal `IdentitySnapshot` (`S_before -> Op -> S_after`, implemented in `tests/Entity/oracle_v2/IdentitySnapshot.hpp/.cpp`)** capturing container `ContainerEntityId`s, `container_version`s, `merkle_hash`es, key aliases, owning vs. view/lazy classification, ordered element `(EntityId, time_value, end_time_value, local_index, edit_version)` lists, sorted unique ID vectors for $O(N)$ set algebra, `TimeFrame` clocks / registered `TimeEntity`s, and `EntityGroupManager` sets—paired with a direct-indexed $O(1)$ session **`TombstoneLedger`** (`SlotState::Unseen` $\to$ `SeenLive` $\to$ `Tombstoned`) and human-readable `formatSnapshotDiff()` diagnostics.
+2. **Declarative `IdentityContract` Buckets (`tests/Entity/oracle_v2/IdentityContractVerifier.hpp/.cpp`)**, where every C++ method, `CommandInfo`, `TransformMetadata`, and `ContainerTransformMetadata` is tagged with one contract category checked by `verifyContractTransition()` / `verifyLiveContractTransition()`:
+
+| Bucket | Contract Enum | Representative Operations | Universal Pre $\to$ Post Invariant (`S_before` vs. `S_after`) |
+| :---: | :--- | :--- | :--- |
+| **0** | **`IdentityInvariant`** | `view()`, `viewInRange()`, `getDataByEntityId()`, `createView()`, `createFullView()`, `SaveData`, `GetEntityIdsInRange`, `RenameData`, `RenameTimeFrame` | All `ContainerEntityId`s, ordered `_entity_ids`, `edit_version`s, `merkle_hash`es, liveness bits, and group sets are **100% unchanged** (only the string alias table updates on `Rename`). Mutating or destroying a spawned CoW view leaves its parent container snapshot untouched. |
+| **1** | **`InPlaceValueMutation`** | `getMutableData(id)`, `ChangeImageSize`, Mode 2 `1:1` in-place transforms (`AnalogFilter`, `LineSmooth` writing `A -> A`) | Target keeps its exact `ContainerEntityId`, element count, ordered `_entity_ids` (`0` minted, `0` tombstoned), and group memberships; `edit_version` increments (`v_after == v_before + 1`) and `merkle_hash` advances on non-no-op edits. |
+| **2** | **`PureMint`** | `addAtTime`, `addEvent`, `LoadData`, `SynthesizeData`, `copyByEntityIds`, `CopyByTimeRange`, `CloneData` | All live entities in `S_before` remain alive with unchanged owners; every new element in target receives an `EntityId` **strictly disjoint from `TombstoneLedger::ever_seen_ids`** (catching same-frame duplicate-ID collisions and post-`clear()` resurrection automatically). |
+| **3** | **`MonotonicTombstone`** | `clearByEntityIds`, `clearAtTime`, `deleteByEntityIds`, `removeEvent`, `removeInterval`, `clear`, `ClearLineDataAtTime`, `DeleteData` | $S_{\text{after}}(A) \subseteq S_{\text{before}}(A)$ (`0` new IDs minted); every removed ID $e \in S_{\text{before}}(A) \setminus S_{\text{after}}(A)$ transitions to `isAlive(e) == false` and enters `ever_tombstoned_ids` permanently. |
+| **4** | **`PartitionTransfer`** | `moveByEntityIds(A -> B)`, `MoveByTimeRange(A -> B)`, `MoveByEntityIds` | **Conservation of identity:** $S_{\text{after}}(A) \cup S_{\text{after}}(B) = S_{\text{before}}(A) \cup S_{\text{before}}(B)$ and $S_{\text{after}}(A) \cap S_{\text{after}}(B) = \emptyset$; `0` IDs minted or tombstoned; moved IDs rebind `owner` to `B` and retain all `EntityGroupManager` memberships. |
+| **5** | **`CoalesceOrBranch`** | `DigitalIntervalSeries::addEvent` (disjoint overlapping merge), connected-component / skeleton split | Any ID in $S_{\text{before}}(A) \setminus S_{\text{after}}(A)$ is tombstoned (`isAlive == false`) and recorded in the operation's merge/split outlier map; any newly branched IDs are disjoint from `ever_seen_ids`. |
+| **6** | **`DerivedTransformMapping`** | All out-of-place `TransformsV2` pipelines (`ElementRegistry` & `ContainerRegistry`) and `TensorDesignBuilder` | Upstream source snapshot $S_{\text{after}}(\text{In}) == S_{\text{before}}(\text{In})$ (100% untouched); derived output mints fresh contiguous IDs; incoming `OpNode` satisfies the **Metamorphic Counterfactual Lineage Laws** below. |
+
+---
+
+## 4. Metamorphic Lineage Verification & Algebraic Round-Trip Laws
+
+To verify multi-step lineage and temporal `CouplingStencil` windows across arbitrary `TransformsV2` chains **without re-implementing transform math in test code**, `ShadowOracle` v2 pairs bucket checks with universal metamorphic and algebraic laws:
+
+1. **Non-Ancestor Invariance (Catches Missing Lineage / Narrow `CouplingStencil` Bugs):**
+   Given any deterministic pipeline $Y = P(X)$ and output element $y_j \in Y$ with claimed root ancestors $R(y_j) = \text{resolveToRoot}(Y, y_j)$ (or influence window $[t_0, t_1]$), perturbing or deleting input elements in $X \setminus R(y_j)$ and re-running $Y' = P(X')$ must leave $y_j$ **unchanged**.
+2. **Localized Ancestor Sensitivity (Catches Off-by-One Drop Shifts in `BitmaskSurvivor1To1`):**
+   Perturbing a single claimed ancestor $r \in R(y_j)$ must not mutate outputs $y_k$ whose claimed root sets exclude $r$.
+3. **Algebraic Command & View Laws:**
+   - **`Execute + Undo` Round-Trip:** Every `CommandInfo` with `supports_undo == true` must satisfy its declared `IdentityContract` on `execute()` and restore container identity/elements cleanly on `undo()`.
+   - **`Rename` Commutativity:** Renaming containers or `TimeFrame` clocks before vs. after executing a pipeline must yield identical root `EntityId` resolution and `merkle_hash`.
+   - **CoW View Isolation:** Any read-only view (`createView` / `createFullView`) captured at step $k$ must remain bit-for-bit invariant across arbitrary subsequent Bucket 1–5 mutations on its owning source container.
+
+## See Also
+
+- [ShadowOracle v2 Multi-Phase Design Roadmap](../../Entity/shadow_oracle_v2_roadmap.md)
+- [Entity Library](../../Entity/index.qmd)
+- [Entity & Lineage v2 Roadmap](../../Entity/entity_lineage_v2_roadmap.md)

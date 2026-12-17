@@ -1,0 +1,250 @@
+---
+title: "C++26 Static Reflection Opportunities"
+---
+
+# C++26 Static Reflection Opportunities in WhiskerToolbox
+
+WhiskerToolbox already leans heavily on compile-time reflection today via `reflect-cpp` (`rfl::fields`, `rfl::to_view`, `rfl::get_enumerator_array`, `rfl::json`, `rfl::TaggedUnion`). In fact, the recent [Type-Driven `ParameterSchema` & Path-Free IO Format Migration](../IO/type_driven_schema_completed.md) was intentionally designed so that every reflection-heavy mechanism sits behind narrow internal boundaries (primarily [ExtractParameterSchema.hpp](../../../src/ParameterSchema/ExtractParameterSchema.hpp) and [json_reflection.hpp](../../../src/CoreUtilities/include/CoreUtilities/json_reflection.hpp)).
+
+When the project's compiler baselines (Clang, GCC, MSVC) adopt **C++26 Static Reflection (P2996)** and **Annotations for Reflection (P3394)**, we can replace brittle template/macro workarounds with native language facilities (`^^T`, `std::meta::nonstatic_data_members_of`, `std::meta::enumerators_of`, `template for`, `[[= ... ]]`), delete dozens of companion schema files, and significantly reduce compile times.
+
+This document tracks every concrete area in the codebase to revisit once C++26 reflection lands.
+
+---
+
+## 1. `ParameterSchema` Extraction & Deleting `*_Schema.cpp` / `ParameterUIHints` (Formerly IO Plan Step 5.5)
+
+**Current state:**
+- [ExtractParameterSchema.hpp](../../../src/ParameterSchema/ExtractParameterSchema.hpp) uses `rfl::fields<T>()`, `rfl::to_view()`, and `rfl::get_enumerator_array<E>()` to extract field names, types, default values, and enum enumerators into a runtime `ParameterSchema`.
+- Because C++23 cannot attach metadata directly to struct members, UI tooltips, grouping, display ordering, and advanced flags live in **separate files or template specializations**:
+  - **19 `*_Schema.cpp` files (37 schema factory functions)** under `src/IO/formats/` (CSV, Binary, CapnProto, Numpy, HDF5, OpenCV, Filename, Spike2) calling `extractParameterSchema<T>([](ParameterSchema & s) { requireField(s, "foo").tooltip = "..."; })`.
+  - **`ParameterUIHints<T>`** specializations across `src/TransformsV2/`, `src/Commands/`, `src/DeepLearning/`, `src/DataSynthesizer/`, and `src/MediaProcessingPipeline/`.
+- Field names in `requireField(schema, "delimiter")` are stringly typed and only verified at runtime (or by unit tests).
+
+**C++26 P2996 + P3394 upgrade:**
+1. **Swap the reflection engine inside [ExtractParameterSchema.hpp](../../../src/ParameterSchema/ExtractParameterSchema.hpp):**
+   - Replace `rfl::fields<T>()` / `rfl::to_view()` with `std::meta::nonstatic_data_members_of(^^T)` + `template for`.
+   - Replace `rfl::get_enumerator_array<E>()` with `std::meta::enumerators_of(^^E)` + `std::meta::identifier_of(...)`.
+   - Keep the runtime `ParameterSchema` / `ParameterFieldDescriptor` IR and `AutoParamWidget` untouched — the change is completely localized to one header.
+2. **Attach UI metadata directly to struct fields with P3394 annotations (`[[= ... ]]`):**
+   ```cpp
+   namespace ui {
+   struct tooltip { std::string_view text; };
+   struct group   { std::string_view name; };
+   struct advanced {};
+   struct hidden {};
+   } // namespace ui
+
+   struct CSVAnalogLoadFormat {
+       [[= ui::tooltip("Character separating columns")]]
+       parameter_schema::ColumnDelimiter delimiter{","};
+
+       [[= ui::tooltip("Whether the first row is a header line to skip when parsing")]]
+       bool has_header = false;
+
+       [[= ui::tooltip("If true, values are read from one column and time is the row index")]]
+       bool single_column_format = true;
+
+       [[= ui::tooltip("0-based column index for time values when single_column_format is false")]]
+       parameter_schema::NonNegativeInt time_column{0};
+
+       [[= ui::tooltip("0-based column index for analog values when single_column_format is false")]]
+       parameter_schema::NonNegativeInt data_column{1};
+   };
+   ```
+   - `extractParameterSchema<T>()` reads `std::meta::annotations_of_with_type(member, ^^ui::tooltip)` directly at compile time.
+   - **Result:** All 19 `src/IO/formats/*/*_Schema.cpp` (and `*_Schema.hpp`) files and most `ParameterUIHints<T>` specializations disappear completely, and typos in field names become impossible because metadata lives on the member declaration itself.
+   - Keep `FieldTypes.hpp` (`ColumnDelimiter`, `LineDelimiter`, `NonNegativeInt`, `PositiveInt`, `BoundedInt<Min, Max>`, `NonNegativeDouble`, `NonNegativeFloat`) for reusable domain types that bundle both validation and display labels (or optionally unify pure numeric bounds with `[[= schema::min(0)]]` annotations where wrapper types add friction).
+
+---
+
+## 2. Native JSON Serialization & Removing `reflect-cpp` Compile-Time Overhead
+
+**Current state:**
+- `reflect-cpp` is currently used across **70+ files** (`src/CoreUtilities/include/CoreUtilities/json_reflection.hpp`, `src/Commands/`, `src/TransformsV2/`, `src/WhiskerToolbox/EditorState/`, `src/WhiskerToolbox/StateManagement/`, `src/WhiskerToolbox/Plots/*/Core/`, `src/DeepLearning/`, `src/IO/`).
+- In C++23, `reflect-cpp` extracts member names by parsing compiler-specific `__PRETTY_FUNCTION__` strings over structured bindings, which adds noticeable template-instantiation cost and restricts structs to aggregates with specific layouts.
+
+**C++26 P2996 upgrade:**
+- Either upgrade `reflect-cpp` to a P2996-native backend (zero API churn) **or** implement a thin (~150-line) `nlohmann::json` (or `yyjson`) serializer/deserializer inside [json_reflection.hpp](../../../src/CoreUtilities/include/CoreUtilities/json_reflection.hpp) using `nonstatic_data_members_of(^^T)` + `template for`:
+  - Native support for `DefaultIfMissing` (skip missing keys, keep member default initializers).
+  - Native support for `std::optional<T>`, `std::vector<T>`, nested structs, `enum class`, and `std::variant` tagged unions (using a P3394 `[[= json::tag("model")]]` annotation instead of `rfl::TaggedUnion`).
+  - Support for non-aggregate structs (e.g., classes with private invariants or constructors) via `std::meta::access_context`.
+- **Expected payoff:** Faster incremental builds across `EditorState`, `Commands`, `TransformsV2`, and `DataManagerIO`, plus zero third-party reflection fragility across GCC/Clang/MSVC.
+
+---
+
+## 3. Generic Enum ↔ String Conversion & Alias Annotations
+
+**Current state:**
+- Multiple hand-maintained `switch` / `if-else` string conversion tables exist across the codebase:
+  - `DM_DataType` ([DM_DataType.hpp](../../../src/DataObjects/DataTypeEnum/include/DataTypeEnum/DM_DataType.hpp)) — mapped to/from strings independently in `DataManager.cpp`, `LoadData.cpp`, `DataManager_Widget`, `DataImport_Widget`, etc.
+  - `IOFormat` ([IOFormats.hpp](../../../src/IO/core/IOFormats.hpp)) — manual `toString` and `fromString` with legacy aliases (`"int16"`, `"uint16"`, `"multi_column_binary"`).
+  - Format enums (`BinaryAnalogDataType`, `BinaryTransitionType`, `MaskImageFormat`, `NaNHandling`, `HDF5TransitionType`, `FilenameTimeFrameFormatMode`, `RowType`, `Zone`, plot enums).
+
+**C++26 P2996 + P3394 upgrade:**
+- Provide a single header-only utility in `CoreUtilities`:
+  - `enumToString<E>(E value)` and `stringToEnum<E>(std::string_view sv)` implemented once via `template for (constexpr auto e : define_static_array(enumerators_of(^^E)))`.
+  - Attach custom display names or legacy JSON aliases directly to enumerators with P3394 annotations:
+    ```cpp
+    enum class MaskImageFormat {
+        PNG,
+        BMP,
+        [[= json::alias("TIF")]] TIFF,
+        [[= json::alias("JPEG")]] JPG,
+    };
+    ```
+- **Expected payoff:** Eliminates drift when adding new `DM_DataType` or format enum values — adding one enumerator automatically updates JSON parsing, serialization, logging, and UI combo boxes.
+
+---
+
+## 4. Command Architecture: Declarative Path Fields, Introspection & Undo Metadata
+
+**Current state:**
+- In [SequenceExecution.cpp](../../../src/Commands/Core/SequenceExecution.cpp), `resolveSequenceRelativePaths()` and `relativizeSequencePaths()` explicitly inspect command names (`"LoadData"`, `"SaveData"`, `"RunTransformsV2Pipeline"`, etc.) and hardcode which JSON keys (`"filepath"`, `"path"`, `"pipeline_path"`) hold filesystem paths.
+- Adding any new command with a path field requires remembering to update the path-rewriting switch table.
+
+**C++26 P2996 + P3394 upgrade:**
+- Annotate path-bearing members directly on command parameter structs:
+  ```cpp
+  struct LoadDataParams {
+      std::string data_key;
+      std::string data_type;
+      [[= commands::relative_path]]
+      std::string filepath;
+      std::string format;
+      ...
+  };
+  ```
+- Generate path-rewriting visitors (`resolveRelativePaths` / `relativizePaths`), `CommandInfo` descriptors, variable-substitution walkers (`${var}`), and CLI documentation automatically by iterating `nonstatic_data_members_of(^^Params)` for annotated fields.
+- **Expected payoff:** Any new command automatically participates in portable session export, `${variable}` substitution, and headless replay without touching `SequenceExecution.cpp`.
+
+---
+
+## 5. `EditorState` Diffing, Undo/Redo & Workspace Serialization
+
+**Current state:**
+- Every widget state subclass under `src/WhiskerToolbox/EditorState/` and `src/WhiskerToolbox/*/Core/*State.hpp` stores a reflectable `*StateData` struct, manually implements `toJson()`/`fromJson()` wrappers, and manually compares fields to decide whether to mark dirty or emit Qt signals.
+
+**C++26 P2996 upgrade:**
+- Implement a generic `diffStructs(T const & before, T const & after)` helper over `nonstatic_data_members_of(^^T)` to:
+  - Produce structured JSON patches (for compact workspace history, undo/redo stacks, or Command Log entries).
+  - Automatically detect which state fields changed during deserialization or user edits.
+  - Eliminate boilerplate `toJson()`/`fromJson()` overrides across ~25+ `EditorState` subclasses via a CRTP base `TypedEditorState<StateData>`.
+
+---
+
+## 6. Compile-Time Architectural Guardrails (Replacing Runtime Smoke Tests)
+
+**Current state:**
+- [IORegistryAutoParamSmoke.test.cpp](../../../tests/WhiskerToolbox/AutoParamWidget/IORegistryAutoParamSmoke.test.cpp) and [loader_registry.test.cpp](../../../tests/DataManager/IO/loader_registry.test.cpp) assert **at runtime** that no registered IO format schema contains forbidden path/legacy keys (`filepath`, `file_path`, `filename`, `parent_dir`, `directory_path`, `save_header`).
+
+**C++26 P2996 upgrade:**
+- Turn those invariants into zero-cost **`consteval` concepts / `static_assert`s** enforced at compile time whenever a format struct is registered:
+  ```cpp
+  template <typename T>
+  consteval bool isPathFreeFormat() {
+      template for (constexpr auto mem : std::define_static_array(
+                        std::meta::nonstatic_data_members_of(^^T))) {
+          constexpr std::string_view name = std::meta::identifier_of(mem);
+          if (name == "filepath" || name == "file_path" ||
+              name == "filename" || name == "parent_dir" ||
+              name == "directory_path" || name == "save_header") {
+              return false;
+          }
+      }
+      return true;
+  }
+  ```
+- **Expected payoff:** Violations fail to compile immediately instead of waiting for the Qt smoke test target to build and run.
+
+---
+
+## 7. Automatic FuzzTest Domain Derivation
+
+**Current state:**
+- The IO and parameter fuzzers under `tests/fuzz/unit/DataManager/IO/` and `tests/fuzz/unit/AutoParamWidget/` manually construct `fuzztest::StructOf<MyFormat>(fuzztest::ElementOf(...), fuzztest::InRange(...), ...)` — duplicating every field list and bound from the struct definition.
+
+**C++26 P2996 upgrade:**
+- Write a single generic `makeFuzzDomain<T>()` template that walks `nonstatic_data_members_of(^^T)` and inspects `FieldTypes` (`NonNegativeInt`, `BoundedInt<Min, Max>`, `ColumnDelimiter`, `LineDelimiter`, `enum class`, `std::optional`) to synthesize the exact `fuzztest` domain automatically.
+- **Expected payoff:** Adding a field to any `*LoadFormat` / `*SaveFormat` or `TransformParams` struct automatically adds it to round-trip fuzzing with valid bounds.
+
+---
+
+## 8. Embedded Python Bindings (`pybind11`)
+
+**Current state:**
+- `src/python_bindings/` manually lists `.def_readwrite("field", &Struct::field)` bindings for core option and descriptor structs.
+
+**C++26 P2996 upgrade:**
+- Write a generic `bindReflectedStruct<T>(py::module_ & m, char const * name)` helper that binds every data member, docstring (from `[[= ui::tooltip(...)]]`), and default value automatically via `nonstatic_data_members_of(^^T)` + splices (`&[:mem:]`).
+
+---
+
+## 9. `ShadowOracle` v2: Member-Function Reflection, `[[= entity::contract(...)]]` Annotations, & `consteval` Contract Completeness
+
+**Current state / C++23 bridge ([`ShadowOracle` v2 Roadmap](../Entity/shadow_oracle_v2_roadmap.md)):**
+- `ShadowOracle` v2 verifies entity identity, ownership, tombstoning, and lineage invariants across randomized operation traces by classifying operations into seven declarative `IdentityContract` buckets (`IdentityInvariant`, `InPlaceValueMutation`, `PureMint`, `MonotonicTombstone`, `PartitionTransfer`, `CoalesceOrBranch`, `DerivedTransformMapping`) checked against pre/post `IdentitySnapshot`s and [EntityInvariantChecker](../DataManager/Entity/EntityInvariantChecker.qmd).
+- For `CommandRegistry` and `TransformsV2`, C++23 `ParameterSchema` already allows runtime parameter synthesis once fields carry `SchemaFieldSemantic` hints (`ExistingDataKey`, `TargetDataKey`, `ExistingTimeKey`, `EntityGroupId`, `FrameIndex`) via `CommandUIHints.hpp`.
+- However, because C++23 `reflect-cpp` cannot reflect **class member functions**, low-level C++ `DataObject` methods (`addAtTime`, `clearByEntityIds`, `moveByEntityIds`, `copyByEntityIds`, `mergeOverwriteTo`, `createView`, `getMutableData`) still require a ~100-line hand-maintained templated `DataObjectMethodTable<T>`, and nothing at compile time prevents a developer from adding a new mutator to a `DataObject` without enrolling it in `ShadowOracle` v2.
+
+**C++26 P2996 + P3394 upgrade:**
+1. **Eliminate `DataObjectMethodTable<T>` via Member-Function Reflection (`std::meta::members_of(^^T)`):**
+   - Every public `const` member function (`std::meta::is_const(fn)`) across all 8 `DataObject` types is **automatically classified into `IdentityContract::IdentityInvariant` (`Bucket 0`) with zero annotations**, proving via randomized invocation that no query, view, or lookup mutates `EntityRegistry` or `ContainerIdentity`.
+   - Public non-`const` mutators declare their contract inline via P3394 annotations:
+     ```cpp
+     [[= entity::contract(IdentityContract::PureMint)]]
+     EntityId addAtTime(TimeFrameIndex time, TData const & data, NotifyObservers notify);
+
+     [[= entity::contract(IdentityContract::MonotonicTombstone)]]
+     std::size_t clearByEntityIds(std::unordered_set<EntityId> const & entity_ids, NotifyObservers notify);
+
+     [[= entity::contract(IdentityContract::PartitionTransfer)]]
+     std::size_t moveByEntityIds(DerivedTarget & target,
+                                 std::unordered_set<EntityId> const & entity_ids,
+                                 NotifyObservers notify);
+     ```
+   - `ShadowOracle` v2 inspects `std::meta::parameters_of(fn)` (`TimeFrameIndex`, `EntityId`, `std::unordered_set<EntityId>`, `NotifyObservers`, `DerivedTarget &`, `TData`), synthesizes valid arguments from the live `DataManager` / `IdentitySnapshot`, and invokes `container.[:fn:](args...)` via P2996 splicing—**deleting `DataObjectMethodTable<T>` completely**.
+2. **`consteval` Compile-Time Completeness Enforcement:**
+   - Replace runtime completeness checks with a zero-cost `static_assert` over every `DataObject` class:
+     ```cpp
+     template <typename Container>
+     consteval bool allPublicMutatorsHaveIdentityContract() {
+         auto const ctx = std::meta::access_context::unprivileged();
+         template for (constexpr auto mem : std::define_static_array(
+                           std::meta::members_of(^^Container, ctx))) {
+             if constexpr (std::meta::is_function(mem) &&
+                           !std::meta::is_special_member_function(mem) &&
+                           !std::meta::is_static_member(mem) &&
+                           !std::meta::is_const(mem)) {
+                 if (std::meta::annotations_of_with_type(mem, ^^entity::contract).empty() &&
+                     std::meta::annotations_of_with_type(mem, ^^entity::untracked).empty()) {
+                     return false;
+                 }
+             }
+         }
+         return true;
+     }
+     ```
+   - Adding a new mutating method to `PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`, `AnalogTimeSeries`, or `TensorData` without declaring its `IdentityContract` fails to compile immediately.
+3. **Inline Field-Role & Contract Annotations on `ICommand` & `TransformsV2` Parameter Structs:**
+   - Co-locate `IdentityContract` and `SchemaFieldSemantic` directly on parameter structs alongside `[[= ui::tooltip(...)]]`:
+     ```cpp
+     struct [[= entity::contract(IdentityContract::PartitionTransfer)]] MoveByTimeRangeParams {
+         [[= schema::existing_data_key]] std::string source_key;
+         [[= schema::target_data_key]]   std::string destination_key;
+         [[= schema::frame_index]]       std::int64_t start_frame;
+         [[= schema::frame_index]]       std::int64_t end_frame;
+     };
+     ```
+   - A single pass in `ExtractParameterSchema.hpp` feeds `AutoParamWidget` key combo boxes, `CommandInfo::identity_contract`, `ShadowOracle` v2's `SchemaParamSynthesizer`, uncertainty Sobol physical-constant exclusions (`[[= schema::physical_constant]]`), and `makeFuzzDomain<T>()` (§7).
+
+---
+
+## Suggested Adoption Order (Once Compilers Support P2996 + P3394)
+
+| Phase | Scope | Risk | Payoff |
+|---|---|---|---|
+| **Phase 1** | Replace `rfl` internals inside `ExtractParameterSchema.hpp` with P2996 (`nonstatic_data_members_of`, `enumerators_of`) | Low (isolated to 1 header) | Drops `reflect-cpp` dependency from `ParameterSchema` |
+| **Phase 2** | Migrate all 19 `src/IO/formats/*/*_Schema.cpp` files, `ParameterUIHints<T>`, and `CommandUIHints.hpp` (`[[= schema::...]]` + `[[= entity::contract(...)]]`) to P3394 annotations | Low (incremental, file-by-file) | Deletes ~30+ schema files; co-locates UI hints & `ShadowOracle` v2 contracts with struct fields |
+| **Phase 3** | Generic `enumToString` / `stringToEnum`, compile-time `isPathFreeFormat` & `allPublicMutatorsHaveIdentityContract`, and `[[= commands::relative_path]]` path rewriting | Low | Removes error-prone manual switch tables and makes untagged `DataObject` mutators a compile error |
+| **Phase 4** | P2996 JSON serialization in `json_reflection.hpp`, `EditorState` diffing, `ShadowOracle` v2 `DataObject` member-function reflection (deleting `DataObjectMethodTable<T>`), automatic `fuzztest` domain derivation, and `pybind11` struct binding | Medium | Major compile-time speedup and zero-boilerplate test/binding synthesis across the entire repo |

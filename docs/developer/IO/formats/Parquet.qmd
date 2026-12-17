@@ -1,0 +1,39 @@
+---
+title: "Apache Parquet Format Loader (`DataManagerIO_Parquet`)"
+format: html
+---
+
+## Overview
+
+`DataManagerIO_Parquet` (`src/IO/formats/Parquet/`) provides native lossless Apache Parquet (`.parquet`) loading and saving for `DataManagerIO` when configured with `-DENABLE_PARQUET=ON` (default `ON`). It uses Apache Arrow / Parquet C++ (`arrow@23.0.1` via vcpkg) and keeps all Arrow/Parquet headers strictly inside `.cpp` translation units so public format option headers remain lightweight and Arrow-free.
+
+### Supported Data Types (Wave 1)
+
+| `DM_DataType` | Format String | Default Columns | Arrow Types (Save) | Accepted Types (Load) |
+| :--- | :--- | :--- | :--- | :--- |
+| `DM_DataType::Analog` (`AnalogTimeSeries`) | `"parquet"` | `Time`, `Data` | `int64`, `float32` (or `float64`) | `int32`/`int64`/`uint32`/`uint64` time; `float32`/`float64` values |
+| `DM_DataType::Points` (`PointData`) | `"parquet"` | `Time`, `X`, `Y` (optional `EntityID`) | `int64`, `float32` (or `float64`), optional `int64` | `int32`/`int64`/`uint32`/`uint64` time/entity_id; `float32`/`float64` X/Y |
+
+## Architecture & Files
+
+- `src/IO/core/AtomicWrite.hpp/.cpp`: Provides `atomicWritePath(target_path, write_callback)` for path-based third-party writers (creating parent directories, writing to `<target>.tmp`, removing `.tmp` on error/throw, and atomically renaming on success).
+- `src/IO/core/IOFormats.hpp`: Exposes `IOFormat::Parquet` (`toString` → `"parquet"`, `parseFormat("parquet")`).
+- `src/IO/formats/Parquet/ParquetCompression.hpp`: Path-free, Arrow-free `enum class ParquetCompression { Snappy, Zstd, Uncompressed }` (all lossless).
+- `src/IO/formats/Parquet/common/ParquetTableIO.hpp/.cpp`: Shared Arrow table writer (`writeParquetTableAtomic()`, explicitly closing `FileOutputStream` before atomic rename), projected column reader (`readParquetTable()` with missing-column diagnostics listing available columns), and integer/float chunk extractors (Arrow float nulls map to quiet `NaN`; integer nulls fail explicitly).
+- `src/IO/formats/Parquet/analogtimeseries/Analog_Time_Series_Parquet.{hpp,cpp}` and `*_Schema.{hpp,cpp}`: `ParquetAnalogLoadFormat`, `ParquetAnalogSaveFormat`, `load()`, `save()`, and `ParameterSchema` factories with tooltips on every field.
+- `src/IO/formats/Parquet/points/Point_Data_Parquet.{hpp,cpp}` and `*_Schema.{hpp,cpp}`: `ParquetPointLoadFormat`, `ParquetPointSaveFormat`, `load()`, `save()`, and `ParameterSchema` factories.
+- `src/IO/formats/Parquet/ParquetFormatLoader.{hpp,cpp}`: Unified `IFormatLoader` registered under `#ifdef ENABLE_PARQUET` in `src/IO/core/LoaderRegistration.cpp`. Implements `validateLoadConfig()` and `validateSaveConfig()` via `io::validateLoadConfig`/`io::validateSaveConfig` plus non-empty/distinct column-name checks so `DataManagerPipelineRunner --validate` and `--describe-io` work with zero I/O.
+
+## CMake & Triplet Linking
+
+`src/IO/formats/Parquet/CMakeLists.txt` switches between static (`Arrow::arrow_static`, `Parquet::parquet_static` on macOS `arm64-osx`) and shared (`Arrow::arrow_shared`, `Parquet::parquet_shared` on Linux/Windows) imported targets. When `ENABLE_PARQUET=ON`, `external/CMakeLists.txt` forces OR-Tools' `BUILD_re2=OFF` and resolves `re2` from vcpkg so OR-Tools and Arrow share a single `re2` library.
+
+## Verification
+
+- `tests/DataManager/IO/atomic_write.test.cpp`: `atomicWritePath()` success, failure, overwrite, and exception cleanup tests.
+- `tests/DataManager/IO/formats/Parquet/parquet_wave1.test.cpp`: Round-trip tests covering sparse/irregular timestamps, empty series, `NaN`/`±inf`/`-0.0f`, `float32` vs `float64`, `Snappy`/`Zstd`/`Uncompressed`, 100k-sample series, multi-point frames, `EntityId` preservation, missing-column/corrupt-file error handling, `validateLoadConfig`/`validateSaveConfig`, and `JsonPipelineRunner` end-to-end execution.
+- `tests/WhiskerToolbox/DataImport_Widget/SchemaLoadContract.test.cpp`: Registry Coverage Guard and `AutoParamWidget` → `LoadData` → `LoadConfigBuilder` contract cases for both `Analog` and `Points`.
+- `tests/WhiskerToolbox/AutoParamWidget/IORegistryAutoParamSmoke.test.cpp`: Verifies zero forbidden path fields, non-empty tooltips, `file_filter`, and `AutoParamWidget` JSON round-trip.
+- `tests/DataManagerPipelineRunner/verify_parquet_cli.cmake`: End-to-end `DataManagerPipelineRunner` CLI `--validate`, `--describe-io`, Parquet write (`PAR1` magic header verification), and Parquet reload test.
+- `tests/fuzz/unit/DataManager/IO/fuzz_parquet_analog_roundtrip.cpp`: ASan Google FuzzTest suite verifying bit-exact IEEE-754 `AnalogTimeSeries` round-trips (`NaN`, `±inf`, `-0.0f`, subnormals, empty series, `Snappy`/`Zstd`/`Uncompressed`, `float32`/`float64`), arbitrary custom column names, and arbitrary/corrupt-byte load robustness.
+- `tests/fuzz/unit/DataManager/IO/fuzz_parquet_point_roundtrip.cpp`: ASan Google FuzzTest suite verifying bit-exact IEEE-754 `PointData` round-trips (empty data, multi-point frames, `NaN`/`±inf`/`-0.0f`, optional `EntityId`, `Snappy`/`Zstd`/`Uncompressed`, `float32`/`float64`), arbitrary custom column names, and arbitrary/corrupt-byte load robustness.

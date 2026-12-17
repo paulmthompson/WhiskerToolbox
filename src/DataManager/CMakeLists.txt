@@ -195,6 +195,10 @@ set(DATAMANAGER_SOURCES
         transforms/Media/whisker_tracing.cpp
         transforms/Media/whisker_tracing.hpp
 
+        # Entity invariant diagnostic checker
+        Entity/EntityInvariantChecker.hpp
+        Entity/EntityInvariantChecker.cpp
+
         # Lineage subsystem (only DataManager-specific files remain here)
         # LineageTypes.hpp and LineageRegistry.hpp/cpp moved to Entity library
         # EntityResolver now uses composition with LineageResolver from Entity

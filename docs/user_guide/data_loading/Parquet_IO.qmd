@@ -1,0 +1,47 @@
+---
+title: "Apache Parquet Import & Export"
+format: html
+---
+
+## Overview
+
+WhiskerToolbox supports native, lossless **Apache Parquet** (`.parquet`) loading and saving for tabular time-series data. Unlike text CSV files, Parquet stores exact binary `int64` timestamps and IEEE-754 `float32`/`float64` values with fast lossless compression, eliminating decimal rounding loss and enabling direct interoperability with Python (`pyarrow`, `pandas`, `polars`), R, and DuckDB.
+
+### Supported Data Types
+
+- **Analog Time Series** (`AnalogTimeSeries`): `Time` (`int64`) and `Data` (`float32` or `float64`) columns.
+- **2D Point Data** (`PointData`): `Time` (`int64`), `X`, `Y` (`float32` or `float64`), and optional `EntityID` (`int64`) columns.
+
+## GUI Usage
+
+- **Import (`Modules → Data Import`)**: Select **Parquet** as the format for Analog or Point data, pick a `.parquet` file, and configure column names if your file uses names other than `Time`, `Data`, `X`, `Y`, or `EntityID`.
+- **Export (`Data Inspector` / `GenericDataSaver_Widget`)**: Choose **Parquet** (default extension `.parquet`) and optionally select compression (`Snappy`, `Zstd`, or `Uncompressed`), 64-bit float output (`use_float64`), or `include_entity_id` (for PointData). All codecs are 100% lossless.
+
+## JSON Pipeline Example
+
+```json
+{
+  "schema_version": 2,
+  "data": [
+    {
+      "data_type": "analog",
+      "name": "angle",
+      "filepath": "input/base_angle.parquet",
+      "format": "parquet",
+      "time_column": "Time",
+      "value_column": "Data"
+    }
+  ],
+  "saves": [
+    {
+      "data_key": "angle",
+      "format": "parquet",
+      "path": "${output_dir}/base_angle.parquet",
+      "format_options": {
+        "compression": "Snappy",
+        "use_float64": false
+      }
+    }
+  ]
+}
+```
