@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -464,93 +464,93 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"CoreGeometry/Image.hpp"</span></span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;algorithm&gt;</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;numeric&gt;</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;algorithm&gt;</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;numeric&gt;</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;vector&gt;</span></span>
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"Image struct construction and basic operations"</span><span class="op">,</span> <span class="st">"[Image][construction]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"default constructor creates empty image"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">;</span></span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>width <span class="op">==</span> <span class="op">-</span><span class="dv">1</span><span class="op">);</span></span>
 <span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>height <span class="op">==</span> <span class="op">-</span><span class="dv">1</span><span class="op">);</span></span>
 <span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
 <span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"constructor with data and size"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;</span> data <span class="op">=</span> <span class="op">{</span><span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="dv">5</span><span class="op">,</span> <span class="dv">6</span><span class="op">};</span></span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">3</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span> <span class="co">// 3 width, 2 height</span></span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">3</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span><span class="co">// 3 width, 2 height</span></span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>data<span class="op">,</span> size<span class="op">);</span></span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>img<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">6</span><span class="op">);</span></span>
 <span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>width <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
 <span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>height <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
 <span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">6</span><span class="op">);</span></span>
-<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify data was copied correctly</span></span>
 <span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
 <span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">5</span><span class="op">]</span> <span class="op">==</span> <span class="dv">6</span><span class="op">);</span></span>
 <span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"constructor with move semantics"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;</span> data <span class="op">=</span> <span class="op">{</span><span class="dv">10</span><span class="op">,</span> <span class="dv">20</span><span class="op">,</span> <span class="dv">30</span><span class="op">,</span> <span class="dv">40</span><span class="op">};</span></span>
 <span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">2</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span></span>
-<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-43"><a href="#cb5-43" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span><span class="bu">std::</span>move<span class="op">(</span>data<span class="op">),</span> size<span class="op">);</span></span>
-<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-45"><a href="#cb5-45" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>img<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-46"><a href="#cb5-46" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">4</span><span class="op">);</span></span>
 <span id="cb5-47"><a href="#cb5-47" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">4</span><span class="op">);</span></span>
 <span id="cb5-48"><a href="#cb5-48" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="dv">10</span><span class="op">);</span></span>
 <span id="cb5-49"><a href="#cb5-49" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">3</span><span class="op">]</span> <span class="op">==</span> <span class="dv">40</span><span class="op">);</span></span>
-<span id="cb5-50"><a href="#cb5-50" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-50"><a href="#cb5-50" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-51"><a href="#cb5-51" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Original data should be moved (empty)</span></span>
 <span id="cb5-52"><a href="#cb5-52" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>data<span class="op">.</span>empty<span class="op">());</span><span class="co">// </span><span class="al">NOLINT</span><span class="co">(bugprone-use-after-move)</span></span>
 <span id="cb5-53"><a href="#cb5-53" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-54"><a href="#cb5-54" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-54"><a href="#cb5-54" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-55"><a href="#cb5-55" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"constructor with size only (zero-initialized)"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-56"><a href="#cb5-56" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">4</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span> <span class="co">// 4 width, 3 height</span></span>
-<span id="cb5-57"><a href="#cb5-57" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-56"><a href="#cb5-56" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">4</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span><span class="co">// 4 width, 3 height</span></span>
+<span id="cb5-57"><a href="#cb5-57" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-58"><a href="#cb5-58" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span></span>
-<span id="cb5-59"><a href="#cb5-59" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-59"><a href="#cb5-59" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-60"><a href="#cb5-60" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>img<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-61"><a href="#cb5-61" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">12</span><span class="op">);</span></span>
 <span id="cb5-62"><a href="#cb5-62" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">12</span><span class="op">);</span></span>
 <span id="cb5-63"><a href="#cb5-63" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>width <span class="op">==</span> <span class="dv">4</span><span class="op">);</span></span>
 <span id="cb5-64"><a href="#cb5-64" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>size<span class="op">.</span>height <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb5-65"><a href="#cb5-65" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-65"><a href="#cb5-65" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-66"><a href="#cb5-66" aria-hidden="true" tabindex="-1"></a>        <span class="co">// All pixels should be zero-initialized</span></span>
 <span id="cb5-67"><a href="#cb5-67" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span><span class="bu">std::</span>all_of<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>begin<span class="op">(),</span> img<span class="op">.</span>data<span class="op">.</span>end<span class="op">(),</span> <span class="op">[](</span><span class="dt">uint8_t</span> pixel<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> pixel <span class="op">==</span> <span class="dv">0</span><span class="op">;</span> <span class="op">}));</span></span>
 <span id="cb5-68"><a href="#cb5-68" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb5-69"><a href="#cb5-69" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb5-70"><a href="#cb5-70" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-71"><a href="#cb5-71" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"Image pixel access with row-major layout"</span><span class="op">,</span> <span class="st">"[Image][access][row-major]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-72"><a href="#cb5-72" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-72"><a href="#cb5-72" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-73"><a href="#cb5-73" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"at() method with row-major indexing"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-74"><a href="#cb5-74" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create a 3x2 image (3 width, 2 height)</span></span>
 <span id="cb5-75"><a href="#cb5-75" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Layout should be: [row0_col0, row0_col1, row0_col2, row1_col0, row1_col1, row1_col2]</span></span>
 <span id="cb5-76"><a href="#cb5-76" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;</span> data <span class="op">=</span> <span class="op">{</span><span class="dv">10</span><span class="op">,</span> <span class="dv">20</span><span class="op">,</span> <span class="dv">30</span><span class="op">,</span> <span class="dv">40</span><span class="op">,</span> <span class="dv">50</span><span class="op">,</span> <span class="dv">60</span><span class="op">};</span></span>
 <span id="cb5-77"><a href="#cb5-77" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">3</span><span class="op">,</span> <span class="dv">2</span><span class="op">};</span></span>
 <span id="cb5-78"><a href="#cb5-78" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>data<span class="op">,</span> size<span class="op">);</span></span>
-<span id="cb5-79"><a href="#cb5-79" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-79"><a href="#cb5-79" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-80"><a href="#cb5-80" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Test row-major access: row * width + col</span></span>
-<span id="cb5-81"><a href="#cb5-81" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">10</span><span class="op">);</span> <span class="co">// data[0 * 3 + 0] = data[0]</span></span>
-<span id="cb5-82"><a href="#cb5-82" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">20</span><span class="op">);</span> <span class="co">// data[0 * 3 + 1] = data[1]</span></span>
-<span id="cb5-83"><a href="#cb5-83" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">2</span><span class="op">)</span> <span class="op">==</span> <span class="dv">30</span><span class="op">);</span> <span class="co">// data[0 * 3 + 2] = data[2]</span></span>
-<span id="cb5-84"><a href="#cb5-84" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">40</span><span class="op">);</span> <span class="co">// data[1 * 3 + 0] = data[3]</span></span>
-<span id="cb5-85"><a href="#cb5-85" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">50</span><span class="op">);</span> <span class="co">// data[1 * 3 + 1] = data[4]</span></span>
-<span id="cb5-86"><a href="#cb5-86" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">)</span> <span class="op">==</span> <span class="dv">60</span><span class="op">);</span> <span class="co">// data[1 * 3 + 2] = data[5]</span></span>
+<span id="cb5-81"><a href="#cb5-81" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">10</span><span class="op">);</span><span class="co">// data[0 * 3 + 0] = data[0]</span></span>
+<span id="cb5-82"><a href="#cb5-82" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">20</span><span class="op">);</span><span class="co">// data[0 * 3 + 1] = data[1]</span></span>
+<span id="cb5-83"><a href="#cb5-83" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">2</span><span class="op">)</span> <span class="op">==</span> <span class="dv">30</span><span class="op">);</span><span class="co">// data[0 * 3 + 2] = data[2]</span></span>
+<span id="cb5-84"><a href="#cb5-84" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">40</span><span class="op">);</span><span class="co">// data[1 * 3 + 0] = data[3]</span></span>
+<span id="cb5-85"><a href="#cb5-85" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">50</span><span class="op">);</span><span class="co">// data[1 * 3 + 1] = data[4]</span></span>
+<span id="cb5-86"><a href="#cb5-86" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">)</span> <span class="op">==</span> <span class="dv">60</span><span class="op">);</span><span class="co">// data[1 * 3 + 2] = data[5]</span></span>
 <span id="cb5-87"><a href="#cb5-87" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-88"><a href="#cb5-88" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-88"><a href="#cb5-88" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-89"><a href="#cb5-89" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"set() method with row-major indexing"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-90"><a href="#cb5-90" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span> <span class="co">// 2 width, 3 height</span></span>
-<span id="cb5-91"><a href="#cb5-91" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span> <span class="co">// Zero-initialized</span></span>
-<span id="cb5-92"><a href="#cb5-92" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-90"><a href="#cb5-90" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span><span class="co">// 2 width, 3 height</span></span>
+<span id="cb5-91"><a href="#cb5-91" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span>        <span class="co">// Zero-initialized</span></span>
+<span id="cb5-92"><a href="#cb5-92" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-93"><a href="#cb5-93" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Set specific pixels using row, col coordinates</span></span>
 <span id="cb5-94"><a href="#cb5-94" aria-hidden="true" tabindex="-1"></a>        img<span class="op">.</span>set<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="op">,</span> <span class="dv">100</span><span class="op">);</span></span>
 <span id="cb5-95"><a href="#cb5-95" aria-hidden="true" tabindex="-1"></a>        img<span class="op">.</span>set<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">101</span><span class="op">);</span></span>
@@ -558,15 +558,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-97"><a href="#cb5-97" aria-hidden="true" tabindex="-1"></a>        img<span class="op">.</span>set<span class="op">(</span><span class="dv">1</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">111</span><span class="op">);</span></span>
 <span id="cb5-98"><a href="#cb5-98" aria-hidden="true" tabindex="-1"></a>        img<span class="op">.</span>set<span class="op">(</span><span class="dv">2</span><span class="op">,</span> <span class="dv">0</span><span class="op">,</span> <span class="dv">120</span><span class="op">);</span></span>
 <span id="cb5-99"><a href="#cb5-99" aria-hidden="true" tabindex="-1"></a>        img<span class="op">.</span>set<span class="op">(</span><span class="dv">2</span><span class="op">,</span> <span class="dv">1</span><span class="op">,</span> <span class="dv">121</span><span class="op">);</span></span>
-<span id="cb5-100"><a href="#cb5-100" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-100"><a href="#cb5-100" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-101"><a href="#cb5-101" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify row-major layout in underlying data</span></span>
-<span id="cb5-102"><a href="#cb5-102" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="dv">100</span><span class="op">);</span> <span class="co">// row=0, col=0 -&gt; index 0</span></span>
-<span id="cb5-103"><a href="#cb5-103" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">1</span><span class="op">]</span> <span class="op">==</span> <span class="dv">101</span><span class="op">);</span> <span class="co">// row=0, col=1 -&gt; index 1</span></span>
-<span id="cb5-104"><a href="#cb5-104" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">2</span><span class="op">]</span> <span class="op">==</span> <span class="dv">110</span><span class="op">);</span> <span class="co">// row=1, col=0 -&gt; index 2</span></span>
-<span id="cb5-105"><a href="#cb5-105" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">3</span><span class="op">]</span> <span class="op">==</span> <span class="dv">111</span><span class="op">);</span> <span class="co">// row=1, col=1 -&gt; index 3</span></span>
-<span id="cb5-106"><a href="#cb5-106" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">4</span><span class="op">]</span> <span class="op">==</span> <span class="dv">120</span><span class="op">);</span> <span class="co">// row=2, col=0 -&gt; index 4</span></span>
-<span id="cb5-107"><a href="#cb5-107" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">5</span><span class="op">]</span> <span class="op">==</span> <span class="dv">121</span><span class="op">);</span> <span class="co">// row=2, col=1 -&gt; index 5</span></span>
-<span id="cb5-108"><a href="#cb5-108" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-102"><a href="#cb5-102" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">==</span> <span class="dv">100</span><span class="op">);</span><span class="co">// row=0, col=0 -&gt; index 0</span></span>
+<span id="cb5-103"><a href="#cb5-103" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">1</span><span class="op">]</span> <span class="op">==</span> <span class="dv">101</span><span class="op">);</span><span class="co">// row=0, col=1 -&gt; index 1</span></span>
+<span id="cb5-104"><a href="#cb5-104" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">2</span><span class="op">]</span> <span class="op">==</span> <span class="dv">110</span><span class="op">);</span><span class="co">// row=1, col=0 -&gt; index 2</span></span>
+<span id="cb5-105"><a href="#cb5-105" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">3</span><span class="op">]</span> <span class="op">==</span> <span class="dv">111</span><span class="op">);</span><span class="co">// row=1, col=1 -&gt; index 3</span></span>
+<span id="cb5-106"><a href="#cb5-106" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">4</span><span class="op">]</span> <span class="op">==</span> <span class="dv">120</span><span class="op">);</span><span class="co">// row=2, col=0 -&gt; index 4</span></span>
+<span id="cb5-107"><a href="#cb5-107" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">5</span><span class="op">]</span> <span class="op">==</span> <span class="dv">121</span><span class="op">);</span><span class="co">// row=2, col=1 -&gt; index 5</span></span>
+<span id="cb5-108"><a href="#cb5-108" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-109"><a href="#cb5-109" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify using at() method</span></span>
 <span id="cb5-110"><a href="#cb5-110" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">100</span><span class="op">);</span></span>
 <span id="cb5-111"><a href="#cb5-111" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">0</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">101</span><span class="op">);</span></span>
@@ -575,11 +575,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-114"><a href="#cb5-114" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">2</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">120</span><span class="op">);</span></span>
 <span id="cb5-115"><a href="#cb5-115" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">2</span><span class="op">,</span> <span class="dv">1</span><span class="op">)</span> <span class="op">==</span> <span class="dv">121</span><span class="op">);</span></span>
 <span id="cb5-116"><a href="#cb5-116" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-117"><a href="#cb5-117" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-117"><a href="#cb5-117" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-118"><a href="#cb5-118" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"consistency with manual row-major indexing"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-119"><a href="#cb5-119" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">5</span><span class="op">,</span> <span class="dv">4</span><span class="op">};</span> <span class="co">// 5 width, 4 height</span></span>
+<span id="cb5-119"><a href="#cb5-119" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">5</span><span class="op">,</span> <span class="dv">4</span><span class="op">};</span><span class="co">// 5 width, 4 height</span></span>
 <span id="cb5-120"><a href="#cb5-120" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span></span>
-<span id="cb5-121"><a href="#cb5-121" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-121"><a href="#cb5-121" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-122"><a href="#cb5-122" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Fill image with values that encode their position</span></span>
 <span id="cb5-123"><a href="#cb5-123" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> size<span class="op">.</span>height<span class="op">;</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-124"><a href="#cb5-124" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> col <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> col <span class="op">&lt;</span> size<span class="op">.</span>width<span class="op">;</span> <span class="op">++</span>col<span class="op">)</span> <span class="op">{</span></span>
@@ -587,13 +587,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-126"><a href="#cb5-126" aria-hidden="true" tabindex="-1"></a>                img<span class="op">.</span>set<span class="op">(</span>row<span class="op">,</span> col<span class="op">,</span> value<span class="op">);</span></span>
 <span id="cb5-127"><a href="#cb5-127" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
 <span id="cb5-128"><a href="#cb5-128" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb5-129"><a href="#cb5-129" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-129"><a href="#cb5-129" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-130"><a href="#cb5-130" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify that direct data access matches at() method</span></span>
 <span id="cb5-131"><a href="#cb5-131" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> size<span class="op">.</span>height<span class="op">;</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-132"><a href="#cb5-132" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> col <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> col <span class="op">&lt;</span> size<span class="op">.</span>width<span class="op">;</span> <span class="op">++</span>col<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-133"><a href="#cb5-133" aria-hidden="true" tabindex="-1"></a>                <span class="dt">int</span> manual_index <span class="op">=</span> row <span class="op">*</span> size<span class="op">.</span>width <span class="op">+</span> col<span class="op">;</span></span>
 <span id="cb5-134"><a href="#cb5-134" aria-hidden="true" tabindex="-1"></a>                <span class="dt">uint8_t</span> expected_value <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;(</span>row <span class="op">*</span> <span class="dv">10</span> <span class="op">+</span> col<span class="op">);</span></span>
-<span id="cb5-135"><a href="#cb5-135" aria-hidden="true" tabindex="-1"></a>                </span>
+<span id="cb5-135"><a href="#cb5-135" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-136"><a href="#cb5-136" aria-hidden="true" tabindex="-1"></a>                REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span>manual_index<span class="op">]</span> <span class="op">==</span> expected_value<span class="op">);</span></span>
 <span id="cb5-137"><a href="#cb5-137" aria-hidden="true" tabindex="-1"></a>                REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span>row<span class="op">,</span> col<span class="op">)</span> <span class="op">==</span> expected_value<span class="op">);</span></span>
 <span id="cb5-138"><a href="#cb5-138" aria-hidden="true" tabindex="-1"></a>                REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span>manual_index<span class="op">]</span> <span class="op">==</span> img<span class="op">.</span>at<span class="op">(</span>row<span class="op">,</span> col<span class="op">));</span></span>
@@ -603,46 +603,46 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-142"><a href="#cb5-142" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb5-143"><a href="#cb5-143" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-144"><a href="#cb5-144" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"Image utility methods"</span><span class="op">,</span> <span class="st">"[Image][utilities]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-145"><a href="#cb5-145" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-145"><a href="#cb5-145" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-146"><a href="#cb5-146" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"empty() method"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-147"><a href="#cb5-147" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Empty image</span></span>
 <span id="cb5-148"><a href="#cb5-148" aria-hidden="true" tabindex="-1"></a>        Image empty_img<span class="op">;</span></span>
 <span id="cb5-149"><a href="#cb5-149" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>empty_img<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb5-150"><a href="#cb5-150" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-150"><a href="#cb5-150" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-151"><a href="#cb5-151" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Image with zero width</span></span>
 <span id="cb5-152"><a href="#cb5-152" aria-hidden="true" tabindex="-1"></a>        ImageSize zero_width <span class="op">=</span> <span class="op">{</span><span class="dv">0</span><span class="op">,</span> <span class="dv">5</span><span class="op">};</span></span>
 <span id="cb5-153"><a href="#cb5-153" aria-hidden="true" tabindex="-1"></a>        Image zero_width_img<span class="op">(</span>zero_width<span class="op">);</span></span>
 <span id="cb5-154"><a href="#cb5-154" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>zero_width_img<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb5-155"><a href="#cb5-155" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-155"><a href="#cb5-155" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-156"><a href="#cb5-156" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Image with zero height</span></span>
 <span id="cb5-157"><a href="#cb5-157" aria-hidden="true" tabindex="-1"></a>        ImageSize zero_height <span class="op">=</span> <span class="op">{</span><span class="dv">5</span><span class="op">,</span> <span class="dv">0</span><span class="op">};</span></span>
 <span id="cb5-158"><a href="#cb5-158" aria-hidden="true" tabindex="-1"></a>        Image zero_height_img<span class="op">(</span>zero_height<span class="op">);</span></span>
 <span id="cb5-159"><a href="#cb5-159" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>zero_height_img<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb5-160"><a href="#cb5-160" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-160"><a href="#cb5-160" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-161"><a href="#cb5-161" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Image with negative dimensions</span></span>
 <span id="cb5-162"><a href="#cb5-162" aria-hidden="true" tabindex="-1"></a>        ImageSize negative <span class="op">=</span> <span class="op">{-</span><span class="dv">1</span><span class="op">,</span> <span class="op">-</span><span class="dv">1</span><span class="op">};</span></span>
 <span id="cb5-163"><a href="#cb5-163" aria-hidden="true" tabindex="-1"></a>        Image negative_img<span class="op">(</span><span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;{},</span> negative<span class="op">);</span></span>
 <span id="cb5-164"><a href="#cb5-164" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>negative_img<span class="op">.</span>empty<span class="op">());</span></span>
-<span id="cb5-165"><a href="#cb5-165" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-165"><a href="#cb5-165" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-166"><a href="#cb5-166" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Valid non-empty image</span></span>
 <span id="cb5-167"><a href="#cb5-167" aria-hidden="true" tabindex="-1"></a>        ImageSize valid <span class="op">=</span> <span class="op">{</span><span class="dv">3</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span></span>
 <span id="cb5-168"><a href="#cb5-168" aria-hidden="true" tabindex="-1"></a>        Image valid_img<span class="op">(</span>valid<span class="op">);</span></span>
 <span id="cb5-169"><a href="#cb5-169" aria-hidden="true" tabindex="-1"></a>        REQUIRE_FALSE<span class="op">(</span>valid_img<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb5-170"><a href="#cb5-170" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-171"><a href="#cb5-171" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-171"><a href="#cb5-171" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-172"><a href="#cb5-172" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"pixel_count() method"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-173"><a href="#cb5-173" aria-hidden="true" tabindex="-1"></a>        ImageSize size1 <span class="op">=</span> <span class="op">{</span><span class="dv">1</span><span class="op">,</span> <span class="dv">1</span><span class="op">};</span></span>
 <span id="cb5-174"><a href="#cb5-174" aria-hidden="true" tabindex="-1"></a>        Image img1<span class="op">(</span>size1<span class="op">);</span></span>
 <span id="cb5-175"><a href="#cb5-175" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img1<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb5-176"><a href="#cb5-176" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-176"><a href="#cb5-176" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-177"><a href="#cb5-177" aria-hidden="true" tabindex="-1"></a>        ImageSize size2 <span class="op">=</span> <span class="op">{</span><span class="dv">4</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span></span>
 <span id="cb5-178"><a href="#cb5-178" aria-hidden="true" tabindex="-1"></a>        Image img2<span class="op">(</span>size2<span class="op">);</span></span>
 <span id="cb5-179"><a href="#cb5-179" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img2<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">12</span><span class="op">);</span></span>
-<span id="cb5-180"><a href="#cb5-180" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-180"><a href="#cb5-180" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-181"><a href="#cb5-181" aria-hidden="true" tabindex="-1"></a>        ImageSize size3 <span class="op">=</span> <span class="op">{</span><span class="dv">10</span><span class="op">,</span> <span class="dv">20</span><span class="op">};</span></span>
 <span id="cb5-182"><a href="#cb5-182" aria-hidden="true" tabindex="-1"></a>        Image img3<span class="op">(</span>size3<span class="op">);</span></span>
 <span id="cb5-183"><a href="#cb5-183" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img3<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">200</span><span class="op">);</span></span>
-<span id="cb5-184"><a href="#cb5-184" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-184"><a href="#cb5-184" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-185"><a href="#cb5-185" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Edge case: empty image</span></span>
 <span id="cb5-186"><a href="#cb5-186" aria-hidden="true" tabindex="-1"></a>        Image empty_img<span class="op">;</span></span>
 <span id="cb5-187"><a href="#cb5-187" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>empty_img<span class="op">.</span>pixel_count<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
@@ -650,81 +650,81 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-189"><a href="#cb5-189" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb5-190"><a href="#cb5-190" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-191"><a href="#cb5-191" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"Image data layout verification for integration"</span><span class="op">,</span> <span class="st">"[Image][integration][row-major]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-192"><a href="#cb5-192" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-192"><a href="#cb5-192" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-193"><a href="#cb5-193" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"verify compatibility with existing algorithms"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-194"><a href="#cb5-194" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create a test pattern that would be obvious if row/column ordering is wrong</span></span>
-<span id="cb5-195"><a href="#cb5-195" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">4</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span> <span class="co">// 4 width, 3 height</span></span>
+<span id="cb5-195"><a href="#cb5-195" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">4</span><span class="op">,</span> <span class="dv">3</span><span class="op">};</span><span class="co">// 4 width, 3 height</span></span>
 <span id="cb5-196"><a href="#cb5-196" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span></span>
-<span id="cb5-197"><a href="#cb5-197" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-197"><a href="#cb5-197" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-198"><a href="#cb5-198" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create a pattern where row=0 has values 1,2,3,4</span></span>
-<span id="cb5-199"><a href="#cb5-199" aria-hidden="true" tabindex="-1"></a>        <span class="co">//                      row=1 has values 5,6,7,8  </span></span>
+<span id="cb5-199"><a href="#cb5-199" aria-hidden="true" tabindex="-1"></a>        <span class="co">//                      row=1 has values 5,6,7,8</span></span>
 <span id="cb5-200"><a href="#cb5-200" aria-hidden="true" tabindex="-1"></a>        <span class="co">//                      row=2 has values 9,10,11,12</span></span>
 <span id="cb5-201"><a href="#cb5-201" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> size<span class="op">.</span>height<span class="op">;</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-202"><a href="#cb5-202" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> col <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> col <span class="op">&lt;</span> size<span class="op">.</span>width<span class="op">;</span> <span class="op">++</span>col<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-203"><a href="#cb5-203" aria-hidden="true" tabindex="-1"></a>                img<span class="op">.</span>set<span class="op">(</span>row<span class="op">,</span> col<span class="op">,</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;(</span>row <span class="op">*</span> size<span class="op">.</span>width <span class="op">+</span> col <span class="op">+</span> <span class="dv">1</span><span class="op">));</span></span>
 <span id="cb5-204"><a href="#cb5-204" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
 <span id="cb5-205"><a href="#cb5-205" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb5-206"><a href="#cb5-206" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-206"><a href="#cb5-206" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-207"><a href="#cb5-207" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Expected linear data layout (row-major): [1,2,3,4,5,6,7,8,9,10,11,12]</span></span>
 <span id="cb5-208"><a href="#cb5-208" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;</span> expected <span class="op">=</span> <span class="op">{</span><span class="dv">1</span><span class="op">,</span> <span class="dv">2</span><span class="op">,</span> <span class="dv">3</span><span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="dv">5</span><span class="op">,</span> <span class="dv">6</span><span class="op">,</span> <span class="dv">7</span><span class="op">,</span> <span class="dv">8</span><span class="op">,</span> <span class="dv">9</span><span class="op">,</span> <span class="dv">10</span><span class="op">,</span> <span class="dv">11</span><span class="op">,</span> <span class="dv">12</span><span class="op">};</span></span>
-<span id="cb5-209"><a href="#cb5-209" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-209"><a href="#cb5-209" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-210"><a href="#cb5-210" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data <span class="op">==</span> expected<span class="op">);</span></span>
-<span id="cb5-211"><a href="#cb5-211" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-211"><a href="#cb5-211" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-212"><a href="#cb5-212" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify this matches what existing functions expect</span></span>
 <span id="cb5-213"><a href="#cb5-213" aria-hidden="true" tabindex="-1"></a>        <span class="co">// (they use row * width + col indexing)</span></span>
 <span id="cb5-214"><a href="#cb5-214" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> size<span class="op">.</span>height<span class="op">;</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-215"><a href="#cb5-215" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> col <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> col <span class="op">&lt;</span> size<span class="op">.</span>width<span class="op">;</span> <span class="op">++</span>col<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-216"><a href="#cb5-216" aria-hidden="true" tabindex="-1"></a>                <span class="dt">int</span> expected_index <span class="op">=</span> row <span class="op">*</span> size<span class="op">.</span>width <span class="op">+</span> col<span class="op">;</span></span>
 <span id="cb5-217"><a href="#cb5-217" aria-hidden="true" tabindex="-1"></a>                <span class="dt">uint8_t</span> expected_value <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;(</span>expected_index <span class="op">+</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb5-218"><a href="#cb5-218" aria-hidden="true" tabindex="-1"></a>                </span>
+<span id="cb5-218"><a href="#cb5-218" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-219"><a href="#cb5-219" aria-hidden="true" tabindex="-1"></a>                REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span>expected_index<span class="op">]</span> <span class="op">==</span> expected_value<span class="op">);</span></span>
 <span id="cb5-220"><a href="#cb5-220" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
 <span id="cb5-221"><a href="#cb5-221" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb5-222"><a href="#cb5-222" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-223"><a href="#cb5-223" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb5-223"><a href="#cb5-223" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-224"><a href="#cb5-224" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"binary image pattern for morphological operations"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-225"><a href="#cb5-225" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create a binary cross pattern to test with morphological operations</span></span>
 <span id="cb5-226"><a href="#cb5-226" aria-hidden="true" tabindex="-1"></a>        ImageSize size <span class="op">=</span> <span class="op">{</span><span class="dv">5</span><span class="op">,</span> <span class="dv">5</span><span class="op">};</span></span>
 <span id="cb5-227"><a href="#cb5-227" aria-hidden="true" tabindex="-1"></a>        Image img<span class="op">(</span>size<span class="op">);</span></span>
-<span id="cb5-228"><a href="#cb5-228" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-228"><a href="#cb5-228" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-229"><a href="#cb5-229" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create cross pattern:</span></span>
 <span id="cb5-230"><a href="#cb5-230" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   0 0 1 0 0</span></span>
-<span id="cb5-231"><a href="#cb5-231" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   0 0 1 0 0  </span></span>
+<span id="cb5-231"><a href="#cb5-231" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   0 0 1 0 0</span></span>
 <span id="cb5-232"><a href="#cb5-232" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   1 1 1 1 1</span></span>
 <span id="cb5-233"><a href="#cb5-233" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   0 0 1 0 0</span></span>
 <span id="cb5-234"><a href="#cb5-234" aria-hidden="true" tabindex="-1"></a>        <span class="co">//   0 0 1 0 0</span></span>
-<span id="cb5-235"><a href="#cb5-235" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-235"><a href="#cb5-235" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-236"><a href="#cb5-236" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Vertical line</span></span>
 <span id="cb5-237"><a href="#cb5-237" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> <span class="dv">5</span><span class="op">;</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-238"><a href="#cb5-238" aria-hidden="true" tabindex="-1"></a>            img<span class="op">.</span>set<span class="op">(</span>row<span class="op">,</span> <span class="dv">2</span><span class="op">,</span> <span class="dv">255</span><span class="op">);</span></span>
 <span id="cb5-239"><a href="#cb5-239" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb5-240"><a href="#cb5-240" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb5-241"><a href="#cb5-241" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Horizontal line  </span></span>
+<span id="cb5-240"><a href="#cb5-240" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-241"><a href="#cb5-241" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Horizontal line</span></span>
 <span id="cb5-242"><a href="#cb5-242" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> col <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> col <span class="op">&lt;</span> <span class="dv">5</span><span class="op">;</span> <span class="op">++</span>col<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-243"><a href="#cb5-243" aria-hidden="true" tabindex="-1"></a>            img<span class="op">.</span>set<span class="op">(</span><span class="dv">2</span><span class="op">,</span> col<span class="op">,</span> <span class="dv">255</span><span class="op">);</span></span>
 <span id="cb5-244"><a href="#cb5-244" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb5-245"><a href="#cb5-245" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-245"><a href="#cb5-245" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-246"><a href="#cb5-246" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify center pixel</span></span>
 <span id="cb5-247"><a href="#cb5-247" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>at<span class="op">(</span><span class="dv">2</span><span class="op">,</span> <span class="dv">2</span><span class="op">)</span> <span class="op">==</span> <span class="dv">255</span><span class="op">);</span></span>
-<span id="cb5-248"><a href="#cb5-248" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-248"><a href="#cb5-248" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-249"><a href="#cb5-249" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Verify the pattern is as expected in linear data</span></span>
 <span id="cb5-250"><a href="#cb5-250" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Position (2,2) should be at index 2*5+2 = 12</span></span>
 <span id="cb5-251"><a href="#cb5-251" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">12</span><span class="op">]</span> <span class="op">==</span> <span class="dv">255</span><span class="op">);</span></span>
-<span id="cb5-252"><a href="#cb5-252" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-252"><a href="#cb5-252" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-253"><a href="#cb5-253" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Position (0,2) should be at index 0*5+2 = 2</span></span>
 <span id="cb5-254"><a href="#cb5-254" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">2</span><span class="op">]</span> <span class="op">==</span> <span class="dv">255</span><span class="op">);</span></span>
-<span id="cb5-255"><a href="#cb5-255" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-255"><a href="#cb5-255" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-256"><a href="#cb5-256" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Position (2,0) should be at index 2*5+0 = 10</span></span>
 <span id="cb5-257"><a href="#cb5-257" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>img<span class="op">.</span>data<span class="op">[</span><span class="dv">10</span><span class="op">]</span> <span class="op">==</span> <span class="dv">255</span><span class="op">);</span></span>
-<span id="cb5-258"><a href="#cb5-258" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-258"><a href="#cb5-258" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-259"><a href="#cb5-259" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Count total foreground pixels</span></span>
-<span id="cb5-260"><a href="#cb5-260" aria-hidden="true" tabindex="-1"></a>        <span class="dt">int</span> foreground_count <span class="op">=</span> <span class="bu">std::</span>count_if<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>begin<span class="op">(),</span> img<span class="op">.</span>data<span class="op">.</span>end<span class="op">(),</span> </span>
-<span id="cb5-261"><a href="#cb5-261" aria-hidden="true" tabindex="-1"></a>                                           <span class="op">[](</span><span class="dt">uint8_t</span> pixel<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> pixel <span class="op">&gt;</span> <span class="dv">0</span><span class="op">;</span> <span class="op">});</span></span>
-<span id="cb5-262"><a href="#cb5-262" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>foreground_count <span class="op">==</span> <span class="dv">9</span><span class="op">);</span> <span class="co">// 5 + 5 - 1 (center counted once)</span></span>
+<span id="cb5-260"><a href="#cb5-260" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> foreground_count <span class="op">=</span> <span class="bu">std::</span>count_if<span class="op">(</span>img<span class="op">.</span>data<span class="op">.</span>begin<span class="op">(),</span> img<span class="op">.</span>data<span class="op">.</span>end<span class="op">(),</span></span>
+<span id="cb5-261"><a href="#cb5-261" aria-hidden="true" tabindex="-1"></a>                                                    <span class="op">[](</span><span class="dt">uint8_t</span> pixel<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> pixel <span class="op">&gt;</span> <span class="dv">0</span><span class="op">;</span> <span class="op">});</span></span>
+<span id="cb5-262"><a href="#cb5-262" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>foreground_count <span class="op">==</span> <span class="dv">9</span><span class="op">);</span><span class="co">// 5 + 5 - 1 (center counted once)</span></span>
 <span id="cb5-263"><a href="#cb5-263" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb5-264"><a href="#cb5-264" aria-hidden="true" tabindex="-1"></a><span class="op">}</span> </span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-264"><a href="#cb5-264" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:08 +0000</p>
 
 
 </section>

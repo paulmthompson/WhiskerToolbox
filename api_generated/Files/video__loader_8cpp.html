@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -408,15 +408,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structMediaLoadResult.html">MediaLoadResult</a></td>
-<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-loadmediadata">loadMediaData</a></strong>(<a href="../../api_generated/Classes/classMediaData.html#enum-mediatype">MediaData::MediaType</a> media_type, const std::string &amp; file_path)<br>Load media data using the factory system.</td>
+<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-loadmediadata">loadMediaData</a></strong>(<a href="../../api_generated/Classes/classMediaData.html#enum-mediatype">MediaData::MediaType</a> media_type, std::string const &amp; file_path)<br>Load media data using the factory system.</td>
 </tr>
 <tr class="even">
 <td>std::optional&lt; <a href="../../api_generated/Classes/classMediaData.html#enum-mediatype">MediaData::MediaType</a> &gt;</td>
-<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-detectmediatypefromextension">detectMediaTypeFromExtension</a></strong>(const std::string &amp; file_path)<br>Detect media type from file extension.</td>
+<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-detectmediatypefromextension">detectMediaTypeFromExtension</a></strong>(std::string const &amp; file_path)<br>Detect media type from file extension.</td>
 </tr>
 <tr class="odd">
 <td>bool</td>
-<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-loadvideodata">loadVideoData</a></strong>(const std::string &amp; file_path, <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> * data_manager)<br>Load video data based on file extension and available features (legacy function).</td>
+<td><strong><a href="../../api_generated/Files/video__loader_8cpp.html#function-loadvideodata">loadVideoData</a></strong>(std::string const &amp; file_path, <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> * data_manager)<br>Load video data based on file extension and available features (legacy function).</td>
 </tr>
 </tbody>
 </table>
@@ -427,7 +427,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="function-loadmediadata">function loadMediaData</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>MediaLoadResult loadMediaData<span class="op">(</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    MediaData<span class="op">::</span>MediaType <span class="dt">media_type</span><span class="op">,</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="bu">std::</span>string <span class="op">&amp;</span> file_path</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load media data using the factory system.</p>
 <p><strong>Parameters</strong>:</p>
@@ -440,7 +440,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-detectmediatypefromextension" class="level3">
 <h3 class="anchored" data-anchor-id="function-detectmediatypefromextension">function detectMediaTypeFromExtension</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span> MediaData<span class="op">::</span>MediaType <span class="op">&gt;</span> detectMediaTypeFromExtension<span class="op">(</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="bu">std::</span>string <span class="op">&amp;</span> file_path</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Detect media type from file extension.</p>
 <p><strong>Parameters</strong>:</p>
@@ -452,7 +452,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="function-loadvideodata" class="level3">
 <h3 class="anchored" data-anchor-id="function-loadvideodata">function loadVideoData</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> loadVideoData<span class="op">(</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="bu">std::</span>string <span class="op">&amp;</span> file_path<span class="op">,</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> file_path<span class="op">,</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    DataManager <span class="op">*</span> data_manager</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Load video data based on file extension and available features (legacy function).</p>
@@ -578,7 +578,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-108"><a href="#cb4-108" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb4-109"><a href="#cb4-109" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:05 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:11 +0000</p>
 
 
 </section>

@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -489,9 +489,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityRegistry.hpp"</span></span>
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityTypes.hpp"</span></span>
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Lines/Line_Data.hpp"</span></span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"fixtures/entity_id.hpp"</span></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/StrongTimeTypes.hpp"</span></span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/StrongTimeTypes.hpp"</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"TimeFrame/TimeFrame.hpp"</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"fixtures/entity_id.hpp"</span></span>
 <span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_approx.hpp&gt;</span></span>
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_test_macros.hpp&gt;</span></span>
@@ -830,7 +830,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-348"><a href="#cb5-348" aria-hidden="true" tabindex="-1"></a>            <span class="kw">auto</span> descriptors2 <span class="op">=</span> group_manager<span class="op">-&gt;</span>getAllGroupDescriptors<span class="op">();</span></span>
 <span id="cb5-349"><a href="#cb5-349" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> d<span class="op">:</span> descriptors2<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb5-350"><a href="#cb5-350" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> <span class="op">(</span>d<span class="op">.</span>name<span class="op">.</span>rfind<span class="op">(</span><span class="st">"Putative:"</span><span class="op">,</span> <span class="dv">0</span><span class="op">)</span> <span class="op">==</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb5-351"><a href="#cb5-351" aria-hidden="true" tabindex="-1"></a>                    group_manager<span class="op">-&gt;</span>deleteGroup<span class="op">(</span>d<span class="op">.</span>id<span class="op">);</span></span>
+<span id="cb5-351"><a href="#cb5-351" aria-hidden="true" tabindex="-1"></a>                    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> group_manager<span class="op">-&gt;</span>deleteGroup<span class="op">(</span>d<span class="op">.</span>id<span class="op">);</span></span>
 <span id="cb5-352"><a href="#cb5-352" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
 <span id="cb5-353"><a href="#cb5-353" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
 <span id="cb5-354"><a href="#cb5-354" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
@@ -1066,16 +1066,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-584"><a href="#cb5-584" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Test getDefaultParameters (should return actual parameters with null group manager)</span></span>
 <span id="cb5-585"><a href="#cb5-585" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> default_params <span class="op">=</span> operation<span class="op">.</span>getDefaultParameters<span class="op">();</span></span>
 <span id="cb5-586"><a href="#cb5-586" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>default_params <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb5-587"><a href="#cb5-587" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-587"><a href="#cb5-587" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-588"><a href="#cb5-588" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Cast to the specific parameter type to verify it's the right type</span></span>
-<span id="cb5-589"><a href="#cb5-589" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> kalman_params <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span>LineKalmanGroupingParameters<span class="op">*&gt;(</span>default_params<span class="op">.</span>get<span class="op">());</span></span>
+<span id="cb5-589"><a href="#cb5-589" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> kalman_params <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span>LineKalmanGroupingParameters <span class="op">*&gt;(</span>default_params<span class="op">.</span>get<span class="op">());</span></span>
 <span id="cb5-590"><a href="#cb5-590" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>kalman_params <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb5-591"><a href="#cb5-591" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(!</span>kalman_params<span class="op">-&gt;</span>hasValidGroupManager<span class="op">());</span> <span class="co">// Should have null group manager initially</span></span>
-<span id="cb5-592"><a href="#cb5-592" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-591"><a href="#cb5-591" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(!</span>kalman_params<span class="op">-&gt;</span>hasValidGroupManager<span class="op">());</span><span class="co">// Should have null group manager initially</span></span>
+<span id="cb5-592"><a href="#cb5-592" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-593"><a href="#cb5-593" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Test that we can set the group manager</span></span>
-<span id="cb5-594"><a href="#cb5-594" aria-hidden="true" tabindex="-1"></a>        kalman_params<span class="op">-&gt;</span>setGroupManager<span class="op">(</span><span class="kw">nullptr</span><span class="op">);</span> <span class="co">// Test with null first</span></span>
+<span id="cb5-594"><a href="#cb5-594" aria-hidden="true" tabindex="-1"></a>        kalman_params<span class="op">-&gt;</span>setGroupManager<span class="op">(</span><span class="kw">nullptr</span><span class="op">);</span><span class="co">// Test with null first</span></span>
 <span id="cb5-595"><a href="#cb5-595" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(!</span>kalman_params<span class="op">-&gt;</span>hasValidGroupManager<span class="op">());</span></span>
-<span id="cb5-596"><a href="#cb5-596" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb5-596"><a href="#cb5-596" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-597"><a href="#cb5-597" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Test with actual group manager (using a mock one)</span></span>
 <span id="cb5-598"><a href="#cb5-598" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> mock_group_manager <span class="op">=</span> <span class="bu">std::</span>make_unique<span class="op">&lt;</span>EntityGroupManager<span class="op">&gt;();</span></span>
 <span id="cb5-599"><a href="#cb5-599" aria-hidden="true" tabindex="-1"></a>        kalman_params<span class="op">-&gt;</span>setGroupManager<span class="op">(</span>mock_group_manager<span class="op">.</span>get<span class="op">());</span></span>
@@ -1092,16 +1092,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-610"><a href="#cb5-610" aria-hidden="true" tabindex="-1"></a>        test_line_data<span class="op">-&gt;</span>addAtTime<span class="op">(</span>TimeFrameIndex<span class="op">(</span><span class="dv">0</span><span class="op">),</span> test_line<span class="op">,</span> NotifyObservers<span class="op">::</span>No<span class="op">);</span></span>
 <span id="cb5-611"><a href="#cb5-611" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-612"><a href="#cb5-612" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Create parameters without group manager</span></span>
-<span id="cb5-613"><a href="#cb5-613" aria-hidden="true" tabindex="-1"></a>        LineKalmanGroupingParameters params<span class="op">;</span> <span class="co">// No group manager set (defaults to nullptr)</span></span>
+<span id="cb5-613"><a href="#cb5-613" aria-hidden="true" tabindex="-1"></a>        LineKalmanGroupingParameters params<span class="op">;</span><span class="co">// No group manager set (defaults to nullptr)</span></span>
 <span id="cb5-614"><a href="#cb5-614" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(!</span>params<span class="op">.</span>hasValidGroupManager<span class="op">());</span></span>
 <span id="cb5-615"><a href="#cb5-615" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-616"><a href="#cb5-616" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Execution should fail gracefully</span></span>
 <span id="cb5-617"><a href="#cb5-617" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> result <span class="op">=</span> lineKalmanGrouping<span class="op">(</span>test_line_data<span class="op">,</span> <span class="op">&amp;</span>params<span class="op">);</span></span>
-<span id="cb5-618"><a href="#cb5-618" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>result <span class="op">==</span> test_line_data<span class="op">);</span> <span class="co">// Should return original data unchanged</span></span>
+<span id="cb5-618"><a href="#cb5-618" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>result <span class="op">==</span> test_line_data<span class="op">);</span><span class="co">// Should return original data unchanged</span></span>
 <span id="cb5-619"><a href="#cb5-619" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb5-620"><a href="#cb5-620" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:08 +0000</p>
 
 
 </section>

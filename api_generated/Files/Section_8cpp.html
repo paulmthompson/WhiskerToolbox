@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -415,8 +415,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QFrame&gt;</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QGridLayout&gt;</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QPropertyAnimation&gt;</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QParallelAnimationGroup&gt;</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QParallelAnimationGroup&gt;</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QPropertyAnimation&gt;</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QScrollArea&gt;</span></span>
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QToolButton&gt;</span></span>
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a></span>
@@ -492,44 +492,40 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Section<span class="op">::</span>autoSetContentLayout<span class="op">()</span> <span class="op">{</span></span>
 <span id="cb1-101"><a href="#cb1-101" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> layout <span class="op">=</span> <span class="kw">new</span> <span class="ex">QVBoxLayout</span><span class="op">();</span></span>
-<span id="cb1-102"><a href="#cb1-102" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> added <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> child_widgets <span class="op">=</span> <span class="kw">this</span><span class="op">-&gt;</span>findChildren<span class="op">&lt;</span><span class="ex">QWidget</span> <span class="op">*&gt;();</span></span>
-<span id="cb1-104"><a href="#cb1-104" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="ex">QWidget</span> <span class="op">*</span> widget<span class="op">:</span> child_widgets<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-105"><a href="#cb1-105" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>widget<span class="op">-&gt;</span>property<span class="op">(</span><span class="st">"internal"</span><span class="op">).</span>toBool<span class="op">()</span> <span class="op">||</span> widget<span class="op">-&gt;</span>parent<span class="op">()</span> <span class="op">!=</span> <span class="kw">this</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-106"><a href="#cb1-106" aria-hidden="true" tabindex="-1"></a>            <span class="cf">continue</span><span class="op">;</span></span>
-<span id="cb1-107"><a href="#cb1-107" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a>        <span class="co">//qDebug() &lt;&lt; "MV: autoSetContentLayout: adding widget " &lt;&lt; widget-&gt;objectName();</span></span>
-<span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a>        layout<span class="op">-&gt;</span>addWidget<span class="op">(</span>widget<span class="op">);</span></span>
-<span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a>        <span class="op">++</span>added<span class="op">;</span></span>
-<span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a>    <span class="co">//qDebug() &lt;&lt; "MV: autoSetContentLayout: added " &lt;&lt; added &lt;&lt; " widgets";</span></span>
-<span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a>    setContentLayout<span class="op">(*</span>layout<span class="op">);</span></span>
+<span id="cb1-102"><a href="#cb1-102" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="at">const</span> child_widgets <span class="op">=</span> <span class="kw">this</span><span class="op">-&gt;</span>findChildren<span class="op">&lt;</span><span class="ex">QWidget</span> <span class="op">*&gt;();</span></span>
+<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="ex">QWidget</span> <span class="op">*</span> widget<span class="op">:</span> child_widgets<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-104"><a href="#cb1-104" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>widget<span class="op">-&gt;</span>property<span class="op">(</span><span class="st">"internal"</span><span class="op">).</span>toBool<span class="op">()</span> <span class="op">||</span> widget<span class="op">-&gt;</span>parent<span class="op">()</span> <span class="op">!=</span> <span class="kw">this</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-105"><a href="#cb1-105" aria-hidden="true" tabindex="-1"></a>            <span class="cf">continue</span><span class="op">;</span></span>
+<span id="cb1-106"><a href="#cb1-106" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb1-107"><a href="#cb1-107" aria-hidden="true" tabindex="-1"></a>        layout<span class="op">-&gt;</span>addWidget<span class="op">(</span>widget<span class="op">);</span></span>
+<span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a>    setContentLayout<span class="op">(*</span>layout<span class="op">);</span></span>
+<span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Section<span class="op">::</span>setTitle<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> title<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a>    toggleButton<span class="op">-&gt;</span>setText<span class="op">(</span>title<span class="op">);</span></span>
 <span id="cb1-114"><a href="#cb1-114" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-115"><a href="#cb1-115" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-116"><a href="#cb1-116" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Section<span class="op">::</span>setTitle<span class="op">(</span><span class="ex">QString</span> <span class="at">const</span> <span class="op">&amp;</span> title<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-117"><a href="#cb1-117" aria-hidden="true" tabindex="-1"></a>    toggleButton<span class="op">-&gt;</span>setText<span class="op">(</span>title<span class="op">);</span></span>
-<span id="cb1-118"><a href="#cb1-118" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb1-119"><a href="#cb1-119" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-120"><a href="#cb1-120" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Section<span class="op">::</span>updateHeights<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-121"><a href="#cb1-121" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> <span class="at">const</span> contentHeight <span class="op">=</span> contentArea<span class="op">-&gt;</span>layout<span class="op">()-&gt;</span>sizeHint<span class="op">().</span>height<span class="op">();</span></span>
-<span id="cb1-122"><a href="#cb1-122" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-123"><a href="#cb1-123" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> toggleAnimation<span class="op">-&gt;</span>animationCount<span class="op">()</span> <span class="op">-</span> <span class="dv">1</span><span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-124"><a href="#cb1-124" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">*</span> SectionAnimation <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span><span class="ex">QPropertyAnimation</span> <span class="op">*&gt;(</span>toggleAnimation<span class="op">-&gt;</span>animationAt<span class="op">(</span>i<span class="op">));</span></span>
-<span id="cb1-125"><a href="#cb1-125" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setDuration<span class="op">(</span>animationDuration<span class="op">);</span></span>
-<span id="cb1-126"><a href="#cb1-126" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setStartValue<span class="op">(</span>collapsedHeight<span class="op">);</span></span>
-<span id="cb1-127"><a href="#cb1-127" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setEndValue<span class="op">(</span>collapsedHeight <span class="op">+</span> contentHeight<span class="op">);</span></span>
-<span id="cb1-128"><a href="#cb1-128" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-129"><a href="#cb1-129" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-130"><a href="#cb1-130" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> contentAnimation <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span><span class="ex">QPropertyAnimation</span> <span class="op">*&gt;(</span>toggleAnimation<span class="op">-&gt;</span>animationAt<span class="op">(</span>toggleAnimation<span class="op">-&gt;</span>animationCount<span class="op">()</span> <span class="op">-</span> <span class="dv">1</span><span class="op">));</span></span>
-<span id="cb1-131"><a href="#cb1-131" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setDuration<span class="op">(</span>animationDuration<span class="op">);</span></span>
-<span id="cb1-132"><a href="#cb1-132" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setStartValue<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
-<span id="cb1-133"><a href="#cb1-133" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setEndValue<span class="op">(</span>contentHeight<span class="op">);</span></span>
-<span id="cb1-134"><a href="#cb1-134" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-135"><a href="#cb1-135" aria-hidden="true" tabindex="-1"></a>    toggleAnimation<span class="op">-&gt;</span>setDirection<span class="op">(</span>isExpanded <span class="op">?</span> <span class="ex">QAbstractAnimation::Forward</span> <span class="op">:</span> <span class="ex">QAbstractAnimation::Backward</span><span class="op">);</span></span>
-<span id="cb1-136"><a href="#cb1-136" aria-hidden="true" tabindex="-1"></a>    toggleAnimation<span class="op">-&gt;</span>start<span class="op">();</span></span>
-<span id="cb1-137"><a href="#cb1-137" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-116"><a href="#cb1-116" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> Section<span class="op">::</span>updateHeights<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb1-117"><a href="#cb1-117" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> <span class="at">const</span> contentHeight <span class="op">=</span> contentArea<span class="op">-&gt;</span>layout<span class="op">()-&gt;</span>sizeHint<span class="op">().</span>height<span class="op">();</span></span>
+<span id="cb1-118"><a href="#cb1-118" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-119"><a href="#cb1-119" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> toggleAnimation<span class="op">-&gt;</span>animationCount<span class="op">()</span> <span class="op">-</span> <span class="dv">1</span><span class="op">;</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-120"><a href="#cb1-120" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="op">*</span> SectionAnimation <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span><span class="ex">QPropertyAnimation</span> <span class="op">*&gt;(</span>toggleAnimation<span class="op">-&gt;</span>animationAt<span class="op">(</span>i<span class="op">));</span></span>
+<span id="cb1-121"><a href="#cb1-121" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setDuration<span class="op">(</span>animationDuration<span class="op">);</span></span>
+<span id="cb1-122"><a href="#cb1-122" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setStartValue<span class="op">(</span>collapsedHeight<span class="op">);</span></span>
+<span id="cb1-123"><a href="#cb1-123" aria-hidden="true" tabindex="-1"></a>        SectionAnimation<span class="op">-&gt;</span>setEndValue<span class="op">(</span>collapsedHeight <span class="op">+</span> contentHeight<span class="op">);</span></span>
+<span id="cb1-124"><a href="#cb1-124" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-125"><a href="#cb1-125" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-126"><a href="#cb1-126" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> contentAnimation <span class="op">=</span> <span class="kw">dynamic_cast</span><span class="op">&lt;</span><span class="ex">QPropertyAnimation</span> <span class="op">*&gt;(</span>toggleAnimation<span class="op">-&gt;</span>animationAt<span class="op">(</span>toggleAnimation<span class="op">-&gt;</span>animationCount<span class="op">()</span> <span class="op">-</span> <span class="dv">1</span><span class="op">));</span></span>
+<span id="cb1-127"><a href="#cb1-127" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setDuration<span class="op">(</span>animationDuration<span class="op">);</span></span>
+<span id="cb1-128"><a href="#cb1-128" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setStartValue<span class="op">(</span><span class="dv">0</span><span class="op">);</span></span>
+<span id="cb1-129"><a href="#cb1-129" aria-hidden="true" tabindex="-1"></a>    contentAnimation<span class="op">-&gt;</span>setEndValue<span class="op">(</span>contentHeight<span class="op">);</span></span>
+<span id="cb1-130"><a href="#cb1-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-131"><a href="#cb1-131" aria-hidden="true" tabindex="-1"></a>    toggleAnimation<span class="op">-&gt;</span>setDirection<span class="op">(</span>isExpanded <span class="op">?</span> <span class="ex">QAbstractAnimation::Forward</span> <span class="op">:</span> <span class="ex">QAbstractAnimation::Backward</span><span class="op">);</span></span>
+<span id="cb1-132"><a href="#cb1-132" aria-hidden="true" tabindex="-1"></a>    toggleAnimation<span class="op">-&gt;</span>start<span class="op">();</span></span>
+<span id="cb1-133"><a href="#cb1-133" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:05 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:11 +0000</p>
 
 
 </section>

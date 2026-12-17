@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -550,10 +550,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a><span class="co">// ============================================================================</span></span>
 <span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a><span class="co">// Helper to extract Line2D from LineData at a given time</span></span>
-<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> Line2D getLineAt<span class="op">(</span>LineData <span class="at">const</span><span class="op">*</span> line_data<span class="op">,</span> TimeFrameIndex time<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> Line2D getLineAt<span class="op">(</span>LineData <span class="at">const</span> <span class="op">*</span> line_data<span class="op">,</span> TimeFrameIndex time<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> lines_at_time <span class="op">=</span> line_data<span class="op">-&gt;</span>getAtTime<span class="op">(</span>time<span class="op">);</span></span>
-<span id="cb10-34"><a href="#cb10-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span><span class="op">&amp;</span> line <span class="op">:</span> lines_at_time<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-35"><a href="#cb10-35" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> line<span class="op">;</span>  <span class="co">// Return the first line at this time</span></span>
+<span id="cb10-34"><a href="#cb10-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> line<span class="op">:</span> lines_at_time<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb10-35"><a href="#cb10-35" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> line<span class="op">;</span><span class="co">// Return the first line at this time</span></span>
 <span id="cb10-36"><a href="#cb10-36" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-37"><a href="#cb10-37" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Line2D<span class="op">{};</span></span>
 <span id="cb10-38"><a href="#cb10-38" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
@@ -564,30 +564,30 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-43"><a href="#cb10-43" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-44"><a href="#cb10-44" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Direct Method"</span><span class="op">,</span></span>
 <span id="cb10-45"><a href="#cb10-45" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][element][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-46"><a href="#cb10-46" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-46"><a href="#cb10-46" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-47"><a href="#cb10-47" aria-hidden="true" tabindex="-1"></a>    LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-48"><a href="#cb10-48" aria-hidden="true" tabindex="-1"></a>    params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Direct<span class="op">;</span></span>
-<span id="cb10-49"><a href="#cb10-49" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-49"><a href="#cb10-49" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-50"><a href="#cb10-50" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Middle subsegment with preserve_original_spacing"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-51"><a href="#cb10-51" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_5_points<span class="op">();</span></span>
 <span id="cb10-52"><a href="#cb10-52" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-53"><a href="#cb10-53" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-54"><a href="#cb10-54" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-54"><a href="#cb10-54" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-55"><a href="#cb10-55" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-56"><a href="#cb10-56" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-57"><a href="#cb10-57" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>preserve_original_spacing <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb10-58"><a href="#cb10-58" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-59"><a href="#cb10-59" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-60"><a href="#cb10-60" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-60"><a href="#cb10-60" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-61"><a href="#cb10-61" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;=</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb10-62"><a href="#cb10-62" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-62"><a href="#cb10-62" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-63"><a href="#cb10-63" aria-hidden="true" tabindex="-1"></a>        <span class="co">// For a line from (0,0) to (4,4), 20% to 80% covers distance 0.8 to 3.2</span></span>
 <span id="cb10-64"><a href="#cb10-64" aria-hidden="true" tabindex="-1"></a>        <span class="co">// This includes original points at positions 1, 2, 3</span></span>
-<span id="cb10-65"><a href="#cb10-65" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-65"><a href="#cb10-65" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-66"><a href="#cb10-66" aria-hidden="true" tabindex="-1"></a>        <span class="co">// First point should be the first original point within range (position 1.0)</span></span>
 <span id="cb10-67"><a href="#cb10-67" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-68"><a href="#cb10-68" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-69"><a href="#cb10-69" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-69"><a href="#cb10-69" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-70"><a href="#cb10-70" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Last point should be the last original point within range (position 3.0)</span></span>
 <span id="cb10-71"><a href="#cb10-71" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-72"><a href="#cb10-72" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
@@ -597,15 +597,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-76"><a href="#cb10-76" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_4_points_at_200<span class="op">();</span></span>
 <span id="cb10-77"><a href="#cb10-77" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">200</span><span class="op">);</span></span>
 <span id="cb10-78"><a href="#cb10-78" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-79"><a href="#cb10-79" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-79"><a href="#cb10-79" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-80"><a href="#cb10-80" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-81"><a href="#cb10-81" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-82"><a href="#cb10-82" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>preserve_original_spacing <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb10-83"><a href="#cb10-83" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-84"><a href="#cb10-84" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-85"><a href="#cb10-85" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb10-86"><a href="#cb10-86" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">4</span><span class="op">);</span>  <span class="co">// All original points</span></span>
-<span id="cb10-87"><a href="#cb10-87" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-85"><a href="#cb10-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-86"><a href="#cb10-86" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">4</span><span class="op">);</span><span class="co">// All original points</span></span>
+<span id="cb10-87"><a href="#cb10-87" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-88"><a href="#cb10-88" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Should match original line exactly</span></span>
 <span id="cb10-89"><a href="#cb10-89" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-90"><a href="#cb10-90" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
@@ -620,63 +620,63 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-99"><a href="#cb10-99" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-100"><a href="#cb10-100" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Parametric Method"</span><span class="op">,</span></span>
 <span id="cb10-101"><a href="#cb10-101" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][element][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-102"><a href="#cb10-102" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-102"><a href="#cb10-102" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-103"><a href="#cb10-103" aria-hidden="true" tabindex="-1"></a>    LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-104"><a href="#cb10-104" aria-hidden="true" tabindex="-1"></a>    params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Parametric<span class="op">;</span></span>
-<span id="cb10-105"><a href="#cb10-105" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-105"><a href="#cb10-105" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-106"><a href="#cb10-106" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Middle subsegment with polynomial interpolation"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-107"><a href="#cb10-107" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_5_points_at_300<span class="op">();</span></span>
 <span id="cb10-108"><a href="#cb10-108" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">300</span><span class="op">);</span></span>
 <span id="cb10-109"><a href="#cb10-109" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-110"><a href="#cb10-110" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-110"><a href="#cb10-110" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-111"><a href="#cb10-111" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.3</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-112"><a href="#cb10-112" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.7</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-113"><a href="#cb10-113" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">3</span><span class="op">;</span></span>
 <span id="cb10-114"><a href="#cb10-114" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>output_points <span class="op">=</span> <span class="dv">20</span><span class="op">;</span></span>
 <span id="cb10-115"><a href="#cb10-115" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-116"><a href="#cb10-116" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-117"><a href="#cb10-117" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb10-118"><a href="#cb10-118" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">20</span><span class="op">);</span>  <span class="co">// Exactly output_points</span></span>
-<span id="cb10-119"><a href="#cb10-119" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-117"><a href="#cb10-117" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-118"><a href="#cb10-118" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">20</span><span class="op">);</span><span class="co">// Exactly output_points</span></span>
+<span id="cb10-119"><a href="#cb10-119" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-120"><a href="#cb10-120" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Check that the subsegment is within the specified range</span></span>
 <span id="cb10-121"><a href="#cb10-121" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> total_length <span class="op">=</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb10-122"><a href="#cb10-122" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> start_distance <span class="op">=</span> <span class="fl">0.3</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span> <span class="co">// 1.2</span></span>
-<span id="cb10-123"><a href="#cb10-123" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> end_distance <span class="op">=</span> <span class="fl">0.7</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span>   <span class="co">// 2.8</span></span>
-<span id="cb10-124"><a href="#cb10-124" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-122"><a href="#cb10-122" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> start_distance <span class="op">=</span> <span class="fl">0.3</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span><span class="co">// 1.2</span></span>
+<span id="cb10-123"><a href="#cb10-123" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> end_distance <span class="op">=</span> <span class="fl">0.7</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span>  <span class="co">// 2.8</span></span>
+<span id="cb10-124"><a href="#cb10-124" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-125"><a href="#cb10-125" aria-hidden="true" tabindex="-1"></a>        <span class="co">// First point should be at start_distance</span></span>
-<span id="cb10-126"><a href="#cb10-126" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.2</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-127"><a href="#cb10-127" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.2</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-128"><a href="#cb10-128" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-126"><a href="#cb10-126" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span>start_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-127"><a href="#cb10-127" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span>start_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-128"><a href="#cb10-128" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-129"><a href="#cb10-129" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Last point should be at end_distance</span></span>
-<span id="cb10-130"><a href="#cb10-130" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">2.8</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-131"><a href="#cb10-131" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">2.8</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-130"><a href="#cb10-130" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-131"><a href="#cb10-131" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-132"><a href="#cb10-132" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-133"><a href="#cb10-133" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-134"><a href="#cb10-134" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Small subsegment extraction"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-135"><a href="#cb10-135" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_5_points_at_400<span class="op">();</span></span>
 <span id="cb10-136"><a href="#cb10-136" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">400</span><span class="op">);</span></span>
 <span id="cb10-137"><a href="#cb10-137" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-138"><a href="#cb10-138" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-138"><a href="#cb10-138" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-139"><a href="#cb10-139" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.45</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-140"><a href="#cb10-140" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.55</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-141"><a href="#cb10-141" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">2</span><span class="op">;</span></span>
 <span id="cb10-142"><a href="#cb10-142" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>output_points <span class="op">=</span> <span class="dv">10</span><span class="op">;</span></span>
 <span id="cb10-143"><a href="#cb10-143" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-144"><a href="#cb10-144" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-145"><a href="#cb10-145" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-145"><a href="#cb10-145" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-146"><a href="#cb10-146" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">10</span><span class="op">);</span></span>
-<span id="cb10-147"><a href="#cb10-147" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-147"><a href="#cb10-147" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-148"><a href="#cb10-148" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> total_length <span class="op">=</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb10-149"><a href="#cb10-149" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> start_distance <span class="op">=</span> <span class="fl">0.45</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span> <span class="co">// 1.8</span></span>
-<span id="cb10-150"><a href="#cb10-150" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> end_distance <span class="op">=</span> <span class="fl">0.55</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span>   <span class="co">// 2.2</span></span>
-<span id="cb10-151"><a href="#cb10-151" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-149"><a href="#cb10-149" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> start_distance <span class="op">=</span> <span class="fl">0.45</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span><span class="co">// 1.8</span></span>
+<span id="cb10-150"><a href="#cb10-150" aria-hidden="true" tabindex="-1"></a>        <span class="dt">float</span> end_distance <span class="op">=</span> <span class="fl">0.55</span><span class="bu">f</span> <span class="op">*</span> total_length<span class="op">;</span>  <span class="co">// 2.2</span></span>
+<span id="cb10-151"><a href="#cb10-151" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-152"><a href="#cb10-152" aria-hidden="true" tabindex="-1"></a>        <span class="co">// First point should be at start_distance</span></span>
-<span id="cb10-153"><a href="#cb10-153" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.8</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-154"><a href="#cb10-154" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.8</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-155"><a href="#cb10-155" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-153"><a href="#cb10-153" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span>start_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-154"><a href="#cb10-154" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span>start_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-155"><a href="#cb10-155" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-156"><a href="#cb10-156" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Last point should be at end_distance</span></span>
-<span id="cb10-157"><a href="#cb10-157" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">2.2</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
-<span id="cb10-158"><a href="#cb10-158" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">2.2</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-157"><a href="#cb10-157" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
+<span id="cb10-158"><a href="#cb10-158" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-159"><a href="#cb10-159" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-160"><a href="#cb10-160" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb10-161"><a href="#cb10-161" aria-hidden="true" tabindex="-1"></a></span>
@@ -686,18 +686,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-165"><a href="#cb10-165" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-166"><a href="#cb10-166" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Edge Cases"</span><span class="op">,</span></span>
 <span id="cb10-167"><a href="#cb10-167" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][element][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-168"><a href="#cb10-168" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-168"><a href="#cb10-168" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-169"><a href="#cb10-169" aria-hidden="true" tabindex="-1"></a>    LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-170"><a href="#cb10-170" aria-hidden="true" tabindex="-1"></a>    params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Direct<span class="op">;</span></span>
-<span id="cb10-171"><a href="#cb10-171" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-171"><a href="#cb10-171" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-172"><a href="#cb10-172" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Empty line"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-173"><a href="#cb10-173" aria-hidden="true" tabindex="-1"></a>        Line2D empty_line<span class="op">;</span></span>
-<span id="cb10-174"><a href="#cb10-174" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-174"><a href="#cb10-174" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-175"><a href="#cb10-175" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-176"><a href="#cb10-176" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-177"><a href="#cb10-177" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-178"><a href="#cb10-178" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>empty_line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-179"><a href="#cb10-179" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-179"><a href="#cb10-179" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-180"><a href="#cb10-180" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>empty<span class="op">());</span></span>
 <span id="cb10-181"><a href="#cb10-181" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-182"><a href="#cb10-182" aria-hidden="true" tabindex="-1"></a></span>
@@ -705,12 +705,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-184"><a href="#cb10-184" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>single_point<span class="op">();</span></span>
 <span id="cb10-185"><a href="#cb10-185" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-186"><a href="#cb10-186" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-187"><a href="#cb10-187" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-187"><a href="#cb10-187" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-188"><a href="#cb10-188" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-189"><a href="#cb10-189" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-190"><a href="#cb10-190" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-191"><a href="#cb10-191" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-192"><a href="#cb10-192" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-192"><a href="#cb10-192" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-193"><a href="#cb10-193" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Single point lines should be returned unchanged</span></span>
 <span id="cb10-194"><a href="#cb10-194" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
 <span id="cb10-195"><a href="#cb10-195" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
@@ -721,27 +721,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-200"><a href="#cb10-200" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_4_points<span class="op">();</span></span>
 <span id="cb10-201"><a href="#cb10-201" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-202"><a href="#cb10-202" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-203"><a href="#cb10-203" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-203"><a href="#cb10-203" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-204"><a href="#cb10-204" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb10-205"><a href="#cb10-205" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span>  <span class="co">// Invalid: start &gt; end</span></span>
+<span id="cb10-205"><a href="#cb10-205" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span><span class="co">// Invalid: start &gt; end</span></span>
 <span id="cb10-206"><a href="#cb10-206" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-207"><a href="#cb10-207" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-208"><a href="#cb10-208" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb10-209"><a href="#cb10-209" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>empty<span class="op">());</span>  <span class="co">// No valid subsegment</span></span>
+<span id="cb10-208"><a href="#cb10-208" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-209"><a href="#cb10-209" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>empty<span class="op">());</span><span class="co">// No valid subsegment</span></span>
 <span id="cb10-210"><a href="#cb10-210" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-211"><a href="#cb10-211" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-212"><a href="#cb10-212" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Position values clamped to valid range"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-213"><a href="#cb10-213" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_4_points<span class="op">();</span></span>
 <span id="cb10-214"><a href="#cb10-214" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-215"><a href="#cb10-215" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-216"><a href="#cb10-216" aria-hidden="true" tabindex="-1"></a>        </span>
-<span id="cb10-217"><a href="#cb10-217" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="op">-</span><span class="fl">0.5</span><span class="bu">f</span><span class="op">;</span>  <span class="co">// Invalid: negative</span></span>
-<span id="cb10-218"><a href="#cb10-218" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">1.5</span><span class="bu">f</span><span class="op">;</span>     <span class="co">// Invalid: &gt; 1.0</span></span>
+<span id="cb10-216"><a href="#cb10-216" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-217"><a href="#cb10-217" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="op">-</span><span class="fl">0.5</span><span class="bu">f</span><span class="op">;</span><span class="co">// Invalid: negative</span></span>
+<span id="cb10-218"><a href="#cb10-218" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">1.5</span><span class="bu">f</span><span class="op">;</span>   <span class="co">// Invalid: &gt; 1.0</span></span>
 <span id="cb10-219"><a href="#cb10-219" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-220"><a href="#cb10-220" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-221"><a href="#cb10-221" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-221"><a href="#cb10-221" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-222"><a href="#cb10-222" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;=</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb10-223"><a href="#cb10-223" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-223"><a href="#cb10-223" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-224"><a href="#cb10-224" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Should be clamped to [0.0, 1.0] range</span></span>
 <span id="cb10-225"><a href="#cb10-225" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-226"><a href="#cb10-226" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
@@ -753,14 +753,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-232"><a href="#cb10-232" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>two_point_line<span class="op">();</span></span>
 <span id="cb10-233"><a href="#cb10-233" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-234"><a href="#cb10-234" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-235"><a href="#cb10-235" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-235"><a href="#cb10-235" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-236"><a href="#cb10-236" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Parametric<span class="op">;</span></span>
 <span id="cb10-237"><a href="#cb10-237" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-238"><a href="#cb10-238" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb10-239"><a href="#cb10-239" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">3</span><span class="op">;</span>  <span class="co">// Requires at least 4 points</span></span>
+<span id="cb10-239"><a href="#cb10-239" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">3</span><span class="op">;</span><span class="co">// Requires at least 4 points</span></span>
 <span id="cb10-240"><a href="#cb10-240" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-241"><a href="#cb10-241" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-242"><a href="#cb10-242" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-242"><a href="#cb10-242" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-243"><a href="#cb10-243" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Should fall back to direct method or produce valid output</span></span>
 <span id="cb10-244"><a href="#cb10-244" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;=</span> <span class="dv">1</span><span class="op">);</span></span>
 <span id="cb10-245"><a href="#cb10-245" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -769,12 +769,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-248"><a href="#cb10-248" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>zero_length_line<span class="op">();</span></span>
 <span id="cb10-249"><a href="#cb10-249" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-250"><a href="#cb10-250" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-251"><a href="#cb10-251" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-251"><a href="#cb10-251" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-252"><a href="#cb10-252" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-253"><a href="#cb10-253" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-254"><a href="#cb10-254" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-255"><a href="#cb10-255" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegment<span class="op">(</span>line<span class="op">,</span> params<span class="op">);</span></span>
-<span id="cb10-256"><a href="#cb10-256" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-256"><a href="#cb10-256" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-257"><a href="#cb10-257" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Zero-length lines should return a single point</span></span>
 <span id="cb10-258"><a href="#cb10-258" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
 <span id="cb10-259"><a href="#cb10-259" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">[</span><span class="dv">0</span><span class="op">].</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
@@ -788,34 +788,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-267"><a href="#cb10-267" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-268"><a href="#cb10-268" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Parameter Validation"</span><span class="op">,</span></span>
 <span id="cb10-269"><a href="#cb10-269" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][element][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-270"><a href="#cb10-270" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-270"><a href="#cb10-270" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-271"><a href="#cb10-271" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"validate() clamps positions to [0, 1]"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-272"><a href="#cb10-272" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-273"><a href="#cb10-273" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="op">-</span><span class="fl">0.5</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-274"><a href="#cb10-274" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">1.5</span><span class="bu">f</span><span class="op">;</span></span>
-<span id="cb10-275"><a href="#cb10-275" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-275"><a href="#cb10-275" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-276"><a href="#cb10-276" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>validate<span class="op">();</span></span>
-<span id="cb10-277"><a href="#cb10-277" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-277"><a href="#cb10-277" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-278"><a href="#cb10-278" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>params<span class="op">.</span>start_position<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-279"><a href="#cb10-279" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>params<span class="op">.</span>end_position<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-280"><a href="#cb10-280" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-281"><a href="#cb10-281" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-282"><a href="#cb10-282" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"validate() clamps polynomial order"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-283"><a href="#cb10-283" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
-<span id="cb10-284"><a href="#cb10-284" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">15</span><span class="op">;</span>  <span class="co">// Too high</span></span>
-<span id="cb10-285"><a href="#cb10-285" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-284"><a href="#cb10-284" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>polynomial_order <span class="op">=</span> <span class="dv">15</span><span class="op">;</span><span class="co">// Too high</span></span>
+<span id="cb10-285"><a href="#cb10-285" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-286"><a href="#cb10-286" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>validate<span class="op">();</span></span>
-<span id="cb10-287"><a href="#cb10-287" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-287"><a href="#cb10-287" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-288"><a href="#cb10-288" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>params<span class="op">.</span>polynomial_order <span class="op">&lt;=</span> <span class="dv">9</span><span class="op">);</span></span>
 <span id="cb10-289"><a href="#cb10-289" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>params<span class="op">.</span>polynomial_order <span class="op">&gt;=</span> <span class="dv">1</span><span class="op">);</span></span>
 <span id="cb10-290"><a href="#cb10-290" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-291"><a href="#cb10-291" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-292"><a href="#cb10-292" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"validate() clamps output points"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-293"><a href="#cb10-293" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
-<span id="cb10-294"><a href="#cb10-294" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>output_points <span class="op">=</span> <span class="dv">0</span><span class="op">;</span>  <span class="co">// Too low</span></span>
-<span id="cb10-295"><a href="#cb10-295" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-294"><a href="#cb10-294" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>output_points <span class="op">=</span> <span class="dv">0</span><span class="op">;</span><span class="co">// Too low</span></span>
+<span id="cb10-295"><a href="#cb10-295" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-296"><a href="#cb10-296" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>validate<span class="op">();</span></span>
-<span id="cb10-297"><a href="#cb10-297" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-297"><a href="#cb10-297" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-298"><a href="#cb10-298" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>params<span class="op">.</span>output_points <span class="op">&gt;=</span> <span class="dv">2</span><span class="op">);</span></span>
 <span id="cb10-299"><a href="#cb10-299" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-300"><a href="#cb10-300" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
@@ -826,23 +826,23 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-305"><a href="#cb10-305" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-306"><a href="#cb10-306" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Context-Aware Execution"</span><span class="op">,</span></span>
 <span id="cb10-307"><a href="#cb10-307" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][element][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-308"><a href="#cb10-308" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-308"><a href="#cb10-308" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-309"><a href="#cb10-309" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Normal execution with context"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-310"><a href="#cb10-310" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_5_points<span class="op">();</span></span>
 <span id="cb10-311"><a href="#cb10-311" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-312"><a href="#cb10-312" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-313"><a href="#cb10-313" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-313"><a href="#cb10-313" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-314"><a href="#cb10-314" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-315"><a href="#cb10-315" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-316"><a href="#cb10-316" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-317"><a href="#cb10-317" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Direct<span class="op">;</span></span>
-<span id="cb10-318"><a href="#cb10-318" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-318"><a href="#cb10-318" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-319"><a href="#cb10-319" aria-hidden="true" tabindex="-1"></a>        <span class="dt">int</span> progress <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
 <span id="cb10-320"><a href="#cb10-320" aria-hidden="true" tabindex="-1"></a>        ComputeContext ctx<span class="op">;</span></span>
 <span id="cb10-321"><a href="#cb10-321" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>progress <span class="op">=</span> <span class="op">[&amp;</span>progress<span class="op">](</span><span class="dt">int</span> p<span class="op">)</span> <span class="op">{</span> progress <span class="op">=</span> p<span class="op">;</span> <span class="op">};</span></span>
 <span id="cb10-322"><a href="#cb10-322" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-323"><a href="#cb10-323" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegmentWithContext<span class="op">(</span>line<span class="op">,</span> params<span class="op">,</span> ctx<span class="op">);</span></span>
-<span id="cb10-324"><a href="#cb10-324" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-324"><a href="#cb10-324" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-325"><a href="#cb10-325" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">&gt;=</span> <span class="dv">2</span><span class="op">);</span></span>
 <span id="cb10-326"><a href="#cb10-326" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>progress <span class="op">==</span> <span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-327"><a href="#cb10-327" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -851,17 +851,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-330"><a href="#cb10-330" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line_data <span class="op">=</span> subsegment_scenarios<span class="op">::</span>diagonal_5_points<span class="op">();</span></span>
 <span id="cb10-331"><a href="#cb10-331" aria-hidden="true" tabindex="-1"></a>        TimeFrameIndex timestamp<span class="op">(</span><span class="dv">100</span><span class="op">);</span></span>
 <span id="cb10-332"><a href="#cb10-332" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> line <span class="op">=</span> getLineAt<span class="op">(</span>line_data<span class="op">.</span>get<span class="op">(),</span> timestamp<span class="op">);</span></span>
-<span id="cb10-333"><a href="#cb10-333" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-333"><a href="#cb10-333" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-334"><a href="#cb10-334" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-335"><a href="#cb10-335" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-336"><a href="#cb10-336" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>end_position <span class="op">=</span> <span class="fl">0.8</span><span class="bu">f</span><span class="op">;</span></span>
 <span id="cb10-337"><a href="#cb10-337" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>method <span class="op">=</span> LineSubsegmentMethod<span class="op">::</span>Direct<span class="op">;</span></span>
-<span id="cb10-338"><a href="#cb10-338" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-338"><a href="#cb10-338" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-339"><a href="#cb10-339" aria-hidden="true" tabindex="-1"></a>        ComputeContext ctx<span class="op">;</span></span>
-<span id="cb10-340"><a href="#cb10-340" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>is_cancelled <span class="op">=</span> <span class="op">[]()</span> <span class="op">{</span> <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span> <span class="op">};</span>  <span class="co">// Always cancelled</span></span>
+<span id="cb10-340"><a href="#cb10-340" aria-hidden="true" tabindex="-1"></a>        ctx<span class="op">.</span>is_cancelled <span class="op">=</span> <span class="op">[]()</span> <span class="op">{</span> <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span> <span class="op">};</span><span class="co">// Always cancelled</span></span>
 <span id="cb10-341"><a href="#cb10-341" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-342"><a href="#cb10-342" aria-hidden="true" tabindex="-1"></a>        Line2D subsegment <span class="op">=</span> extractLineSubsegmentWithContext<span class="op">(</span>line<span class="op">,</span> params<span class="op">,</span> ctx<span class="op">);</span></span>
-<span id="cb10-343"><a href="#cb10-343" aria-hidden="true" tabindex="-1"></a>        </span>
+<span id="cb10-343"><a href="#cb10-343" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-344"><a href="#cb10-344" aria-hidden="true" tabindex="-1"></a>        <span class="co">// When cancelled, the original line is returned unchanged</span></span>
 <span id="cb10-345"><a href="#cb10-345" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>subsegment<span class="op">.</span>size<span class="op">()</span> <span class="op">==</span> line<span class="op">.</span>size<span class="op">());</span></span>
 <span id="cb10-346"><a href="#cb10-346" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -929,21 +929,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-408"><a href="#cb10-408" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-409"><a href="#cb10-409" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 Element Transform: LineSubsegment - Registry Integration"</span><span class="op">,</span></span>
 <span id="cb10-410"><a href="#cb10-410" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][registry][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-411"><a href="#cb10-411" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb10-412"><a href="#cb10-412" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span><span class="op">&amp;</span> registry <span class="op">=</span> ElementRegistry<span class="op">::</span>instance<span class="op">();</span></span>
-<span id="cb10-413"><a href="#cb10-413" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-411"><a href="#cb10-411" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-412"><a href="#cb10-412" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">&amp;</span> registry <span class="op">=</span> ElementRegistry<span class="op">::</span>instance<span class="op">();</span></span>
+<span id="cb10-413"><a href="#cb10-413" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-414"><a href="#cb10-414" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Transform is registered"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-415"><a href="#cb10-415" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>registry<span class="op">.</span>hasElementTransform<span class="op">(</span><span class="st">"ExtractLineSubsegment"</span><span class="op">));</span></span>
 <span id="cb10-416"><a href="#cb10-416" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb10-417"><a href="#cb10-417" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-417"><a href="#cb10-417" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-418"><a href="#cb10-418" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Can retrieve metadata"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-419"><a href="#cb10-419" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span><span class="op">*</span> metadata <span class="op">=</span> registry<span class="op">.</span>getMetadata<span class="op">(</span><span class="st">"ExtractLineSubsegment"</span><span class="op">);</span></span>
+<span id="cb10-419"><a href="#cb10-419" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">*</span> metadata <span class="op">=</span> registry<span class="op">.</span>getMetadata<span class="op">(</span><span class="st">"ExtractLineSubsegment"</span><span class="op">);</span></span>
 <span id="cb10-420"><a href="#cb10-420" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>metadata <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
 <span id="cb10-421"><a href="#cb10-421" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>metadata<span class="op">-&gt;</span>name <span class="op">==</span> <span class="st">"ExtractLineSubsegment"</span><span class="op">);</span></span>
 <span id="cb10-422"><a href="#cb10-422" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>metadata<span class="op">-&gt;</span>category <span class="op">==</span> <span class="st">"Geometry"</span><span class="op">);</span></span>
 <span id="cb10-423"><a href="#cb10-423" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>metadata<span class="op">-&gt;</span>is_multi_input <span class="op">==</span> <span class="kw">false</span><span class="op">);</span></span>
 <span id="cb10-424"><a href="#cb10-424" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb10-425"><a href="#cb10-425" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-425"><a href="#cb10-425" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-426"><a href="#cb10-426" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Context-aware transform is registered"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-427"><a href="#cb10-427" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>registry<span class="op">.</span>hasElementTransform<span class="op">(</span><span class="st">"ExtractLineSubsegmentWithContext"</span><span class="op">));</span></span>
 <span id="cb10-428"><a href="#cb10-428" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -955,21 +955,21 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-434"><a href="#cb10-434" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-435"><a href="#cb10-435" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"V2 DataManager Integration: LineSubsegment via load_data_from_json_config_v2"</span><span class="op">,</span></span>
 <span id="cb10-436"><a href="#cb10-436" aria-hidden="true" tabindex="-1"></a>          <span class="st">"[transforms][v2][datamanager][line_subsegment]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb10-437"><a href="#cb10-437" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-437"><a href="#cb10-437" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-438"><a href="#cb10-438" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create DataManager and populate with test data</span></span>
 <span id="cb10-439"><a href="#cb10-439" aria-hidden="true" tabindex="-1"></a>    DataManager dm<span class="op">;</span></span>
 <span id="cb10-440"><a href="#cb10-440" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> time_frame <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>TimeFrame<span class="op">&gt;();</span></span>
 <span id="cb10-441"><a href="#cb10-441" aria-hidden="true" tabindex="-1"></a>    dm<span class="op">.</span>setTime<span class="op">(</span>TimeKey<span class="op">(</span><span class="st">"default"</span><span class="op">),</span> time_frame<span class="op">);</span></span>
-<span id="cb10-442"><a href="#cb10-442" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-442"><a href="#cb10-442" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-443"><a href="#cb10-443" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create test line data using builder</span></span>
 <span id="cb10-444"><a href="#cb10-444" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> test_line <span class="op">=</span> LineDataBuilder<span class="op">()</span></span>
-<span id="cb10-445"><a href="#cb10-445" aria-hidden="true" tabindex="-1"></a>        <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">100</span><span class="op">,</span> </span>
-<span id="cb10-446"><a href="#cb10-446" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">},</span></span>
-<span id="cb10-447"><a href="#cb10-447" aria-hidden="true" tabindex="-1"></a>            <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">})</span></span>
-<span id="cb10-448"><a href="#cb10-448" aria-hidden="true" tabindex="-1"></a>        <span class="op">.</span>build<span class="op">();</span></span>
+<span id="cb10-445"><a href="#cb10-445" aria-hidden="true" tabindex="-1"></a>                             <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">100</span><span class="op">,</span></span>
+<span id="cb10-446"><a href="#cb10-446" aria-hidden="true" tabindex="-1"></a>                                         <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">},</span></span>
+<span id="cb10-447"><a href="#cb10-447" aria-hidden="true" tabindex="-1"></a>                                         <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">})</span></span>
+<span id="cb10-448"><a href="#cb10-448" aria-hidden="true" tabindex="-1"></a>                             <span class="op">.</span>build<span class="op">();</span></span>
 <span id="cb10-449"><a href="#cb10-449" aria-hidden="true" tabindex="-1"></a>    test_line<span class="op">-&gt;</span>setTimeFrame<span class="op">(</span>time_frame<span class="op">);</span></span>
 <span id="cb10-450"><a href="#cb10-450" aria-hidden="true" tabindex="-1"></a>    dm<span class="op">.</span>setData<span class="op">(</span><span class="st">"test_line"</span><span class="op">,</span> test_line<span class="op">,</span> TimeKey<span class="op">(</span><span class="st">"default"</span><span class="op">));</span></span>
-<span id="cb10-451"><a href="#cb10-451" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-451"><a href="#cb10-451" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-452"><a href="#cb10-452" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Direct method pipeline"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-453"><a href="#cb10-453" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-454"><a href="#cb10-454" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.2</span><span class="bu">f</span><span class="op">;</span></span>
@@ -999,7 +999,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-478"><a href="#cb10-478" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-479"><a href="#cb10-479" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span><span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.001</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-480"><a href="#cb10-480" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb10-481"><a href="#cb10-481" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-481"><a href="#cb10-481" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-482"><a href="#cb10-482" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Parametric method pipeline"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-483"><a href="#cb10-483" aria-hidden="true" tabindex="-1"></a>        LineSubsegmentParams params<span class="op">;</span></span>
 <span id="cb10-484"><a href="#cb10-484" aria-hidden="true" tabindex="-1"></a>        params<span class="op">.</span>start_position <span class="op">=</span> <span class="fl">0.3</span><span class="bu">f</span><span class="op">;</span></span>
@@ -1034,16 +1034,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-513"><a href="#cb10-513" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>x<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-514"><a href="#cb10-514" aria-hidden="true" tabindex="-1"></a>        REQUIRE_THAT<span class="op">(</span>subsegment<span class="op">.</span>back<span class="op">().</span>y<span class="op">,</span> WithinAbs<span class="op">(</span>end_distance<span class="op">,</span> <span class="fl">0.1</span><span class="bu">f</span><span class="op">));</span></span>
 <span id="cb10-515"><a href="#cb10-515" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb10-516"><a href="#cb10-516" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb10-516"><a href="#cb10-516" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-517"><a href="#cb10-517" aria-hidden="true" tabindex="-1"></a>    SECTION<span class="op">(</span><span class="st">"Multiple timesteps pipeline"</span><span class="op">)</span> <span class="op">{</span></span>
 <span id="cb10-518"><a href="#cb10-518" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> multi_line <span class="op">=</span> LineDataBuilder<span class="op">()</span></span>
-<span id="cb10-519"><a href="#cb10-519" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">100</span><span class="op">,</span> </span>
-<span id="cb10-520"><a href="#cb10-520" aria-hidden="true" tabindex="-1"></a>                <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">},</span></span>
-<span id="cb10-521"><a href="#cb10-521" aria-hidden="true" tabindex="-1"></a>                <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">})</span></span>
-<span id="cb10-522"><a href="#cb10-522" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">200</span><span class="op">,</span> </span>
-<span id="cb10-523"><a href="#cb10-523" aria-hidden="true" tabindex="-1"></a>                <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">6.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">8.0</span><span class="bu">f</span><span class="op">},</span></span>
-<span id="cb10-524"><a href="#cb10-524" aria-hidden="true" tabindex="-1"></a>                <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">})</span></span>
-<span id="cb10-525"><a href="#cb10-525" aria-hidden="true" tabindex="-1"></a>            <span class="op">.</span>build<span class="op">();</span></span>
+<span id="cb10-519"><a href="#cb10-519" aria-hidden="true" tabindex="-1"></a>                                  <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">100</span><span class="op">,</span></span>
+<span id="cb10-520"><a href="#cb10-520" aria-hidden="true" tabindex="-1"></a>                                              <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">},</span></span>
+<span id="cb10-521"><a href="#cb10-521" aria-hidden="true" tabindex="-1"></a>                                              <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">1.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">3.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">})</span></span>
+<span id="cb10-522"><a href="#cb10-522" aria-hidden="true" tabindex="-1"></a>                                  <span class="op">.</span>withCoords<span class="op">(</span><span class="dv">200</span><span class="op">,</span></span>
+<span id="cb10-523"><a href="#cb10-523" aria-hidden="true" tabindex="-1"></a>                                              <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">2.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">4.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">6.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">8.0</span><span class="bu">f</span><span class="op">},</span></span>
+<span id="cb10-524"><a href="#cb10-524" aria-hidden="true" tabindex="-1"></a>                                              <span class="op">{</span><span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">,</span> <span class="fl">0.0</span><span class="bu">f</span><span class="op">})</span></span>
+<span id="cb10-525"><a href="#cb10-525" aria-hidden="true" tabindex="-1"></a>                                  <span class="op">.</span>build<span class="op">();</span></span>
 <span id="cb10-526"><a href="#cb10-526" aria-hidden="true" tabindex="-1"></a>        multi_line<span class="op">-&gt;</span>setTimeFrame<span class="op">(</span>time_frame<span class="op">);</span></span>
 <span id="cb10-527"><a href="#cb10-527" aria-hidden="true" tabindex="-1"></a>        dm<span class="op">.</span>setData<span class="op">(</span><span class="st">"multi_line"</span><span class="op">,</span> multi_line<span class="op">,</span> TimeKey<span class="op">(</span><span class="st">"default"</span><span class="op">));</span></span>
 <span id="cb10-528"><a href="#cb10-528" aria-hidden="true" tabindex="-1"></a></span>
@@ -1080,7 +1080,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb10-559"><a href="#cb10-559" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb10-560"><a href="#cb10-560" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:04 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:10 +0000</p>
 
 
 </section>

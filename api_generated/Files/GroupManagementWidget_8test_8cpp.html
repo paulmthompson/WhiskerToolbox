@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -477,15 +477,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="source-code" class="level2">
 <h2 class="anchored" data-anchor-id="source-code">Source code</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"GroupManagementWidget.hpp"</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityGroupManager.hpp"</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"DataManager/DataManager.hpp"</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"DataManager/DataManager.hpp"</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"Entity/EntityGroupManager.hpp"</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">"GroupManager.hpp"</span></span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;catch2/catch_test_macros.hpp&gt;</span></span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QApplication&gt;</span></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QTableWidget&gt;</span></span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QCheckBox&gt;</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QCheckBox&gt;</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;QTableWidget&gt;</span></span>
 <span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;optional&gt;</span></span>
 <span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;unordered_set&gt;</span></span>
@@ -537,7 +537,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-59"><a href="#cb6-59" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
 <span id="cb6-60"><a href="#cb6-60" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-61"><a href="#cb6-61" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g1 <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"A"</span><span class="op">));</span></span>
-<span id="cb6-62"><a href="#cb6-62" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g2 <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"B"</span><span class="op">));</span></span>
+<span id="cb6-62"><a href="#cb6-62" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"B"</span><span class="op">));</span></span>
 <span id="cb6-63"><a href="#cb6-63" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
 <span id="cb6-64"><a href="#cb6-64" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
 <span id="cb6-65"><a href="#cb6-65" aria-hidden="true" tabindex="-1"></a></span>
@@ -554,160 +554,158 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-76"><a href="#cb6-76" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
 <span id="cb6-77"><a href="#cb6-77" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-78"><a href="#cb6-78" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"M"</span><span class="op">));</span></span>
-<span id="cb6-79"><a href="#cb6-79" aria-hidden="true" tabindex="-1"></a>    GroupId gid <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span>GroupId<span class="op">&gt;(</span>g<span class="op">);</span></span>
-<span id="cb6-80"><a href="#cb6-80" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-81"><a href="#cb6-81" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-82"><a href="#cb6-82" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-83"><a href="#cb6-83" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Assign entities using GroupManager API</span></span>
-<span id="cb6-84"><a href="#cb6-84" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">1</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">2</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">3</span><span class="op">)};</span></span>
-<span id="cb6-85"><a href="#cb6-85" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span>g<span class="op">,</span> ids<span class="op">));</span></span>
-<span id="cb6-86"><a href="#cb6-86" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-87"><a href="#cb6-87" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Force UI refresh of member counts via a groupModified signal</span></span>
-<span id="cb6-88"><a href="#cb6-88" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QColor</span> c<span class="op">(</span><span class="dv">12</span><span class="op">,</span> <span class="dv">34</span><span class="op">,</span> <span class="dv">56</span><span class="op">);</span></span>
-<span id="cb6-89"><a href="#cb6-89" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>setGroupColor<span class="op">(</span>g<span class="op">,</span> c<span class="op">));</span></span>
-<span id="cb6-90"><a href="#cb6-90" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-91"><a href="#cb6-91" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-92"><a href="#cb6-92" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-93"><a href="#cb6-93" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-94"><a href="#cb6-94" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTableWidgetItem</span> <span class="op">*</span> members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-95"><a href="#cb6-95" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb6-96"><a href="#cb6-96" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-97"><a href="#cb6-97" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-98"><a href="#cb6-98" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove a subset</span></span>
-<span id="cb6-99"><a href="#cb6-99" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> rem <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">2</span><span class="op">)};</span></span>
-<span id="cb6-100"><a href="#cb6-100" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>removeEntitiesFromGroup<span class="op">(</span>g<span class="op">,</span> rem<span class="op">));</span></span>
-<span id="cb6-101"><a href="#cb6-101" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-102"><a href="#cb6-102" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Trigger another UI update through group rename</span></span>
-<span id="cb6-103"><a href="#cb6-103" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>setGroupName<span class="op">(</span>g<span class="op">,</span> <span class="ex">QString</span><span class="op">(</span><span class="st">"M2"</span><span class="op">)));</span></span>
-<span id="cb6-104"><a href="#cb6-104" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-105"><a href="#cb6-105" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-106"><a href="#cb6-106" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-107"><a href="#cb6-107" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-108"><a href="#cb6-108" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-109"><a href="#cb6-109" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb6-110"><a href="#cb6-110" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb6-111"><a href="#cb6-111" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb6-112"><a href="#cb6-112" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-113"><a href="#cb6-113" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Members column updates on add/remove"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][members][signals]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-114"><a href="#cb6-114" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
-<span id="cb6-115"><a href="#cb6-115" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb6-116"><a href="#cb6-116" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
-<span id="cb6-117"><a href="#cb6-117" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
-<span id="cb6-118"><a href="#cb6-118" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
-<span id="cb6-119"><a href="#cb6-119" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-120"><a href="#cb6-120" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"G"</span><span class="op">));</span></span>
-<span id="cb6-121"><a href="#cb6-121" aria-hidden="true" tabindex="-1"></a>    GroupId gid <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span>GroupId<span class="op">&gt;(</span>g<span class="op">);</span></span>
-<span id="cb6-122"><a href="#cb6-122" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-123"><a href="#cb6-123" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-124"><a href="#cb6-124" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-125"><a href="#cb6-125" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-126"><a href="#cb6-126" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-127"><a href="#cb6-127" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTableWidgetItem</span> <span class="op">*</span> members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-128"><a href="#cb6-128" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb6-129"><a href="#cb6-129" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-130"><a href="#cb6-130" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-131"><a href="#cb6-131" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Add two entities and expect UI to refresh via groupModified</span></span>
-<span id="cb6-132"><a href="#cb6-132" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">11</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">22</span><span class="op">)};</span></span>
-<span id="cb6-133"><a href="#cb6-133" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span>g<span class="op">,</span> ids<span class="op">));</span></span>
-<span id="cb6-134"><a href="#cb6-134" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-135"><a href="#cb6-135" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-136"><a href="#cb6-136" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-137"><a href="#cb6-137" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-138"><a href="#cb6-138" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb6-139"><a href="#cb6-139" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-140"><a href="#cb6-140" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove one entity and expect decrement</span></span>
-<span id="cb6-141"><a href="#cb6-141" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> rem <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">11</span><span class="op">)};</span></span>
-<span id="cb6-142"><a href="#cb6-142" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>removeEntitiesFromGroup<span class="op">(</span>g<span class="op">,</span> rem<span class="op">));</span></span>
-<span id="cb6-143"><a href="#cb6-143" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-144"><a href="#cb6-144" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-145"><a href="#cb6-145" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-146"><a href="#cb6-146" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
-<span id="cb6-147"><a href="#cb6-147" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-148"><a href="#cb6-148" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb6-149"><a href="#cb6-149" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-150"><a href="#cb6-150" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Visibility column updates"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][visibility]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-151"><a href="#cb6-151" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
-<span id="cb6-152"><a href="#cb6-152" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb6-153"><a href="#cb6-153" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
-<span id="cb6-154"><a href="#cb6-154" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
-<span id="cb6-155"><a href="#cb6-155" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
-<span id="cb6-156"><a href="#cb6-156" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-157"><a href="#cb6-157" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"TestGroup"</span><span class="op">));</span></span>
-<span id="cb6-158"><a href="#cb6-158" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-159"><a href="#cb6-159" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-160"><a href="#cb6-160" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-161"><a href="#cb6-161" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
-<span id="cb6-162"><a href="#cb6-162" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-163"><a href="#cb6-163" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb6-164"><a href="#cb6-164" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Check that visibility checkbox exists and is checked by default</span></span>
-<span id="cb6-165"><a href="#cb6-165" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> visibility_checkbox <span class="op">=</span> <span class="fu">qobject_cast</span><span class="op">&lt;</span><span class="ex">QCheckBox</span> <span class="op">*&gt;(</span>table<span class="op">-&gt;</span>cellWidget<span class="op">(</span>row<span class="op">,</span> <span class="dv">2</span><span class="op">));</span></span>
-<span id="cb6-166"><a href="#cb6-166" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>visibility_checkbox <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb6-167"><a href="#cb6-167" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>visibility_checkbox<span class="op">-&gt;</span>isChecked<span class="op">()</span> <span class="op">==</span> <span class="kw">true</span><span class="op">);</span></span>
-<span id="cb6-168"><a href="#cb6-168" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-169"><a href="#cb6-169" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Toggle visibility</span></span>
-<span id="cb6-170"><a href="#cb6-170" aria-hidden="true" tabindex="-1"></a>    visibility_checkbox<span class="op">-&gt;</span>setChecked<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
-<span id="cb6-171"><a href="#cb6-171" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-172"><a href="#cb6-172" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb6-173"><a href="#cb6-173" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify the group visibility was updated</span></span>
-<span id="cb6-174"><a href="#cb6-174" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> group <span class="op">=</span> gm<span class="op">.</span>getGroup<span class="op">(</span>g<span class="op">);</span></span>
-<span id="cb6-175"><a href="#cb6-175" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">.</span>has_value<span class="op">());</span></span>
-<span id="cb6-176"><a href="#cb6-176" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">-&gt;</span>visible <span class="op">==</span> <span class="kw">false</span><span class="op">);</span></span>
-<span id="cb6-177"><a href="#cb6-177" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-178"><a href="#cb6-178" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Toggle back to visible</span></span>
-<span id="cb6-179"><a href="#cb6-179" aria-hidden="true" tabindex="-1"></a>    visibility_checkbox<span class="op">-&gt;</span>setChecked<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
-<span id="cb6-180"><a href="#cb6-180" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-181"><a href="#cb6-181" aria-hidden="true" tabindex="-1"></a>    </span>
-<span id="cb6-182"><a href="#cb6-182" aria-hidden="true" tabindex="-1"></a>    group <span class="op">=</span> gm<span class="op">.</span>getGroup<span class="op">(</span>g<span class="op">);</span></span>
-<span id="cb6-183"><a href="#cb6-183" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">.</span>has_value<span class="op">());</span></span>
-<span id="cb6-184"><a href="#cb6-184" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">-&gt;</span>visible <span class="op">==</span> <span class="kw">true</span><span class="op">);</span></span>
-<span id="cb6-185"><a href="#cb6-185" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
-<span id="cb6-186"><a href="#cb6-186" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-187"><a href="#cb6-187" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Observer-driven bulk update does not duplicate existing groups"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][observer][dedupe]"</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-188"><a href="#cb6-188" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
-<span id="cb6-189"><a href="#cb6-189" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
-<span id="cb6-190"><a href="#cb6-190" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
-<span id="cb6-191"><a href="#cb6-191" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
-<span id="cb6-192"><a href="#cb6-192" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-193"><a href="#cb6-193" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
-<span id="cb6-194"><a href="#cb6-194" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-195"><a href="#cb6-195" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-196"><a href="#cb6-196" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-197"><a href="#cb6-197" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create an anchor group via GroupManager (normal UI path)</span></span>
-<span id="cb6-198"><a href="#cb6-198" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> <span class="va">g_anchor</span> <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"Group 1"</span><span class="op">));</span></span>
-<span id="cb6-199"><a href="#cb6-199" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-200"><a href="#cb6-200" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-201"><a href="#cb6-201" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-202"><a href="#cb6-202" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Add some entities to the anchor group</span></span>
-<span id="cb6-203"><a href="#cb6-203" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">101</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">102</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">103</span><span class="op">)};</span></span>
-<span id="cb6-204"><a href="#cb6-204" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span><span class="va">g_anchor</span><span class="op">,</span> ids<span class="op">));</span></span>
-<span id="cb6-205"><a href="#cb6-205" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-206"><a href="#cb6-206" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Trigger bulk notification (as the transform would) - should NOT duplicate existing rows</span></span>
-<span id="cb6-207"><a href="#cb6-207" aria-hidden="true" tabindex="-1"></a>    egm<span class="op">.</span>notifyGroupsChanged<span class="op">();</span></span>
-<span id="cb6-208"><a href="#cb6-208" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-209"><a href="#cb6-209" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-210"><a href="#cb6-210" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-211"><a href="#cb6-211" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Simulate transform-created putative group created directly on EntityGroupManager</span></span>
-<span id="cb6-212"><a href="#cb6-212" aria-hidden="true" tabindex="-1"></a>    GroupId putative_gid <span class="op">=</span> egm<span class="op">.</span>createGroup<span class="op">(</span><span class="st">"Putative:Group 1"</span><span class="op">);</span></span>
-<span id="cb6-213"><a href="#cb6-213" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span>putative_gid<span class="op">;</span></span>
-<span id="cb6-214"><a href="#cb6-214" aria-hidden="true" tabindex="-1"></a>    egm<span class="op">.</span>notifyGroupsChanged<span class="op">();</span></span>
-<span id="cb6-215"><a href="#cb6-215" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
-<span id="cb6-216"><a href="#cb6-216" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-217"><a href="#cb6-217" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Expect exactly two rows: the original anchor group and its putative group</span></span>
-<span id="cb6-218"><a href="#cb6-218" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb6-219"><a href="#cb6-219" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-220"><a href="#cb6-220" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Ensure there is exactly one row for the anchor group id</span></span>
-<span id="cb6-221"><a href="#cb6-221" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> anchor_rows <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
-<span id="cb6-222"><a href="#cb6-222" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> table<span class="op">-&gt;</span>rowCount<span class="op">();</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-223"><a href="#cb6-223" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QTableWidgetItem</span> <span class="op">*</span> item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">0</span><span class="op">);</span></span>
-<span id="cb6-224"><a href="#cb6-224" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
-<span id="cb6-225"><a href="#cb6-225" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>data<span class="op">(</span><span class="ex">Qt::UserRole</span><span class="op">).</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="va">g_anchor</span><span class="op">)</span> <span class="op">{</span></span>
-<span id="cb6-226"><a href="#cb6-226" aria-hidden="true" tabindex="-1"></a>            anchor_rows<span class="op">++;</span></span>
-<span id="cb6-227"><a href="#cb6-227" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
-<span id="cb6-228"><a href="#cb6-228" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb6-229"><a href="#cb6-229" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>anchor_rows <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb6-230"><a href="#cb6-230" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb6-79"><a href="#cb6-79" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-80"><a href="#cb6-80" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-81"><a href="#cb6-81" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-82"><a href="#cb6-82" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Assign entities using GroupManager API</span></span>
+<span id="cb6-83"><a href="#cb6-83" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">1</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">2</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">3</span><span class="op">)};</span></span>
+<span id="cb6-84"><a href="#cb6-84" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span>g<span class="op">,</span> ids<span class="op">));</span></span>
+<span id="cb6-85"><a href="#cb6-85" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-86"><a href="#cb6-86" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Force UI refresh of member counts via a groupModified signal</span></span>
+<span id="cb6-87"><a href="#cb6-87" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QColor</span> c<span class="op">(</span><span class="dv">12</span><span class="op">,</span> <span class="dv">34</span><span class="op">,</span> <span class="dv">56</span><span class="op">);</span></span>
+<span id="cb6-88"><a href="#cb6-88" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>setGroupColor<span class="op">(</span>g<span class="op">,</span> c<span class="op">));</span></span>
+<span id="cb6-89"><a href="#cb6-89" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-90"><a href="#cb6-90" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-91"><a href="#cb6-91" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-92"><a href="#cb6-92" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-93"><a href="#cb6-93" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTableWidgetItem</span> <span class="op">*</span> members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-94"><a href="#cb6-94" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-95"><a href="#cb6-95" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-96"><a href="#cb6-96" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-97"><a href="#cb6-97" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove a subset</span></span>
+<span id="cb6-98"><a href="#cb6-98" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> rem <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">2</span><span class="op">)};</span></span>
+<span id="cb6-99"><a href="#cb6-99" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>removeEntitiesFromGroup<span class="op">(</span>g<span class="op">,</span> rem<span class="op">));</span></span>
+<span id="cb6-100"><a href="#cb6-100" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-101"><a href="#cb6-101" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Trigger another UI update through group rename</span></span>
+<span id="cb6-102"><a href="#cb6-102" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>setGroupName<span class="op">(</span>g<span class="op">,</span> <span class="ex">QString</span><span class="op">(</span><span class="st">"M2"</span><span class="op">)));</span></span>
+<span id="cb6-103"><a href="#cb6-103" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-104"><a href="#cb6-104" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-105"><a href="#cb6-105" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-106"><a href="#cb6-106" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-107"><a href="#cb6-107" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-108"><a href="#cb6-108" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-109"><a href="#cb6-109" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb6-110"><a href="#cb6-110" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-111"><a href="#cb6-111" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-112"><a href="#cb6-112" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Members column updates on add/remove"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][members][signals]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-113"><a href="#cb6-113" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
+<span id="cb6-114"><a href="#cb6-114" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb6-115"><a href="#cb6-115" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
+<span id="cb6-116"><a href="#cb6-116" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
+<span id="cb6-117"><a href="#cb6-117" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
+<span id="cb6-118"><a href="#cb6-118" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-119"><a href="#cb6-119" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"G"</span><span class="op">));</span></span>
+<span id="cb6-120"><a href="#cb6-120" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-121"><a href="#cb6-121" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-122"><a href="#cb6-122" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-123"><a href="#cb6-123" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-124"><a href="#cb6-124" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-125"><a href="#cb6-125" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QTableWidgetItem</span> <span class="op">*</span> members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-126"><a href="#cb6-126" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-127"><a href="#cb6-127" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-128"><a href="#cb6-128" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-129"><a href="#cb6-129" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Add two entities and expect UI to refresh via groupModified</span></span>
+<span id="cb6-130"><a href="#cb6-130" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">11</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">22</span><span class="op">)};</span></span>
+<span id="cb6-131"><a href="#cb6-131" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span>g<span class="op">,</span> ids<span class="op">));</span></span>
+<span id="cb6-132"><a href="#cb6-132" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-133"><a href="#cb6-133" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-134"><a href="#cb6-134" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-135"><a href="#cb6-135" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-136"><a href="#cb6-136" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb6-137"><a href="#cb6-137" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-138"><a href="#cb6-138" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Remove one entity and expect decrement</span></span>
+<span id="cb6-139"><a href="#cb6-139" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> rem <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">11</span><span class="op">)};</span></span>
+<span id="cb6-140"><a href="#cb6-140" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>removeEntitiesFromGroup<span class="op">(</span>g<span class="op">,</span> rem<span class="op">));</span></span>
+<span id="cb6-141"><a href="#cb6-141" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-142"><a href="#cb6-142" aria-hidden="true" tabindex="-1"></a>    row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-143"><a href="#cb6-143" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-144"><a href="#cb6-144" aria-hidden="true" tabindex="-1"></a>    members_item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">3</span><span class="op">);</span></span>
+<span id="cb6-145"><a href="#cb6-145" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>members_item<span class="op">-&gt;</span>text<span class="op">().</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-146"><a href="#cb6-146" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-147"><a href="#cb6-147" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-148"><a href="#cb6-148" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Visibility column updates"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][visibility]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-149"><a href="#cb6-149" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
+<span id="cb6-150"><a href="#cb6-150" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb6-151"><a href="#cb6-151" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
+<span id="cb6-152"><a href="#cb6-152" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
+<span id="cb6-153"><a href="#cb6-153" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
+<span id="cb6-154"><a href="#cb6-154" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-155"><a href="#cb6-155" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> g <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"TestGroup"</span><span class="op">));</span></span>
+<span id="cb6-156"><a href="#cb6-156" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-157"><a href="#cb6-157" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-158"><a href="#cb6-158" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-159"><a href="#cb6-159" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> row <span class="op">=</span> findRowForGroupId<span class="op">(</span>table<span class="op">,</span> g<span class="op">);</span></span>
+<span id="cb6-160"><a href="#cb6-160" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>row <span class="op">&gt;=</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-161"><a href="#cb6-161" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-162"><a href="#cb6-162" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Check that visibility checkbox exists and is checked by default</span></span>
+<span id="cb6-163"><a href="#cb6-163" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> visibility_checkbox <span class="op">=</span> <span class="fu">qobject_cast</span><span class="op">&lt;</span><span class="ex">QCheckBox</span> <span class="op">*&gt;(</span>table<span class="op">-&gt;</span>cellWidget<span class="op">(</span>row<span class="op">,</span> <span class="dv">2</span><span class="op">));</span></span>
+<span id="cb6-164"><a href="#cb6-164" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>visibility_checkbox <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-165"><a href="#cb6-165" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>visibility_checkbox<span class="op">-&gt;</span>isChecked<span class="op">()</span> <span class="op">==</span> <span class="kw">true</span><span class="op">);</span></span>
+<span id="cb6-166"><a href="#cb6-166" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-167"><a href="#cb6-167" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Toggle visibility</span></span>
+<span id="cb6-168"><a href="#cb6-168" aria-hidden="true" tabindex="-1"></a>    visibility_checkbox<span class="op">-&gt;</span>setChecked<span class="op">(</span><span class="kw">false</span><span class="op">);</span></span>
+<span id="cb6-169"><a href="#cb6-169" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-170"><a href="#cb6-170" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-171"><a href="#cb6-171" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify the group visibility was updated</span></span>
+<span id="cb6-172"><a href="#cb6-172" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> group <span class="op">=</span> gm<span class="op">.</span>getGroup<span class="op">(</span>g<span class="op">);</span></span>
+<span id="cb6-173"><a href="#cb6-173" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">.</span>has_value<span class="op">());</span></span>
+<span id="cb6-174"><a href="#cb6-174" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">-&gt;</span>visible <span class="op">==</span> <span class="kw">false</span><span class="op">);</span></span>
+<span id="cb6-175"><a href="#cb6-175" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-176"><a href="#cb6-176" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Toggle back to visible</span></span>
+<span id="cb6-177"><a href="#cb6-177" aria-hidden="true" tabindex="-1"></a>    visibility_checkbox<span class="op">-&gt;</span>setChecked<span class="op">(</span><span class="kw">true</span><span class="op">);</span></span>
+<span id="cb6-178"><a href="#cb6-178" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-179"><a href="#cb6-179" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-180"><a href="#cb6-180" aria-hidden="true" tabindex="-1"></a>    group <span class="op">=</span> gm<span class="op">.</span>getGroup<span class="op">(</span>g<span class="op">);</span></span>
+<span id="cb6-181"><a href="#cb6-181" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">.</span>has_value<span class="op">());</span></span>
+<span id="cb6-182"><a href="#cb6-182" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>group<span class="op">-&gt;</span>visible <span class="op">==</span> <span class="kw">true</span><span class="op">);</span></span>
+<span id="cb6-183"><a href="#cb6-183" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb6-184"><a href="#cb6-184" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-185"><a href="#cb6-185" aria-hidden="true" tabindex="-1"></a>TEST_CASE_METHOD<span class="op">(</span>GroupManagementWidgetQtFixture<span class="op">,</span> <span class="st">"GroupManagementWidget - Observer-driven bulk update does not duplicate existing groups"</span><span class="op">,</span> <span class="st">"[groupmanagementwidget][observer][dedupe]"</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-186"><a href="#cb6-186" aria-hidden="true" tabindex="-1"></a>    EntityGroupManager egm<span class="op">;</span></span>
+<span id="cb6-187"><a href="#cb6-187" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> dm <span class="op">=</span> <span class="bu">std::</span>make_shared<span class="op">&lt;</span>DataManager<span class="op">&gt;();</span></span>
+<span id="cb6-188"><a href="#cb6-188" aria-hidden="true" tabindex="-1"></a>    GroupManager gm<span class="op">(&amp;</span>egm<span class="op">,</span> dm<span class="op">);</span></span>
+<span id="cb6-189"><a href="#cb6-189" aria-hidden="true" tabindex="-1"></a>    GroupManagementWidget widget<span class="op">(&amp;</span>gm<span class="op">);</span></span>
+<span id="cb6-190"><a href="#cb6-190" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-191"><a href="#cb6-191" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> <span class="op">*</span> table <span class="op">=</span> findGroupsTable<span class="op">(</span>widget<span class="op">);</span></span>
+<span id="cb6-192"><a href="#cb6-192" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-193"><a href="#cb6-193" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-194"><a href="#cb6-194" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-195"><a href="#cb6-195" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Create an anchor group via GroupManager (normal UI path)</span></span>
+<span id="cb6-196"><a href="#cb6-196" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> <span class="va">g_anchor</span> <span class="op">=</span> gm<span class="op">.</span>createGroup<span class="op">(</span><span class="ex">QString</span><span class="op">(</span><span class="st">"Group 1"</span><span class="op">));</span></span>
+<span id="cb6-197"><a href="#cb6-197" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-198"><a href="#cb6-198" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-199"><a href="#cb6-199" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-200"><a href="#cb6-200" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Add some entities to the anchor group</span></span>
+<span id="cb6-201"><a href="#cb6-201" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>unordered_set<span class="op">&lt;</span>EntityId<span class="op">&gt;</span> ids <span class="op">=</span> <span class="op">{</span>EntityId<span class="op">(</span><span class="dv">101</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">102</span><span class="op">),</span> EntityId<span class="op">(</span><span class="dv">103</span><span class="op">)};</span></span>
+<span id="cb6-202"><a href="#cb6-202" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>gm<span class="op">.</span>assignEntitiesToGroup<span class="op">(</span><span class="va">g_anchor</span><span class="op">,</span> ids<span class="op">));</span></span>
+<span id="cb6-203"><a href="#cb6-203" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-204"><a href="#cb6-204" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Trigger bulk notification (as the transform would) - should NOT duplicate existing rows</span></span>
+<span id="cb6-205"><a href="#cb6-205" aria-hidden="true" tabindex="-1"></a>    egm<span class="op">.</span>notifyGroupsChanged<span class="op">();</span></span>
+<span id="cb6-206"><a href="#cb6-206" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-207"><a href="#cb6-207" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-208"><a href="#cb6-208" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-209"><a href="#cb6-209" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Simulate transform-created putative group created directly on EntityGroupManager</span></span>
+<span id="cb6-210"><a href="#cb6-210" aria-hidden="true" tabindex="-1"></a>    GroupId putative_gid <span class="op">=</span> egm<span class="op">.</span>createGroup<span class="op">(</span><span class="st">"Putative:Group 1"</span><span class="op">);</span></span>
+<span id="cb6-211"><a href="#cb6-211" aria-hidden="true" tabindex="-1"></a>    <span class="op">(</span><span class="dt">void</span><span class="op">)</span> putative_gid<span class="op">;</span></span>
+<span id="cb6-212"><a href="#cb6-212" aria-hidden="true" tabindex="-1"></a>    egm<span class="op">.</span>notifyGroupsChanged<span class="op">();</span></span>
+<span id="cb6-213"><a href="#cb6-213" aria-hidden="true" tabindex="-1"></a>    <span class="ex">QCoreApplication::processEvents</span><span class="op">();</span></span>
+<span id="cb6-214"><a href="#cb6-214" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-215"><a href="#cb6-215" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Expect exactly two rows: the original anchor group and its putative group</span></span>
+<span id="cb6-216"><a href="#cb6-216" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>table<span class="op">-&gt;</span>rowCount<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb6-217"><a href="#cb6-217" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-218"><a href="#cb6-218" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Ensure there is exactly one row for the anchor group id</span></span>
+<span id="cb6-219"><a href="#cb6-219" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> anchor_rows <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb6-220"><a href="#cb6-220" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">int</span> row <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> row <span class="op">&lt;</span> table<span class="op">-&gt;</span>rowCount<span class="op">();</span> <span class="op">++</span>row<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-221"><a href="#cb6-221" aria-hidden="true" tabindex="-1"></a>        <span class="ex">QTableWidgetItem</span> <span class="op">*</span> item <span class="op">=</span> table<span class="op">-&gt;</span>item<span class="op">(</span>row<span class="op">,</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb6-222"><a href="#cb6-222" aria-hidden="true" tabindex="-1"></a>        REQUIRE<span class="op">(</span>item <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">);</span></span>
+<span id="cb6-223"><a href="#cb6-223" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>item<span class="op">-&gt;</span>data<span class="op">(</span><span class="ex">Qt::UserRole</span><span class="op">).</span>toInt<span class="op">()</span> <span class="op">==</span> <span class="va">g_anchor</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-224"><a href="#cb6-224" aria-hidden="true" tabindex="-1"></a>            anchor_rows<span class="op">++;</span></span>
+<span id="cb6-225"><a href="#cb6-225" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb6-226"><a href="#cb6-226" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-227"><a href="#cb6-227" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>anchor_rows <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb6-228"><a href="#cb6-228" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:05 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:11 +0000</p>
 
 
 </section>

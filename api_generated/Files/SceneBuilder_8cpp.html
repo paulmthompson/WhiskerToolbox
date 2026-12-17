@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -503,18 +503,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(!</span>batch<span class="op">.</span>entity_ids<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a>                <span class="co">// Find line index for this vertex</span></span>
 <span id="cb1-96"><a href="#cb1-96" aria-hidden="true" tabindex="-1"></a>                <span class="dt">int</span> vertex_index <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>i <span class="op">/</span> <span class="dv">2</span><span class="op">);</span></span>
-<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a>                <span class="dt">int</span> line_index <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a>                <span class="bu">std::</span>size_t line_index <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
 <span id="cb1-98"><a href="#cb1-98" aria-hidden="true" tabindex="-1"></a>                <span class="dt">int</span> accumulated_vertices <span class="op">=</span> <span class="dv">0</span><span class="op">;</span></span>
 <span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a>                <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> j <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> j <span class="op">&lt;</span> batch<span class="op">.</span>line_vertex_counts<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>j<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a>                <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t j <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> j <span class="op">&lt;</span> batch<span class="op">.</span>line_vertex_counts<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>j<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-101"><a href="#cb1-101" aria-hidden="true" tabindex="-1"></a>                    accumulated_vertices <span class="op">+=</span> batch<span class="op">.</span>line_vertex_counts<span class="op">[</span>j<span class="op">];</span></span>
 <span id="cb1-102"><a href="#cb1-102" aria-hidden="true" tabindex="-1"></a>                    <span class="cf">if</span> <span class="op">(</span>vertex_index <span class="op">&lt;</span> accumulated_vertices<span class="op">)</span> <span class="op">{</span></span>
-<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a>                        line_index <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>j<span class="op">);</span></span>
+<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a>                        line_index <span class="op">=</span> j<span class="op">;</span></span>
 <span id="cb1-104"><a href="#cb1-104" aria-hidden="true" tabindex="-1"></a>                        <span class="cf">break</span><span class="op">;</span></span>
 <span id="cb1-105"><a href="#cb1-105" aria-hidden="true" tabindex="-1"></a>                    <span class="op">}</span></span>
 <span id="cb1-106"><a href="#cb1-106" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
 <span id="cb1-107"><a href="#cb1-107" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> <span class="op">(</span>line_index <span class="op">&lt;</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">int</span><span class="op">&gt;(</span>batch<span class="op">.</span>entity_ids<span class="op">.</span>size<span class="op">()))</span> <span class="op">{</span></span>
+<span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> <span class="op">(</span>line_index <span class="op">&lt;</span> batch<span class="op">.</span>entity_ids<span class="op">.</span>size<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a>                    entity_id <span class="op">=</span> batch<span class="op">.</span>entity_ids<span class="op">[</span>line_index<span class="op">];</span></span>
 <span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a>                <span class="op">}</span></span>
 <span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a>            <span class="op">}</span></span>
@@ -572,10 +572,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-163"><a href="#cb1-163" aria-hidden="true" tabindex="-1"></a>    _scene<span class="op">.</span>spatial_index <span class="op">=</span> <span class="bu">std::</span>make_unique<span class="op">&lt;</span>QuadTree<span class="op">&lt;</span>EntityId<span class="op">&gt;&gt;(</span>_bounds<span class="op">.</span>value<span class="op">());</span></span>
 <span id="cb1-164"><a href="#cb1-164" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-165"><a href="#cb1-165" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Insert all pending positions</span></span>
-<span id="cb1-166"><a href="#cb1-166" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> insert <span class="op">:</span> _pending_spatial_inserts<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-166"><a href="#cb1-166" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> insert<span class="op">:</span> _pending_spatial_inserts<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-167"><a href="#cb1-167" aria-hidden="true" tabindex="-1"></a>        _scene<span class="op">.</span>spatial_index<span class="op">-&gt;</span>insert<span class="op">(</span>insert<span class="op">.</span>x<span class="op">,</span> insert<span class="op">.</span>y<span class="op">,</span> insert<span class="op">.</span>entity_id<span class="op">);</span></span>
 <span id="cb1-168"><a href="#cb1-168" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-169"><a href="#cb1-169" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-170"><a href="#cb1-170" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Verify all points were inserted - if this fails, points are outside bounds</span></span>
 <span id="cb1-171"><a href="#cb1-171" aria-hidden="true" tabindex="-1"></a>    <span class="ot">assert</span><span class="op">(</span>_scene<span class="op">.</span>spatial_index<span class="op">-&gt;</span>size<span class="op">()</span> <span class="op">==</span> _pending_spatial_inserts<span class="op">.</span>size<span class="op">()</span> <span class="op">&amp;&amp;</span></span>
 <span id="cb1-172"><a href="#cb1-172" aria-hidden="true" tabindex="-1"></a>           <span class="st">"SceneBuilder: Not all points inserted into spatial index - check bounds vs coordinates"</span><span class="op">);</span></span>
@@ -586,7 +586,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_has_discrete_elements <span class="op">&amp;&amp;</span> <span class="op">!</span>_pending_spatial_inserts<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span></span>
 <span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>        buildSpatialIndexFromPending<span class="op">();</span></span>
 <span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-181"><a href="#cb1-181" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Diagnostic: if we have discrete elements, we MUST have a spatial index</span></span>
 <span id="cb1-182"><a href="#cb1-182" aria-hidden="true" tabindex="-1"></a>    <span class="ot">assert</span><span class="op">((!</span>_has_discrete_elements <span class="op">||</span> _pending_spatial_inserts<span class="op">.</span>empty<span class="op">()</span> <span class="op">||</span> _scene<span class="op">.</span>spatial_index <span class="op">!=</span> <span class="kw">nullptr</span><span class="op">)</span> <span class="op">&amp;&amp;</span></span>
 <span id="cb1-183"><a href="#cb1-183" aria-hidden="true" tabindex="-1"></a>           <span class="st">"SceneBuilder::build(): discrete elements added but spatial index is null"</span><span class="op">);</span></span>
@@ -598,7 +598,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a>    _scene<span class="op">.</span>entity_to_series_key <span class="op">=</span> _entity_to_series_key<span class="op">;</span></span>
 <span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Apply selection flags to all rectangle batches</span></span>
-<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> batch <span class="op">:</span> _scene<span class="op">.</span>rectangle_batches<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span> <span class="op">&amp;</span> batch<span class="op">:</span> _scene<span class="op">.</span>rectangle_batches<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a>        batch<span class="op">.</span>selection_flags<span class="op">.</span>resize<span class="op">(</span>batch<span class="op">.</span>entity_ids<span class="op">.</span>size<span class="op">(),</span> <span class="dv">0</span><span class="op">);</span></span>
 <span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> batch<span class="op">.</span>entity_ids<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> <span class="op">(</span>_selected_entities<span class="op">.</span>contains<span class="op">(</span>batch<span class="op">.</span>entity_ids<span class="op">[</span>i<span class="op">]))</span> <span class="op">{</span></span>
@@ -626,7 +626,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-217"><a href="#cb1-217" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-218"><a href="#cb1-218" aria-hidden="true" tabindex="-1"></a><span class="op">}</span><span class="co">// namespace CorePlotting</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:08 +0000</p>
 
 
 </section>

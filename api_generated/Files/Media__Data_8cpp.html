@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -408,11 +408,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        ImageProcessing<span class="op">::</span>registerOpenCVProcessor<span class="op">();</span></span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>        opencv_registered <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Default to OpenCV processor</span></span>
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    setImageProcessor<span class="op">(</span><span class="st">"opencv"</span><span class="op">);</span></span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="pp">#endif</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>MediaData<span class="op">::~</span>MediaData<span class="op">()</span> <span class="op">=</span> <span class="cf">default</span><span class="op">;</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
@@ -430,17 +430,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>            <span class="cf">break</span><span class="op">;</span></span>
 <span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    _resizeDataStorage<span class="op">();</span></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>updateHeight<span class="op">(</span><span class="dt">int</span> <span class="at">const</span> height<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a>    _height <span class="op">=</span> height<span class="op">;</span></span>
 <span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a>    _resizeDataStorage<span class="op">();</span></span>
-<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>updateWidth<span class="op">(</span><span class="dt">int</span> <span class="at">const</span> width<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a>    _width <span class="op">=</span> width<span class="op">;</span></span>
 <span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a>    _resizeDataStorage<span class="op">();</span></span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>LoadMedia<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> name<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a>    doLoadMedia<span class="op">(</span>name<span class="op">);</span></span>
@@ -461,7 +461,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
 <span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
 <span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Convert from 32-bit to 8-bit</span></span>
-<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span><span class="op">&amp;</span> float_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> float_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
 <span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a>        _convertTo8Bit<span class="op">(</span>float_data<span class="op">,</span> _temp_8bit_buffer<span class="op">);</span></span>
 <span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> _temp_8bit_buffer<span class="op">;</span></span>
 <span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -476,13 +476,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-83"><a href="#cb1-83" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
 <span id="cb1-84"><a href="#cb1-84" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
 <span id="cb1-85"><a href="#cb1-85" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Convert from 8-bit to 32-bit</span></span>
-<span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span><span class="op">&amp;</span> uint8_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
+<span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> uint8_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_rawData<span class="op">);</span></span>
 <span id="cb1-87"><a href="#cb1-87" aria-hidden="true" tabindex="-1"></a>        _convertTo32Bit<span class="op">(</span>uint8_data<span class="op">,</span> _temp_32bit_buffer<span class="op">);</span></span>
 <span id="cb1-88"><a href="#cb1-88" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> _temp_32bit_buffer<span class="op">;</span></span>
 <span id="cb1-89"><a href="#cb1-89" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-90"><a href="#cb1-90" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-91"><a href="#cb1-91" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-92"><a href="#cb1-92" aria-hidden="true" tabindex="-1"></a>MediaData<span class="op">::</span>DataStorage <span class="at">const</span><span class="op">&amp;</span> MediaData<span class="op">::</span>getRawDataVariant<span class="op">(</span><span class="dt">int</span> <span class="at">const</span> frame_number<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-92"><a href="#cb1-92" aria-hidden="true" tabindex="-1"></a>MediaData<span class="op">::</span>DataStorage <span class="at">const</span> <span class="op">&amp;</span> MediaData<span class="op">::</span>getRawDataVariant<span class="op">(</span><span class="dt">int</span> <span class="at">const</span> frame_number<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-93"><a href="#cb1-93" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>frame_number <span class="op">!=</span> _last_loaded_frame<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a>        LoadFrame<span class="op">(</span>frame_number<span class="op">);</span></span>
 <span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
@@ -502,7 +502,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
 <span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
 <span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Convert from 32-bit to 8-bit</span></span>
-<span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span><span class="op">&amp;</span> float_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
+<span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> float_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
 <span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">uint8_t</span><span class="op">&gt;</span> result<span class="op">;</span></span>
 <span id="cb1-114"><a href="#cb1-114" aria-hidden="true" tabindex="-1"></a>        _convertTo8Bit<span class="op">(</span>float_data<span class="op">,</span> result<span class="op">);</span></span>
 <span id="cb1-115"><a href="#cb1-115" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> result<span class="op">;</span></span>
@@ -522,7 +522,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-129"><a href="#cb1-129" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData32<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
 <span id="cb1-130"><a href="#cb1-130" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
 <span id="cb1-131"><a href="#cb1-131" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Convert from 8-bit to 32-bit</span></span>
-<span id="cb1-132"><a href="#cb1-132" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span><span class="op">&amp;</span> uint8_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
+<span id="cb1-132"><a href="#cb1-132" aria-hidden="true" tabindex="-1"></a>        <span class="kw">auto</span> <span class="at">const</span> <span class="op">&amp;</span> uint8_data <span class="op">=</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_processedData<span class="op">);</span></span>
 <span id="cb1-133"><a href="#cb1-133" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>vector<span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;</span> result<span class="op">;</span></span>
 <span id="cb1-134"><a href="#cb1-134" aria-hidden="true" tabindex="-1"></a>        _convertTo32Bit<span class="op">(</span>uint8_data<span class="op">,</span> result<span class="op">);</span></span>
 <span id="cb1-135"><a href="#cb1-135" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> result<span class="op">;</span></span>
@@ -567,7 +567,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-174"><a href="#cb1-174" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-175"><a href="#cb1-175" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-176"><a href="#cb1-176" aria-hidden="true" tabindex="-1"></a><span class="co">// ImageProcessor-based methods</span></span>
-<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> MediaData<span class="op">::</span>setImageProcessor<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span><span class="op">&amp;</span> processor_name<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-177"><a href="#cb1-177" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> MediaData<span class="op">::</span>setImageProcessor<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> processor_name<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-178"><a href="#cb1-178" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> new_processor <span class="op">=</span> ImageProcessing<span class="op">::</span>ProcessorRegistry<span class="op">::</span>createProcessor<span class="op">(</span>processor_name<span class="op">);</span></span>
 <span id="cb1-179"><a href="#cb1-179" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>new_processor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-180"><a href="#cb1-180" aria-hidden="true" tabindex="-1"></a>        _image_processor <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>new_processor<span class="op">);</span></span>
@@ -586,7 +586,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _processor_name<span class="op">;</span></span>
 <span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>addProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span><span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="dt">void</span><span class="op">*)&gt;</span> processor<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>addProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">,</span> <span class="bu">std::</span>function<span class="op">&lt;</span><span class="dt">void</span><span class="op">(</span><span class="dt">void</span> <span class="op">*)&gt;</span> processor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-197"><a href="#cb1-197" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_image_processor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-198"><a href="#cb1-198" aria-hidden="true" tabindex="-1"></a>        _image_processor<span class="op">-&gt;</span>addProcessingStep<span class="op">(</span>key<span class="op">,</span> <span class="bu">std::</span>move<span class="op">(</span>processor<span class="op">));</span></span>
 <span id="cb1-199"><a href="#cb1-199" aria-hidden="true" tabindex="-1"></a>        _processData<span class="op">();</span></span>
@@ -594,7 +594,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-201"><a href="#cb1-201" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-202"><a href="#cb1-202" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-203"><a href="#cb1-203" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-204"><a href="#cb1-204" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>removeProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span><span class="op">&amp;</span> key<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-204"><a href="#cb1-204" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>removeProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-205"><a href="#cb1-205" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_image_processor<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-206"><a href="#cb1-206" aria-hidden="true" tabindex="-1"></a>        _image_processor<span class="op">-&gt;</span>removeProcessingStep<span class="op">(</span>key<span class="op">);</span></span>
 <span id="cb1-207"><a href="#cb1-207" aria-hidden="true" tabindex="-1"></a>        _processData<span class="op">();</span></span>
@@ -610,7 +610,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-217"><a href="#cb1-217" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-218"><a href="#cb1-218" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-219"><a href="#cb1-219" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-220"><a href="#cb1-220" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> MediaData<span class="op">::</span>hasProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span><span class="op">&amp;</span> key<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-220"><a href="#cb1-220" aria-hidden="true" tabindex="-1"></a><span class="dt">bool</span> MediaData<span class="op">::</span>hasProcessingStep<span class="op">(</span><span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> key<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb1-221"><a href="#cb1-221" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> _image_processor <span class="op">?</span> _image_processor<span class="op">-&gt;</span>hasProcessingStep<span class="op">(</span>key<span class="op">)</span> <span class="op">:</span> <span class="kw">false</span><span class="op">;</span></span>
 <span id="cb1-222"><a href="#cb1-222" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-223"><a href="#cb1-223" aria-hidden="true" tabindex="-1"></a></span>
@@ -628,7 +628,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-235"><a href="#cb1-235" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-236"><a href="#cb1-236" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-237"><a href="#cb1-237" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_processData<span class="op">()</span> <span class="op">{</span></span>
-<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a>    _processedData <span class="op">=</span> _rawData<span class="op">;</span>  <span class="co">// Copy raw data to processed data</span></span>
+<span id="cb1-238"><a href="#cb1-238" aria-hidden="true" tabindex="-1"></a>    _processedData <span class="op">=</span> _rawData<span class="op">;</span><span class="co">// Copy raw data to processed data</span></span>
 <span id="cb1-239"><a href="#cb1-239" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-240"><a href="#cb1-240" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Use ImageProcessor system if available</span></span>
 <span id="cb1-241"><a href="#cb1-241" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_image_processor <span class="op">&amp;&amp;</span> _image_processor<span class="op">-&gt;</span>getProcessingStepCount<span class="op">()</span> <span class="op">&gt;</span> <span class="dv">0</span><span class="op">)</span> <span class="op">{</span></span>
@@ -639,7 +639,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-246"><a href="#cb1-246" aria-hidden="true" tabindex="-1"></a>    _last_processed_frame <span class="op">=</span> _last_loaded_frame<span class="op">;</span></span>
 <span id="cb1-247"><a href="#cb1-247" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-248"><a href="#cb1-248" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_convertTo8Bit<span class="op">(</span>MediaStorage<span class="op">::</span>ImageData32 <span class="at">const</span><span class="op">&amp;</span> source<span class="op">,</span> MediaStorage<span class="op">::</span>ImageData8<span class="op">&amp;</span> target<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-249"><a href="#cb1-249" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_convertTo8Bit<span class="op">(</span>MediaStorage<span class="op">::</span>ImageData32 <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span> MediaStorage<span class="op">::</span>ImageData8 <span class="op">&amp;</span> target<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb1-250"><a href="#cb1-250" aria-hidden="true" tabindex="-1"></a>    target<span class="op">.</span>resize<span class="op">(</span>source<span class="op">.</span>size<span class="op">());</span></span>
 <span id="cb1-251"><a href="#cb1-251" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> source<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-252"><a href="#cb1-252" aria-hidden="true" tabindex="-1"></a>        <span class="co">// Clamp to [0, 255] range and convert to uint8_t</span></span>
@@ -648,7 +648,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-255"><a href="#cb1-255" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-256"><a href="#cb1-256" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb1-257"><a href="#cb1-257" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_convertTo32Bit<span class="op">(</span>MediaStorage<span class="op">::</span>ImageData8 <span class="at">const</span><span class="op">&amp;</span> source<span class="op">,</span> MediaStorage<span class="op">::</span>ImageData32<span class="op">&amp;</span> target<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb1-258"><a href="#cb1-258" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_convertTo32Bit<span class="op">(</span>MediaStorage<span class="op">::</span>ImageData8 <span class="at">const</span> <span class="op">&amp;</span> source<span class="op">,</span> MediaStorage<span class="op">::</span>ImageData32 <span class="op">&amp;</span> target<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
 <span id="cb1-259"><a href="#cb1-259" aria-hidden="true" tabindex="-1"></a>    target<span class="op">.</span>resize<span class="op">(</span>source<span class="op">.</span>size<span class="op">());</span></span>
 <span id="cb1-260"><a href="#cb1-260" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">size_t</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> source<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>i<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-261"><a href="#cb1-261" aria-hidden="true" tabindex="-1"></a>        target<span class="op">[</span>i<span class="op">]</span> <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">float</span><span class="op">&gt;(</span>source<span class="op">[</span>i<span class="op">]);</span></span>
@@ -657,10 +657,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-264"><a href="#cb1-264" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-265"><a href="#cb1-265" aria-hidden="true" tabindex="-1"></a><span class="dt">void</span> MediaData<span class="op">::</span>_resizeDataStorage<span class="op">()</span> <span class="op">{</span></span>
 <span id="cb1-266"><a href="#cb1-266" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> <span class="at">const</span> new_size <span class="op">=</span> _height <span class="op">*</span> _width <span class="op">*</span> _display_format_bytes<span class="op">;</span></span>
-<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-267"><a href="#cb1-267" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-268"><a href="#cb1-268" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Only resize if size or bit depth has actually changed</span></span>
 <span id="cb1-269"><a href="#cb1-269" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> needs_resize <span class="op">=</span> <span class="kw">false</span><span class="op">;</span></span>
-<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-270"><a href="#cb1-270" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-271"><a href="#cb1-271" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>_bit_depth <span class="op">==</span> BitDepth<span class="op">::</span>Bit8<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-272"><a href="#cb1-272" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>MediaStorage<span class="op">::</span>is8Bit<span class="op">(</span>_rawData<span class="op">)</span> <span class="op">||</span> <span class="bu">std::</span>get<span class="op">&lt;</span>MediaStorage<span class="op">::</span>ImageData8<span class="op">&gt;(</span>_rawData<span class="op">).</span>size<span class="op">()</span> <span class="op">!=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>new_size<span class="op">))</span> <span class="op">{</span></span>
 <span id="cb1-273"><a href="#cb1-273" aria-hidden="true" tabindex="-1"></a>            _rawData <span class="op">=</span> MediaStorage<span class="op">::</span>ImageData8<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>new_size<span class="op">));</span></span>
@@ -680,7 +680,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-287"><a href="#cb1-287" aria-hidden="true" tabindex="-1"></a>            needs_resize <span class="op">=</span> <span class="kw">true</span><span class="op">;</span></span>
 <span id="cb1-288"><a href="#cb1-288" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
 <span id="cb1-289"><a href="#cb1-289" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
-<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a>    </span>
+<span id="cb1-290"><a href="#cb1-290" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-291"><a href="#cb1-291" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Only resize temp buffers if something actually changed</span></span>
 <span id="cb1-292"><a href="#cb1-292" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>needs_resize<span class="op">)</span> <span class="op">{</span></span>
 <span id="cb1-293"><a href="#cb1-293" aria-hidden="true" tabindex="-1"></a>        _temp_8bit_buffer<span class="op">.</span>resize<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>new_size<span class="op">));</span></span>
@@ -688,7 +688,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-295"><a href="#cb1-295" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
 <span id="cb1-296"><a href="#cb1-296" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:04 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:09 +0000</p>
 
 
 </section>

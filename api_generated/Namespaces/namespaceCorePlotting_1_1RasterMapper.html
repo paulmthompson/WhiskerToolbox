@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -431,11 +431,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>auto</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsrelative">mapEventsRelative</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int ref_abs_time)<br>Map events to relative time positions (single row/trial).</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsrelative">mapEventsRelative</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int64_t ref_abs_time)<br>Map events to relative time positions (single row/trial).</td>
 </tr>
 <tr class="even">
 <td>auto</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsinwindow">mapEventsInWindow</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int ref_abs_time, int window_before, int window_after)<br>Map events in a time window around reference.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsinwindow">mapEventsInWindow</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int64_t ref_abs_time, int64_t window_before, int64_t window_after)<br>Map events in a time window around reference.</td>
 </tr>
 <tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structCorePlotting_1_1MappedElement.html">MappedElement</a> &gt;</td>
@@ -443,7 +443,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structCorePlotting_1_1MappedElement.html">MappedElement</a> &gt;</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-maptrialsinwindow">mapTrialsInWindow</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structCorePlotting_1_1RasterMapper_1_1TrialConfig.html">TrialConfig</a> &gt; const &amp; trials, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int window_before, int window_after)<br>Map trials with window filtering.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-maptrialsinwindow">mapTrialsInWindow</a></strong>(std::vector&lt; <a href="../../api_generated/Classes/structCorePlotting_1_1RasterMapper_1_1TrialConfig.html">TrialConfig</a> &gt; const &amp; trials, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int64_t window_before, int64_t window_after)<br>Map trials with window filtering.</td>
 </tr>
 <tr class="odd">
 <td>float</td>
@@ -455,7 +455,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structCorePlotting_1_1MappedElement.html">MappedElement</a> &gt;</td>
-<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsrelativetovector">mapEventsRelativeToVector</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int ref_abs_time)<br>Map events relative to reference and return as vector.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespaceCorePlotting_1_1RasterMapper.html#function-mapeventsrelativetovector">mapEventsRelativeToVector</a></strong>(<a href="../../api_generated/Classes/classDigitalEventSeries.html">DigitalEventSeries</a> const &amp; series, <a href="../../api_generated/Classes/structCorePlotting_1_1SeriesLayout.html">SeriesLayout</a> const &amp; layout, <a href="../../api_generated/Classes/classTimeFrame.html">TimeFrame</a> const &amp; time_frame, int64_t ref_abs_time)<br>Map events relative to reference and return as vector.</td>
 </tr>
 </tbody>
 </table>
@@ -484,7 +484,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">&amp;</span> series<span class="op">,</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    SeriesLayout <span class="at">const</span> <span class="op">&amp;</span> layout<span class="op">,</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    TimeFrame <span class="at">const</span> <span class="op">&amp;</span> time_frame<span class="op">,</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> ref_abs_time</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> ref_abs_time</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Map events to relative time positions (single row/trial).</p>
 <p><strong>Parameters</strong>:</p>
@@ -507,9 +507,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">&amp;</span> series<span class="op">,</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    SeriesLayout <span class="at">const</span> <span class="op">&amp;</span> layout<span class="op">,</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    TimeFrame <span class="at">const</span> <span class="op">&amp;</span> time_frame<span class="op">,</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> ref_abs_time<span class="op">,</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> window_before<span class="op">,</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> window_after</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> ref_abs_time<span class="op">,</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> window_before<span class="op">,</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> window_after</span>
 <span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Map events in a time window around reference.</p>
 <p><strong>Parameters</strong>:</p>
@@ -544,8 +544,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>vector<span class="op">&lt;</span> MappedElement <span class="op">&gt;</span> mapTrialsInWindow<span class="op">(</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> TrialConfig <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> trials<span class="op">,</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    TimeFrame <span class="at">const</span> <span class="op">&amp;</span> time_frame<span class="op">,</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> window_before<span class="op">,</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> window_after</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> window_before<span class="op">,</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> window_after</span>
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Map trials with window filtering.</p>
 <p><strong>Parameters</strong>:</p>
@@ -603,7 +603,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    DigitalEventSeries <span class="at">const</span> <span class="op">&amp;</span> series<span class="op">,</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    SeriesLayout <span class="at">const</span> <span class="op">&amp;</span> layout<span class="op">,</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    TimeFrame <span class="at">const</span> <span class="op">&amp;</span> time_frame<span class="op">,</span></span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> ref_abs_time</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int64_t</span> ref_abs_time</span>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Map events relative to reference and return as vector.</p>
 <p><strong>Parameters</strong>:</p>
@@ -615,7 +615,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p><strong>Return</strong>: Vector of <a href="../../api_generated/Classes/structCorePlotting_1_1MappedElement.html">MappedElement</a></p>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:08 +0000</p>
 
 
 </section>

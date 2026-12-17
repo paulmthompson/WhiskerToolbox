@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -736,7 +736,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="../../api_generated/Classes/structcommands_1_1SequenceResult.html">SequenceResult</a></td>
-<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-executesequence">executeSequence</a></strong>(<a href="../../api_generated/Classes/structcommands_1_1CommandSequenceDescriptor.html">CommandSequenceDescriptor</a> const &amp; seq, <a href="../../api_generated/Classes/structcommands_1_1CommandContext.html">CommandContext</a> const &amp; ctx, bool stop_on_error =true, <a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> * recorder =[nullptr])<br>Execute a sequence of command descriptors.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-executesequence">executeSequence</a></strong>(<a href="../../api_generated/Classes/structcommands_1_1CommandSequenceDescriptor.html">CommandSequenceDescriptor</a> const &amp; seq, <a href="../../api_generated/Classes/structcommands_1_1CommandContext.html">CommandContext</a> const &amp; ctx, bool stop_on_error =true, <a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> * recorder =nullptr)<br>Execute a sequence of command descriptors.</td>
 </tr>
 <tr class="even">
 <td><a href="../../api_generated/Classes/structcommands_1_1CommandResult.html">CommandResult</a></td>
@@ -780,7 +780,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>std::vector&lt; <a href="../../api_generated/Classes/structcommands_1_1LoadConfigItem.html">LoadConfigItem</a> &gt;</td>
-<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-extractloadconfigitems">extractLoadConfigItems</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> const &amp; recorder, <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> * dm =[nullptr])<br>Extract clean, deduplicated, topologically ordered load items from a recorded session.</td>
+<td><strong><a href="../../api_generated/Namespaces/namespacecommands.html#function-extractloadconfigitems">extractLoadConfigItems</a></strong>(<a href="../../api_generated/Classes/classcommands_1_1CommandRecorder.html">CommandRecorder</a> const &amp; recorder, <a href="../../api_generated/Classes/classDataManager.html">DataManager</a> * dm =nullptr)<br>Extract clean, deduplicated, topologically ordered load items from a recorded session.</td>
 </tr>
 <tr class="odd">
 <td>std::optional&lt; std::filesystem::path &gt;</td>
@@ -1390,7 +1390,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Postcondition</strong>: On success, <code>output_key</code> exists with replaced data bound to <code>time_key</code></p>
 <p>Used by full-dataset commands that mirror TransformsV2 widget semantics.</p>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:08 +0000</p>
 
 
 </section>

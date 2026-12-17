@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -499,11 +499,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td></td>
-<td><strong><a href="../../api_generated/Files/DisplayOptionsRegistry_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“DisplayOptionsRegistry get returns [nullptr] for non-existent key” , “” [DisplayOptionsRegistry])</td>
+<td><strong><a href="../../api_generated/Files/DisplayOptionsRegistry_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“DisplayOptionsRegistry get returns nullptr for non-existent key” , “” [DisplayOptionsRegistry])</td>
 </tr>
 <tr class="even">
 <td></td>
-<td><strong><a href="../../api_generated/Files/DisplayOptionsRegistry_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“DisplayOptionsRegistry getMutable returns [nullptr] for non-existent key” , “” [DisplayOptionsRegistry])</td>
+<td><strong><a href="../../api_generated/Files/DisplayOptionsRegistry_8test_8cpp.html#function-test-case">TEST_CASE</a></strong>(“DisplayOptionsRegistry getMutable returns nullptr for non-existent key” , “” [DisplayOptionsRegistry])</td>
 </tr>
 <tr class="odd">
 <td></td>
@@ -795,17 +795,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb23-118"><a href="#cb23-118" aria-hidden="true" tabindex="-1"></a>    MediaWidgetStateData data<span class="op">;</span></span>
 <span id="cb23-119"><a href="#cb23-119" aria-hidden="true" tabindex="-1"></a>    DisplayOptionsRegistry registry<span class="op">(&amp;</span>data<span class="op">);</span></span>
 <span id="cb23-120"><a href="#cb23-120" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-121"><a href="#cb23-121" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb23-121"><a href="#cb23-121" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">0</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-122"><a href="#cb23-122" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-123"><a href="#cb23-123" aria-hidden="true" tabindex="-1"></a>    LineDisplayOptions opts<span class="op">;</span></span>
 <span id="cb23-124"><a href="#cb23-124" aria-hidden="true" tabindex="-1"></a>    registry<span class="op">.</span>set<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"line_1"</span><span class="op">),</span> opts<span class="op">);</span></span>
-<span id="cb23-125"><a href="#cb23-125" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb23-125"><a href="#cb23-125" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-126"><a href="#cb23-126" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-127"><a href="#cb23-127" aria-hidden="true" tabindex="-1"></a>    registry<span class="op">.</span>set<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"line_2"</span><span class="op">),</span> opts<span class="op">);</span></span>
-<span id="cb23-128"><a href="#cb23-128" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb23-128"><a href="#cb23-128" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">2</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-129"><a href="#cb23-129" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-130"><a href="#cb23-130" aria-hidden="true" tabindex="-1"></a>    registry<span class="op">.</span>remove<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"line_1"</span><span class="op">));</span></span>
-<span id="cb23-131"><a href="#cb23-131" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb23-131"><a href="#cb23-131" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-132"><a href="#cb23-132" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb23-133"><a href="#cb23-133" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-134"><a href="#cb23-134" aria-hidden="true" tabindex="-1"></a>TEST_CASE<span class="op">(</span><span class="st">"DisplayOptionsRegistry LineDisplayOptions getMutable"</span><span class="op">,</span> <span class="st">"[DisplayOptionsRegistry]"</span><span class="op">)</span> <span class="op">{</span></span>
@@ -872,7 +872,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb23-195"><a href="#cb23-195" aria-hidden="true" tabindex="-1"></a>    registry<span class="op">.</span>set<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"mask_a"</span><span class="op">),</span> opts<span class="op">);</span></span>
 <span id="cb23-196"><a href="#cb23-196" aria-hidden="true" tabindex="-1"></a>    registry<span class="op">.</span>set<span class="op">(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"mask_b"</span><span class="op">),</span> opts<span class="op">);</span></span>
 <span id="cb23-197"><a href="#cb23-197" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb23-198"><a href="#cb23-198" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>MaskDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
+<span id="cb23-198"><a href="#cb23-198" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>MaskDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">2</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-199"><a href="#cb23-199" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>keys<span class="op">&lt;</span>MaskDisplayOptions<span class="op">&gt;().</span>size<span class="op">()</span> <span class="op">==</span> <span class="dv">2</span><span class="op">);</span></span>
 <span id="cb23-200"><a href="#cb23-200" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb23-201"><a href="#cb23-201" aria-hidden="true" tabindex="-1"></a></span>
@@ -1092,9 +1092,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb23-415"><a href="#cb23-415" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>get<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;(</span><span class="ex">QStringLiteral</span><span class="op">(</span><span class="st">"data_1"</span><span class="op">))-&gt;</span>hex_color<span class="op">()</span> <span class="op">==</span> <span class="st">"#0000ff"</span><span class="op">);</span></span>
 <span id="cb23-416"><a href="#cb23-416" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-417"><a href="#cb23-417" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Counts should be independent</span></span>
-<span id="cb23-418"><a href="#cb23-418" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb23-419"><a href="#cb23-419" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>MaskDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
-<span id="cb23-420"><a href="#cb23-420" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb23-418"><a href="#cb23-418" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
+<span id="cb23-419"><a href="#cb23-419" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>MaskDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
+<span id="cb23-420"><a href="#cb23-420" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>PointDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-421"><a href="#cb23-421" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
 <span id="cb23-422"><a href="#cb23-422" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-423"><a href="#cb23-423" aria-hidden="true" tabindex="-1"></a><span class="co">// ==================== Overwrite Tests ====================</span></span>
@@ -1120,10 +1120,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb23-443"><a href="#cb23-443" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>retrieved<span class="op">-&gt;</span>line_thickness <span class="op">==</span> <span class="dv">5</span><span class="op">);</span></span>
 <span id="cb23-444"><a href="#cb23-444" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-445"><a href="#cb23-445" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Count should still be 1</span></span>
-<span id="cb23-446"><a href="#cb23-446" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="op">);</span></span>
+<span id="cb23-446"><a href="#cb23-446" aria-hidden="true" tabindex="-1"></a>    REQUIRE<span class="op">(</span>registry<span class="op">.</span>count<span class="op">&lt;</span>LineDisplayOptions<span class="op">&gt;()</span> <span class="op">==</span> <span class="dv">1</span><span class="bu">UZ</span><span class="op">);</span></span>
 <span id="cb23-447"><a href="#cb23-447" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:05 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:12 +0000</p>
 
 
 </section>

@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1572,17 +1572,27 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td><code>floor_clang_tidy.json</code></td>
 <td>All <code>src/</code> production code</td>
-<td>9 high-SNR <code>clang-tidy</code> bug checks (see ledger below)</td>
+<td>24 high-SNR <code>clang-tidy</code> bug &amp; performance checks (see ledger below)</td>
 </tr>
 <tr class="even">
-<td><code>floor_clangsa_core.json</code></td>
-<td><code>src/DataObjects/*</code>, <code>src/DataManager/*</code> (incl.&nbsp;tests)</td>
+<td><code>floor_clangsa.json</code></td>
+<td>All <code>src/</code> production code</td>
 <td>Full <code>clangsa --enable sensitive</code> profile (68 checkers)</td>
 </tr>
 <tr class="odd">
-<td><code>floor_clangsa_gui.json</code></td>
-<td><code>src/WhiskerToolbox/*</code></td>
-<td><code>cplusplus.NewDelete</code>, <code>core.CallAndMessage</code>, <code>core.NonNullParamChecker</code></td>
+<td><code>floor_cppcheck.json</code></td>
+<td>All <code>src/</code> production code</td>
+<td>Cppcheck <code>default</code> profile with <code>--library=qt</code> (minus 5 documented parser/vendored FPs)</td>
+</tr>
+<tr class="even">
+<td><code>floor_clazy.py</code></td>
+<td>All <code>src/WhiskerToolbox/</code> Qt production code</td>
+<td>Clazy <code>level1</code> profile (51 Qt6 checks; excludes <code>non-pod-global-static</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>warning_audit.py</code></td>
+<td>All <code>src/</code> production code (<code>-fsyntax-only</code>)</td>
+<td>Deduplicated Clang/GCC compiler warning inventory &amp; <code>--diff</code> audit without rebuilding <code>.o</code> files</td>
 </tr>
 <tr class="even">
 <td><code>skipfile.txt</code></td>
@@ -1598,6 +1608,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>tidyargs.txt</code> / <code>saargs.txt</code></td>
 <td>—</td>
 <td>Passes <code>-Wdeprecated</code> so Clang’s <code>__DEPRECATED</code> macro matches CMake PCH files</td>
+</tr>
+<tr class="odd">
+<td><code>cppcheckargs.txt</code></td>
+<td>—</td>
+<td>Passes <code>--library=qt</code> so Cppcheck understands Qt macros and APIs</td>
 </tr>
 </tbody>
 </table>
@@ -1615,33 +1630,68 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><code>bugprone-stringview-nullptr</code></li>
 <li><code>bugprone-copy-constructor-init</code></li>
 <li><code>bugprone-virtual-near-miss</code></li>
+<li><code>bugprone-assert-side-effect</code></li>
+<li><code>bugprone-forwarding-reference-overload</code></li>
+<li><code>bugprone-parent-virtual-call</code></li>
+<li><code>bugprone-redundant-branch-condition</code></li>
+<li><code>bugprone-string-constructor</code></li>
+<li><code>bugprone-suspicious-semicolon</code></li>
+<li><code>bugprone-undelegated-constructor</code></li>
+<li><code>bugprone-unused-raii</code></li>
+<li><code>misc-throw-by-value-catch-by-reference</code></li>
+<li><code>misc-uniqueptr-reset-release</code></li>
+<li><code>performance-for-range-copy</code></li>
+<li><code>performance-inefficient-vector-operation</code></li>
+<li><code>performance-move-const-arg</code></li>
+<li><code>performance-no-automatic-move</code></li>
+<li><code>performance-unnecessary-copy-initialization</code></li>
 </ul>
-<p><strong><code>clangsa</code> (<code>floor_clangsa_core.json</code> — <code>src/DataObjects/*</code> and <code>src/DataManager/*</code>):</strong></p>
+<p><strong><code>clangsa</code> (<code>floor_clangsa.json</code> — all <code>src/</code> production code):</strong></p>
 <ul>
-<li>Full <code>default</code> + <code>sensitive</code> profile (68 checkers, including <code>core.*</code>, <code>cplusplus.*</code>, <code>deadcode.DeadStores</code>, <code>optin.cplusplus.UninitializedObject</code>, <code>optin.cplusplus.VirtualCall</code>, <code>optin.core.EnumCastOutOfRange</code>).</li>
+<li>Full <code>default</code> + <code>sensitive</code> profile (68 checkers, including <code>core.*</code>, <code>cplusplus.*</code>, <code>deadcode.DeadStores</code>, <code>security.FloatLoopCounter</code>, <code>optin.cplusplus.UninitializedObject</code>, <code>optin.cplusplus.VirtualCall</code>, <code>optin.core.EnumCastOutOfRange</code>). <em>(Test files excluded via <code>skipfile_prod.txt</code> due to intentional <code>new QApplication</code> test singletons and move-semantics/dead-store tests.)</em></li>
 </ul>
-<p><strong><code>clangsa</code> (<code>floor_clangsa_gui.json</code> — <code>src/WhiskerToolbox/*</code>):</strong></p>
+<p><strong><code>cppcheck</code> (<code>floor_cppcheck.json</code> — all <code>src/</code> production code):</strong></p>
 <ul>
-<li><code>cplusplus.NewDelete</code> (use-after-free, double-free, e.g.&nbsp;<code>QCache::insert()</code> ownership traps)</li>
-<li><code>core.CallAndMessage</code> (null-pointer method calls)</li>
-<li><code>core.NonNullParamChecker</code> (forming references to null pointers / passing null to non-null params)</li>
+<li>Full CodeChecker <code>default</code> Cppcheck profile with <code>--library=qt</code> (covers null-pointer dereferences, out-of-bounds, dangling lifetimes, uninitialized variables/structs, Rule-of-Three, virtual calls in constructors, ignored <code>[[nodiscard]]</code> returns, etc.).</li>
+<li>5 noisy/parser-bug IDs disabled: <code>cppcheck-duplInheritedMember</code> (<code>DataTraits</code> static constexpr overrides), <code>cppcheck-selfInitialization</code> (template <code>x(x)</code> parser bug in vendored <code>rosl.hpp</code>), <code>cppcheck-identicalInnerCondition</code> (C++17 <code>if</code>-init-stmt parser bug), <code>cppcheck-identicalConditionAfterEarlyExit</code> (cross-thread atomic <code>shouldCancel()</code>), and <code>cppcheck-uninitMemberVar</code> (STL iterators / vendored <code>bop12</code> &amp; <code>rosl.hpp</code>).</li>
 </ul>
+<p><strong><code>clazy</code> (<code>floor_clazy.py</code> — all <code>src/WhiskerToolbox/</code> Qt production code):</strong></p>
+<ul>
+<li>Full Clazy <code>level0</code> + <code>level1</code> profile (<strong>51 Qt6 checks</strong>, covering <code>connect-3arg-lambda</code>, <code>lambda-in-connect</code>, <code>lambda-unique-connection</code>, <code>connect-non-signal</code>, <code>fully-qualified-moc-types</code>, <code>returning-data-from-temporary</code>, <code>wrong-qevent-cast</code>, <code>range-loop-detach</code>, <code>range-loop-reference</code>, <code>detaching-temporary</code>, <code>qstring-arg</code>, <code>qcolor-from-literal</code>, <code>use-static-qregularexpression</code>, <code>unused-non-trivial-variable</code>, <code>no-module-include</code>, etc.).</li>
+<li>1 check disabled: <code>non-pod-global-static</code> (architectural mismatch with RAII static registration singletons like <code>*ImportRegistrar</code> / <code>*ExplorerRegistrar</code>).</li>
+</ul>
+</section>
+<section id="compiler-warning-passing-floor-cmakecompilerwarnings.cmake" class="level4">
+<h4 class="anchored" data-anchor-id="compiler-warning-passing-floor-cmakecompilerwarnings.cmake">Compiler Warning Passing Floor (<code>cmake/CompilerWarnings.cmake</code>)</h4>
+<p>Rather than enabling blanket <code>-Werror</code> (which breaks builds whenever a compiler upgrade adds an unrelated style warning), <code>cmake/CompilerWarnings.cmake</code> enforces explicit <strong>per-flag</strong> <code>-Werror=&lt;flag&gt;</code> / <code>/we&lt;num&gt;</code> rules gated by <code>ENABLE_WARNING_FLOOR</code> (default <code>ON</code>). Every promoted flag has been verified at <strong>0 warnings</strong> across <code>src/</code> and <code>tests/</code> before promotion.</p>
+<ul>
+<li><strong>Clang (53 promoted <code>-Werror=&lt;flag&gt;</code> checks):</strong> <code>-Werror=return-type</code>, <code>-Werror=uninitialized</code>, <code>-Werror=sometimes-uninitialized</code>, <code>-Werror=init-self</code>, <code>-Werror=null-dereference</code>, <code>-Werror=return-stack-address</code>, <code>-Werror=dangling</code>, <code>-Werror=dangling-gsl</code>, <code>-Werror=non-virtual-dtor</code>, <code>-Werror=delete-non-virtual-dtor</code>, <code>-Werror=overloaded-virtual</code>, <code>-Werror=inconsistent-missing-override</code>, <code>-Werror=reorder-ctor</code>, <code>-Werror=dangling-else</code>, <code>-Werror=format</code>, <code>-Werror=format-security</code>, <code>-Werror=pessimizing-move</code>, <code>-Werror=redundant-move</code>, <code>-Werror=self-assign</code>, <code>-Werror=self-move</code>, <code>-Werror=switch</code>, <code>-Werror=implicit-fallthrough</code>, <code>-Werror=unused-result</code>, <code>-Werror=float-conversion</code>, <code>-Werror=instantiation-after-specialization</code>, <code>-Werror=unused-but-set-variable</code>, <code>-Werror=misleading-indentation</code>, <code>-Werror=mismatched-tags</code>, <code>-Werror=deprecated-declarations</code>, <code>-Werror=implicit-float-conversion</code> <em>(with <code>-Wno-error=implicit-int-float-conversion</code> until <code>int → float</code> conversions are cleaned up)</em>, <code>-Werror=unused-function</code>, <code>-Werror=unused-variable</code>, <code>-Werror=unused-local-typedef</code>, <code>-Werror=old-style-cast</code>, <code>-Werror=shadow</code>, <code>-Werror=unused-lambda-capture</code>, <code>-Werror=sign-compare</code>, <code>-Werror=implicit-int-conversion</code>, <code>-Werror=shorten-64-to-32</code>, <code>-Werror=unused-parameter</code>, <code>-Werror=cast-qual</code>, <code>-Werror=conditional-uninitialized</code>, <code>-Werror=for-loop-analysis</code>, <code>-Werror=range-loop-construct</code>, <code>-Werror=string-conversion</code>, <code>-Werror=unreachable-code-break</code>, <code>-Werror=undef</code>, <code>-Werror=deprecated-copy-with-user-provided-dtor</code>, <code>-Werror=unreachable-code-return</code>, <code>-Werror=comma</code>, <code>-Werror=zero-as-null-pointer-constant</code>, <code>-Werror=suggest-override</code>, <code>-Werror=extra-semi</code></li>
+<li><strong>GCC (31 promoted <code>-Werror=&lt;flag&gt;</code> checks):</strong> <code>-Werror=return-type</code>, <code>-Werror=init-self</code>, <code>-Werror=return-local-addr</code>, <code>-Werror=non-virtual-dtor</code>, <code>-Werror=delete-non-virtual-dtor</code>, <code>-Werror=overloaded-virtual</code>, <code>-Werror=reorder</code>, <code>-Werror=dangling-else</code>, <code>-Werror=format-security</code>, <code>-Werror=pessimizing-move</code>, <code>-Werror=redundant-move</code>, <code>-Werror=self-move</code>, <code>-Werror=switch</code>, <code>-Werror=implicit-fallthrough</code>, <code>-Werror=unused-result</code>, <code>-Werror=unused-but-set-variable</code>, <code>-Werror=misleading-indentation</code>, <code>-Werror=mismatched-tags</code>, <code>-Werror=deprecated-declarations</code>, <code>-Werror=float-conversion</code>, <code>-Werror=unused-function</code>, <code>-Werror=unused-variable</code>, <code>-Werror=unused-local-typedefs</code>, <code>-Werror=old-style-cast</code>, <code>-Werror=sign-compare</code>, <code>-Werror=unused-parameter</code>, <code>-Werror=cast-qual</code>, <code>-Werror=undef</code>, <code>-Werror=zero-as-null-pointer-constant</code>, <code>-Werror=suggest-override</code>, <code>-Werror=extra-semi</code> <em>(GCC <code>-Werror=shadow</code> is intentionally held on Clang-only because GCC flags constructor member-initializers like <code>Foo(int dt) : dt(dt) {}</code>)</em></li>
+<li><strong>MSVC (2 promoted <code>/we&lt;num&gt;</code> checks):</strong> <code>/we4289</code> (nonstandard <code>for</code>-loop scope), <code>/we4715</code> (not all control paths return a value)</li>
+</ul>
+<p>Use <code>tools/static_analysis/warning_audit.py</code> (or <code>./tools/static_analysis/run_floor.sh warnings</code>) to inventory remaining advisory warnings via <code>-fsyntax-only</code> without invalidating the build cache, drill into a single flag with <code>--flag=-W&lt;name&gt;</code>, drive it to 0, and promote <code>-Werror=&lt;flag&gt;</code> in <code>cmake/CompilerWarnings.cmake</code> in the same commit. See <a href="warning_floor_bulk_breakdown.qmd">Compiler Warning Floor — Remaining Bulk Flags Breakdown</a> for the folder-level work breakdown of the 4 remaining bulk flags.</p>
 </section>
 <section id="running-the-floor" class="level4">
 <h4 class="anchored" data-anchor-id="running-the-floor">Running the floor</h4>
 <p>From the repository root (with <code>CodeChecker</code> on <code>PATH</code> or installed in a conda env named <code>codechecker</code>):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Fast check on only git-modified production files under src/ (~5-15s):</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy <span class="at">--diff</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Full clang-tidy floor across all src/ production files:</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Module-scoped Clang Static Analyzer floors:</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa-core</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa-gui</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Everything in the passing floor:</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> all</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Fast check on only git-modified production files under src/ (~10-30s):</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> all <span class="at">--diff</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy <span class="at">--diff</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa <span class="at">--diff</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> cppcheck <span class="at">--diff</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clazy <span class="at">--diff</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> warnings <span class="at">--diff</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Full floors across all src/ production code:</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> tidy</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clangsa</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> cppcheck</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> clazy</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> warnings</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="ex">./tools/static_analysis/run_floor.sh</span> all</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="co"># Drill into a specific compiler warning flag to drive it to 0:</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> tools/static_analysis/warning_audit.py <span class="at">--flag</span><span class="op">=</span>-Wimplicit-int-float-conversion</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Override defaults with environment variables if needed (for example, <code>BUILD_DIR=out/build/Clang/Debug JOBS=6 ./tools/static_analysis/run_floor.sh tidy</code>).</p>
 </section>
 <section id="notes-known-quirks" class="level4">
@@ -1702,6 +1752,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="infer" class="level3">
 <h3 class="anchored" data-anchor-id="infer">Infer</h3>
+<p><a href="https://fbinfer.com/">Meta Infer</a> (<code>v1.3.0</code> prebuilt Linux tarball, which bundles Clang 21) can be used for <strong>interprocedural deep audits</strong> (its <em>Pulse</em> separation-logic engine excels at catching cross-function null dereferences, template-instantiated Rule-of-Zero copy bugs inside type-erased <code>StorageModel</code> wrappers, and hidden container copies that single-TU tools miss).</p>
+<ul>
+<li><strong>PCH handling:</strong> Infer’s bundled Clang rejects <code>.pch</code> binaries compiled by system Clang. Either configure a separate analysis build with <code>-DDISABLE_PCH=ON</code> (see <code>cmake/EnablePCH.cmake</code>), or strip <code>-Winvalid-pch</code> / <code>-include-pch</code> and rewrite <code>-include .../cmake_pch.hxx</code> to <code>-include src/whiskertoolbox_pch.hpp</code> in a temporary <code>compile_commands.json</code> (so Clang does not auto-load the adjacent <code>.pch</code> file).</li>
+<li><strong>Inline suppressions:</strong> Document intentional defensive copies with a rationale and <code>// @infer-ignore &lt;ISSUE_TYPE&gt;</code> on the line above (see <code>ObserverData::notifyObservers()</code> in <code>src/Observer/Observer_Data.cpp</code>).</li>
+<li><strong>Why Infer is not in the automated passing floor:</strong> Infer’s Pulse engine currently emits library-model false positives on Armadillo <code>arma::Mat</code> internals, Eigen <code>DenseStorage</code> allocators, <code>std::strtoul</code> out-parameters, and type-erased virtual struct-return (<code>sret</code>) calls, and can hit internal OCaml capture crashes on heavy <code>TransformsV2</code> template TUs. Use it periodically for targeted audits rather than as a hard CI gate.</li>
+</ul>
 
 
 </section>

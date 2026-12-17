@@ -82,9 +82,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-84377718ee4a60eb76c4660bfcb31d92.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-0beb9c984996b263448fff96ea0a27cc.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-89a1e2035b35dced5aa6772076047701.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-3c1fc38549f630d0cfda5a0509e3822b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -492,7 +492,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#function-encodingshapeforslot" id="toc-function-encodingshapeforslot" class="nav-link" data-scroll-target="#function-encodingshapeforslot">function encodingShapeForSlot</a></li>
   <li><a href="#function-makeencodercontext" id="toc-function-makeencodercontext" class="nav-link" data-scroll-target="#function-makeencodercontext">function makeEncoderContext</a></li>
   <li><a href="#function-encodesourcetotensor" id="toc-function-encodesourcetotensor" class="nav-link" data-scroll-target="#function-encodesourcetotensor">function encodeSourceToTensor</a></li>
-  <li><a href="#function-device" id="toc-function-device" class="nav-link" data-scroll-target="#function-device">function device</a></li>
   <li><a href="#function-get_device" id="toc-function-get_device" class="nav-link" data-scroll-target="#function-get_device">function get_device</a></li>
   <li><a href="#function-load_torchscript_model" id="toc-function-load_torchscript_model" class="nav-link" data-scroll-target="#function-load_torchscript_model">function load_torchscript_model</a></li>
   <li><a href="#function-create_tensor_from_gray8" id="toc-function-create_tensor_from_gray8" class="nav-link" data-scroll-target="#function-create_tensor_from_gray8">function create_tensor_from_gray8</a></li>
@@ -1393,17 +1392,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td>at::Device</td>
-<td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-device">device</a></strong>(at::kCPU )</td>
-</tr>
-<tr class="odd">
-<td>at::Device</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-get-device">get_device</a></strong>()</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>std::shared_ptr&lt; torch::jit::Module &gt;</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-load-torchscript-model">load_torchscript_model</a></strong>(std::string const &amp; model_file_path, at::Device device)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>at::Tensor</td>
 <td><strong><a href="../../api_generated/Namespaces/namespacedl.html#function-create-tensor-from-gray8">create_tensor_from_gray8</a></strong>(std::vector&lt; uint8_t &gt; const &amp; image, <a href="../../api_generated/Classes/structImageSize.html">ImageSize</a> const image_size)</td>
 </tr>
@@ -2476,31 +2471,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><strong>Precondition</strong>: encoding_shape must match encodingShapeForSlot(slot)</p>
 <p>Allocates a tensor with shape {1, …encoding_shape} and writes the encoded values using the supplied encoder parameters.</p>
 </section>
-<section id="function-device" class="level3">
-<h3 class="anchored" data-anchor-id="function-device">function device</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb120"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb120-1"><a href="#cb120-1" aria-hidden="true" tabindex="-1"></a><span class="at">static</span> at<span class="op">::</span>Device device<span class="op">(</span></span>
-<span id="cb120-2"><a href="#cb120-2" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>kCPU </span>
-<span id="cb120-3"><a href="#cb120-3" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
 <section id="function-get_device" class="level3">
 <h3 class="anchored" data-anchor-id="function-get_device">function get_device</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb121"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb121-1"><a href="#cb121-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Device get_device<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb120"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb120-1"><a href="#cb120-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Device get_device<span class="op">()</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-load_torchscript_model" class="level3">
 <h3 class="anchored" data-anchor-id="function-load_torchscript_model">function load_torchscript_model</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb122"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb122-1"><a href="#cb122-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> torch<span class="op">::</span>jit<span class="op">::</span>Module <span class="op">&gt;</span> load_torchscript_model<span class="op">(</span></span>
-<span id="cb122-2"><a href="#cb122-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> model_file_path<span class="op">,</span></span>
-<span id="cb122-3"><a href="#cb122-3" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>Device device</span>
-<span id="cb122-4"><a href="#cb122-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb121"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb121-1"><a href="#cb121-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="bu">std::</span>shared_ptr<span class="op">&lt;</span> torch<span class="op">::</span>jit<span class="op">::</span>Module <span class="op">&gt;</span> load_torchscript_model<span class="op">(</span></span>
+<span id="cb121-2"><a href="#cb121-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string <span class="at">const</span> <span class="op">&amp;</span> model_file_path<span class="op">,</span></span>
+<span id="cb121-3"><a href="#cb121-3" aria-hidden="true" tabindex="-1"></a>    at<span class="op">::</span>Device device</span>
+<span id="cb121-4"><a href="#cb121-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="function-create_tensor_from_gray8" class="level3">
 <h3 class="anchored" data-anchor-id="function-create_tensor_from_gray8">function create_tensor_from_gray8</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb123"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb123-1"><a href="#cb123-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Tensor create_tensor_from_gray8<span class="op">(</span></span>
-<span id="cb123-2"><a href="#cb123-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">uint8_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> image<span class="op">,</span></span>
-<span id="cb123-3"><a href="#cb123-3" aria-hidden="true" tabindex="-1"></a>    ImageSize <span class="at">const</span> image_size</span>
-<span id="cb123-4"><a href="#cb123-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb122"><pre class="sourceCode cpp code-with-copy"><code class="sourceCode cpp"><span id="cb122-1"><a href="#cb122-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> at<span class="op">::</span>Tensor create_tensor_from_gray8<span class="op">(</span></span>
+<span id="cb122-2"><a href="#cb122-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span> <span class="dt">uint8_t</span> <span class="op">&gt;</span> <span class="at">const</span> <span class="op">&amp;</span> image<span class="op">,</span></span>
+<span id="cb122-3"><a href="#cb122-3" aria-hidden="true" tabindex="-1"></a>    ImageSize <span class="at">const</span> image_size</span>
+<span id="cb122-4"><a href="#cb122-4" aria-hidden="true" tabindex="-1"></a><span class="op">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
-<p>Updated on 2026-12-17 at 01:04:03 +0000</p>
+<p>Updated on 2026-12-17 at 01:50:07 +0000</p>
 
 
 </section>
