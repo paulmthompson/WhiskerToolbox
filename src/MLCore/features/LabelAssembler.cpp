@@ -73,7 +73,11 @@ std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
             auto desc = registry.get(eid);
             if (!desc) continue;
             if (desc->data_key != match_key) continue;
-            if (require_kind.has_value() && desc->kind != *require_kind) continue;
+            if (require_kind.has_value()) {
+                if (desc->kind != *require_kind) continue;
+            } else if (!isDiscreteElementEntityKind(desc->kind)) {
+                continue;
+            }
 
             // First assignment wins — lower class index has priority
             time_to_label.try_emplace(desc->time_value, label);
@@ -192,11 +196,11 @@ AssembledLabels assembleLabelsFromDataEntityGroups(
 
     auto class_names = buildClassNames(groups, config.class_groups);
 
-    // For data entity groups, match on data_key with any entity kind
+    // For data entity groups, match on data_key across discrete element kinds
     auto time_to_label = buildTimeLabelMap(
             groups, registry, config.class_groups,
             config.data_key,
-            std::nullopt);// no kind filter
+            std::nullopt);
 
     return labelsFromTimeLabelMap(
             time_to_label, std::move(class_names),

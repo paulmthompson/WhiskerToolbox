@@ -73,7 +73,9 @@ struct LabelFromTimeEntityGroups {
  * @brief Configuration for multi-class labeling from data-object entity groups
  *
  * Each group in class_groups maps to a class label. Entities are matched
- * by data_key (any EntityKind except TimeEntity).
+ * by data_key across discrete data-element kinds (`isDiscreteElementEntityKind(kind)`:
+ * PointEntity, LineEntity, EventEntity, IntervalEntity, MaskEntity), ignoring
+ * TimeEntity, ContainerEntity, and TimeFrameEntity entries.
  */
 struct LabelFromDataEntityGroups {
     std::string data_key;             ///< DataManager key for the data object
@@ -201,8 +203,9 @@ struct AssembledLabels {
  * @brief Assemble multi-class labels from data-object entity groups
  *
  * Similar to assembleLabelsFromTimeEntityGroups but matches entities by
- * data_key rather than time_key. Accepts entities of any EntityKind
- * (LineEntity, PointEntity, EventEntity, etc.) as long as data_key matches.
+ * data_key rather than time_key. Accepts discrete data-element EntityKinds
+ * (LineEntity, PointEntity, EventEntity, IntervalEntity, MaskEntity) whose
+ * data_key matches, ignoring TimeEntity, ContainerEntity, and TimeFrameEntity.
  *
  * @param groups The entity group manager
  * @param registry The entity registry (for descriptor lookup)

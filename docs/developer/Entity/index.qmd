@@ -35,29 +35,38 @@ graph TB
 
 ### EntityTypes
 
-Located in `Entity/EntityTypes.hpp`, defines the fundamental types:
+Located in `Entity/EntityId.hpp` and `Entity/EntityTypes.hpp`, defines the fundamental types:
 
--   **`EntityId`**: Strongly-typed identifier for entities (wraps `uint64_t`)
--   **`EntityKind`**: Enumeration of entity categories (Point, Line, Event, Interval, Mask)
--   **`EntityDescriptor`**: Combines data_key, kind, time_value, and local_index
+-   **`EntityId`**: Strongly-typed 64-bit session identifier (`0` = null / unregistered sentinel; `isValid()` checks `id != 0`)
+-   **`VersionedEntityId`**: Pair `{EntityId id; uint32_t version;}` (`constexpr` ordered and hashable) for provenance DAG edges and staleness-checked handles
+-   **`EntityKind`**: Enumeration of all entity categories:
+    -   Discrete data-element kinds (`isDiscreteElementEntityKind(kind) == true`): `PointEntity` (`0`), `LineEntity` (`1`), `EventEntity` (`2`), `IntervalEntity` (`3`), `MaskEntity` (`4`)
+    -   Frame-level clock index kind: `TimeEntity` (`5`)
+    -   Container & clock kinds (`isContainerLevelEntityKind(kind) == true`): `ContainerEntity` (`6`, for all 8 `DataObject` types) and `TimeFrameEntity` (`7`, for `TimeFrame` clocks)
+-   **`entityKindToString(EntityKind)`**: `constexpr` helper returning the canonical enumerator string name via an exhaustive `switch`
+-   **`EntityDescriptor`**: Combines `data_key`, `kind`, `time_value`, and `local_index`
 -   **`EntityTupleKey`**: Composite key for entity registry lookups
--   **`DataEntry<T>`**: Template wrapper pairing data with EntityId
+-   **`DataEntry<T>`**: Template wrapper pairing data with `EntityId`
 
 ``` cpp
 #include "Entity/EntityTypes.hpp"
 
-// EntityId requires explicit construction
-EntityId id(42);
+// EntityId requires explicit construction; 0 is the invalid/unregistered sentinel
+EntityId const id{42};
+bool const valid = id.isValid(); // true
 
-// EntityIds are comparable and hashable
-if (id == EntityId(42)) { /* ... */ }
+// VersionedEntityId pairs an EntityId with a 32-bit edit_version
+VersionedEntityId const rev{.id = id, .version = 1U};
 
-// Use in unordered containers (std::hash specialization provided)
-std::unordered_set<EntityId> entity_set;
-entity_set.insert(id);
+// Both EntityId and VersionedEntityId are constexpr-comparable and hashable
+std::unordered_set<EntityId> entity_set{id};
+std::unordered_set<VersionedEntityId> versioned_set{rev};
 
-// EntityKind enumeration
-EntityKind kind = EntityKind::MaskEntity;
+// EntityKind enumeration & classification predicates
+EntityKind const kind = EntityKind::ContainerEntity;
+bool const is_element = isDiscreteElementEntityKind(kind);   // false
+bool const is_container = isContainerLevelEntityKind(kind);  // true
+std::string_view const name = entityKindToString(kind);      // "ContainerEntity"
 ```
 
 ### EntityRegistry
@@ -618,5 +627,8 @@ auto ids = resolver.resolveToSource("derived", TimeFrameIndex(10));
 
 ## See Also
 
+-   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Two-track Relational Container-ECS & Provenance DAG architecture
+-   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Declarative `IdentityContract` buckets, `ParameterSchema` synthesis, & metamorphic lineage testing
+-   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` & baseline `ShadowOracle` v1 harness
 -   [Transform Pipeline](../transforms/index.qmd) - Data transformation system
 -   [DataManager](../data_manager.qmd) - Central data storage

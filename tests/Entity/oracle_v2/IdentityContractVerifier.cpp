@@ -164,6 +164,9 @@ void auditGlobalSnapshotSanity(
         live_tuples.reserve(after.sorted_registry_live_ids.size());
         for (EntityId const id: after.sorted_registry_live_ids) {
             if (RegistrySlotSnapshot const * slot = after.findRegistrySlot(id)) {
+                if (isContainerLevelEntityKind(slot->kind) && after.registryOwnerKey(id).empty()) {
+                    continue;
+                }
                 live_tuples.push_back(LiveTupleRecord{
                         .owner_key_index = slot->owner_key_index,
                         .kind = slot->kind,
