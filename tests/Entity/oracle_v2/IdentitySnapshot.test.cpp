@@ -1960,3 +1960,103 @@ TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group 
     }
     REQUIRE(inv.ok());
 }
+
+TEST_CASE("Step 2.4b: TensorData RowType::EntityId foreign keys are never tombstoned or rebound on mutate, overwrite, or DeleteData",
+          "[entity][oracle_v2][step2_4b][tensor_entity_id]") {
+    auto dm = std::make_shared<DataManager>();
+    REQUIRE(dm->setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
+
+    // 1. Seed real discrete elements (two whiskers at the same frame!) and two spike-unit ContainerEntities
+    auto lines = std::make_shared<LineData>();
+    (void) lines->addAtTime(
+            TimeFrameIndex{1},
+            Line2D{std::vector<float>{1.0f, 2.0f}, std::vector<float>{3.0f, 4.0f}},
+            NotifyObservers::No);
+    (void) lines->addAtTime(
+            TimeFrameIndex{1},
+            Line2D{std::vector<float>{5.0f, 6.0f}, std::vector<float>{7.0f, 8.0f}},
+            NotifyObservers::No);
+    dm->setData("whisker_lines", lines, TimeKey("cam_clk"));
+
+    auto unit_a = std::make_shared<DigitalEventSeries>();
+    unit_a->addEvent(TimeFrameIndex{1});
+    dm->setData("unit_a", unit_a, TimeKey("cam_clk"));
+
+    std::vector<EntityId> fk_ids;
+    for (auto const elem: dm->getData<LineData>("whisker_lines")->elementsView()) {
+        fk_ids.push_back(elem.id());
+    }
+    EntityId const lines_cid = dm->resolveDataKey("whisker_lines");
+    EntityId const unit_a_cid = dm->resolveDataKey("unit_a");
+    fk_ids.push_back(unit_a_cid);
+    REQUIRE(fk_ids.size() == 3U);
+
+    // 2. Register a TensorData whose RowDescriptor references those live discrete & ContainerEntity foreign keys
+    auto feat_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f},
+            3U,
+            2U,
+            fk_ids,
+            dm->getTime(TimeKey("cam_clk")),
+            {"curvature", "rate"}));
+    dm->setData("fk_features", feat_tensor, TimeKey("cam_clk"));
+    EntityId const tensor_cid = dm->resolveDataKey("fk_features");
+    REQUIRE(tensor_cid.isValid());
+
+    EntityRegistry const * reg = dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    auto verify_foreign_keys_untouched = [&]() {
+        CHECK(reg->isAlive(fk_ids[0]));
+        CHECK(reg->isAlive(fk_ids[1]));
+        CHECK(reg->isAlive(unit_a_cid));
+        CHECK(reg->ownerContainer(fk_ids[0]) == lines_cid);
+        CHECK(reg->ownerContainer(fk_ids[1]) == lines_cid);
+        auto const inv = Neuralyzer::Entity::validateEntityInvariants(*dm);
+        if (!inv.ok()) {
+            UNSCOPED_INFO(inv.violations.front());
+        }
+        REQUIRE(inv.ok());
+    };
+    verify_foreign_keys_untouched();
+
+    // 3. Mutate rows via appendRow / insertRow, then overwrite via setData (resetting tensor to Ordinal)
+    std::array<float, 2> const extra_row{9.0f, 10.0f};
+    feat_tensor->appendRow(extra_row, lines_cid);
+    feat_tensor->insertRow(0U, extra_row, fk_ids[0]);
+    verify_foreign_keys_untouched();
+
+    // Re-overwrite "fk_features" with a brand-new RowType::EntityId tensor via dm->setData (WholesaleReplacement)
+    auto replacement_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f},
+            3U,
+            2U,
+            fk_ids,
+            dm->getTime(TimeKey("cam_clk")),
+            {"pc1", "pc2"}));
+    dm->setData("fk_features", replacement_tensor, TimeKey("cam_clk"));
+    verify_foreign_keys_untouched();
+
+    // 4. RenameData and DeleteData (+ Undo) on the RowType::EntityId tensor via Commands
+    commands::CommandContext ctx;
+    ctx.data_manager = dm;
+
+    commands::RenameData rename_cmd(commands::RenameDataParams{
+            .old_key = "fk_features",
+            .new_key = "fk_features_renamed"});
+    REQUIRE(rename_cmd.execute(ctx).success);
+    verify_foreign_keys_untouched();
+
+    commands::DeleteData del_cmd(commands::DeleteDataParams{.data_key = "fk_features_renamed"});
+    REQUIRE(del_cmd.execute(ctx).success);
+    CHECK_FALSE(dm->resolveDataKey("fk_features_renamed").isValid());
+    verify_foreign_keys_untouched();
+
+    REQUIRE(del_cmd.undo(ctx).success);
+    auto restored = dm->getData<TensorData>("fk_features_renamed");
+    REQUIRE(restored != nullptr);
+    CHECK(restored->rowType() == RowType::EntityId);
+    CHECK(restored->rows().entityIds()[0] == fk_ids[0]);
+    CHECK(restored->rows().entityIds()[2] == unit_a_cid);
+    verify_foreign_keys_untouched();
+}

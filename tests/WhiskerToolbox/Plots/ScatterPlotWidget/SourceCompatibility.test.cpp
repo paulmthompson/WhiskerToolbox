@@ -12,12 +12,12 @@
 #include "Core/SourceCompatibility.hpp"
 #include "Core/ScatterAxisSource.hpp"
 
-#include "DataManager/DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataManager/DataManager.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -33,8 +33,7 @@
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size)
-{
+std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size) {
     std::vector<int> ts(size);
     for (std::size_t i = 0; i < size; ++i) {
         ts[i] = static_cast<int>(i);
@@ -42,15 +41,13 @@ std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size)
     return std::make_shared<TimeFrame>(ts);
 }
 
-std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count)
-{
+std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
 
 /// Add an AnalogTimeSeries with `count` samples to `dm` under `key`.
-void addAnalog(DataManager & dm, std::string const & key, std::size_t count)
-{
-    std::vector<float> values(count, 1.0f);
+void addAnalog(DataManager & dm, std::string const & key, std::size_t count) {
+    std::vector<float> const values(count, 1.0f);
     auto ats = std::make_shared<AnalogTimeSeries>(values, count);
     ats->setTimeFrame(dm.getTime(TimeKey("time")));
     dm.setData<AnalogTimeSeries>(key, ats, TimeKey("time"));
@@ -58,21 +55,19 @@ void addAnalog(DataManager & dm, std::string const & key, std::size_t count)
 
 /// Add a TensorData with TimeFrameIndex rows to `dm`.
 void addTensorTFI(DataManager & dm, std::string const & key,
-                  std::size_t num_rows, std::size_t num_cols)
-{
-    std::vector<float> data(num_rows * num_cols, 0.0f);
+                  std::size_t num_rows, std::size_t num_cols) {
+    std::vector<float> const data(num_rows * num_cols, 0.0f);
     auto ts = makeDenseTimeStorage(num_rows);
     auto tf = dm.getTime(TimeKey("time"));
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(data, num_rows, num_cols, ts, tf));
+            TensorData::createTimeSeries2D(data, num_rows, num_cols, ts, tf));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
 /// Add a TensorData with Interval rows to `dm`.
 void addTensorInterval(DataManager & dm, std::string const & key,
-                       std::size_t num_rows, std::size_t num_cols)
-{
-    std::vector<float> data(num_rows * num_cols, 0.0f);
+                       std::size_t num_rows, std::size_t num_cols) {
+    std::vector<float> const data(num_rows * num_cols, 0.0f);
     auto tf = dm.getTime(TimeKey("time"));
     std::vector<TimeFrameInterval> intervals;
     intervals.reserve(num_rows);
@@ -82,93 +77,99 @@ void addTensorInterval(DataManager & dm, std::string const & key,
         intervals.emplace_back(start, end);
     }
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createFromIntervals(data, num_rows, num_cols, intervals, tf));
+            TensorData::createFromIntervals(data, num_rows, num_cols, intervals, tf));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
 /// Add a TensorData with Ordinal rows to `dm`.
 void addTensorOrdinal(DataManager & dm, std::string const & key,
-                      std::size_t num_rows, std::size_t num_cols)
-{
-    std::vector<float> data(num_rows * num_cols, 0.0f);
-    std::vector<AxisDescriptor> axes = {
-        {"row", num_rows},
-        {"col", num_cols}
-    };
+                      std::size_t num_rows, std::size_t num_cols) {
+    std::vector<float> const data(num_rows * num_cols, 0.0f);
+    std::vector<AxisDescriptor> const axes = {
+            {"row", num_rows},
+            {"col", num_cols}};
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createND(data, axes));
+            TensorData::createND(data, axes));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
 /// Set up a DataManager with a default TimeFrame.
-std::shared_ptr<DataManager> makeDataManager()
-{
+std::shared_ptr<DataManager> makeDataManager() {
     auto dm = std::make_shared<DataManager>();
     auto tf = makeTimeFrame(1000);
     dm->setTime(TimeKey("time"), tf, true);
     return dm;
 }
 
-}  // namespace
+}// namespace
 
 // =============================================================================
 // resolveSourceRowType
 // =============================================================================
 
 TEST_CASE("resolveSourceRowType returns Unknown for empty key",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
-    ScatterAxisSource source{.data_key = ""};
+    ScatterAxisSource const source{.data_key = ""};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::Unknown);
 }
 
 TEST_CASE("resolveSourceRowType returns Unknown for missing key",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
-    ScatterAxisSource source{.data_key = "nonexistent"};
+    ScatterAxisSource const source{.data_key = "nonexistent"};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::Unknown);
 }
 
 TEST_CASE("resolveSourceRowType identifies AnalogTimeSeries",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats", 100);
 
-    ScatterAxisSource source{.data_key = "ats"};
+    ScatterAxisSource const source{.data_key = "ats"};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::AnalogTimeSeries);
 }
 
 TEST_CASE("resolveSourceRowType identifies TensorData TimeFrameIndex",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorTFI(*dm, "tensor_tfi", 50, 3);
 
-    ScatterAxisSource source{.data_key = "tensor_tfi"};
+    ScatterAxisSource const source{.data_key = "tensor_tfi"};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::TensorTimeFrameIndex);
 }
 
 TEST_CASE("resolveSourceRowType identifies TensorData Interval",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorInterval(*dm, "tensor_int", 10, 2);
 
-    ScatterAxisSource source{.data_key = "tensor_int"};
+    ScatterAxisSource const source{.data_key = "tensor_int"};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::TensorInterval);
 }
 
 TEST_CASE("resolveSourceRowType identifies TensorData Ordinal",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorOrdinal(*dm, "tensor_ord", 20, 4);
 
-    ScatterAxisSource source{.data_key = "tensor_ord"};
+    ScatterAxisSource const source{.data_key = "tensor_ord"};
     CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::TensorOrdinal);
+}
+
+TEST_CASE("resolveSourceRowType identifies TensorData EntityId",
+          "[ScatterPlot][SourceCompatibility][EntityId]") {
+    auto dm = makeDataManager();
+    auto tensor = std::make_shared<TensorData>(
+            TensorData::createFromEntityIds(
+                    {1.0f, 2.0f, 3.0f, 4.0f},
+                    2,
+                    2,
+                    std::vector<EntityId>{EntityId{10}, EntityId{20}}));
+    dm->setData<TensorData>("tensor_eid", tensor, TimeKey("time"));
+
+    ScatterAxisSource const source{.data_key = "tensor_eid"};
+    CHECK(resolveSourceRowType(*dm, source) == ScatterSourceRowType::TensorEntityId);
 }
 
 // =============================================================================
@@ -176,14 +177,13 @@ TEST_CASE("resolveSourceRowType identifies TensorData Ordinal",
 // =============================================================================
 
 TEST_CASE("compatibility: AnalogTimeSeries x AnalogTimeSeries",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_x", 100);
     addAnalog(*dm, "ats_y", 100);
 
-    ScatterAxisSource x{.data_key = "ats_x"};
-    ScatterAxisSource y{.data_key = "ats_y"};
+    ScatterAxisSource const x{.data_key = "ats_x"};
+    ScatterAxisSource const y{.data_key = "ats_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -194,14 +194,13 @@ TEST_CASE("compatibility: AnalogTimeSeries x AnalogTimeSeries",
 }
 
 TEST_CASE("compatibility: AnalogTimeSeries x TensorData (TFI)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_x", 100);
     addTensorTFI(*dm, "tensor_y", 50, 2);
 
-    ScatterAxisSource x{.data_key = "ats_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "ats_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -210,14 +209,13 @@ TEST_CASE("compatibility: AnalogTimeSeries x TensorData (TFI)",
 }
 
 TEST_CASE("compatibility: TensorData (TFI) x AnalogTimeSeries",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorTFI(*dm, "tensor_x", 50, 2);
     addAnalog(*dm, "ats_y", 100);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "ats_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "ats_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -226,14 +224,13 @@ TEST_CASE("compatibility: TensorData (TFI) x AnalogTimeSeries",
 }
 
 TEST_CASE("compatibility: TensorData (TFI) x TensorData (TFI)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorTFI(*dm, "tensor_x", 50, 3);
     addTensorTFI(*dm, "tensor_y", 40, 2);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -242,14 +239,13 @@ TEST_CASE("compatibility: TensorData (TFI) x TensorData (TFI)",
 }
 
 TEST_CASE("compatibility: TensorData (Interval) x TensorData (Interval)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorInterval(*dm, "tensor_x", 10, 2);
     addTensorInterval(*dm, "tensor_y", 10, 3);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -258,14 +254,13 @@ TEST_CASE("compatibility: TensorData (Interval) x TensorData (Interval)",
 }
 
 TEST_CASE("compatibility: TensorData (Ordinal) x TensorData (Ordinal) same row count",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorOrdinal(*dm, "tensor_x", 20, 3);
     addTensorOrdinal(*dm, "tensor_y", 20, 5);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK(result.compatible);
@@ -278,14 +273,13 @@ TEST_CASE("compatibility: TensorData (Ordinal) x TensorData (Ordinal) same row c
 // =============================================================================
 
 TEST_CASE("incompatibility: TensorData (Ordinal) x TensorData (Ordinal) different row count",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorOrdinal(*dm, "tensor_x", 20, 3);
     addTensorOrdinal(*dm, "tensor_y", 30, 5);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -297,14 +291,13 @@ TEST_CASE("incompatibility: TensorData (Ordinal) x TensorData (Ordinal) differen
 }
 
 TEST_CASE("incompatibility: AnalogTimeSeries x TensorData (Interval)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_x", 100);
     addTensorInterval(*dm, "tensor_y", 10, 2);
 
-    ScatterAxisSource x{.data_key = "ats_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "ats_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -313,14 +306,13 @@ TEST_CASE("incompatibility: AnalogTimeSeries x TensorData (Interval)",
 }
 
 TEST_CASE("incompatibility: AnalogTimeSeries x TensorData (Ordinal)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_x", 100);
     addTensorOrdinal(*dm, "tensor_y", 20, 3);
 
-    ScatterAxisSource x{.data_key = "ats_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "ats_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -328,14 +320,13 @@ TEST_CASE("incompatibility: AnalogTimeSeries x TensorData (Ordinal)",
 }
 
 TEST_CASE("incompatibility: TensorData (TFI) x TensorData (Interval)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorTFI(*dm, "tensor_x", 50, 2);
     addTensorInterval(*dm, "tensor_y", 10, 3);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -343,14 +334,13 @@ TEST_CASE("incompatibility: TensorData (TFI) x TensorData (Interval)",
 }
 
 TEST_CASE("incompatibility: TensorData (TFI) x TensorData (Ordinal)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorTFI(*dm, "tensor_x", 50, 2);
     addTensorOrdinal(*dm, "tensor_y", 50, 3);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -358,14 +348,13 @@ TEST_CASE("incompatibility: TensorData (TFI) x TensorData (Ordinal)",
 }
 
 TEST_CASE("incompatibility: TensorData (Interval) x TensorData (Ordinal)",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addTensorInterval(*dm, "tensor_x", 10, 2);
     addTensorOrdinal(*dm, "tensor_y", 10, 3);
 
-    ScatterAxisSource x{.data_key = "tensor_x"};
-    ScatterAxisSource y{.data_key = "tensor_y"};
+    ScatterAxisSource const x{.data_key = "tensor_x"};
+    ScatterAxisSource const y{.data_key = "tensor_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -377,13 +366,12 @@ TEST_CASE("incompatibility: TensorData (Interval) x TensorData (Ordinal)",
 // =============================================================================
 
 TEST_CASE("incompatibility: X source not found",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_y", 100);
 
-    ScatterAxisSource x{.data_key = "missing"};
-    ScatterAxisSource y{.data_key = "ats_y"};
+    ScatterAxisSource const x{.data_key = "missing"};
+    ScatterAxisSource const y{.data_key = "ats_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -393,13 +381,12 @@ TEST_CASE("incompatibility: X source not found",
 }
 
 TEST_CASE("incompatibility: Y source not found",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
     addAnalog(*dm, "ats_x", 100);
 
-    ScatterAxisSource x{.data_key = "ats_x"};
-    ScatterAxisSource y{.data_key = "missing"};
+    ScatterAxisSource const x{.data_key = "ats_x"};
+    ScatterAxisSource const y{.data_key = "missing"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);
@@ -409,12 +396,11 @@ TEST_CASE("incompatibility: Y source not found",
 }
 
 TEST_CASE("incompatibility: both sources not found",
-          "[ScatterPlot][SourceCompatibility]")
-{
+          "[ScatterPlot][SourceCompatibility]") {
     auto dm = makeDataManager();
 
-    ScatterAxisSource x{.data_key = "missing_x"};
-    ScatterAxisSource y{.data_key = "missing_y"};
+    ScatterAxisSource const x{.data_key = "missing_x"};
+    ScatterAxisSource const y{.data_key = "missing_y"};
 
     auto result = checkSourceCompatibility(*dm, x, y);
     CHECK_FALSE(result.compatible);

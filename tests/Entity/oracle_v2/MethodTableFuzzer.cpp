@@ -256,7 +256,7 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
     time_tracker.seedSessionTimeEntities(session, rng);
 
     FrozenCowViewPool cow_pool(16U);
-    std::array<TestStochastic::HostedDataSlot, 8> const smoke_cow_slots = {{
+    std::array<TestStochastic::HostedDataSlot, 9> const smoke_cow_slots = {{
             {.key = "ev_a", .data_type = DM_DataType::DigitalEvent},
             {.key = "iv_dis_a", .data_type = DM_DataType::DigitalInterval},
             {.key = "iv_ovl_a", .data_type = DM_DataType::DigitalInterval},
@@ -265,6 +265,7 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
             {.key = "ten_ord", .data_type = DM_DataType::Tensor},
             {.key = "ten_iv", .data_type = DM_DataType::Tensor},
             {.key = "ten_time", .data_type = DM_DataType::Tensor},
+            {.key = "ten_eid", .data_type = DM_DataType::Tensor},
     }};
     for (TestStochastic::HostedDataSlot const & slot: smoke_cow_slots) {
         std::array<TestStochastic::HostedDataSlot, 1> const single{slot};
@@ -343,6 +344,7 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
         run_all_for.template operator()<TensorData>("ten_ord") &&
         run_all_for.template operator()<TensorData>("ten_iv") &&
         run_all_for.template operator()<TensorData>("ten_time") &&
+        run_all_for.template operator()<TensorData>("ten_eid") &&
         run_all_for.template operator()<TensorData>("ten_lazy")) {
         report.seeds_completed = 1U;
     }

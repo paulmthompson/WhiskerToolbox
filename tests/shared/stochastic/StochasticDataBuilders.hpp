@@ -236,6 +236,22 @@ template<Neuralyzer::TypeTraits::RaggedContainer DerivedT>
             4U, std::move(lazy_cols), RowDescriptor::ordinal(4U)));
 }
 
+/**
+ * @brief Build a 3x2 `RowType::EntityId` foreign-key `TensorData`.
+ */
+[[nodiscard]] inline std::shared_ptr<TensorData> makeSampleEntityIdTensor(
+        std::vector<EntityId> entity_ids = {EntityId{1}, EntityId{2}, EntityId{3}},
+        std::shared_ptr<TimeFrame> const & clock = nullptr) {
+    std::size_t const n_rows = entity_ids.size();
+    std::vector<float> flat(n_rows * 2U, 0.0f);
+    for (std::size_t r = 0; r < n_rows; ++r) {
+        flat[r * 2U + 0U] = static_cast<float>(r) * 1.5f + 0.25f;
+        flat[r * 2U + 1U] = static_cast<float>(r) * 2.5f + 0.75f;
+    }
+    return std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            flat, n_rows, 2U, std::move(entity_ids), clock, {"fk0", "fk1"}));
+}
+
 }// namespace Neuralyzer::TestStochastic
 
 #endif// NEURALYZER_TESTS_SHARED_STOCHASTIC_DATA_BUILDERS_HPP

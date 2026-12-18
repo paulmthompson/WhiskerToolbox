@@ -12,15 +12,19 @@
  *
  */
 
+#include "Entity/EntityId.hpp"           // EntityId
 #include "TimeFrame/TimeFrameIndex.hpp"  // TimeFrameIndex
 #include "TimeFrame/TimeIndexStorage.hpp"// TimeIndexStorage
 #include "TimeFrame/interval_data.hpp"   // TimeFrameInterval
 
-#include <cstddef>// size_t
-#include <memory> // std::shared_ptr
-#include <span>   // std::span
-#include <variant>// std::variant
-#include <vector> // std::vector
+#include <array>      // std::array
+#include <cstddef>    // size_t
+#include <memory>     // std::shared_ptr
+#include <optional>   // std::optional
+#include <span>       // std::span
+#include <string_view>// std::string_view
+#include <variant>    // std::variant
+#include <vector>     // std::vector
 
 class TimeFrame;
 
@@ -31,12 +35,50 @@ class TimeFrame;
  * - **TimeFrameIndex**: Each row corresponds to a single time point (indexed via TimeIndexStorage)
  * - **Interval**: Each row corresponds to a time interval (e.g., a trial)
  * - **Ordinal**: Rows have no temporal meaning — plain 0..N-1 indexing
+ * - **EntityId**: Each row holds a non-owning foreign-key EntityId (discrete element or ContainerEntity)
  */
 enum class RowType {
     TimeFrameIndex,///< Each row is a single TimeFrameIndex
     Interval,      ///< Each row is a TimeFrameInterval
-    Ordinal        ///< Rows have no temporal meaning (plain 0..N-1)
+    Ordinal,       ///< Rows have no temporal meaning (plain 0..N-1)
+    EntityId       ///< Each row references a non-owning foreign-key EntityId
 };
+
+/// Canonical list of all RowType values (for exhaustive iteration and string parsing).
+inline constexpr std::array<RowType, 4> kAllRowTypes = {
+        RowType::TimeFrameIndex,
+        RowType::Interval,
+        RowType::Ordinal,
+        RowType::EntityId};
+
+/**
+ * @brief Canonical string name of a RowType (single -Werror=switch source of truth)
+ */
+[[nodiscard]] constexpr std::string_view rowTypeToString(RowType type) noexcept {
+    switch (type) {
+        case RowType::TimeFrameIndex:
+            return "TimeFrameIndex";
+        case RowType::Interval:
+            return "Interval";
+        case RowType::Ordinal:
+            return "Ordinal";
+        case RowType::EntityId:
+            return "EntityId";
+    }
+    return "Unknown";
+}
+
+/**
+ * @brief Parse a canonical RowType name back into RowType
+ */
+[[nodiscard]] constexpr std::optional<RowType> rowTypeFromString(std::string_view text) noexcept {
+    for (RowType const type: kAllRowTypes) {
+        if (rowTypeToString(type) == text) {
+            return type;
+        }
+    }
+    return std::nullopt;
+}
 
 /**
  * @brief Describes the row structure of a tensor
@@ -62,7 +104,7 @@ enum class RowType {
 class RowDescriptor {
 public:
     /// Label type for a single row — used for display / export
-    using RowLabel = std::variant<std::monostate, std::size_t, TimeFrameIndex, TimeFrameInterval>;
+    using RowLabel = std::variant<std::monostate, std::size_t, TimeFrameIndex, TimeFrameInterval, EntityId>;
 
     // ========== Factory methods ==========
 
@@ -100,6 +142,33 @@ public:
             std::vector<TimeFrameInterval> intervals,
             std::shared_ptr<TimeFrame> time_frame);
 
+    /**
+     * @brief Create an EntityId-based row descriptor sharing an immutable foreign-key vector
+     *
+     * Each row holds a non-owning foreign-key `EntityId` (e.g., discrete element entities
+     * such as `LineEntity`/`EventEntity`/`MaskEntity` or `ContainerEntity` cohort members).
+     * Deleting or overwriting a tensor with `RowType::EntityId` never tombstones or alters
+     * the referenced entities.
+     *
+     * @param entity_ids Shared immutable vector of EntityIds, one per row
+     * @param time_frame Optional TimeFrame metadata (may be nullptr, e.g., for ContainerEntity tables)
+     *
+     * @pre entity_ids != nullptr (enforcement: exception)
+     * @throws std::invalid_argument if entity_ids is null
+     */
+    static RowDescriptor fromEntityIds(
+            std::shared_ptr<std::vector<EntityId> const> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr);
+
+    /**
+     * @brief Create an EntityId-based row descriptor from an owned vector of foreign-key EntityIds
+     * @param entity_ids Vector of EntityIds, one per row (moved into immutable shared storage)
+     * @param time_frame Optional TimeFrame metadata (may be nullptr)
+     */
+    static RowDescriptor fromEntityIds(
+            std::vector<EntityId> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr);
+
     // ========== Queries ==========
 
     /**
@@ -133,9 +202,34 @@ public:
     [[nodiscard]] std::span<TimeFrameInterval const> intervals() const;
 
     /**
-     * @brief Access the TimeFrame (nullptr for Ordinal rows)
+     * @brief Access the foreign-key EntityIds (only valid for EntityId rows)
+     * @throws std::logic_error if type() != RowType::EntityId
+     */
+    [[nodiscard]] std::span<EntityId const> entityIds() const;
+
+    /**
+     * @brief Access the shared immutable EntityId vector (only valid for EntityId rows)
+     *
+     * Allows O(1) zero-copy propagation across row-preserving transforms (PCA, t-SNE, etc.).
+     * @throws std::logic_error if type() != RowType::EntityId
+     */
+    [[nodiscard]] std::shared_ptr<std::vector<EntityId> const> const & entityIdsPtr() const;
+
+    /**
+     * @brief Access the TimeFrame (may be nullptr for Ordinal or untimed EntityId rows)
      */
     [[nodiscard]] std::shared_ptr<TimeFrame> timeFrame() const noexcept;
+
+    /**
+     * @brief Construct a row-subset RowDescriptor keeping only @p valid_indices in order
+     *
+     * If @p valid_indices is the identity sequence `[0, 1, ..., count() - 1]`, returns
+     * `*this` directly (sharing `_time_storage` and `_entity_ids` in O(1) zero-copy).
+     *
+     * @param valid_indices 0-based row indices to retain
+     * @throws std::out_of_range if any index >= count()
+     */
+    [[nodiscard]] RowDescriptor filterRows(std::span<std::size_t const> valid_indices) const;
 
     // ========== Row-level labeling ==========
 
@@ -188,6 +282,30 @@ public:
      */
     void insertInterval(std::size_t index, TimeFrameInterval interval);
 
+    /**
+     * @brief Append a foreign-key EntityId to the end (Copy-on-Write)
+     *
+     * Only valid for EntityId rows. Clones into a fresh immutable shared vector so
+     * any existing TensorData sharing `entityIdsPtr()` remains an untouched snapshot.
+     *
+     * @param entity_id Foreign-key EntityId for the new row
+     * @throws std::logic_error if type() != RowType::EntityId
+     */
+    void appendEntityId(EntityId entity_id);
+
+    /**
+     * @brief Insert a foreign-key EntityId at a specific position (Copy-on-Write)
+     *
+     * Only valid for EntityId rows. Clones into a fresh immutable shared vector so
+     * any existing TensorData sharing `entityIdsPtr()` remains an untouched snapshot.
+     *
+     * @param index Position to insert before (0-based; count() inserts at end)
+     * @param entity_id Foreign-key EntityId for the new row
+     * @throws std::logic_error if type() != RowType::EntityId
+     * @throws std::out_of_range if index > count()
+     */
+    void insertEntityId(std::size_t index, EntityId entity_id);
+
     // ========== Comparison ==========
 
     bool operator==(RowDescriptor const & other) const;
@@ -197,10 +315,11 @@ private:
     RowDescriptor() = default;
 
     RowType _type{RowType::Ordinal};
-    std::size_t _ordinal_count{0};                  ///< For Ordinal rows
-    std::shared_ptr<TimeIndexStorage> _time_storage;///< For TimeFrameIndex rows
-    std::vector<TimeFrameInterval> _intervals;      ///< For Interval rows
-    std::shared_ptr<TimeFrame> _time_frame;         ///< Shared time reference
+    std::size_t _ordinal_count{0};                           ///< For Ordinal rows
+    std::shared_ptr<TimeIndexStorage> _time_storage;         ///< For TimeFrameIndex rows
+    std::vector<TimeFrameInterval> _intervals;               ///< For Interval rows
+    std::shared_ptr<std::vector<EntityId> const> _entity_ids;///< For EntityId rows (non-owning foreign keys)
+    std::shared_ptr<TimeFrame> _time_frame;                  ///< Shared time reference
 };
 
 #endif// ROW_DESCRIPTOR_HPP

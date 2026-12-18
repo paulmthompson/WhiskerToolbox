@@ -358,6 +358,193 @@ TensorData TensorData::createFromIntervalsFromStorage(
 }
 
 // =============================================================================
+// Factory: createFromEntityIds / create2D / create2DFromStorage
+// =============================================================================
+
+TensorData TensorData::create2D(
+        std::vector<float> const & data,
+        std::size_t num_rows,
+        std::size_t num_cols,
+        RowDescriptor rows,
+        std::vector<std::string> column_names,
+        std::shared_ptr<TimeFrame> fallback_time_frame) {
+    if (rows.count() != num_rows) {
+        throw std::invalid_argument(
+                "TensorData::create2D: rows.count() (" +
+                std::to_string(rows.count()) +
+                ") must match num_rows (" + std::to_string(num_rows) + ")");
+    }
+
+    std::string const row_axis_name =
+            (rows.type() == RowType::TimeFrameIndex) ? "time" : "row";
+    DimensionDescriptor dims{{{row_axis_name, num_rows},
+                              {"channel", num_cols}}};
+    if (!column_names.empty()) {
+        dims.setColumnNames(std::move(column_names));
+    }
+
+    auto tf = rows.timeFrame() ? rows.timeFrame() : std::move(fallback_time_frame);
+    auto storage = makeStorage(data, {num_rows, num_cols});
+    return TensorData{std::move(dims), std::move(rows),
+                      std::move(storage), std::move(tf)};
+}
+
+TensorData TensorData::create2D(
+        arma::fmat matrix,
+        RowDescriptor rows,
+        std::vector<std::string> column_names,
+        std::shared_ptr<TimeFrame> fallback_time_frame) {
+    auto const num_rows = static_cast<std::size_t>(matrix.n_rows);
+    auto const num_cols = static_cast<std::size_t>(matrix.n_cols);
+    if (rows.count() != num_rows) {
+        throw std::invalid_argument(
+                "TensorData::create2D: rows.count() (" +
+                std::to_string(rows.count()) +
+                ") must match matrix rows (" + std::to_string(num_rows) + ")");
+    }
+
+    std::string const row_axis_name =
+            (rows.type() == RowType::TimeFrameIndex) ? "time" : "row";
+    DimensionDescriptor dims{{{row_axis_name, num_rows},
+                              {"channel", num_cols}}};
+    if (!column_names.empty()) {
+        dims.setColumnNames(std::move(column_names));
+    }
+
+    auto tf = rows.timeFrame() ? rows.timeFrame() : std::move(fallback_time_frame);
+    auto storage = TensorStorageWrapper{ArmadilloTensorStorage{std::move(matrix)}};
+    return TensorData{std::move(dims), std::move(rows),
+                      std::move(storage), std::move(tf)};
+}
+
+TensorData TensorData::create2DFromStorage(
+        TensorStorageWrapper storage,
+        RowDescriptor rows,
+        std::vector<std::string> column_names,
+        std::shared_ptr<TimeFrame> fallback_time_frame) {
+    auto const shape = storage.shape();
+    if (shape.size() != 2) {
+        throw std::invalid_argument(
+                "TensorData::create2DFromStorage: storage must be 2D (got " +
+                std::to_string(shape.size()) + "D)");
+    }
+    auto const num_rows = shape[0];
+    auto const num_cols = shape[1];
+    if (rows.count() != num_rows) {
+        throw std::invalid_argument(
+                "TensorData::create2DFromStorage: rows.count() (" +
+                std::to_string(rows.count()) +
+                ") must match storage rows (" + std::to_string(num_rows) + ")");
+    }
+
+    std::string const row_axis_name =
+            (rows.type() == RowType::TimeFrameIndex) ? "time" : "row";
+    DimensionDescriptor dims{{{row_axis_name, num_rows},
+                              {"channel", num_cols}}};
+    if (!column_names.empty()) {
+        dims.setColumnNames(std::move(column_names));
+    }
+
+    auto tf = rows.timeFrame() ? rows.timeFrame() : std::move(fallback_time_frame);
+    return TensorData{std::move(dims), std::move(rows),
+                      std::move(storage), std::move(tf)};
+}
+
+TensorData TensorData::createFromEntityIds(
+        std::vector<float> const & data,
+        std::size_t num_rows,
+        std::size_t num_cols,
+        std::shared_ptr<std::vector<EntityId> const> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame,
+        std::vector<std::string> column_names) {
+    if (!entity_ids) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIds: entity_ids must not be null");
+    }
+    if (entity_ids->size() != num_rows) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIds: entity_ids size (" +
+                std::to_string(entity_ids->size()) +
+                ") must match num_rows (" + std::to_string(num_rows) + ")");
+    }
+    RowDescriptor rows = RowDescriptor::fromEntityIds(std::move(entity_ids), time_frame);
+    return create2D(data, num_rows, num_cols, std::move(rows), std::move(column_names), std::move(time_frame));
+}
+
+TensorData TensorData::createFromEntityIds(
+        std::vector<float> const & data,
+        std::size_t num_rows,
+        std::size_t num_cols,
+        std::vector<EntityId> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame,
+        std::vector<std::string> column_names) {
+    return createFromEntityIds(
+            data,
+            num_rows,
+            num_cols,
+            std::make_shared<std::vector<EntityId> const>(std::move(entity_ids)),
+            std::move(time_frame),
+            std::move(column_names));
+}
+
+TensorData TensorData::createFromEntityIds(
+        arma::fmat matrix,
+        std::shared_ptr<std::vector<EntityId> const> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame,
+        std::vector<std::string> column_names) {
+    if (!entity_ids) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIds: entity_ids must not be null");
+    }
+    auto const num_rows = static_cast<std::size_t>(matrix.n_rows);
+    if (entity_ids->size() != num_rows) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIds: entity_ids size (" +
+                std::to_string(entity_ids->size()) +
+                ") must match matrix rows (" + std::to_string(num_rows) + ")");
+    }
+    RowDescriptor rows = RowDescriptor::fromEntityIds(std::move(entity_ids), time_frame);
+    return create2D(std::move(matrix), std::move(rows), std::move(column_names), std::move(time_frame));
+}
+
+TensorData TensorData::createFromEntityIds(
+        arma::fmat matrix,
+        std::vector<EntityId> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame,
+        std::vector<std::string> column_names) {
+    return createFromEntityIds(
+            std::move(matrix),
+            std::make_shared<std::vector<EntityId> const>(std::move(entity_ids)),
+            std::move(time_frame),
+            std::move(column_names));
+}
+
+TensorData TensorData::createFromEntityIdsFromStorage(
+        TensorStorageWrapper storage,
+        std::shared_ptr<std::vector<EntityId> const> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame,
+        std::vector<std::string> column_names) {
+    if (!entity_ids) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIdsFromStorage: entity_ids must not be null");
+    }
+    auto const shape = storage.shape();
+    if (shape.size() != 2) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIdsFromStorage: storage must be 2D (got " +
+                std::to_string(shape.size()) + "D)");
+    }
+    if (entity_ids->size() != shape[0]) {
+        throw std::invalid_argument(
+                "TensorData::createFromEntityIdsFromStorage: entity_ids size (" +
+                std::to_string(entity_ids->size()) +
+                ") must match storage rows (" + std::to_string(shape[0]) + ")");
+    }
+    RowDescriptor rows = RowDescriptor::fromEntityIds(std::move(entity_ids), time_frame);
+    return create2DFromStorage(std::move(storage), std::move(rows), std::move(column_names), std::move(time_frame));
+}
+
+// =============================================================================
 // Factory: createND
 // =============================================================================
 
@@ -1074,10 +1261,11 @@ void TensorData::appendRow(std::span<float const> row_data) {
                 "current ndim=" +
                 std::to_string(ndim()));
     }
-    if (_rows.type() == RowType::TimeFrameIndex) {
+    if (_rows.type() != RowType::Ordinal) {
         throw std::logic_error(
-                "TensorData::appendRow: not supported for TimeFrameIndex rows "
-                "(time index storage is immutable)");
+                "TensorData::appendRow(row_data): single-argument overload is only "
+                "supported for Ordinal rows (got " +
+                std::string(rowTypeToString(_rows.type())) + ")");
     }
     if (row_data.size() != numColumns()) {
         throw std::invalid_argument(
@@ -1089,13 +1277,7 @@ void TensorData::appendRow(std::span<float const> row_data) {
     auto const insert_index = numRows();
     insertRowInStorage(_storage, insert_index, row_data);
 
-    // Update row descriptor
-    if (_rows.type() == RowType::Ordinal) {
-        _rows.setOrdinalCount(insert_index + 1);
-    }
-    // Interval rows: caller must use the overload that takes an interval
-
-    // Update dimension descriptor (axis 0 size)
+    _rows.setOrdinalCount(insert_index + 1);
     _dimensions.setAxisSize(0, insert_index + 1);
 
     _identity.bumpVersion();
@@ -1130,6 +1312,34 @@ void TensorData::appendRow(std::span<float const> row_data, TimeFrameInterval in
     notifyObservers();
 }
 
+void TensorData::appendRow(std::span<float const> row_data, EntityId entity_id) {
+    if (_rows.type() != RowType::EntityId) {
+        throw std::logic_error(
+                "TensorData::appendRow(entity_id): row type must be EntityId");
+    }
+    if (ndim() != 2) {
+        throw std::logic_error(
+                "TensorData::appendRow: only supported for 2D tensors, "
+                "current ndim=" +
+                std::to_string(ndim()));
+    }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::appendRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
+
+    auto const insert_index = numRows();
+    insertRowInStorage(_storage, insert_index, row_data);
+
+    _rows.appendEntityId(entity_id);
+    _dimensions.setAxisSize(0, insert_index + 1);
+
+    _identity.bumpVersion();
+    notifyObservers();
+}
+
 void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
     if (ndim() != 2) {
         throw std::logic_error(
@@ -1137,10 +1347,11 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
                 "current ndim=" +
                 std::to_string(ndim()));
     }
-    if (_rows.type() == RowType::TimeFrameIndex) {
+    if (_rows.type() != RowType::Ordinal) {
         throw std::logic_error(
-                "TensorData::insertRow: not supported for TimeFrameIndex rows "
-                "(time index storage is immutable)");
+                "TensorData::insertRow(index, row_data): two-argument overload is only "
+                "supported for Ordinal rows (got " +
+                std::string(rowTypeToString(_rows.type())) + ")");
     }
     if (index > numRows()) {
         throw std::out_of_range(
@@ -1157,12 +1368,7 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data) {
     auto const new_row_count = numRows() + 1;
     insertRowInStorage(_storage, index, row_data);
 
-    // Update row descriptor
-    if (_rows.type() == RowType::Ordinal) {
-        _rows.setOrdinalCount(new_row_count);
-    }
-
-    // Update dimension descriptor (axis 0 size)
+    _rows.setOrdinalCount(new_row_count);
     _dimensions.setAxisSize(0, new_row_count);
 
     _identity.bumpVersion();
@@ -1197,6 +1403,40 @@ void TensorData::insertRow(std::size_t index, std::span<float const> row_data,
     insertRowInStorage(_storage, index, row_data);
 
     _rows.insertInterval(index, interval);
+    _dimensions.setAxisSize(0, new_row_count);
+
+    _identity.bumpVersion();
+    notifyObservers();
+}
+
+void TensorData::insertRow(std::size_t index, std::span<float const> row_data,
+                           EntityId entity_id) {
+    if (_rows.type() != RowType::EntityId) {
+        throw std::logic_error(
+                "TensorData::insertRow(entity_id): row type must be EntityId");
+    }
+    if (ndim() != 2) {
+        throw std::logic_error(
+                "TensorData::insertRow: only supported for 2D tensors, "
+                "current ndim=" +
+                std::to_string(ndim()));
+    }
+    if (index > numRows()) {
+        throw std::out_of_range(
+                "TensorData::insertRow: index " + std::to_string(index) +
+                " > numRows " + std::to_string(numRows()));
+    }
+    if (row_data.size() != numColumns()) {
+        throw std::invalid_argument(
+                "TensorData::insertRow: row_data size (" +
+                std::to_string(row_data.size()) + ") != numColumns (" +
+                std::to_string(numColumns()) + ")");
+    }
+
+    auto const new_row_count = numRows() + 1;
+    insertRowInStorage(_storage, index, row_data);
+
+    _rows.insertEntityId(index, entity_id);
     _dimensions.setAxisSize(0, new_row_count);
 
     _identity.bumpVersion();

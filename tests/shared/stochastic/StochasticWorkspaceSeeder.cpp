@@ -105,7 +105,7 @@ void seedWorkspaceFamily(
             dm.setData("ana_sparse", makeSampleSparseAnalogTimeSeries(), TimeKey("time"));
             out_slots.push_back(HostedDataSlot{.key = "ana_sparse", .data_type = family});
             break;
-        case DM_DataType::Tensor:
+        case DM_DataType::Tensor: {
             dm.setData("ten_ord", makeSampleOrdinalTensor(), TimeKey("time"));
             out_slots.push_back(HostedDataSlot{.key = "ten_ord", .data_type = family});
 
@@ -115,9 +115,33 @@ void seedWorkspaceFamily(
             dm.setData("ten_time", makeSampleTimeIndexedTensor(primary_clock), TimeKey("time"));
             out_slots.push_back(HostedDataSlot{.key = "ten_time", .data_type = family});
 
+            // Collect real live foreign-key EntityIds (both discrete element + ContainerEntity)
+            // when available in dm so fuzzing verifies non-ownership across live entities.
+            std::vector<EntityId> fk_ids;
+            if (auto const line_a = dm.getData<LineData>("line_a")) {
+                for (auto const elem: line_a->elementsView()) {
+                    if (elem.id().isValid()) {
+                        fk_ids.push_back(elem.id());
+                        if (fk_ids.size() == 2U) {
+                            break;
+                        }
+                    }
+                }
+                EntityId const cid = dm.resolveDataKey("line_a");
+                if (cid.isValid()) {
+                    fk_ids.push_back(cid);
+                }
+            }
+            if (fk_ids.empty()) {
+                fk_ids = {EntityId{1}, EntityId{2}, EntityId{3}};
+            }
+            dm.setData("ten_eid", makeSampleEntityIdTensor(std::move(fk_ids), primary_clock), TimeKey("time"));
+            out_slots.push_back(HostedDataSlot{.key = "ten_eid", .data_type = family});
+
             dm.setData("ten_lazy", makeSampleLazyColumnTensor(), TimeKey("time"));
             out_slots.push_back(HostedDataSlot{.key = "ten_lazy", .data_type = family});
             break;
+        }
         case DM_DataType::Video:
         case DM_DataType::Images:
         case DM_DataType::RaggedAnalog:

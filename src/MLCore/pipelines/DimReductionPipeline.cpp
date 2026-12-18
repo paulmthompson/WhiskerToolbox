@@ -73,112 +73,28 @@ DimReductionPipelineResult makeFailure(
 }
 
 /**
- * @brief Extract TimeFrameIndex values from a TensorData RowDescriptor
- */
-std::vector<TimeFrameIndex> extractRowTimes(TensorData const & tensor) {
-    auto const & rd = tensor.rows();
-    auto const & ts = rd.timeStorage();
-    auto const count = ts.size();
-
-    std::vector<TimeFrameIndex> row_times;
-    row_times.reserve(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        row_times.push_back(ts.getTimeFrameIndexAt(i));
-    }
-    return row_times;
-}
-
-/**
- * @brief Filter row times to keep only indices that survived NaN dropping
- */
-std::vector<TimeFrameIndex> filterRowTimes(
-        std::vector<TimeFrameIndex> const & all_times,
-        std::vector<std::size_t> const & valid_indices) {
-    std::vector<TimeFrameIndex> filtered;
-    filtered.reserve(valid_indices.size());
-    for (auto idx: valid_indices) {
-        filtered.push_back(all_times[idx]);
-    }
-    return filtered;
-}
-
-/**
  * @brief Build output TensorData from reduced arma::mat, preserving row structure
  *
- * Handles TimeFrameIndex, Interval, and Ordinal row types, filtering rows
- * to match the valid indices after NaN dropping.
+ * Handles TimeFrameIndex, Interval, Ordinal, and EntityId row types, filtering
+ * rows to match the valid indices after NaN dropping (or O(1) zero-copy sharing
+ * when no rows were dropped).
  */
 std::shared_ptr<TensorData> buildOutputTensor(
         arma::mat const & reduced,
         TensorData const & input,
         std::vector<std::size_t> const & valid_row_indices,
-        std::size_t n_components,
+        std::size_t /*n_components*/,
         std::vector<std::string> const & col_names) {
 
     // reduced is (n_components × observations) in mlpack convention.
     // Transpose to (observations × n_components) for the logical shape.
     arma::fmat output_fmat = arma::conv_to<arma::fmat>::from(reduced.t());
-    auto const num_rows = static_cast<std::size_t>(output_fmat.n_rows);
-
-    // Armadillo stores column-major, but TensorData factories expect row-major flat data.
-    // Extract elements in row-major order.
-    auto const n_cols = static_cast<std::size_t>(output_fmat.n_cols);
-    std::vector<float> flat_data(output_fmat.n_elem);
-    for (arma::uword r = 0; r < output_fmat.n_rows; ++r) {
-        for (arma::uword c = 0; c < output_fmat.n_cols; ++c) {
-            flat_data[r * n_cols + c] = output_fmat(r, c);
-        }
-    }
-
-    auto const & row_desc = input.rows();
-
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex: {
-            // Build a filtered TimeIndexStorage from valid indices
-            auto all_row_times = extractRowTimes(input);
-            auto filtered_times = filterRowTimes(all_row_times, valid_row_indices);
-
-            auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(
-                    std::move(filtered_times));
-
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2D(
-                            flat_data,
-                            num_rows,
-                            n_components,
-                            time_storage,
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Interval: {
-            auto const & all_intervals = row_desc.intervals();
-            std::vector<TimeFrameInterval> filtered_intervals;
-            filtered_intervals.reserve(valid_row_indices.size());
-            for (auto idx: valid_row_indices) {
-                filtered_intervals.push_back(all_intervals[idx]);
-            }
-
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervals(
-                            flat_data,
-                            num_rows,
-                            n_components,
-                            std::move(filtered_intervals),
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Ordinal:
-            return std::make_shared<TensorData>(
-                    TensorData::createOrdinal2D(
-                            flat_data,
-                            num_rows,
-                            n_components,
-                            col_names));
-    }
-
-    return nullptr;
+    return std::make_shared<TensorData>(
+            TensorData::create2D(
+                    std::move(output_fmat),
+                    input.rows().filterRows(valid_row_indices),
+                    col_names,
+                    input.getTimeFrame()));
 }
 
 }// anonymous namespace

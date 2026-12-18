@@ -16,6 +16,7 @@
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
+#include "TransformsV2/algorithms/TensorTSNE/TensorTSNE.hpp"
 #include "TransformsV2/algorithms/TensorTemporalNeighbors/TensorTemporalNeighbors.hpp"
 #include "TransformsV2/core/ComputeContext.hpp"
 #include "TransformsV2/core/ElementRegistry.hpp"
@@ -529,14 +530,14 @@ TEST_CASE("TensorPCA NaN policy Propagate preserves row count", "[TransformsV2][
 
     // Rows 0 and 19 should be NaN
     auto flat = result->materializeFlat();
-    CHECK(std::isnan(flat[0]));         // row 0, col 0
-    CHECK(std::isnan(flat[1]));         // row 0, col 1
-    CHECK(std::isnan(flat[19 * 2]));    // row 19, col 0
-    CHECK(std::isnan(flat[19 * 2 + 1]));// row 19, col 1
+    CHECK(std::isnan(flat[0]));            // row 0, col 0
+    CHECK(std::isnan(flat[1]));            // row 0, col 1
+    CHECK(std::isnan(flat[19U * 2U]));     // row 19, col 0
+    CHECK(std::isnan(flat[19U * 2U + 1U]));// row 19, col 1
 
     // Row 1 should be finite
-    CHECK(std::isfinite(flat[1 * 2]));
-    CHECK(std::isfinite(flat[1 * 2 + 1]));
+    CHECK(std::isfinite(flat[1U * 2U]));
+    CHECK(std::isfinite(flat[1U * 2U + 1U]));
 }
 
 TEST_CASE("TensorPCA NaN policy Drop reduces row count", "[TransformsV2][TensorPCA][nan]") {
@@ -554,8 +555,8 @@ TEST_CASE("TensorPCA NaN policy Drop reduces row count", "[TransformsV2][TensorP
 
     // All output values should be finite
     auto flat = result->materializeFlat();
-    for (std::size_t i = 0; i < flat.size(); ++i) {
-        CHECK(std::isfinite(flat[i]));
+    for (float i: flat) {
+        CHECK(std::isfinite(i));
     }
 }
 
@@ -602,4 +603,73 @@ TEST_CASE("TensorPCA clean data bypasses NaN filter", "[TransformsV2][TensorPCA]
     REQUIRE(result != nullptr);
     CHECK(result->numRows() == 20);
     CHECK(result->numColumns() == 2);
+}
+
+TEST_CASE("TensorPCA -> TensorTSNE propagates RowType::EntityId zero-copy and filters under NaNPolicy::Drop",
+          "[TransformsV2][TensorPCA][TensorTSNE][EntityId]") {
+    constexpr std::size_t kRows = 24;
+    constexpr std::size_t kCols = 4;
+    std::vector<EntityId> raw_ids;
+    raw_ids.reserve(kRows);
+    std::vector<float> clean_flat(kRows * kCols, 0.0f);
+    for (std::size_t r = 0; r < kRows; ++r) {
+        raw_ids.emplace_back(1000ULL + r);
+        auto const rf = static_cast<float>(r);
+        clean_flat[r * kCols + 0] = rf * 1.1f;
+        clean_flat[r * kCols + 1] = std::sin(rf * 0.3f) * 5.0f;
+        clean_flat[r * kCols + 2] = rf * -0.7f + 2.0f;
+        clean_flat[r * kCols + 3] = std::cos(rf * 0.2f) * 3.0f;
+    }
+    auto shared_ids = std::make_shared<std::vector<EntityId> const>(raw_ids);
+    auto const clean_input = TensorData::createFromEntityIds(
+            clean_flat, kRows, kCols, shared_ids, nullptr, {"f0", "f1", "f2", "f3"});
+
+    ComputeContext const ctx;
+
+    // 1. Clean input + NaNPolicy::Propagate: O(1) zero-copy pointer sharing across PCA -> t-SNE
+    TensorPCAParams pca_propagate;
+    pca_propagate.n_components = 3;
+    pca_propagate.nan_policy = NaNPolicy::Propagate;
+    auto const pca_out = tensorPCA(clean_input, pca_propagate, ctx);
+    REQUIRE(pca_out != nullptr);
+    REQUIRE(pca_out->rowType() == RowType::EntityId);
+    CHECK(pca_out->rows().entityIdsPtr().get() == shared_ids.get());
+
+    TensorTSNEParams tsne_propagate;
+    tsne_propagate.n_components = 2;
+    tsne_propagate.perplexity = 5.0;
+    tsne_propagate.nan_policy = NaNPolicy::Propagate;
+    auto const tsne_out = tensorTSNE(*pca_out, tsne_propagate, ctx);
+    REQUIRE(tsne_out != nullptr);
+    REQUIRE(tsne_out->rowType() == RowType::EntityId);
+    CHECK(tsne_out->rows().entityIdsPtr().get() == shared_ids.get());
+
+    // 2. Clean input + NaNPolicy::Drop: identity valid_indices ALSO shares entityIdsPtr() zero-copy!
+    TensorPCAParams pca_drop_clean;
+    pca_drop_clean.n_components = 2;
+    pca_drop_clean.nan_policy = NaNPolicy::Drop;
+    auto const pca_clean_drop = tensorPCA(clean_input, pca_drop_clean, ctx);
+    REQUIRE(pca_clean_drop != nullptr);
+    REQUIRE(pca_clean_drop->rowType() == RowType::EntityId);
+    CHECK(pca_clean_drop->rows().entityIdsPtr().get() == shared_ids.get());
+
+    // 3. NaN rows + NaNPolicy::Drop: filters surviving EntityIds in exact row order
+    std::vector<float> nan_flat = clean_flat;
+    nan_flat[3 * kCols + 1] = std::numeric_limits<float>::quiet_NaN();
+    nan_flat[11 * kCols + 2] = std::numeric_limits<float>::quiet_NaN();
+    auto const nan_input = TensorData::createFromEntityIds(
+            nan_flat, kRows, kCols, shared_ids, nullptr, {"f0", "f1", "f2", "f3"});
+
+    auto const pca_dropped = tensorPCA(nan_input, pca_drop_clean, ctx);
+    REQUIRE(pca_dropped != nullptr);
+    REQUIRE(pca_dropped->rowType() == RowType::EntityId);
+    REQUIRE(pca_dropped->numRows() == kRows - 2);
+    auto const surviving = pca_dropped->rows().entityIds();
+    std::size_t out_idx = 0;
+    for (std::size_t r = 0; r < kRows; ++r) {
+        if (r == 3 || r == 11) {
+            continue;
+        }
+        CHECK(surviving[out_idx++] == EntityId{1000ULL + r});
+    }
 }

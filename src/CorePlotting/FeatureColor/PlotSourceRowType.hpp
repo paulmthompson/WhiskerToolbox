@@ -21,6 +21,7 @@ enum class PlotSourceRowType {
     TensorTimeFrameIndex,///< Source is a TensorData with RowType::TimeFrameIndex
     TensorInterval,      ///< Source is a TensorData with RowType::Interval
     TensorOrdinal,       ///< Source is a TensorData with RowType::Ordinal
+    TensorEntityId,      ///< Source is a TensorData with RowType::EntityId
     Unknown              ///< Key not found or data type not supported
 };
 

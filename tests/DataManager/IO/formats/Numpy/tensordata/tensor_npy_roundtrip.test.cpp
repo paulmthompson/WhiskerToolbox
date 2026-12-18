@@ -135,7 +135,7 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
                  "TensorData npy load defaults to ordinal without sidecar",
                  "[tensor][npy][roundtrip]") {
     // Manually save just the data file (no sidecar) by saving then deleting it
-    std::vector<float> data = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> const data = {1.0f, 2.0f, 3.0f, 4.0f};
     auto original = TensorData::createOrdinal2D(data, 2, 2, {});
 
     auto const npy_path = (test_dir / "no_sidecar.npy").string();
@@ -166,7 +166,7 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
     std::vector<float> data = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
 
     // Time indices: 10, 50, 100 (non-sequential → not ordinal)
-    std::vector<TimeFrameIndex> time_indices = {
+    std::vector<TimeFrameIndex> const time_indices = {
             TimeFrameIndex{10}, TimeFrameIndex{50}, TimeFrameIndex{100}};
     auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(time_indices);
 
@@ -206,7 +206,7 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
                  "[tensor][npy][roundtrip]") {
     std::vector<float> data = {1.0f, 2.0f, 3.0f, 4.0f};
 
-    std::vector<TimeFrameInterval> intervals = {
+    std::vector<TimeFrameInterval> const intervals = {
             {TimeFrameIndex{0}, TimeFrameIndex{100}},
             {TimeFrameIndex{200}, TimeFrameIndex{350}}};
 
@@ -241,4 +241,25 @@ TEST_CASE_METHOD(TensorNpyTestFixture,
             CHECK(row_data[c] == data[r * 2 + c]);
         }
     }
+}
+
+TEST_CASE_METHOD(TensorNpyTestFixture,
+                 "TensorData npy round-trip preserves RowType::EntityId rows",
+                 "[tensor][npy][roundtrip][EntityId]") {
+    std::vector<float> const data = {11.0f, 22.0f, 33.0f, 44.0f};
+    std::vector<EntityId> const ids = {EntityId{77}, EntityId{88}};
+
+    auto const original = TensorData::createFromEntityIds(
+            data, 2, 2, ids, nullptr, {"u", "v"});
+    auto const npy_path = (test_dir / "entity_id_rows.npy").string();
+    REQUIRE(save(npy_path, &original, NpyTensorSaveFormat{}));
+
+    auto const loaded = load(npy_path, NpyTensorLoadFormat{});
+    REQUIRE(loaded != nullptr);
+    REQUIRE(loaded->rowType() == RowType::EntityId);
+    REQUIRE(loaded->numRows() == 2);
+    CHECK(loaded->rows().entityIds()[0] == EntityId{77});
+    CHECK(loaded->rows().entityIds()[1] == EntityId{88});
+    CHECK(loaded->row(0)[0] == 11.0f);
+    CHECK(loaded->row(1)[1] == 44.0f);
 }

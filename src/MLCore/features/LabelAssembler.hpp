@@ -25,6 +25,8 @@
  *
  */
 
+#include "Entity/EntityId.hpp"
+
 #include <armadillo>
 
 #include <cstddef>
@@ -72,13 +74,20 @@ struct LabelFromTimeEntityGroups {
 /**
  * @brief Configuration for multi-class labeling from data-object entity groups
  *
- * Each group in class_groups maps to a class label. Entities are matched
- * by data_key across discrete data-element kinds (`isDiscreteElementEntityKind(kind)`:
- * PointEntity, LineEntity, EventEntity, IntervalEntity, MaskEntity), ignoring
- * TimeEntity, ContainerEntity, and TimeFrameEntity entries.
+ * Each group in class_groups maps to a class label (`group[i] → label i`).
+ * - For `RowType::TimeFrameIndex` rows (`assembleLabelsFromDataEntityGroups(..., row_times, config)`),
+ *   discrete data-element entities (`isDiscreteElementEntityKind(kind)`) matching `data_key` are
+ *   projected onto their `TimeFrameIndex` timestamps.
+ * - For `RowType::EntityId` rows (`assembleLabelsFromDataEntityGroups(..., row_entity_ids, config)`),
+ *   each row's foreign-key `EntityId` is matched directly against `class_groups` (handling both
+ *   multi-entity-per-frame discrete features like multi-whisker `LineEntity` rows and
+ *   `ContainerEntity` cohort tables like population spike-unit summaries). When `data_key` is
+ *   non-empty on `RowType::EntityId` rows, only live entities whose `EntityDescriptor::data_key`
+ *   matches `data_key` are labeled; when `data_key` is empty, any live entity in `class_groups`
+ *   is eligible.
  */
 struct LabelFromDataEntityGroups {
-    std::string data_key;             ///< DataManager key for the data object
+    std::string data_key;             ///< DataManager key filter (optional for direct EntityId rows)
     std::vector<GroupId> class_groups;///< group[i] → label i
 };
 
@@ -221,6 +230,34 @@ struct AssembledLabels {
         EntityGroupManager const & groups,
         EntityRegistry const & registry,
         std::span<TimeFrameIndex const> row_times,
+        LabelFromDataEntityGroups const & config);
+
+/**
+ * @brief Assemble multi-class labels directly from `RowType::EntityId` row foreign keys
+ *
+ * Matches each row's `EntityId` directly against `config.class_groups` in priority order
+ * (`0 .. class_groups.size() - 1`). Unlike the timestamp-projected overload, this resolves
+ * multiple entities at the same `TimeFrameIndex` without collision (e.g., Whisker C1 vs. C2
+ * on the same video frame) and supports `ContainerEntity` cohort rows (e.g., 400 spike-unit
+ * `DigitalEventSeries` summary rows grouped by Condition Factor or brain region).
+ *
+ * Dead/tombstoned or invalid `EntityId`s (and entities failing a non-empty `config.data_key`
+ * filter) receive the unlabeled sentinel `num_classes`.
+ *
+ * @param groups The entity group manager
+ * @param registry The entity registry (for liveness and optional `data_key` verification)
+ * @param row_entity_ids Foreign-key `EntityId` of each feature tensor row
+ * @param config Configuration with group IDs and optional `data_key` filter
+ * @return Multi-class labels aligned 1:1 with `row_entity_ids`
+ *
+ * @pre config.class_groups must not be empty (enforcement: exception)
+ * @pre row_entity_ids must not be empty (enforcement: exception)
+ * @throws std::invalid_argument if class_groups or row_entity_ids is empty
+ */
+[[nodiscard]] AssembledLabels assembleLabelsFromDataEntityGroups(
+        EntityGroupManager const & groups,
+        EntityRegistry const & registry,
+        std::span<EntityId const> row_entity_ids,
         LabelFromDataEntityGroups const & config);
 
 /**

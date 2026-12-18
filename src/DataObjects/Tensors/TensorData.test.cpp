@@ -1295,3 +1295,54 @@ TEST_CASE("TensorData upsertRows preserves column names", "[TensorData]") {
     CHECK(tensor.columnNames()[0] == "alpha");
     CHECK(tensor.columnNames()[1] == "beta");
 }
+
+// =============================================================================
+// RowType::EntityId Factories & Copy-on-Write Row Mutations
+// =============================================================================
+
+static_assert(!TensorData::DataTraits::has_entity_ids,
+              "TensorData must remain a non-owning foreign-key container (has_entity_ids == false)");
+
+TEST_CASE("TensorData createFromEntityIds and CoW appendRow/insertRow", "[TensorData][EntityId]") {
+    auto shared_ids = std::make_shared<std::vector<EntityId> const>(
+            std::vector<EntityId>{EntityId{11}, EntityId{22}, EntityId{33}});
+    auto tensor = TensorData::createFromEntityIds(
+            {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f},
+            3,
+            2,
+            shared_ids,
+            nullptr,
+            {"f0", "f1"});
+
+    REQUIRE(tensor.rowType() == RowType::EntityId);
+    REQUIRE(tensor.numRows() == 3);
+    REQUIRE(tensor.numColumns() == 2);
+    CHECK(tensor.rows().entityIdsPtr().get() == shared_ids.get());
+
+    // Single-arg appendRow and two-arg insertRow must reject EntityId rows
+    std::vector<float> const new_row{7.0f, 8.0f};
+    CHECK_THROWS_AS(tensor.appendRow(new_row), std::logic_error);
+    CHECK_THROWS_AS(tensor.insertRow(0, new_row), std::logic_error);
+
+    // Shallow CoW snapshot must remain completely isolated across both float storage and EntityIds
+    TensorData const frozen_snapshot = tensor;
+    tensor.appendRow(new_row, EntityId{44});
+    std::vector<float> const mid_row{9.0f, 10.0f};
+    tensor.insertRow(1, mid_row, EntityId{15});
+
+    REQUIRE(frozen_snapshot.numRows() == 3);
+    CHECK(frozen_snapshot.rows().entityIdsPtr().get() == shared_ids.get());
+    CHECK(frozen_snapshot.rows().entityIds()[1] == EntityId{22});
+    CHECK_THAT(frozen_snapshot.at(std::vector<std::size_t>{1, 0}), WithinAbs(3.0f, 1e-5f));
+
+    REQUIRE(tensor.numRows() == 5);
+    auto const ids = tensor.rows().entityIds();
+    REQUIRE(ids.size() == 5);
+    CHECK(ids[0] == EntityId{11});
+    CHECK(ids[1] == EntityId{15});
+    CHECK(ids[2] == EntityId{22});
+    CHECK(ids[3] == EntityId{33});
+    CHECK(ids[4] == EntityId{44});
+    CHECK_THAT(tensor.at(std::vector<std::size_t>{1, 0}), WithinAbs(9.0f, 1e-5f));
+    CHECK_THAT(tensor.at(std::vector<std::size_t>{4, 1}), WithinAbs(8.0f, 1e-5f));
+}

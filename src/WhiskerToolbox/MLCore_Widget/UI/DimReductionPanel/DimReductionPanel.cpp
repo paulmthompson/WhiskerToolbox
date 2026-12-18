@@ -414,7 +414,7 @@ void DimReductionPanel::refreshTensorList() {
     ui->tensorComboBox->addItem(QString{});
 
     auto tensor_keys = _data_manager->getKeys<TensorData>();
-    std::sort(tensor_keys.begin(), tensor_keys.end());
+    std::ranges::sort(tensor_keys);
 
     for (auto const & key: tensor_keys) {
         auto tensor = _data_manager->getData<TensorData>(key);
@@ -585,7 +585,7 @@ void DimReductionPanel::_onAddGroupClicked() {
     auto const group_id = ui->groupCombo->currentData().toULongLong();
 
     // Don't add duplicates
-    if (std::find(_selected_group_ids.begin(), _selected_group_ids.end(), group_id) !=
+    if (std::ranges::find(_selected_group_ids, group_id) !=
         _selected_group_ids.end()) {
         return;
     }
@@ -602,9 +602,7 @@ void DimReductionPanel::_onRemoveGroupClicked() {
     }
 
     auto const group_id = selected_items.first()->data(Qt::UserRole).toULongLong();
-    _selected_group_ids.erase(
-            std::remove(_selected_group_ids.begin(), _selected_group_ids.end(), group_id),
-            _selected_group_ids.end());
+    std::erase(_selected_group_ids, group_id);
     _rebuildGroupClassList();
     _syncGroupIdsToState();
 }
@@ -616,7 +614,7 @@ void DimReductionPanel::_onAddDataGroupClicked() {
     }
     auto const group_id = ui->dataGroupCombo->currentData().toULongLong();
 
-    if (std::find(_selected_data_group_ids.begin(), _selected_data_group_ids.end(), group_id) !=
+    if (std::ranges::find(_selected_data_group_ids, group_id) !=
         _selected_data_group_ids.end()) {
         return;
     }
@@ -633,9 +631,7 @@ void DimReductionPanel::_onRemoveDataGroupClicked() {
     }
 
     auto const group_id = selected_items.first()->data(Qt::UserRole).toULongLong();
-    _selected_data_group_ids.erase(
-            std::remove(_selected_data_group_ids.begin(), _selected_data_group_ids.end(), group_id),
-            _selected_data_group_ids.end());
+    std::erase(_selected_data_group_ids, group_id);
     _rebuildDataGroupClassList();
     _syncGroupIdsToState();
 }
@@ -859,18 +855,9 @@ void DimReductionPanel::_updateTensorInfo() {
         return;
     }
 
-    QString row_type_str;
-    switch (tensor->rowType()) {
-        case RowType::TimeFrameIndex:
-            row_type_str = QStringLiteral("TimeFrameIndex");
-            break;
-        case RowType::Interval:
-            row_type_str = QStringLiteral("Interval");
-            break;
-        case RowType::Ordinal:
-            row_type_str = QStringLiteral("Ordinal");
-            break;
-    }
+    auto const rt_sv = rowTypeToString(tensor->rowType());
+    QString const row_type_str =
+            QString::fromUtf8(rt_sv.data(), static_cast<qsizetype>(rt_sv.size()));
 
     ui->tensorInfoLabel->setStyleSheet(QString{});
     ui->tensorInfoLabel->setText(
@@ -897,7 +884,8 @@ void DimReductionPanel::_registerDataManagerObserver() {
                 if (isSupervisedMode()) {
                     refreshLabelSources();
                 }
-            }, "DimReductionPanel");
+            },
+            "DimReductionPanel");
 
     // Register group observer for group-based label modes
     auto * group_mgr = _data_manager->getEntityGroupManager();
@@ -1145,7 +1133,7 @@ void DimReductionPanel::_refreshIntervalCombo() {
     ui->intervalKeyCombo->addItem(QString{});// empty sentinel
 
     auto keys = _data_manager->getKeys<DigitalIntervalSeries>();
-    std::sort(keys.begin(), keys.end());
+    std::ranges::sort(keys);
     for (auto const & k: keys) {
         ui->intervalKeyCombo->addItem(
                 QString::fromStdString(k), QString::fromStdString(k));
@@ -1255,7 +1243,7 @@ void DimReductionPanel::_refreshEventCombo() {
     ui->eventKeyCombo->addItem(QString{});
 
     auto keys = _data_manager->getKeys<DigitalEventSeries>();
-    std::sort(keys.begin(), keys.end());
+    std::ranges::sort(keys);
     for (auto const & k: keys) {
         ui->eventKeyCombo->addItem(
                 QString::fromStdString(k), QString::fromStdString(k));

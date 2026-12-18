@@ -228,6 +228,10 @@ struct ComputedViewFingerprint {
         for (std::size_t r = 0; r < ts.size(); ++r) {
             hasher.mixI64(ts.getTimeFrameIndexAt(r).getValue());
         }
+    } else if (rows.type() == RowType::EntityId) {
+        for (EntityId const eid: rows.entityIds()) {
+            hasher.mixU64(eid.id);
+        }
     }
 
     if (snap.isContiguous()) {

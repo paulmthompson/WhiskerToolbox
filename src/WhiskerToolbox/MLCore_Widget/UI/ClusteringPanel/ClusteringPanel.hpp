@@ -186,7 +186,7 @@ private:
     void _populateAlgorithms();
     void _updateTensorInfo();
     void _switchParameterPage(std::string const & model_name);
-    [[nodiscard]] int _pageIndexForModel(std::string const & name) const;
+    [[nodiscard]] static int _pageIndexForModel(std::string const & name);
     void _registerDataManagerObserver();
     void _restoreFromState();
     void _syncToState();

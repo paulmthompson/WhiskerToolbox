@@ -9,6 +9,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 RowDescriptor RowDescriptor::ordinal(std::size_t count) {
     RowDescriptor rd;
@@ -40,6 +41,27 @@ RowDescriptor RowDescriptor::fromIntervals(
     return rd;
 }
 
+RowDescriptor RowDescriptor::fromEntityIds(
+        std::shared_ptr<std::vector<EntityId> const> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame) {
+    if (!entity_ids) {
+        throw std::invalid_argument("RowDescriptor::fromEntityIds: entity_ids must not be null");
+    }
+    RowDescriptor rd;
+    rd._type = RowType::EntityId;
+    rd._entity_ids = std::move(entity_ids);
+    rd._time_frame = std::move(time_frame);
+    return rd;
+}
+
+RowDescriptor RowDescriptor::fromEntityIds(
+        std::vector<EntityId> entity_ids,
+        std::shared_ptr<TimeFrame> time_frame) {
+    return fromEntityIds(
+            std::make_shared<std::vector<EntityId> const>(std::move(entity_ids)),
+            std::move(time_frame));
+}
+
 std::size_t RowDescriptor::count() const noexcept {
     switch (_type) {
         case RowType::Ordinal:
@@ -48,6 +70,8 @@ std::size_t RowDescriptor::count() const noexcept {
             return _time_storage ? _time_storage->size() : 0;
         case RowType::Interval:
             return _intervals.size();
+        case RowType::EntityId:
+            return _entity_ids ? _entity_ids->size() : 0;
     }
     return 0;// unreachable
 }
@@ -76,7 +100,73 @@ std::span<TimeFrameInterval const> RowDescriptor::intervals() const {
     return _intervals;
 }
 
+std::span<EntityId const> RowDescriptor::entityIds() const {
+    if (_type != RowType::EntityId) {
+        throw std::logic_error(
+                "RowDescriptor::entityIds: row type is not EntityId");
+    }
+    return std::span<EntityId const>{*_entity_ids};
+}
+
+std::shared_ptr<std::vector<EntityId> const> const & RowDescriptor::entityIdsPtr() const {
+    if (_type != RowType::EntityId) {
+        throw std::logic_error(
+                "RowDescriptor::entityIdsPtr: row type is not EntityId");
+    }
+    return _entity_ids;
+}
+
 std::shared_ptr<TimeFrame> RowDescriptor::timeFrame() const noexcept { return _time_frame; }
+
+RowDescriptor RowDescriptor::filterRows(std::span<std::size_t const> valid_indices) const {
+    auto const total = count();
+    bool is_identity = (valid_indices.size() == total);
+    for (std::size_t i = 0; i < valid_indices.size(); ++i) {
+        if (valid_indices[i] >= total) {
+            throw std::out_of_range(
+                    "RowDescriptor::filterRows: index " + std::to_string(valid_indices[i]) +
+                    " out of range (count=" + std::to_string(total) + ")");
+        }
+        if (valid_indices[i] != i) {
+            is_identity = false;
+        }
+    }
+    if (is_identity) {
+        return *this;
+    }
+
+    switch (_type) {
+        case RowType::Ordinal:
+            return RowDescriptor::ordinal(valid_indices.size());
+        case RowType::TimeFrameIndex: {
+            std::vector<TimeFrameIndex> filtered;
+            filtered.reserve(valid_indices.size());
+            for (std::size_t const idx: valid_indices) {
+                filtered.push_back(_time_storage->getTimeFrameIndexAt(idx));
+            }
+            auto ts = TimeIndexStorageFactory::createFromTimeIndices(std::move(filtered));
+            return RowDescriptor::fromTimeIndices(std::move(ts), _time_frame);
+        }
+        case RowType::Interval: {
+            std::vector<TimeFrameInterval> filtered;
+            filtered.reserve(valid_indices.size());
+            for (std::size_t const idx: valid_indices) {
+                filtered.push_back(_intervals[idx]);
+            }
+            return RowDescriptor::fromIntervals(std::move(filtered), _time_frame);
+        }
+        case RowType::EntityId: {
+            std::vector<EntityId> filtered;
+            filtered.reserve(valid_indices.size());
+            auto const & src = *_entity_ids;
+            for (std::size_t const idx: valid_indices) {
+                filtered.push_back(src[idx]);
+            }
+            return RowDescriptor::fromEntityIds(std::move(filtered), _time_frame);
+        }
+    }
+    return RowDescriptor::ordinal(valid_indices.size());// unreachable
+}
 
 RowDescriptor::RowLabel RowDescriptor::labelAt(std::size_t row) const {
     if (row >= count()) {
@@ -91,6 +181,8 @@ RowDescriptor::RowLabel RowDescriptor::labelAt(std::size_t row) const {
             return _time_storage->getTimeFrameIndexAt(row);
         case RowType::Interval:
             return _intervals[row];
+        case RowType::EntityId:
+            return (*_entity_ids)[row];
     }
     return std::monostate{};// unreachable
 }
@@ -134,6 +226,33 @@ void RowDescriptor::insertInterval(std::size_t index, TimeFrameInterval interval
             interval);
 }
 
+void RowDescriptor::appendEntityId(EntityId entity_id) {
+    if (_type != RowType::EntityId) {
+        throw std::logic_error(
+                "RowDescriptor::appendEntityId: row type is not EntityId");
+    }
+    std::vector<EntityId> copy = *_entity_ids;
+    copy.push_back(entity_id);
+    _entity_ids = std::make_shared<std::vector<EntityId> const>(std::move(copy));
+}
+
+void RowDescriptor::insertEntityId(std::size_t index, EntityId entity_id) {
+    if (_type != RowType::EntityId) {
+        throw std::logic_error(
+                "RowDescriptor::insertEntityId: row type is not EntityId");
+    }
+    if (index > _entity_ids->size()) {
+        throw std::out_of_range(
+                "RowDescriptor::insertEntityId: index " + std::to_string(index) +
+                " > count " + std::to_string(_entity_ids->size()));
+    }
+    std::vector<EntityId> copy = *_entity_ids;
+    copy.insert(
+            copy.begin() + static_cast<std::ptrdiff_t>(index),
+            entity_id);
+    _entity_ids = std::make_shared<std::vector<EntityId> const>(std::move(copy));
+}
+
 // =============================================================================
 // Comparison
 // =============================================================================
@@ -159,6 +278,11 @@ bool RowDescriptor::operator==(RowDescriptor const & other) const {
             return true;
         case RowType::Interval:
             return _intervals == other._intervals;
+        case RowType::EntityId:
+            if (_entity_ids == other._entity_ids) {
+                return true;
+            }
+            return (_entity_ids && other._entity_ids) && (*_entity_ids == *other._entity_ids);
     }
     return false;// unreachable
 }

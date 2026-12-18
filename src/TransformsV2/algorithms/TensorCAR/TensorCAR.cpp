@@ -49,55 +49,14 @@ auto buildResultFromTorch(
         at::Tensor result_tensor,
         TensorData const & input,
         std::vector<std::string> const & col_names) -> std::shared_ptr<TensorData> {
-
-    auto const & row_desc = input.rows();
-    auto const num_rows = input.numRows();
-    auto const num_cols = input.numColumns();
-
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex: {
-            // Zero-copy: wrap the at::Tensor in LibTorchTensorStorage
-            auto storage = TensorStorageWrapper{
-                    LibTorchTensorStorage{std::move(result_tensor)}};
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2DFromStorage(
-                            std::move(storage),
-                            row_desc.timeStoragePtr(),
-                            row_desc.timeFrame(),
-                            std::vector<std::string>(col_names)));
-        }
-        case RowType::Interval: {
-            // Materialize to flat vector (single memcpy from contiguous tensor)
-            auto const * ptr = result_tensor.data_ptr<float>();
-            std::vector<float> const flat(ptr, ptr + num_rows * num_cols);
-            auto const intervals_span = row_desc.intervals();
-            std::vector<TimeFrameInterval> intervals(
-                    intervals_span.begin(), intervals_span.end());
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervals(
-                            flat,
-                            num_rows,
-                            num_cols,
-                            std::move(intervals),
-                            row_desc.timeFrame(),
-                            std::vector<std::string>(col_names)));
-        }
-        case RowType::Ordinal:
-        default: {
-            // Materialize to flat vector, build arma::fmat, use createFromArmadillo
-            auto const * ptr = result_tensor.data_ptr<float>();
-            arma::fmat result_arma(num_rows, num_cols);
-            for (std::size_t r = 0; r < num_rows; ++r) {
-                for (std::size_t c = 0; c < num_cols; ++c) {
-                    result_arma(r, c) = ptr[r * num_cols + c];
-                }
-            }
-            return std::make_shared<TensorData>(
-                    TensorData::createFromArmadillo(
-                            std::move(result_arma),
-                            std::vector<std::string>(col_names)));
-        }
-    }
+    auto storage = TensorStorageWrapper{
+            LibTorchTensorStorage{std::move(result_tensor)}};
+    return std::make_shared<TensorData>(
+            TensorData::create2DFromStorage(
+                    std::move(storage),
+                    input.rows(),
+                    col_names,
+                    input.getTimeFrame()));
 }
 
 /**
@@ -372,39 +331,14 @@ auto tensorCAR(
     std::vector<std::string> const col_names(src_col_names.begin(), src_col_names.end());
 
     // --- Reconstruct TensorData preserving RowDescriptor ---
-    auto const & row_desc = input.rows();
-
     ctx.reportProgress(100);
 
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex: {
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2D(
-                            std::move(result_mat),
-                            row_desc.timeStoragePtr(),
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-        case RowType::Interval: {
-            auto const intervals_span = row_desc.intervals();
-            std::vector<TimeFrameInterval> intervals(
-                    intervals_span.begin(),
-                    intervals_span.end());
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervals(
-                            std::move(result_mat),
-                            std::move(intervals),
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-        case RowType::Ordinal:
-        default: {
-            return std::make_shared<TensorData>(
-                    TensorData::createFromArmadillo(
-                            std::move(result_mat),
-                            col_names));
-        }
-    }
+    return std::make_shared<TensorData>(
+            TensorData::create2D(
+                    std::move(result_mat),
+                    input.rows(),
+                    col_names,
+                    input.getTimeFrame()));
 }
 
 void annotateTensorCARSchema(ParameterSchema & schema) {
