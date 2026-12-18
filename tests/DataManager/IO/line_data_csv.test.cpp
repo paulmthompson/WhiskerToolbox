@@ -4,6 +4,7 @@
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DataTypeEnum/DM_DataType.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/CSV/lines/Line_Data_CSV.hpp"

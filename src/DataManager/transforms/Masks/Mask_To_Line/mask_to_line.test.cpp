@@ -1,16 +1,16 @@
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/matchers/catch_matchers_vector.hpp"
 
-#include "Masks/Mask_Data.hpp"
 #include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "transforms/Masks/Mask_To_Line/mask_to_line.hpp"
-#include "transforms/data_transforms.hpp" // For ProgressCallback
+#include "transforms/data_transforms.hpp"// For ProgressCallback
 
 #include "fixtures/scenarios/mask/mask_to_line_scenarios.hpp"
 
+#include <functional>// std::function
+#include <memory>    // std::make_shared
 #include <vector>
-#include <memory> // std::make_shared
-#include <functional> // std::function
 
 // Using Catch::Matchers::Equals for vectors of floats.
 
@@ -18,8 +18,8 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
     std::shared_ptr<MaskData> mask_data;
     std::shared_ptr<LineData> result_line;
     MaskToLineParameters params;
-    volatile int progress_val = -1; // Volatile to prevent optimization issues in test
-    volatile int call_count = 0;    // Volatile for the same reason
+    int volatile progress_val = -1;// Volatile to prevent optimization issues in test
+    int volatile call_count = 0;   // Volatile for the same reason
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
@@ -28,7 +28,7 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
     SECTION("Skeletonize method - simple mask") {
         // Create a simple rectangular mask using scenario
         mask_data = mask_to_line_scenarios::simple_rectangle();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -53,7 +53,7 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
     SECTION("Nearest to Reference method - simple mask") {
         // Create a simple L-shaped mask using scenario
         mask_data = mask_to_line_scenarios::l_shaped_mask();
-        
+
         params.method = LinePointSelectionMethod::NearestToReference;
         params.reference_x = 5.0f;
         params.reference_y = 5.0f;
@@ -72,7 +72,7 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
     SECTION("Smoothing enabled") {
         // Create a simple mask using scenario
         mask_data = mask_to_line_scenarios::thin_rectangle();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -89,7 +89,7 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
     SECTION("Multiple time frames") {
         // Create masks at multiple time frames using scenario
         mask_data = mask_to_line_scenarios::multiple_time_frames();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -100,13 +100,13 @@ TEST_CASE("Data Transform: Mask To Line - Happy Path", "[transforms][mask_to_lin
 
         result_line = mask_to_line(mask_data.get(), &params);
         REQUIRE(result_line != nullptr);
-        REQUIRE(result_line->getTotalEntryCount() == 2); // Should have lines at both time frames
+        REQUIRE(result_line->getTotalEntryCount() == 2);// Should have lines at both time frames
     }
 
     SECTION("Progress callback detailed check") {
         // Create a simple mask using scenario
         mask_data = mask_to_line_scenarios::thin_rectangle();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -137,15 +137,15 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
     std::shared_ptr<MaskData> mask_data;
     std::shared_ptr<LineData> result_line;
     MaskToLineParameters params;
-    volatile int progress_val = -1;
-    volatile int call_count = 0;
+    int volatile progress_val = -1;
+    int volatile call_count = 0;
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
     };
 
     SECTION("Null input MaskData") {
-        mask_data = nullptr; // Deliberately null
+        mask_data = nullptr;// Deliberately null
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -167,7 +167,7 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 
     SECTION("Empty MaskData (no masks)") {
         mask_data = mask_to_line_scenarios::empty_mask_data();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -191,7 +191,7 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 
     SECTION("Very small mask (single point)") {
         mask_data = mask_to_line_scenarios::single_point();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
@@ -207,9 +207,9 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 
     SECTION("High polynomial order with few points") {
         mask_data = mask_to_line_scenarios::horizontal_line_mask();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
-        params.polynomial_order = 10; // Higher than number of points
+        params.polynomial_order = 10;// Higher than number of points
         params.error_threshold = 5.0f;
         params.remove_outliers = true;
         params.input_point_subsample_factor = 1;
@@ -223,10 +223,10 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 
     SECTION("Zero error threshold") {
         mask_data = mask_to_line_scenarios::thin_mask_few_points();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
-        params.error_threshold = 0.0f; // Zero threshold
+        params.error_threshold = 0.0f;// Zero threshold
         params.remove_outliers = true;
         params.input_point_subsample_factor = 1;
         params.should_smooth_line = false;
@@ -239,12 +239,12 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 
     SECTION("High subsample factor") {
         mask_data = mask_to_line_scenarios::subsample_test_mask();
-        
+
         params.method = LinePointSelectionMethod::Skeletonize;
         params.polynomial_order = 3;
         params.error_threshold = 5.0f;
         params.remove_outliers = true;
-        params.input_point_subsample_factor = 5; // High subsample factor
+        params.input_point_subsample_factor = 5;// High subsample factor
         params.should_smooth_line = false;
         params.output_resolution = 5.0f;
 
@@ -255,6 +255,7 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
@@ -264,25 +265,8 @@ TEST_CASE("Data Transform: Mask To Line - Error and Edge Cases", "[transforms][m
 #include <iostream>
 
 TEST_CASE("Data Transform: Mask To Line - JSON pipeline", "[transforms][mask_to_line][json]") {
-    const nlohmann::json json_config = {
-        {"steps", {{
-            {"step_id", "mask_to_line_step_1"},
-            {"transform_name", "Convert Mask To Line"},
-            {"input_key", "TestMask"},
-            {"output_key", "ConvertedLine"},
-            {"parameters", {
-                {"method", "Skeletonize"},
-                {"reference_x", 0.0},
-                {"reference_y", 0.0},
-                {"polynomial_order", 3},
-                {"error_threshold", 5.0},
-                {"remove_outliers", true},
-                {"input_point_subsample_factor", 1},
-                {"should_smooth_line", false},
-                {"output_resolution", 5.0}
-            }}
-        }}}
-    };
+    nlohmann::json const json_config = {
+            {"steps", {{{"step_id", "mask_to_line_step_1"}, {"transform_name", "Convert Mask To Line"}, {"input_key", "TestMask"}, {"output_key", "ConvertedLine"}, {"parameters", {{"method", "Skeletonize"}, {"reference_x", 0.0}, {"reference_y", 0.0}, {"polynomial_order", 3}, {"error_threshold", 5.0}, {"remove_outliers", true}, {"input_point_subsample_factor", 1}, {"should_smooth_line", false}, {"output_resolution", 5.0}}}}}}};
 
     DataManager dm;
     TransformRegistry registry;
@@ -309,29 +293,28 @@ TEST_CASE("Data Transform: Mask To Line - JSON pipeline", "[transforms][mask_to_
 #include "transforms/TransformRegistry.hpp"
 
 TEST_CASE("Data Transform: Mask To Line - Parameter Factory", "[transforms][mask_to_line][factory]") {
-    auto& factory = ParameterFactory::getInstance();
+    auto & factory = ParameterFactory::getInstance();
     factory.initializeDefaultSetters();
 
     auto params_base = std::make_unique<MaskToLineParameters>();
     REQUIRE(params_base != nullptr);
 
-    const nlohmann::json params_json = {
-        {"method", "NearestToReference"},
-        {"reference_x", 25.5},
-        {"reference_y", 30.2},
-        {"polynomial_order", 4},
-        {"error_threshold", 7.5},
-        {"remove_outliers", false},
-        {"input_point_subsample_factor", 2},
-        {"should_smooth_line", true},
-        {"output_resolution", 3.0}
-    };
+    nlohmann::json const params_json = {
+            {"method", "NearestToReference"},
+            {"reference_x", 25.5},
+            {"reference_y", 30.2},
+            {"polynomial_order", 4},
+            {"error_threshold", 7.5},
+            {"remove_outliers", false},
+            {"input_point_subsample_factor", 2},
+            {"should_smooth_line", true},
+            {"output_resolution", 3.0}};
 
-    for (auto const& [key, val] : params_json.items()) {
+    for (auto const & [key, val]: params_json.items()) {
         factory.setParameter("Convert Mask To Line", params_base.get(), key, val, nullptr);
     }
 
-    auto* params = dynamic_cast<MaskToLineParameters*>(params_base.get());
+    auto * params = dynamic_cast<MaskToLineParameters *>(params_base.get());
     REQUIRE(params != nullptr);
 
     REQUIRE(params->method == LinePointSelectionMethod::NearestToReference);
@@ -352,52 +335,52 @@ TEST_CASE("Data Transform: Mask To Line - load_data_from_json_config", "[transfo
     // Create a TimeFrame for our data
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Create test mask data using scenario
     auto test_mask = mask_to_line_scenarios::json_pipeline_mask();
     test_mask->setTimeFrame(time_frame);
-    
+
     // Store the mask data in DataManager with a known key
     dm.setData("test_mask", test_mask, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask to Line Pipeline\",\n"
-        "            \"description\": \"Test mask to line conversion\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Convert Mask To Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_mask\",\n"
-        "                \"output_key\": \"converted_line\",\n"
-        "                \"parameters\": {\n"
-        "                    \"method\": \"Skeletonize\",\n"
-        "                    \"reference_x\": 0.0,\n"
-        "                    \"reference_y\": 0.0,\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"error_threshold\": 5.0,\n"
-        "                    \"remove_outliers\": true,\n"
-        "                    \"input_point_subsample_factor\": 1,\n"
-        "                    \"should_smooth_line\": false,\n"
-        "                    \"output_resolution\": 5.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask to Line Pipeline\",\n"
+            "            \"description\": \"Test mask to line conversion\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Convert Mask To Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_mask\",\n"
+            "                \"output_key\": \"converted_line\",\n"
+            "                \"parameters\": {\n"
+            "                    \"method\": \"Skeletonize\",\n"
+            "                    \"reference_x\": 0.0,\n"
+            "                    \"reference_y\": 0.0,\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"error_threshold\": 5.0,\n"
+            "                    \"remove_outliers\": true,\n"
+            "                    \"input_point_subsample_factor\": 1,\n"
+            "                    \"should_smooth_line\": false,\n"
+            "                    \"output_resolution\": 5.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_to_line_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -405,49 +388,49 @@ TEST_CASE("Data Transform: Mask To Line - load_data_from_json_config", "[transfo
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_line = dm.getData<LineData>("converted_line");
     REQUIRE(result_line != nullptr);
     REQUIRE(result_line->getTotalEntryCount() > 0);
-    
+
     // Test another pipeline with different parameters (Nearest to Reference method)
-    const char* json_config_reference = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask to Line with Reference Point\",\n"
-        "            \"description\": \"Test mask to line conversion with reference point\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Convert Mask To Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_mask\",\n"
-        "                \"output_key\": \"converted_line_reference\",\n"
-        "                \"parameters\": {\n"
-        "                    \"method\": \"NearestToReference\",\n"
-        "                    \"reference_x\": 5.0,\n"
-        "                    \"reference_y\": 5.0,\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"error_threshold\": 5.0,\n"
-        "                    \"remove_outliers\": true,\n"
-        "                    \"input_point_subsample_factor\": 1,\n"
-        "                    \"should_smooth_line\": false,\n"
-        "                    \"output_resolution\": 5.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_reference =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask to Line with Reference Point\",\n"
+            "            \"description\": \"Test mask to line conversion with reference point\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Convert Mask To Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_mask\",\n"
+            "                \"output_key\": \"converted_line_reference\",\n"
+            "                \"parameters\": {\n"
+            "                    \"method\": \"NearestToReference\",\n"
+            "                    \"reference_x\": 5.0,\n"
+            "                    \"reference_y\": 5.0,\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"error_threshold\": 5.0,\n"
+            "                    \"remove_outliers\": true,\n"
+            "                    \"input_point_subsample_factor\": 1,\n"
+            "                    \"should_smooth_line\": false,\n"
+            "                    \"output_resolution\": 5.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_reference = test_dir / "pipeline_config_reference.json";
     {
         std::ofstream json_file(json_filepath_reference);
@@ -455,49 +438,49 @@ TEST_CASE("Data Transform: Mask To Line - load_data_from_json_config", "[transfo
         json_file << json_config_reference;
         json_file.close();
     }
-    
+
     // Execute the reference point pipeline
     auto data_info_list_reference = load_data_from_json_config(&dm, json_filepath_reference.string());
-    
+
     // Verify the reference point results
     auto result_line_reference = dm.getData<LineData>("converted_line_reference");
     REQUIRE(result_line_reference != nullptr);
     REQUIRE(result_line_reference->getTotalEntryCount() > 0);
-    
+
     // Test smoothing pipeline
-    const char* json_config_smooth = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask to Line with Smoothing\",\n"
-        "            \"description\": \"Test mask to line conversion with smoothing\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Convert Mask To Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_mask\",\n"
-        "                \"output_key\": \"converted_line_smooth\",\n"
-        "                \"parameters\": {\n"
-        "                    \"method\": \"Skeletonize\",\n"
-        "                    \"reference_x\": 0.0,\n"
-        "                    \"reference_y\": 0.0,\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"error_threshold\": 5.0,\n"
-        "                    \"remove_outliers\": true,\n"
-        "                    \"input_point_subsample_factor\": 1,\n"
-        "                    \"should_smooth_line\": true,\n"
-        "                    \"output_resolution\": 3.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_smooth =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask to Line with Smoothing\",\n"
+            "            \"description\": \"Test mask to line conversion with smoothing\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Convert Mask To Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_mask\",\n"
+            "                \"output_key\": \"converted_line_smooth\",\n"
+            "                \"parameters\": {\n"
+            "                    \"method\": \"Skeletonize\",\n"
+            "                    \"reference_x\": 0.0,\n"
+            "                    \"reference_y\": 0.0,\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"error_threshold\": 5.0,\n"
+            "                    \"remove_outliers\": true,\n"
+            "                    \"input_point_subsample_factor\": 1,\n"
+            "                    \"should_smooth_line\": true,\n"
+            "                    \"output_resolution\": 3.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_smooth = test_dir / "pipeline_config_smooth.json";
     {
         std::ofstream json_file(json_filepath_smooth);
@@ -505,19 +488,19 @@ TEST_CASE("Data Transform: Mask To Line - load_data_from_json_config", "[transfo
         json_file << json_config_smooth;
         json_file.close();
     }
-    
+
     // Execute the smoothing pipeline
     auto data_info_list_smooth = load_data_from_json_config(&dm, json_filepath_smooth.string());
-    
+
     // Verify the smoothing results
     auto result_line_smooth = dm.getData<LineData>("converted_line_smooth");
     REQUIRE(result_line_smooth != nullptr);
     REQUIRE(result_line_smooth->getTotalEntryCount() > 0);
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

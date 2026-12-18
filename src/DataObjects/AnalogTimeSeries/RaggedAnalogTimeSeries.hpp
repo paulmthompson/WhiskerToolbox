@@ -588,7 +588,8 @@ public:
     [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
 
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
-                               EntityId container_id) noexcept;
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
 
     [[nodiscard]] EntityId bindDetachedPreview(
             std::shared_ptr<EntityRegistry> const & registry,

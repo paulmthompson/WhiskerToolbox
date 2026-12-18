@@ -455,7 +455,8 @@ void captureIdentitySnapshotInto(
     }
 
     // 2. Capture all hosted DataObjects (reusing existing map nodes & element vector capacities)
-    auto const all_keys = dm.getAllKeys();
+    auto all_keys = dm.getAllKeys();
+    std::ranges::sort(all_keys);
     {
         std::size_t ki = 0;
         for (auto it = snap.containers_by_key.begin(); it != snap.containers_by_key.end();) {

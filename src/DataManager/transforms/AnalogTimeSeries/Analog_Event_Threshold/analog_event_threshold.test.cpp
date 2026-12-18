@@ -4,13 +4,14 @@
 #include <fmt/core.h>
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "transforms/AnalogTimeSeries/Analog_Event_Threshold/analog_event_threshold.hpp"
-#include "transforms/data_transforms.hpp" // For ProgressCallback
+#include "transforms/ParameterFactory.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
-#include "transforms/ParameterFactory.hpp"
+#include "transforms/data_transforms.hpp"// For ProgressCallback
 
 #include "fixtures/vectors/analog/analog_event_threshold_test_helpers.hpp"
 #include "fixtures/vectors/analog/analog_event_threshold_vectors.hpp"
@@ -32,17 +33,17 @@ bool isHappyPathCase(std::string_view dm_key) {
            dm_key != "events_at_threshold" && dm_key != "zero_based_timestamps";
 }
 
-} // namespace
+}// namespace
 
 TEST_CASE("Data Transform: Analog Event Threshold - Happy Path", "[transforms][analog_event_threshold]") {
-    volatile int progress_val = -1;
-    volatile int call_count = 0;
+    int volatile progress_val = -1;
+    int volatile call_count = 0;
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
     };
 
-    for (auto const& tc : algorithmCases()) {
+    for (auto const & tc: algorithmCases()) {
         if (!isHappyPathCase(tc.dm_key)) {
             continue;
         }
@@ -72,7 +73,7 @@ TEST_CASE("Data Transform: Analog Event Threshold - Happy Path", "[transforms][a
     }
 
     SECTION("Progress callback detailed check") {
-        auto const* tc = findCaseByDmKey("positive_no_lockout");
+        auto const * tc = findCaseByDmKey("positive_no_lockout");
         REQUIRE(tc != nullptr);
         auto ats = buildAnalogTimeSeries(*tc);
         auto const params = toThresholdParams(*tc);
@@ -97,15 +98,15 @@ TEST_CASE("Data Transform: Analog Event Threshold - Happy Path", "[transforms][a
 
 TEST_CASE("Data Transform: Analog Event Threshold - Error and Edge Cases",
           "[transforms][analog_event_threshold]") {
-    volatile int progress_val = -1;
-    volatile int call_count = 0;
+    int volatile progress_val = -1;
+    int volatile call_count = 0;
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
     };
 
     SECTION("Null input AnalogTimeSeries") {
-        AnalogTimeSeries* ats = nullptr;
+        AnalogTimeSeries * ats = nullptr;
         ThresholdParams params;
         params.thresholdValue = 1.0;
         params.direction = ThresholdParams::ThresholdDirection::POSITIVE;
@@ -124,7 +125,7 @@ TEST_CASE("Data Transform: Analog Event Threshold - Error and Edge Cases",
         REQUIRE(call_count == 0);
     }
 
-    for (auto const& tc : algorithmCases()) {
+    for (auto const & tc: algorithmCases()) {
         if (tc.dm_key != "empty_signal" && tc.dm_key != "lockout_larger_than_duration" &&
             tc.dm_key != "events_at_threshold" && tc.dm_key != "zero_based_timestamps") {
             continue;
@@ -152,7 +153,7 @@ TEST_CASE("Data Transform: Analog Event Threshold - Error and Edge Cases",
     }
 
     SECTION("Events exactly at threshold value - negative direction") {
-        auto const* tc = findCaseByDmKey("events_at_threshold");
+        auto const * tc = findCaseByDmKey("events_at_threshold");
         REQUIRE(tc != nullptr);
         auto ats = buildAnalogTimeSeries(*tc);
         ThresholdParams params;
@@ -165,7 +166,7 @@ TEST_CASE("Data Transform: Analog Event Threshold - Error and Edge Cases",
     }
 
     SECTION("Unknown threshold direction (should return empty and log error)") {
-        auto const* tc = findCaseByDmKey("positive_no_lockout");
+        auto const * tc = findCaseByDmKey("positive_no_lockout");
         REQUIRE(tc != nullptr);
         auto ats = buildAnalogTimeSeries(*tc);
         ThresholdParams params = toThresholdParams(*tc);
@@ -178,13 +179,13 @@ TEST_CASE("Data Transform: Analog Event Threshold - Error and Edge Cases",
 
 TEST_CASE("Data Transform: Analog Event Threshold - JSON pipeline", "[transforms][analog_event_threshold][json]") {
     DataManager dm;
-    auto const* tc = findCaseByDmKey("positive_no_lockout");
+    auto const * tc = findCaseByDmKey("positive_no_lockout");
     REQUIRE(tc != nullptr);
     auto ats = buildAnalogTimeSeries(*tc);
     dm.setTime(TimeKey("positive_no_lockout_time"), ats->getTimeFrame());
     dm.setData(std::string(tc->dm_key), ats, TimeKey("positive_no_lockout_time"));
 
-    const nlohmann::json json_config = {
+    nlohmann::json const json_config = {
             {"steps",
              {{{"step_id", "threshold_step_1"},
                {"transform_name", "Threshold Event Detection"},
@@ -206,21 +207,21 @@ TEST_CASE("Data Transform: Analog Event Threshold - JSON pipeline", "[transforms
 
 TEST_CASE("Data Transform: Analog Event Threshold - Parameter Factory",
           "[transforms][analog_event_threshold][factory]") {
-    auto& factory = ParameterFactory::getInstance();
+    auto & factory = ParameterFactory::getInstance();
     factory.initializeDefaultSetters();
 
     auto params_base = std::make_unique<ThresholdParams>();
     REQUIRE(params_base != nullptr);
 
-    const nlohmann::json params_json = {{"threshold_value", 2.5},
+    nlohmann::json const params_json = {{"threshold_value", 2.5},
                                         {"direction", "Negative (Falling)"},
                                         {"lockout_time", 123.45}};
 
-    for (auto const& [key, val] : params_json.items()) {
+    for (auto const & [key, val]: params_json.items()) {
         factory.setParameter("Threshold Event Detection", params_base.get(), key, val, nullptr);
     }
 
-    auto* params = dynamic_cast<ThresholdParams*>(params_base.get());
+    auto * params = dynamic_cast<ThresholdParams *>(params_base.get());
     REQUIRE(params != nullptr);
 
     REQUIRE(params->thresholdValue == 2.5);
@@ -231,13 +232,13 @@ TEST_CASE("Data Transform: Analog Event Threshold - Parameter Factory",
 TEST_CASE("Data Transform: Analog Event Threshold - load_data_from_json_config",
           "[transforms][analog_event_threshold][json_config]") {
     DataManager dm;
-    auto const* tc = findCaseByDmKey("positive_no_lockout");
+    auto const * tc = findCaseByDmKey("positive_no_lockout");
     REQUIRE(tc != nullptr);
     auto ats = buildAnalogTimeSeries(*tc);
     dm.setTime(TimeKey("positive_no_lockout_time"), ats->getTimeFrame());
     dm.setData(std::string(tc->dm_key), ats, TimeKey("positive_no_lockout_time"));
 
-    const char* json_config_tmpl =
+    char const * json_config_tmpl =
             "[\n"
             "{\n"
             "    \"transformations\": {\n"

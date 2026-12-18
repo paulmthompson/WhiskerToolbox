@@ -21,6 +21,7 @@
 #include "CorePlotting/Selection/PolygonSelection.hpp"
 #include "CoreUtilities/color.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "EditorState/ContextAction.hpp"
 #include "EditorState/SelectionContext.hpp"
 #include "GroupContextMenu/GroupContextMenuHandler.hpp"
@@ -1012,7 +1013,7 @@ std::optional<EntityId> ScatterPlotOpenGLWidget::getEntityIdForPoint(std::size_t
 
     TimeFrameIndex const tfi = _scatter_data.time_indices[index];
     auto const time_key = _data_manager->getTimeKey(_scatter_data.source_data_key);
-    return _data_manager->ensureTimeEntityId(time_key, tfi);
+    return Neuralyzer::Entity::ensureTimeEntityId(*_data_manager, time_key, tfi);
 }
 
 // === Single-point selection ===

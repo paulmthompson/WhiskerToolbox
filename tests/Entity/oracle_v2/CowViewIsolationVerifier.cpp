@@ -7,6 +7,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -751,8 +752,8 @@ void MultiClockTimeEntityTracker::seedSessionTimeEntities(
             TestStochastic::randomInt64(rng, 56, 79)};
 
     for (std::int64_t const f: primary_seed_frames) {
-        EntityId const id = dm.ensureTimeEntityId(primary_tk, TimeFrameIndex{f});
-        EntityId const repeat_id = dm.ensureTimeEntityId(primary_tk, TimeFrameIndex{f});
+        EntityId const id = Neuralyzer::Entity::ensureTimeEntityId(dm, primary_tk, TimeFrameIndex{f});
+        EntityId const repeat_id = Neuralyzer::Entity::ensureTimeEntityId(dm, primary_tk, TimeFrameIndex{f});
         if (id != repeat_id) {
             throw std::logic_error("ensureTimeEntityId failed immediate idempotency on 'time'");
         }
@@ -760,7 +761,7 @@ void MultiClockTimeEntityTracker::seedSessionTimeEntities(
     }
 
     for (std::int64_t const f: secondary_seed_frames) {
-        EntityId const id = dm.ensureTimeEntityId(secondary_tk, TimeFrameIndex{f});
+        EntityId const id = Neuralyzer::Entity::ensureTimeEntityId(dm, secondary_tk, TimeFrameIndex{f});
         (void) recordAndCheckMint("fast_clk", f, id);
     }
 
@@ -808,7 +809,7 @@ ContractTargetScope MultiClockTimeEntityTracker::executeRandomClockMintStep(
 
     if ((rng() & 1ULL) != 0ULL) {
         std::int64_t const frame = TestStochastic::randomInt64(rng, 0, max_idx);
-        EntityId const id = session.dm->ensureTimeEntityId(tk, TimeFrameIndex{frame});
+        EntityId const id = Neuralyzer::Entity::ensureTimeEntityId(*session.dm, tk, TimeFrameIndex{frame});
         (void) recordAndCheckMint(clk_sv, frame, id);
         return ContractTargetScope::forClock(
                 std::string(clk_sv),
@@ -817,7 +818,7 @@ ContractTargetScope MultiClockTimeEntityTracker::executeRandomClockMintStep(
 
     std::int64_t const s = TestStochastic::randomInt64(rng, 0, max_idx);
     std::int64_t const e = std::min(max_idx, s + TestStochastic::randomInt64(rng, 0, 2));
-    auto const ids = session.dm->ensureTimeEntityIds(tk, TimeFrameIndex{s}, TimeFrameIndex{e});
+    auto const ids = Neuralyzer::Entity::ensureTimeEntityIds(*session.dm, tk, TimeFrameIndex{s}, TimeFrameIndex{e});
     auto const expected_len = static_cast<std::size_t>(e - s + 1);
     if (ids.size() != expected_len) {
         throw std::logic_error("DataManager::ensureTimeEntityIds returned unexpected vector length");
@@ -854,7 +855,7 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
                     << " on clock '" << clk_name << "' collided with an owning container EntityId";
                 return oss.str();
             }
-            auto const resolved = dm.resolveTimeEntity(id);
+            auto const resolved = Neuralyzer::Entity::resolveTimeEntity(dm, id);
             if (!resolved.has_value() ||
                 resolved->first != expected_tk ||
                 resolved->second != TimeFrameIndex{frame_val}) {
@@ -877,7 +878,7 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
     // Non-TimeEntity discrete element IDs and tombstoned IDs must never resolve as TimeEntity
     if (!snap.sorted_owning_container_live_ids.empty()) {
         EntityId const sample_elem = snap.sorted_owning_container_live_ids.front();
-        if (dm.resolveTimeEntity(sample_elem).has_value()) {
+        if (Neuralyzer::Entity::resolveTimeEntity(dm, sample_elem).has_value()) {
             std::ostringstream oss;
             oss << "Multi-clock TimeEntity invariant violated: resolveTimeEntity(" << sample_elem.id
                 << ") accepted a discrete container element EntityId";
@@ -886,7 +887,7 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
     }
     if (!snap.sorted_registry_tombstoned_ids.empty()) {
         EntityId const sample_dead = snap.sorted_registry_tombstoned_ids.front();
-        if (dm.resolveTimeEntity(sample_dead).has_value()) {
+        if (Neuralyzer::Entity::resolveTimeEntity(dm, sample_dead).has_value()) {
             std::ostringstream oss;
             oss << "Multi-clock TimeEntity invariant violated: resolveTimeEntity(" << sample_dead.id
                 << ") accepted a tombstoned EntityId";
@@ -907,7 +908,7 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
         std::vector<TimeFrameIndex> exp_conv_to_secondary;
 
         for (EntityId const tid: expected_time_ids) {
-            auto const resolved = dm.resolveTimeEntity(tid);
+            auto const resolved = Neuralyzer::Entity::resolveTimeEntity(dm, tid);
             if (!resolved.has_value()) {
                 return "Mixed-group TimeEntity missing from resolveTimeEntity()";
             }
@@ -928,10 +929,10 @@ std::optional<std::string> MultiClockTimeEntityTracker::verifyInvariants(
             }
         }
 
-        auto got_primary = dm.getTimeIndicesInGroup(gid, TimeKey("time"));
-        auto got_secondary = dm.getTimeIndicesInGroup(gid, TimeKey("fast_clk"));
-        auto got_conv_primary = dm.getTimeIndicesInGroupConverted(gid, TimeKey("time"));
-        auto got_conv_secondary = dm.getTimeIndicesInGroupConverted(gid, TimeKey("fast_clk"));
+        auto got_primary = Neuralyzer::Entity::getTimeIndicesInGroup(dm, gid, TimeKey("time"));
+        auto got_secondary = Neuralyzer::Entity::getTimeIndicesInGroup(dm, gid, TimeKey("fast_clk"));
+        auto got_conv_primary = Neuralyzer::Entity::getTimeIndicesInGroupConverted(dm, gid, TimeKey("time"));
+        auto got_conv_secondary = Neuralyzer::Entity::getTimeIndicesInGroupConverted(dm, gid, TimeKey("fast_clk"));
 
         std::ranges::sort(exp_primary);
         std::ranges::sort(got_primary);

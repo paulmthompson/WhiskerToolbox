@@ -479,19 +479,93 @@ EntityInvariantReport validateEntityInvariants(
 
     std::unordered_map<EntityId, std::string> global_owner_by_id;
 
-    for (TimeKey const & tk: dm.getTimeFrameKeys()) {
+    auto const tf_keys = dm.getTimeFrameKeys();
+    auto const tf_ids = dm.getTimeFrameIds();
+    if (tf_keys.size() != tf_ids.size()) {
+        std::ostringstream oss;
+        oss << "DataManager::getTimeFrameKeys().size()=" << tf_keys.size()
+            << " != getTimeFrameIds().size()=" << tf_ids.size();
+        recordViolation(report, oss.str());
+    }
+
+    for (TimeKey const & tk: tf_keys) {
         if (auto const tf = dm.getTime(tk)) {
             auditClockIdentity(tk, *tf, *registry, options, global_owner_by_id, report);
+            EntityId const clock_id = tf->containerId();
+            if (clock_id.isValid()) {
+                if (dm.resolveTimeKey(tk) != clock_id) {
+                    recordViolation(
+                            report,
+                            "DataManager::resolveTimeKey('" + tk.str() +
+                                    "') mismatched TimeFrame::containerId()");
+                }
+                if (!dm.hasTime(clock_id) || dm.getTime(clock_id) != tf) {
+                    recordViolation(
+                            report,
+                            "DataManager::getTime(EntityId) mismatched getTime('" + tk.str() + "')");
+                }
+                if (dm.getClock(clock_id) != tf ||
+                    dm.getClock(VersionedEntityId{.id = clock_id, .version = tf->version()}) != tf ||
+                    dm.getClock(VersionedEntityId{.id = clock_id, .version = tf->version() + 1U}) != nullptr) {
+                    recordViolation(
+                            report,
+                            "IPayloadProvider::getClock consistency failure for clock '" + tk.str() + "'");
+                }
+            }
         } else {
             recordViolation(report, "DataManager::getTime('" + tk.str() + "') returned nullptr");
         }
     }
 
-    for (std::string const & key: dm.getAllKeys()) {
+    auto const all_keys = dm.getAllKeys();
+    auto const all_cids = dm.getAllContainerIds();
+    if (all_keys.size() != all_cids.size()) {
+        std::ostringstream oss;
+        oss << "DataManager::getAllKeys().size()=" << all_keys.size()
+            << " != getAllContainerIds().size()=" << all_cids.size();
+        recordViolation(report, oss.str());
+    }
+
+    for (std::string const & key: all_keys) {
         DM_DataType const expected_dt = dm.getType(key);
         TimeKey const tk = dm.getTimeKey(key);
         auto const tf = tk.empty() ? nullptr : dm.getTime(tk);
         EntityId const expected_clock_id = tf ? tf->containerId() : EntityId{0};
+        EntityId const resolved_cid = dm.resolveDataKey(key);
+        if (!resolved_cid.isValid() || !dm.hasData(resolved_cid)) {
+            recordViolation(
+                    report,
+                    "DataManager::resolveDataKey('" + key + "') failed to resolve hosted container");
+        } else {
+            if (dm.getType(resolved_cid) != expected_dt) {
+                recordViolation(
+                        report,
+                        "DataManager::getType(EntityId) mismatched getType('" + key + "')");
+            }
+            if (dm.getTimeKey(resolved_cid) != tk || dm.getClockId(resolved_cid) != expected_clock_id) {
+                recordViolation(
+                        report,
+                        "DataManager::getTimeKey(EntityId) / getClockId(EntityId) mismatched '" + key + "'");
+            }
+            auto const var_opt = dm.getDataVariant(resolved_cid);
+            if (!var_opt.has_value()) {
+                recordViolation(
+                        report,
+                        "DataManager::getDataVariant(EntityId) returned nullopt for '" + key + "'");
+            } else {
+                std::uint32_t const obj_ver = std::visit(
+                        [](auto const & ptr) -> std::uint32_t { return ptr ? ptr->version() : 0U; },
+                        *var_opt);
+                if (!dm.getPayload(VersionedEntityId{.id = resolved_cid, .version = 0U}).has_value() ||
+                    !dm.getPayload(VersionedEntityId{.id = resolved_cid, .version = obj_ver}).has_value() ||
+                    dm.getPayload(VersionedEntityId{.id = resolved_cid, .version = obj_ver + 1U}).has_value()) {
+                    recordViolation(
+                            report,
+                            "IPayloadProvider::getPayload(VersionedEntityId) consistency failure for '" +
+                                    key + "'");
+                }
+            }
+        }
 
         if (auto const pts = dm.getData<PointData>(key)) {
             auditContainerIdentity(

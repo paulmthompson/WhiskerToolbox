@@ -521,8 +521,96 @@ void DigitalIntervalSeries::setIdentityContext(
 
 void DigitalIntervalSeries::bindContainerIdentity(
         std::shared_ptr<EntityRegistry> const & registry,
-        EntityId container_id) noexcept {
-    bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+        EntityId container_id,
+        std::uint32_t synced_version) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
+}
+
+HostedRegistrationResult DigitalIntervalSeries::tryBindAndRegisterHosted(
+        std::string_view data_key,
+        std::string_view time_key,
+        std::shared_ptr<EntityRegistry> const & registry,
+        AnchorState anchor_state,
+        bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+        bool (*is_container_hosted)(void const *, EntityId) noexcept,
+        void const * host_ctx) {
+    if (!registry) {
+        return {};
+    }
+
+    EntityId const preview_cid =
+            (_identity.owns_detached_preview_slot && _identity.container_id.isValid())
+                    ? _identity.container_id
+                    : EntityId{0};
+
+    auto const * owning_const = _storage.tryGetOwning();
+    if (!owning_const || owning_const->empty()) {
+        HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
+                data_key,
+                time_key,
+                DataTraits::dm_data_type,
+                anchor_state,
+                _identity.edit_version,
+                preview_cid,
+                false,
+                EntityKind::IntervalEntity,
+                {},
+                {},
+                is_clock_hosted,
+                is_container_hosted,
+                host_ctx,
+                NotifyObservers::No);
+        if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+            bindContainerIdentityToRegistry(
+                    _identity, registry, res.container_id, false, res.synced_version);
+        }
+        return res;
+    }
+
+    std::vector<TimeFrameIndex> start_times;
+    start_times.reserve(owning_const->size());
+    for (TimeFrameInterval const & interval: owning_const->intervalsSpan()) {
+        start_times.push_back(interval.start);
+    }
+    std::vector<EntityId> new_ids(owning_const->size(), EntityId{0});
+    std::uint32_t const target_version = _identity.edit_version + 1U;
+    HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
+            data_key,
+            time_key,
+            DataTraits::dm_data_type,
+            anchor_state,
+            target_version,
+            preview_cid,
+            true,
+            EntityKind::IntervalEntity,
+            start_times,
+            new_ids,
+            is_clock_hosted,
+            is_container_hosted,
+            host_ctx,
+            NotifyObservers::No);
+    if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+        auto * owning = _storage.tryGetMutableOwning();
+        owning->setEntityIds(std::move(new_ids));
+        _cacheOptimizationPointers();
+        bindContainerIdentityToRegistry(
+                _identity, registry, res.container_id, false, res.synced_version);
+    }
+    return res;
+}
+
+void DigitalIntervalSeries::assignRevisionEntityIds(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id,
+        std::uint32_t synced_version,
+        std::vector<EntityId> assigned_ids) {
+    auto * owning = _ensureMutableOwning();
+    if (owning != nullptr) {
+        assert(assigned_ids.size() == owning->size());
+        owning->setEntityIds(std::move(assigned_ids));
+        _cacheOptimizationPointers();
+    }
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
 }
 
 EntityId DigitalIntervalSeries::bindAndRebuildEntityIds(

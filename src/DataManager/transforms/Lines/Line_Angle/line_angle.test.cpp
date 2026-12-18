@@ -1,13 +1,13 @@
 #include "transforms/Lines/Line_Angle/line_angle.hpp"
-#include "Lines/Line_Data.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/utils/statistics.hpp"
+#include "Lines/Line_Data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
-#include <memory>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <nlohmann/json.hpp>
 
 #include "fixtures/scenarios/line/geometry_scenarios.hpp"
@@ -17,10 +17,10 @@
 // ============================================================================
 
 // Helper to extract Line2D from LineData at a given time
-static Line2D getLineAt(LineData const* line_data, TimeFrameIndex time) {
+static Line2D getLineAt(LineData const * line_data, TimeFrameIndex time) {
     auto lines_at_time = line_data->getAtTime(time);
-    for (auto const& line : lines_at_time) {
-        return line;  // Return the first line at this time
+    for (auto const & line: lines_at_time) {
+        return line;// Return the first line at this time
     }
     return Line2D{};
 }
@@ -30,7 +30,7 @@ static Line2D getLineAt(LineData const* line_data, TimeFrameIndex time) {
 // ============================================================================
 
 TEST_CASE("Line angle calculation - Core functionality", "[line][angle][transform]") {
-    
+
     SECTION("Calculating angle from empty line data") {
         auto line_data = line_scenarios::empty_line_data();
         auto params = std::make_unique<LineAngleParameters>();
@@ -413,23 +413,23 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
     SECTION("Specific problematic 2-point lines with measured +X to the left") {
         auto line_data1 = line_scenarios::problematic_line_1();
         auto line_data2 = line_scenarios::problematic_line_2();
-        
+
         // Combine them into one LineData for testing
         auto combined_line_data = std::make_shared<LineData>();
-        
+
         // Copy line 1 at t=200
         auto line1 = getLineAt(line_data1.get(), TimeFrameIndex(200));
         std::vector<float> x1, y1;
-        for (auto const& pt : line1) {
+        for (auto const & pt: line1) {
             x1.push_back(pt.x);
             y1.push_back(pt.y);
         }
         combined_line_data->emplaceAtTime(TimeFrameIndex(200), x1, y1);
-        
+
         // Copy line 2 at t=210
         auto line2 = getLineAt(line_data2.get(), TimeFrameIndex(210));
         std::vector<float> x2, y2;
-        for (auto const& pt : line2) {
+        for (auto const & pt: line2) {
             x2.push_back(pt.x);
             y2.push_back(pt.y);
         }
@@ -459,22 +459,22 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
         for (size_t i = 0; i < result_80->getAnalogTimeSeries().size(); ++i) {
             float angle_80 = result_80->getAnalogTimeSeries()[i];
             float angle_100 = result_100->getAnalogTimeSeries()[i];
-            
+
             // Results should not be exactly 180 or -180
             REQUIRE(angle_80 != 180.0f);
             REQUIRE(angle_80 != -180.0f);
             REQUIRE(angle_100 != 180.0f);
             REQUIRE(angle_100 != -180.0f);
-            
+
             // Results should be within valid angle range
             REQUIRE(angle_80 >= -180.0f);
             REQUIRE(angle_80 <= 180.0f);
             REQUIRE(angle_100 >= -180.0f);
             REQUIRE(angle_100 <= 180.0f);
-            
+
             // Print the actual values for debugging
-            std::cout << "Line " << (i+1) << " at 80%: " << angle_80 << " degrees" << std::endl;
-            std::cout << "Line " << (i+1) << " at 100%: " << angle_100 << " degrees" << std::endl;
+            std::cout << "Line " << (i + 1) << " at 80%: " << angle_80 << " degrees" << std::endl;
+            std::cout << "Line " << (i + 1) << " at 100%: " << angle_100 << " degrees" << std::endl;
         }
 
         // Test with polynomial fit method as well
@@ -483,7 +483,7 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
         params_poly_80->axis_x_x = -1.0f;
         params_poly_80->axis_x_y = 0.0f;
         params_poly_80->method = AngleCalculationMethod::PolynomialFit;
-        params_poly_80->polynomial_order = 1; // Linear fit for 2 points
+        params_poly_80->polynomial_order = 1;// Linear fit for 2 points
         auto result_poly_80 = line_angle(combined_line_data.get(), params_poly_80.get());
 
         // Polynomial fit should fall back to direct method for 2 points
@@ -492,12 +492,13 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
             float angle_poly = result_poly_80->getAnalogTimeSeries()[i];
             REQUIRE(angle_poly != 180.0f);
             REQUIRE(angle_poly != -180.0f);
-            std::cout << "Line " << (i+1) << " polynomial at 80%: " << angle_poly << " degrees" << std::endl;
+            std::cout << "Line " << (i + 1) << " polynomial at 80%: " << angle_poly << " degrees" << std::endl;
         }
     }
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
@@ -507,24 +508,8 @@ TEST_CASE("Line angle calculation - Edge cases and error handling", "[line][angl
 #include <iostream>
 
 TEST_CASE("Data Transform: Line Angle - JSON pipeline", "[transforms][line_angle][json]") {
-    const nlohmann::json json_config = {
-        {"steps", {{
-            {"step_id", "line_angle_step_1"},
-            {"transform_name", "Calculate Line Angle"},
-            {"input_key", "TestLine.line1"},
-            {"output_key", "LineAngles"},
-            {"parameters", {
-                {"position", 0.5},
-                {"window", 0.2},
-                {"method", "Direct Points"},
-                {"polynomial_order", 3},
-                {"axis_x_x", 1.0},
-                {"axis_x_y", 0.0},
-                {"axis_y_x", 0.0},
-                {"axis_y_y", 1.0}
-            }}
-        }}}
-    };
+    nlohmann::json const json_config = {
+            {"steps", {{{"step_id", "line_angle_step_1"}, {"transform_name", "Calculate Line Angle"}, {"input_key", "TestLine.line1"}, {"output_key", "LineAngles"}, {"parameters", {{"position", 0.5}, {"window", 0.2}, {"method", "Direct Points"}, {"polynomial_order", 3}, {"axis_x_x", 1.0}, {"axis_x_y", 0.0}, {"axis_y_x", 0.0}, {"axis_y_y", 1.0}}}}}}};
 
     DataManager dm;
     TransformRegistry registry;
@@ -558,28 +543,27 @@ TEST_CASE("Data Transform: Line Angle - JSON pipeline", "[transforms][line_angle
 #include "transforms/TransformRegistry.hpp"
 
 TEST_CASE("Data Transform: Line Angle - Parameter Factory", "[transforms][line_angle][factory]") {
-    auto& factory = ParameterFactory::getInstance();
+    auto & factory = ParameterFactory::getInstance();
     factory.initializeDefaultSetters();
 
     auto params_base = std::make_unique<LineAngleParameters>();
     REQUIRE(params_base != nullptr);
 
-    const nlohmann::json params_json = {
-        {"position", 0.75},
-        {"window", 0.1},
-        {"method", "Polynomial Fit"},
-        {"polynomial_order", 5},
-        {"axis_x_x", 0.0},
-        {"axis_x_y", 1.0},
-        {"axis_y_x", -1.0},
-        {"axis_y_y", 0.0}
-    };
+    nlohmann::json const params_json = {
+            {"position", 0.75},
+            {"window", 0.1},
+            {"method", "Polynomial Fit"},
+            {"polynomial_order", 5},
+            {"axis_x_x", 0.0},
+            {"axis_x_y", 1.0},
+            {"axis_y_x", -1.0},
+            {"axis_y_y", 0.0}};
 
-    for (auto const& [key, val] : params_json.items()) {
+    for (auto const & [key, val]: params_json.items()) {
         factory.setParameter("Calculate Line Angle", params_base.get(), key, val, nullptr);
     }
 
-    auto* params = dynamic_cast<LineAngleParameters*>(params_base.get());
+    auto * params = dynamic_cast<LineAngleParameters *>(params_base.get());
     REQUIRE(params != nullptr);
 
     REQUIRE(params->position == 0.75f);
@@ -599,54 +583,54 @@ TEST_CASE("Data Transform: Line Angle - load_data_from_json_config", "[transform
     // Create a TimeFrame for our data
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Create test line data in code - horizontal line
     auto test_line = std::make_shared<LineData>();
     std::vector<float> x_coords = {0.0f, 1.0f, 2.0f, 3.0f};
-    std::vector<float> y_coords = {1.0f, 1.0f, 1.0f, 1.0f}; // Horizontal line
+    std::vector<float> y_coords = {1.0f, 1.0f, 1.0f, 1.0f};// Horizontal line
     test_line->emplaceAtTime(TimeFrameIndex(100), x_coords, y_coords);
     test_line->setTimeFrame(time_frame);
-    
+
     // Store the line data in DataManager with a known key
     dm.setData("test_line", test_line, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Angle Pipeline\",\n"
-        "            \"description\": \"Test line angle calculation on line data\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Line Angle\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"line_angles\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 0.5,\n"
-        "                    \"window\": 0.2,\n"
-        "                    \"method\": \"Direct Points\",\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"axis_x_x\": 1.0,\n"
-        "                    \"axis_x_y\": 0.0,\n"
-        "                    \"axis_y_x\": 0.0,\n"
-        "                    \"axis_y_y\": 1.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Angle Pipeline\",\n"
+            "            \"description\": \"Test line angle calculation on line data\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Line Angle\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"line_angles\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 0.5,\n"
+            "                    \"window\": 0.2,\n"
+            "                    \"method\": \"Direct Points\",\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"axis_x_x\": 1.0,\n"
+            "                    \"axis_x_y\": 0.0,\n"
+            "                    \"axis_y_x\": 0.0,\n"
+            "                    \"axis_y_y\": 1.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "line_angle_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -654,53 +638,53 @@ TEST_CASE("Data Transform: Line Angle - load_data_from_json_config", "[transform
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_angles = dm.getData<AnalogTimeSeries>("line_angles");
     REQUIRE(result_angles != nullptr);
-    
+
     // Verify the line angle results - horizontal line should have 0 degrees
     REQUIRE(result_angles->getAnalogTimeSeries().size() == 1);
     REQUIRE(result_angles->getTimeSeries().size() == 1);
     REQUIRE(result_angles->getTimeSeries()[0] == TimeFrameIndex(100));
     REQUIRE_THAT(result_angles->getAnalogTimeSeries()[0], Catch::Matchers::WithinAbs(0.0f, 0.001f));
-    
+
     // Test another pipeline with different parameters (polynomial fit)
-    const char* json_config_poly = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Angle with Polynomial Fit\",\n"
-        "            \"description\": \"Test line angle calculation with polynomial fitting\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Line Angle\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"line_angles_poly\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 0.5,\n"
-        "                    \"window\": 0.2,\n"
-        "                    \"method\": \"Polynomial Fit\",\n"
-        "                    \"polynomial_order\": 2,\n"
-        "                    \"axis_x_x\": 1.0,\n"
-        "                    \"axis_x_y\": 0.0,\n"
-        "                    \"axis_y_x\": 0.0,\n"
-        "                    \"axis_y_y\": 1.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_poly =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Angle with Polynomial Fit\",\n"
+            "            \"description\": \"Test line angle calculation with polynomial fitting\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Line Angle\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"line_angles_poly\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 0.5,\n"
+            "                    \"window\": 0.2,\n"
+            "                    \"method\": \"Polynomial Fit\",\n"
+            "                    \"polynomial_order\": 2,\n"
+            "                    \"axis_x_x\": 1.0,\n"
+            "                    \"axis_x_y\": 0.0,\n"
+            "                    \"axis_y_x\": 0.0,\n"
+            "                    \"axis_y_y\": 1.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_poly = test_dir / "pipeline_config_poly.json";
     {
         std::ofstream json_file(json_filepath_poly);
@@ -708,52 +692,52 @@ TEST_CASE("Data Transform: Line Angle - load_data_from_json_config", "[transform
         json_file << json_config_poly;
         json_file.close();
     }
-    
+
     // Execute the polynomial fit pipeline
     auto data_info_list_poly = load_data_from_json_config(&dm, json_filepath_poly.string());
-    
+
     // Verify the polynomial fit results
     auto result_angles_poly = dm.getData<AnalogTimeSeries>("line_angles_poly");
     REQUIRE(result_angles_poly != nullptr);
-    
+
     // For a horizontal line, polynomial fit should also give 0 degrees
     REQUIRE(result_angles_poly->getAnalogTimeSeries().size() == 1);
     REQUIRE(result_angles_poly->getTimeSeries().size() == 1);
     REQUIRE_THAT(result_angles_poly->getAnalogTimeSeries()[0], Catch::Matchers::WithinAbs(0.0f, 0.001f));
-    
+
     // Test with different reference vector
-    const char* json_config_ref = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Angle with Vertical Reference\",\n"
-        "            \"description\": \"Test line angle calculation with vertical reference\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Line Angle\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"line_angles_ref\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 0.5,\n"
-        "                    \"window\": 0.2,\n"
-        "                    \"method\": \"Direct Points\",\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"axis_x_x\": 0.0,\n"
-        "                    \"axis_x_y\": 1.0,\n"
-        "                    \"axis_y_x\": -1.0,\n"
-        "                    \"axis_y_y\": 0.0\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_ref =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Angle with Vertical Reference\",\n"
+            "            \"description\": \"Test line angle calculation with vertical reference\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Line Angle\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"line_angles_ref\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 0.5,\n"
+            "                    \"window\": 0.2,\n"
+            "                    \"method\": \"Direct Points\",\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"axis_x_x\": 0.0,\n"
+            "                    \"axis_x_y\": 1.0,\n"
+            "                    \"axis_y_x\": -1.0,\n"
+            "                    \"axis_y_y\": 0.0\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_ref = test_dir / "pipeline_config_ref.json";
     {
         std::ofstream json_file(json_filepath_ref);
@@ -761,23 +745,23 @@ TEST_CASE("Data Transform: Line Angle - load_data_from_json_config", "[transform
         json_file << json_config_ref;
         json_file.close();
     }
-    
+
     // Execute the reference vector pipeline
     auto data_info_list_ref = load_data_from_json_config(&dm, json_filepath_ref.string());
-    
+
     // Verify the reference vector results
     auto result_angles_ref = dm.getData<AnalogTimeSeries>("line_angles_ref");
     REQUIRE(result_angles_ref != nullptr);
-    
+
     // With vertical reference (0,1), horizontal line should be -90 degrees
     REQUIRE(result_angles_ref->getAnalogTimeSeries().size() == 1);
     REQUIRE(result_angles_ref->getTimeSeries().size() == 1);
     REQUIRE_THAT(result_angles_ref->getAnalogTimeSeries()[0], Catch::Matchers::WithinAbs(-90.0f, 0.001f));
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

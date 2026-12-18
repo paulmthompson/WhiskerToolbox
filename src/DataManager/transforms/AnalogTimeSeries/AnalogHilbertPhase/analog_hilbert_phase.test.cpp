@@ -225,17 +225,17 @@ TEST_CASE("Data Transform: Hilbert Phase - Happy Path", "[transforms][analog_hil
         // The amplitude should vary between approximately 0.5 and 1.5 (the envelope)
         // Filter out zeros for this check
         std::vector<float> non_zero_amps;
-        for (auto amp : amplitude_values) {
+        for (auto amp: amplitude_values) {
             if (amp > 0.1f) {
                 non_zero_amps.push_back(amp);
             }
         }
-        
+
         if (!non_zero_amps.empty()) {
             float const min_amp = *std::min_element(non_zero_amps.begin(), non_zero_amps.end());
             float const max_amp = *std::max_element(non_zero_amps.begin(), non_zero_amps.end());
-            REQUIRE(min_amp < 1.0f);  // Should have values below 1
-            REQUIRE(max_amp > 1.0f);  // Should have values above 1
+            REQUIRE(min_amp < 1.0f);// Should have values below 1
+            REQUIRE(max_amp > 1.0f);// Should have values above 1
         }
     }
 
@@ -263,12 +263,12 @@ TEST_CASE("Data Transform: Hilbert Phase - Happy Path", "[transforms][analog_hil
     SECTION("Windowed processing - long signal") {
         auto ats = hilbert_scenarios::long_sine_5hz();
         constexpr float amplitude = 2.0f;
-        
+
         // Configure for windowed processing
         params.outputType = HilbertPhaseParams::OutputType::Amplitude;
-        params.maxChunkSize = 10000; // Process in 10k sample chunks
+        params.maxChunkSize = 10000;// Process in 10k sample chunks
         params.overlapFraction = 0.25;
-        params.useWindowing = false; // Disable Hann windowing - overlap-add handles edges
+        params.useWindowing = false;// Disable Hann windowing - overlap-add handles edges
 
         auto result_amplitude = hilbert_phase(ats.get(), params);
         REQUIRE(result_amplitude != nullptr);
@@ -440,7 +440,7 @@ TEST_CASE("Data Transform: Hilbert Phase - Error and Edge Cases", "[transforms][
 
 TEST_CASE("Data Transform: Hilbert Phase - Irregularly Sampled Data", "[transforms][analog_hilbert_phase]") {
     auto series_ptr = hilbert_scenarios::irregularly_sampled();
-    AnalogTimeSeries& series = *series_ptr;
+    AnalogTimeSeries & series = *series_ptr;
 
     // Configure Hilbert transform parameters
     HilbertPhaseParams params;
@@ -527,10 +527,11 @@ TEST_CASE("Data Transform: Hilbert Phase - Irregularly Sampled Data", "[transfor
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "transforms/ParameterFactory.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
-#include "transforms/ParameterFactory.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -545,36 +546,25 @@ namespace {
  * register it with DataManager using setTime(), set it on the signal, then store
  * the signal with that TimeKey.
  */
-void populateDataManagerWithHilbertScenarios(DataManager& dm) {
+void populateDataManagerWithHilbertScenarios(DataManager & dm) {
     // Create a TimeFrame and register it with DataManager (required for pipeline output storage)
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("hilbert_time"), time_frame);
-    
+
     // Create separate signals for each key to avoid "duplicate" rejection
     auto pipeline_signal_1 = hilbert_scenarios::pipeline_test_signal();
     pipeline_signal_1->setTimeFrame(time_frame);
     dm.setData("TestSignal.channel1", pipeline_signal_1, TimeKey("hilbert_time"));
-    
+
     auto pipeline_signal_2 = hilbert_scenarios::pipeline_test_signal();
     pipeline_signal_2->setTimeFrame(time_frame);
     dm.setData("test_signal", pipeline_signal_2, TimeKey("hilbert_time"));
 }
-} // anonymous namespace
+}// anonymous namespace
 
 TEST_CASE("Data Transform: Analog Hilbert Phase - JSON pipeline", "[transforms][analog_hilbert_phase][json]") {
-    const nlohmann::json json_config = {
-        {"steps", {{
-            {"step_id", "hilbert_phase_step_1"},
-            {"transform_name", "Hilbert Phase"},
-            {"input_key", "TestSignal.channel1"},
-            {"output_key", "PhaseSignal"},
-            {"parameters", {
-                {"filter_low_freq", 5.0},
-                {"filter_high_freq", 15.0},
-                {"discontinuity_threshold", 1000}
-            }}
-        }}}
-    };
+    nlohmann::json const json_config = {
+            {"steps", {{{"step_id", "hilbert_phase_step_1"}, {"transform_name", "Hilbert Phase"}, {"input_key", "TestSignal.channel1"}, {"output_key", "PhaseSignal"}, {"parameters", {{"filter_low_freq", 5.0}, {"filter_high_freq", 15.0}, {"discontinuity_threshold", 1000}}}}}}};
 
     DataManager dm;
     TransformRegistry registry;
@@ -589,34 +579,33 @@ TEST_CASE("Data Transform: Analog Hilbert Phase - JSON pipeline", "[transforms][
     auto phase_series = dm.getData<AnalogTimeSeries>("PhaseSignal");
     REQUIRE(phase_series != nullptr);
     REQUIRE(!phase_series->getAnalogTimeSeries().empty());
-    
+
     // Check that phase values are in the expected range [-π, π]
-    auto const& phase_values = phase_series->getAnalogTimeSeries();
-    for (auto const& phase : phase_values) {
+    auto const & phase_values = phase_series->getAnalogTimeSeries();
+    for (auto const & phase: phase_values) {
         REQUIRE(phase >= -std::numbers::pi_v<float>);
         REQUIRE(phase <= std::numbers::pi_v<float>);
     }
 }
 
 TEST_CASE("Data Transform: Analog Hilbert Phase - Parameter Factory", "[transforms][analog_hilbert_phase][factory]") {
-    auto& factory = ParameterFactory::getInstance();
+    auto & factory = ParameterFactory::getInstance();
     factory.initializeDefaultSetters();
 
     auto params_base = std::make_unique<HilbertPhaseParams>();
     REQUIRE(params_base != nullptr);
 
-    const nlohmann::json params_json = {
-        {"discontinuity_threshold", 500},
-        {"filter_low_freq", 2.5},
-        {"filter_high_freq", 25.0},
-        {"apply_bandpass_filter", true}
-    };
+    nlohmann::json const params_json = {
+            {"discontinuity_threshold", 500},
+            {"filter_low_freq", 2.5},
+            {"filter_high_freq", 25.0},
+            {"apply_bandpass_filter", true}};
 
-    for (auto const& [key, val] : params_json.items()) {
+    for (auto const & [key, val]: params_json.items()) {
         factory.setParameter("Hilbert Phase", params_base.get(), key, val, nullptr);
     }
 
-    auto* params = dynamic_cast<HilbertPhaseParams*>(params_base.get());
+    auto * params = dynamic_cast<HilbertPhaseParams *>(params_base.get());
     REQUIRE(params != nullptr);
 
     REQUIRE(params->discontinuityThreshold == 500);
@@ -629,39 +618,39 @@ TEST_CASE("Data Transform: Analog Hilbert Phase - load_data_from_json_config", "
     // Create DataManager and populate it with AnalogTimeSeries in code
     DataManager dm;
     populateDataManagerWithHilbertScenarios(dm);
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Hilbert Phase Pipeline\",\n"
-        "            \"description\": \"Test Hilbert phase calculation on analog signal\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Hilbert Phase\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_signal\",\n"
-        "                \"output_key\": \"phase_signal\",\n"
-        "                \"parameters\": {\n"
-        "                    \"filter_low_freq\": 5.0,\n"
-        "                    \"filter_high_freq\": 15.0,\n"
-        "                    \"discontinuity_threshold\": 1000\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Hilbert Phase Pipeline\",\n"
+            "            \"description\": \"Test Hilbert phase calculation on analog signal\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Hilbert Phase\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_signal\",\n"
+            "                \"output_key\": \"phase_signal\",\n"
+            "                \"parameters\": {\n"
+            "                    \"filter_low_freq\": 5.0,\n"
+            "                    \"filter_high_freq\": 15.0,\n"
+            "                    \"discontinuity_threshold\": 1000\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "analog_hilbert_phase_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -669,50 +658,50 @@ TEST_CASE("Data Transform: Analog Hilbert Phase - load_data_from_json_config", "
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_phase = dm.getData<AnalogTimeSeries>("phase_signal");
     REQUIRE(result_phase != nullptr);
     REQUIRE(!result_phase->getAnalogTimeSeries().empty());
-    
+
     // Verify the phase calculation results
-    auto const& phase_values = result_phase->getAnalogTimeSeries();
-    for (auto const& phase : phase_values) {
+    auto const & phase_values = result_phase->getAnalogTimeSeries();
+    for (auto const & phase: phase_values) {
         REQUIRE(phase >= -std::numbers::pi_v<float>);
         REQUIRE(phase <= std::numbers::pi_v<float>);
     }
-    
+
     // Test another pipeline with different parameters (different frequency band)
-    const char* json_config_wideband = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Hilbert Phase Wideband\",\n"
-        "            \"description\": \"Test Hilbert phase with wider frequency band\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Hilbert Phase\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_signal\",\n"
-        "                \"output_key\": \"phase_signal_wideband\",\n"
-        "                \"parameters\": {\n"
-        "                    \"filter_low_freq\": 1.0,\n"
-        "                    \"filter_high_freq\": 50.0,\n"
-        "                    \"discontinuity_threshold\": 1000\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_wideband =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Hilbert Phase Wideband\",\n"
+            "            \"description\": \"Test Hilbert phase with wider frequency band\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Hilbert Phase\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_signal\",\n"
+            "                \"output_key\": \"phase_signal_wideband\",\n"
+            "                \"parameters\": {\n"
+            "                    \"filter_low_freq\": 1.0,\n"
+            "                    \"filter_high_freq\": 50.0,\n"
+            "                    \"discontinuity_threshold\": 1000\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_wideband = test_dir / "pipeline_config_wideband.json";
     {
         std::ofstream json_file(json_filepath_wideband);
@@ -720,49 +709,49 @@ TEST_CASE("Data Transform: Analog Hilbert Phase - load_data_from_json_config", "
         json_file << json_config_wideband;
         json_file.close();
     }
-    
+
     // Execute the wideband pipeline
     auto data_info_list_wideband = load_data_from_json_config(&dm, json_filepath_wideband.string());
-    
+
     // Verify the wideband results
     auto result_phase_wideband = dm.getData<AnalogTimeSeries>("phase_signal_wideband");
     REQUIRE(result_phase_wideband != nullptr);
     REQUIRE(!result_phase_wideband->getAnalogTimeSeries().empty());
-    
-    auto const& phase_values_wideband = result_phase_wideband->getAnalogTimeSeries();
-    for (auto const& phase : phase_values_wideband) {
+
+    auto const & phase_values_wideband = result_phase_wideband->getAnalogTimeSeries();
+    for (auto const & phase: phase_values_wideband) {
         REQUIRE(phase >= -std::numbers::pi_v<float>);
         REQUIRE(phase <= std::numbers::pi_v<float>);
     }
-    
+
     // Test with smaller discontinuity threshold
-    const char* json_config_small_threshold = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Hilbert Phase Small Threshold\",\n"
-        "            \"description\": \"Test Hilbert phase with small discontinuity threshold\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Hilbert Phase\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_signal\",\n"
-        "                \"output_key\": \"phase_signal_small_threshold\",\n"
-        "                \"parameters\": {\n"
-        "                    \"filter_low_freq\": 5.0,\n"
-        "                    \"filter_high_freq\": 15.0,\n"
-        "                    \"discontinuity_threshold\": 10\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_small_threshold =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Hilbert Phase Small Threshold\",\n"
+            "            \"description\": \"Test Hilbert phase with small discontinuity threshold\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Hilbert Phase\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_signal\",\n"
+            "                \"output_key\": \"phase_signal_small_threshold\",\n"
+            "                \"parameters\": {\n"
+            "                    \"filter_low_freq\": 5.0,\n"
+            "                    \"filter_high_freq\": 15.0,\n"
+            "                    \"discontinuity_threshold\": 10\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_small_threshold = test_dir / "pipeline_config_small_threshold.json";
     {
         std::ofstream json_file(json_filepath_small_threshold);
@@ -770,25 +759,25 @@ TEST_CASE("Data Transform: Analog Hilbert Phase - load_data_from_json_config", "
         json_file << json_config_small_threshold;
         json_file.close();
     }
-    
+
     // Execute the small threshold pipeline
     auto data_info_list_small_threshold = load_data_from_json_config(&dm, json_filepath_small_threshold.string());
-    
+
     // Verify the small threshold results
     auto result_phase_small_threshold = dm.getData<AnalogTimeSeries>("phase_signal_small_threshold");
     REQUIRE(result_phase_small_threshold != nullptr);
     REQUIRE(!result_phase_small_threshold->getAnalogTimeSeries().empty());
-    
-    auto const& phase_values_small_threshold = result_phase_small_threshold->getAnalogTimeSeries();
-    for (auto const& phase : phase_values_small_threshold) {
+
+    auto const & phase_values_small_threshold = result_phase_small_threshold->getAnalogTimeSeries();
+    for (auto const & phase: phase_values_small_threshold) {
         REQUIRE(phase >= -std::numbers::pi_v<float>);
         REQUIRE(phase <= std::numbers::pi_v<float>);
     }
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

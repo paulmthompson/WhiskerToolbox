@@ -22,11 +22,6 @@
 #include "Observer/Observer_Data.hpp"
 
 /**
- * @brief Unique identifier for user-defined groups of entities.
- */
-using GroupId = std::uint64_t;
-
-/**
  * @brief Descriptor for a user-defined group containing metadata.
  */
 struct GroupDescriptor {

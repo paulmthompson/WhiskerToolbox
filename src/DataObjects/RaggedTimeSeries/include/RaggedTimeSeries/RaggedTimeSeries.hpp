@@ -467,8 +467,115 @@ public:
      * @brief Bind directly to a `ContainerEntity` slot in `EntityRegistry`.
      */
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
-                               EntityId container_id) noexcept {
-        bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept {
+        bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
+    }
+
+    /**
+     * @brief Single-lock hosted registration probe + batch element `EntityId` assignment
+     *        for `DataManager::writeData()`.
+     */
+    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
+            std::string_view data_key,
+            std::string_view time_key,
+            std::shared_ptr<EntityRegistry> const & registry,
+            AnchorState anchor_state,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx) {
+        if (!registry) {
+            return {};
+        }
+
+        EntityId const preview_cid =
+                (_identity.owns_detached_preview_slot && _identity.container_id.isValid())
+                        ? _identity.container_id
+                        : EntityId{0};
+
+        if (_storage.empty() || !isStorageContiguous()) {
+            HostedRegistrationResult const res = registry->tryRegisterFreshHostedContainer(
+                    data_key,
+                    time_key,
+                    getDmDataType(),
+                    anchor_state,
+                    _identity.edit_version,
+                    preview_cid,
+                    false,
+                    getEntityKind(),
+                    {},
+                    {},
+                    is_clock_hosted,
+                    is_container_hosted,
+                    host_ctx,
+                    NotifyObservers::No);
+            if (res.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+                bindContainerIdentityToRegistry(
+                        _identity, registry, res.container_id, false, res.synced_version);
+            }
+            return res;
+        }
+
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        assert(owning != nullptr);
+        std::uint32_t const target_version = _identity.edit_version + 1U;
+        HostedRegistrationResult res{};
+        bool const registered = owning->tryRebuildEntityIdsBatch(
+                [&](std::span<TimeFrameIndex const> times, std::span<EntityId> out_ids) {
+                    res = registry->tryRegisterFreshHostedContainer(
+                            data_key,
+                            time_key,
+                            getDmDataType(),
+                            anchor_state,
+                            target_version,
+                            preview_cid,
+                            true,
+                            getEntityKind(),
+                            times,
+                            out_ids,
+                            is_clock_hosted,
+                            is_container_hosted,
+                            host_ctx,
+                            NotifyObservers::No);
+                    return res.outcome == HostedRegistrationOutcome::RegisteredFresh;
+                });
+        if (registered) {
+            _updateStorageCache();
+            bindContainerIdentityToRegistry(
+                    _identity, registry, res.container_id, false, res.synced_version);
+        }
+        return res;
+    }
+
+    /**
+     * @brief Assign pre-computed Mode 2 (`InPlaceRevision`) element `EntityId`s and bind
+     *        this container to @p container_id at @p synced_version without payload copies.
+     */
+    void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
+                                 EntityId container_id,
+                                 std::uint32_t synced_version,
+                                 std::span<EntityId const> assigned_ids) {
+        _ensureOwningStorage();
+        auto * owning = _storage.template tryGet<OwningRaggedStorage<TData>>();
+        assert(owning != nullptr);
+        assert(assigned_ids.size() == owning->size());
+        owning->setEntityIdsInPlace(assigned_ids);
+        _updateStorageCache();
+        bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
+    }
+
+    [[nodiscard]] std::span<TimeFrameIndex const> owningGroupedTimesSpan() const noexcept {
+        if (auto const * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
+            return owning->timesSpan();
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::span<EntityId const> owningEntityIdsSpan() const noexcept {
+        if (auto const * owning = _storage.template tryGet<OwningRaggedStorage<TData>>()) {
+            return owning->entityIdsSpan();
+        }
+        return {};
     }
 
     /**

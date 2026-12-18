@@ -35,14 +35,22 @@
 using DataKeyId = std::uint32_t;
 
 /**
- * @brief Materialization / lifecycle state of a ContainerEntity or TimeFrameEntity in EntityRegistry.
+ * @brief Outcome of an atomic Mode 2 in-place container revision in `EntityRegistry`.
  */
-enum class AnchorState : std::uint8_t {
-    LiveInMemory = 0,    ///< Materialized in DataManager (or live detached DataObject)
-    PinnedByConsumer = 1,///< Retained in memory as an active consumer checkpoint
-    DiskBackedAnchor = 2,///< Root container backed by a reproducible file on disk
-    GeneratorAnchor = 3, ///< Root container synthesized deterministically from parameters
-    EvictedEphemeral = 4 ///< Unloaded intermediate container whose provenance recipe remains in DAG
+enum class RevisionApplyStatus : std::uint8_t {
+    Applied = 0,
+    TargetNotAlive = 1,
+    DataTypeMismatch = 2,
+    ProtectedInMemoryRoot = 3
+};
+
+/**
+ * @brief Result returned by `EntityRegistry::applyContainerRevision()`.
+ */
+struct RevisionApplyResult {
+    RevisionApplyStatus status{RevisionApplyStatus::TargetNotAlive};
+    std::uint32_t new_version{0};
+    AnchorState effective_anchor_state{AnchorState::LiveInMemory};
 };
 
 /**
@@ -463,6 +471,61 @@ public:
     void setContainerClock(EntityId container_id, EntityId clock_entity_id);
 
     /**
+     * @brief Query `ContainerMeta::anchor_state` for a container, clock, or owned element ID.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<AnchorState> anchorState(EntityId id) const;
+
+    /**
+     * @brief Update `ContainerMeta::anchor_state` for a live `ContainerEntity` or `TimeFrameEntity`.
+     * @note Thread-safe (`catalogObservers()` fires outside `m_mutex` when `notify == NotifyObservers::Yes`)
+     */
+    void setAnchorState(EntityId container_id,
+                        AnchorState anchor_state,
+                        NotifyObservers notify = NotifyObservers::No);
+
+    /**
+     * @brief Single-lock fast path for `DataManager` to resolve @p time_key, check whether
+     *        @p data_key already maps to a live hosted container, and—when fresh—atomically
+     *        register (or promote) the `ContainerEntity` and its `grouped_times` elements.
+     *
+     * Acquires `m_mutex` **once** even for 200,000-element datasets.
+     */
+    [[nodiscard]] HostedRegistrationResult tryRegisterFreshHostedContainer(
+            std::string_view data_key,
+            std::string_view time_key,
+            DM_DataType data_type,
+            AnchorState anchor_state,
+            std::uint32_t initial_version,
+            EntityId detached_preview_id,
+            bool has_discrete_elements,
+            EntityKind element_kind,
+            std::span<TimeFrameIndex const> grouped_times,
+            std::span<EntityId> out_element_ids,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx,
+            NotifyObservers notify = NotifyObservers::No);
+
+    /**
+     * @brief Atomically apply a Mode 2 (`InPlaceRevision`) transition to @p container_id under
+     *        a single `m_mutex` lock: enforces `AnchorState::InMemoryRoot` protection unless
+     *        @p allow_destructive_in_memory_root_overwrite is true, tombstones @p dropped_element_ids,
+     *        rebinds/bumps surviving carried-forward element IDs, mints fresh IDs for `EntityId{0}`
+     *        entries in @p in_out_element_ids, and increments @p container_id's `edit_version`.
+     */
+    [[nodiscard]] RevisionApplyResult applyContainerRevision(
+            EntityId container_id,
+            DM_DataType expected_data_type,
+            EntityId new_clock_id,
+            bool allow_destructive_in_memory_root_overwrite,
+            bool has_discrete_elements,
+            EntityKind element_kind,
+            std::span<EntityId const> dropped_element_ids,
+            std::span<TimeFrameIndex const> revised_grouped_times,
+            std::span<EntityId> in_out_element_ids);
+
+    /**
      * @brief Synchronize a live entity or container slot's `edit_version` to `max(1, version)`.
      * @note Thread-safe; no-op if @p id is unknown or tombstoned
      */
@@ -675,7 +738,8 @@ void bindContainerIdentityToRegistry(
         ContainerIdentity & identity,
         std::shared_ptr<EntityRegistry> const & registry,
         EntityId container_id,
-        bool owns_detached_preview_slot = false) noexcept;
+        bool owns_detached_preview_slot = false,
+        std::uint32_t synced_version = 0U) noexcept;
 
 /**
  * @brief Bind @p identity to a raw `EntityRegistry *` (automatically upgrading to `weak_from_this()`

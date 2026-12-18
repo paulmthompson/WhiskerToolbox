@@ -20,6 +20,7 @@
 #include "fixtures/scenarios/digital/csv_interval_loading_scenarios.hpp"
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 
 #include <nlohmann/json.hpp>

@@ -1368,8 +1368,9 @@ void TensorData::setColumnNames(std::vector<std::string> names) {
 
 void TensorData::bindContainerIdentity(
         std::shared_ptr<EntityRegistry> const & registry,
-        EntityId container_id) noexcept {
-    bindContainerIdentityToRegistry(_identity, registry, container_id, false);
+        EntityId container_id,
+        std::uint32_t synced_version) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
 }
 
 EntityId TensorData::bindDetachedPreview(

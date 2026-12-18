@@ -4,6 +4,7 @@
  */
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 
 #include "nlohmann/json.hpp"
 

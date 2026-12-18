@@ -845,7 +845,15 @@ void verifyBucket2PureMint(
         }
     } else {
         minted_ids = c_after.sorted_unique_ids;
-        insertSortedUnique(minted_ids, c_after.container_id);
+        RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(c_after.container_id);
+        bool const was_live_unnamed_preview =
+                prev_c_slot != nullptr &&
+                prev_c_slot->alive &&
+                prev_c_slot->kind == EntityKind::ContainerEntity &&
+                before.registryOwnerKey(c_after.container_id).empty();
+        if (!was_live_unnamed_preview) {
+            insertSortedUnique(minted_ids, c_after.container_id);
+        }
     }
 
     // Every newly minted EntityId must be strictly disjoint from all historical IDs in TombstoneLedger
@@ -1207,7 +1215,15 @@ void verifyBucket6DerivedTransformMapping(
     auto const it_out_b = before.containers_by_key.find(output_key);
     if (it_out_b == before.containers_by_key.end()) {
         minted_ids = it_out_a->second.sorted_unique_ids;
-        insertSortedUnique(minted_ids, it_out_a->second.container_id);
+        RegistrySlotSnapshot const * prev_c_slot = before.findRegistrySlot(it_out_a->second.container_id);
+        bool const was_live_unnamed_preview =
+                prev_c_slot != nullptr &&
+                prev_c_slot->alive &&
+                prev_c_slot->kind == EntityKind::ContainerEntity &&
+                before.registryOwnerKey(it_out_a->second.container_id).empty();
+        if (!was_live_unnamed_preview) {
+            insertSortedUnique(minted_ids, it_out_a->second.container_id);
+        }
         if (!diff.newly_tombstoned_in_registry.empty()) {
             addViolation(
                     report,
@@ -1220,7 +1236,16 @@ void verifyBucket6DerivedTransformMapping(
         minted_ids = delta.gained_ids;
         replaced_lost_ids = delta.lost_ids;
         if (it_out_a->second.container_id != it_out_b->second.container_id) {
-            insertSortedUnique(minted_ids, it_out_a->second.container_id);
+            RegistrySlotSnapshot const * prev_c_slot =
+                    before.findRegistrySlot(it_out_a->second.container_id);
+            bool const was_live_unnamed_preview =
+                    prev_c_slot != nullptr &&
+                    prev_c_slot->alive &&
+                    prev_c_slot->kind == EntityKind::ContainerEntity &&
+                    before.registryOwnerKey(it_out_a->second.container_id).empty();
+            if (!was_live_unnamed_preview) {
+                insertSortedUnique(minted_ids, it_out_a->second.container_id);
+            }
             insertSortedUnique(replaced_lost_ids, it_out_b->second.container_id);
         }
         for (EntityId const lost_id: replaced_lost_ids) {

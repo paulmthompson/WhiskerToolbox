@@ -1,0 +1,16 @@
+---
+title: "TimeEntity & Cross-Clock Group Queries (`TimeEntityGroupQueries`)"
+---
+
+## Overview
+
+`src/DataManager/Entity/TimeEntityGroupQueries.hpp` and `src/DataManager/Entity/TimeEntityGroupQueries.cpp` decouple `TimeEntity` registration, lookup, and `EntityGroupManager` temporal queries from `DataManager`.
+
+## Core Functions (`namespace Neuralyzer::Entity`)
+
+- **`ensureTimeEntityId` / `ensureTimeEntityIds`**:
+  - Register single or contiguous `[start, end]` `EntityKind::TimeEntity` slots directly against an `EntityId clock_id` (or `TimeKey`) in `EntityRegistry`.
+- **`resolveTimeEntity`**:
+  - Resolves a live `TimeEntity` `EntityId` back to its current `(TimeKey, TimeFrameIndex)` via `EntityRegistry` (returning `std::nullopt` for tombstoned or non-`TimeEntity` IDs, and reflecting `EntityRegistry::renameContainer` clock renames automatically).
+- **`getTimeIndicesInGroup` / `getTimeIndicesInGroupConverted`**:
+  - Filters live `TimeEntity` handles inside an `EntityGroupManager` group by `EntityId target_clock_id` (or `TimeKey`), or converts multi-clock `TimeEntity` members into a target clock using any `IPayloadProvider` (`DataManager` or thread-local `OverlayPayloadProvider` without a `DataManager` instance).

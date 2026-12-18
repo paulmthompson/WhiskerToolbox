@@ -18,6 +18,9 @@ find_package(OpenBLAS REQUIRED)
 set(DATAMANAGER_SOURCES
         DataManager.hpp
         DataManager.cpp
+        IPayloadProvider.hpp
+        IO/JsonConfigLoading.hpp
+        IO/JsonConfigLoading.cpp
         DataManagerSnapshot.hpp
         DataManagerSnapshot.cpp
         DataManagerTypes.hpp
@@ -195,9 +198,11 @@ set(DATAMANAGER_SOURCES
         transforms/Media/whisker_tracing.cpp
         transforms/Media/whisker_tracing.hpp
 
-        # Entity invariant diagnostic checker
+        # Entity invariant diagnostic checker & TimeEntity group query utilities
         Entity/EntityInvariantChecker.hpp
         Entity/EntityInvariantChecker.cpp
+        Entity/TimeEntityGroupQueries.hpp
+        Entity/TimeEntityGroupQueries.cpp
 
         # Lineage subsystem (only DataManager-specific files remain here)
         # LineageTypes.hpp and LineageRegistry.hpp/cpp moved to Entity library

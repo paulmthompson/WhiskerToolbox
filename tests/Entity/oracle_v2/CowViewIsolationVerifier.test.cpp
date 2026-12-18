@@ -22,6 +22,7 @@
 #include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "Commands/MutationGuard.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -202,8 +203,10 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolat
     DataManager & dm = *session.dm;
 
     // 1. Same frame index across "time", "fast_clk", and PointData("pts_a") never collides
-    EntityId const t_primary_3 = dm.ensureTimeEntityId(TimeKey("time"), TimeFrameIndex{3});
-    EntityId const t_secondary_3 = dm.ensureTimeEntityId(TimeKey("fast_clk"), TimeFrameIndex{3});
+    EntityId const t_primary_3 =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("time"), TimeFrameIndex{3});
+    EntityId const t_secondary_3 =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("fast_clk"), TimeFrameIndex{3});
     REQUIRE(t_primary_3 != t_secondary_3);
 
     auto pts_a = dm.getData<PointData>("pts_a");
@@ -212,7 +215,7 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolat
             pts_a->addAtTime(TimeFrameIndex{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
     CHECK(pt_at_3 != t_primary_3);
     CHECK(pt_at_3 != t_secondary_3);
-    CHECK_FALSE(dm.resolveTimeEntity(pt_at_3).has_value());
+    CHECK_FALSE(Neuralyzer::Entity::resolveTimeEntity(dm, pt_at_3).has_value());
 
     session.current_snapshot = captureIdentitySnapshot(dm);
     (void) session.ledger.recordSnapshot(session.current_snapshot);
@@ -244,10 +247,11 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolat
 
     // 4. Tombstoning a TimeEntity removes it from resolveTimeEntity() & getTimeIndicesInGroup(Converted)
     //    and is caught by MultiClockTimeEntityTracker::verifyInvariants()
-    EntityId const victim_time_id = dm.ensureTimeEntityId(TimeKey("time"), TimeFrameIndex{0});
-    REQUIRE(dm.resolveTimeEntity(victim_time_id).has_value());
+    EntityId const victim_time_id =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("time"), TimeFrameIndex{0});
+    REQUIRE(Neuralyzer::Entity::resolveTimeEntity(dm, victim_time_id).has_value());
     dm.getEntityRegistry()->markDeleted(victim_time_id);
-    CHECK_FALSE(dm.resolveTimeEntity(victim_time_id).has_value());
+    CHECK_FALSE(Neuralyzer::Entity::resolveTimeEntity(dm, victim_time_id).has_value());
 
     session.current_snapshot = captureIdentitySnapshot(dm);
     auto const tomb_err = tracker.verifyInvariants(session);
@@ -257,7 +261,8 @@ TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolat
     // 5. IdentityContractVerifier rejects corrupted live TimeEntity with non-zero local_index or unregistered clock
     IdentitySnapshot const clean_before = session.current_snapshot;
     IdentitySnapshot bad_after = clean_before;
-    EntityId const live_secondary = dm.ensureTimeEntityId(TimeKey("fast_clk"), TimeFrameIndex{3});
+    EntityId const live_secondary =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("fast_clk"), TimeFrameIndex{3});
     REQUIRE(live_secondary.id < bad_after.registry_slots_by_id.size());
     bad_after.registry_slots_by_id[live_secondary.id].local_index = 2;
 

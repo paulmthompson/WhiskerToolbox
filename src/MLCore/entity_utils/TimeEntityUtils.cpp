@@ -6,6 +6,7 @@
 #include "TimeEntityUtils.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -37,7 +38,7 @@ std::vector<EntityId> registerTimeEntities(
 
     TimeKey const key(time_key_str);
     for (auto const & frame: frames) {
-        ids.push_back(dm.ensureTimeEntityId(key, frame));
+        ids.push_back(Neuralyzer::Entity::ensureTimeEntityId(dm, key, frame));
     }
     return ids;
 }
@@ -64,8 +65,8 @@ std::vector<EntityId> intervalsToTimeEntities(
     ids.reserve(all_times.size());
 
     TimeKey const key(time_key_str);
-    for (TimeFrameIndex t: all_times) {
-        ids.push_back(dm.ensureTimeEntityId(key, t));
+    for (TimeFrameIndex const t: all_times) {
+        ids.push_back(Neuralyzer::Entity::ensureTimeEntityId(dm, key, t));
     }
     return ids;
 }
@@ -80,24 +81,24 @@ std::shared_ptr<DigitalIntervalSeries> timeEntitiesToIntervals(
         std::string const & time_key_str) {
     // Retrieve sorted TimeFrameIndex values from the group
     TimeKey const key(time_key_str);
-    auto frame_indices = dm.getTimeIndicesInGroup(group_id, key);
+    auto frame_indices = Neuralyzer::Entity::getTimeIndicesInGroup(dm, group_id, key);
 
     if (frame_indices.empty()) {
         return nullptr;
     }
 
     // Sort by value for contiguous-run detection
-    std::sort(frame_indices.begin(), frame_indices.end(),
-              [](TimeFrameIndex const & a, TimeFrameIndex const & b) {
-                  return a.getValue() < b.getValue();
-              });
+    std::ranges::sort(frame_indices,
+                      [](TimeFrameIndex const & a, TimeFrameIndex const & b) {
+                          return a.getValue() < b.getValue();
+                      });
 
     // Remove duplicates (shouldn't happen, but defensive)
-    auto last = std::unique(frame_indices.begin(), frame_indices.end(),
-                            [](TimeFrameIndex const & a, TimeFrameIndex const & b) {
-                                return a.getValue() == b.getValue();
-                            });
-    frame_indices.erase(last, frame_indices.end());
+    auto const last = std::ranges::unique(frame_indices,
+                                          [](TimeFrameIndex const & a, TimeFrameIndex const & b) {
+                                              return a.getValue() == b.getValue();
+                                          });
+    frame_indices.erase(last.begin(), last.end());
 
     // Merge adjacent frames into intervals
     auto series = std::make_shared<DigitalIntervalSeries>();

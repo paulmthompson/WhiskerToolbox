@@ -1,7 +1,13 @@
+/**
+ * @file DataManager.hpp
+ * @brief `EntityId`-primary materialized payload and `TimeFrame` clock store (`IPayloadProvider`)
+ *        with explicit three-mode container writes coordinated against `EntityRegistry`.
+ */
 #ifndef DATAMANAGER_HPP
 #define DATAMANAGER_HPP
 
 #include "DataManagerTypes.hpp"
+#include "IPayloadProvider.hpp"
 
 #include "Commands/MutationGuard.hpp"
 #include "Entity/EntityTypes.hpp"
@@ -9,23 +15,20 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
-#include <functional>   // std::function
-#include <memory>       // std::shared_ptr
-#include <optional>     // std::optional
-#include <string>       // std::string
-#include <unordered_map>// std::unordered_map
-#include <variant>      // std::variant
-#include <vector>       // std::vector
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <variant>
+#include <vector>
 
-#include "nlohmann/json_fwd.hpp"
-
-// Forward declarations for identity
 class EntityRegistry;
 class EntityGroupManager;
-/// Re-declare GroupId (defined in EntityGroupManager.hpp as std::uint64_t)
-/// to avoid pulling the full header into DataManager.hpp.
-using GroupId = std::uint64_t;
-
 class TableRegistry;
 struct TableEvent;
 class TimeFrame;
@@ -34,238 +37,169 @@ namespace Neuralyzer::Entity::Lineage {
 class LineageRegistry;
 }
 
-class DataManager {
+/**
+ * @brief Explicit container write modes for `DataManager` (Decision 4).
+ */
+enum class ContainerWriteMode : std::uint8_t {
+    NewContainer = 0,       ///< Mode 1: Require unbound/new key; mint fresh ContainerEntity(v=1)
+    InPlaceRevision = 1,    ///< Mode 2: Preserve existing ContainerEntity(v -> v+1) & carry forward surviving element EntityIds
+    WholesaleReplacement = 2///< Mode 3: Tombstone any prior ContainerEntity/elements at key; mint fresh ContainerEntity(v=1)
+};
 
+/**
+ * @brief Options controlling `DataManager::writeData()` and `DataManager::reviseDataInPlace()`.
+ */
+struct ContainerWriteOptions {
+    ContainerWriteMode mode{ContainerWriteMode::WholesaleReplacement};
+    AnchorState anchor_state{AnchorState::InMemoryRoot};
+    /// Optional strictly-increasing surviving source element indices (`[0, N_old)`) for Mode 2 filtered revisions.
+    std::span<std::size_t const> surviving_source_indices{};
+    /// Guardrail (Gap 5): when false, Mode 2 refuses destructive overwrite of an `AnchorState::InMemoryRoot` container.
+    bool allow_destructive_in_memory_root_overwrite{false};
+};
+
+/**
+ * @brief Status code returned by `DataManager::writeData()` and `DataManager::reviseDataInPlace()`.
+ */
+enum class ContainerWriteStatus : std::uint8_t {
+    Success = 0,
+    InvalidInput = 1,
+    ClockNotFound = 2,
+    DuplicateObjectPointer = 3,
+    KeyAlreadyExists = 4,    ///< Mode 1 requested on an already-populated key
+    TargetNotFound = 5,      ///< Mode 2 requested on a missing key / container_id
+    DataTypeMismatch = 6,    ///< Mode 2 requested with incompatible DM_DataType
+    ProtectedInMemoryRoot = 7///< Mode 2 refused to overwrite unbacked InMemoryRoot
+};
+
+/**
+ * @brief Result returned by `DataManager::writeData()` and `DataManager::reviseDataInPlace()`.
+ */
+struct ContainerWriteResult {
+    ContainerWriteStatus status{ContainerWriteStatus::InvalidInput};
+    EntityId container_id{0};
+    std::uint32_t version{0};
+
+    [[nodiscard]] constexpr bool ok() const noexcept {
+        return status == ContainerWriteStatus::Success;
+    }
+};
+
+/**
+ * @brief Materialized `DataObject` payload and `TimeFrame` clock store implementing `IPayloadProvider`.
+ *
+ * `EntityRegistry` is the single source of truth for container/clock identity, naming, `AnchorState`,
+ * and key history; `DataManager` owns live resident `std::shared_ptr` payloads (`_data_by_id`) and
+ * clocks (`_times_by_id`), binds `TimeFrame` pointers onto hosted containers, coordinates Modes 1–3
+ * writes, and notifies workspace observers.
+ */
+class DataManager : public IPayloadProvider {
 public:
     DataManager();
-    ~DataManager();
-    // ======= Table Registry access =======
-    /**
-     * @brief Get the centralized TableRegistry owned by this DataManager
-     */
-    TableRegistry * getTableRegistry();
-    TableRegistry const * getTableRegistry() const;
+    ~DataManager() override;
 
-    // ======= Table observer channel (separate from data observers) =======
-    using TableObserver = std::function<void(TableEvent const &)>;
-    /**
-     * @brief Subscribe to table events
-     * @return Subscription id (>=1) or -1 on failure
-     */
-    [[nodiscard]] int addTableObserver(TableObserver callback);
-    /**
-     * @brief Unsubscribe from table events
-     */
-    bool removeTableObserver(int callback_id);
-
-    /**
-    * @brief Register a new temporal coordinate system with a unique key
-    *
-    * This function stores a TimeFrame object in the DataManager under the provided key.
-    * The TimeFrame specifies the temporal coordinate system that can be assigned to data objects.
-    *
-    * @param key The unique identifier for this TimeFrame
-    * @param timeframe The TimeFrame object to register
-    * @return bool True if the TimeFrame was successfully registered, false otherwise
-    *
-    * @note If the key already exists or timeframe is nullptr, a warning message will be printed
-    *       to std::cerr and the function will return false
-    */
-    bool setTime(TimeKey const & key, std::shared_ptr<TimeFrame> timeframe, bool overwrite = false);
-
-    /**
-    * @brief Get the default time frame object
-    *
-    * Returns the TimeFrame associated with the default "time" key.
-    *
-    * @return A shared pointer to the default TimeFrame object
-    * @note This function always returns a valid pointer since the default TimeFrame
-    *       is created in the constructor
-    */
-    [[nodiscard]] std::shared_ptr<TimeFrame> getTime();
-
-    /**
-    * @brief Get the time frame object for a specific key
-    *
-    * @param key The key to retrieve the TimeFrame for
-    * @return A shared pointer to the TimeFrame if the key exists, nullptr otherwise
-     */
-    [[nodiscard]] std::shared_ptr<TimeFrame> getTime(TimeKey const & key);
-
-    bool removeTime(TimeKey const & key);
-
-    /**
-    * @brief Set the time key for a specific data key
-    *
-    * Associates a data object with a specific temporal coordinate system.
-    *
-    * @param data_key The data key to set the time key for
-    * @param time_key The time key to associate with the data
-    * @return bool True if the time frame was successfully set, false otherwise
-    *
-    * @note If data_key or time_key doesn't exist, an error message will be printed
-    *       to std::cerr and the function will return false
-    */
-    bool setTimeKey(std::string const & data_key, TimeKey const & time_key);
-
-    /**
-    * @brief Get the time key for a specific data key
-    *
-    * Retrieves the TimeFrame key associated with a particular data object.
-    *
-    * @param data_key The data key to get the time frame for
-    * @return The TimeKey, or empty string if an error occurred
-    *
-    * @note If data_key doesn't exist or doesn't have an associated TimeFrame,
-    *       an error message will be printed to std::cerr and an empty string will be returned
-    */
-    [[nodiscard]] TimeKey getTimeKey(std::string const & data_key);
-
-    /**
-    * @brief Get all registered TimeFrame keys
-    *
-    * Retrieves a vector of all keys used for TimeFrame objects in the DataManager.
-    *
-    * @return A vector of strings containing all TimeFrame keys
-    * @note The default "time" key will always be included in the returned vector
-    */
-    [[nodiscard]] std::vector<TimeKey> getTimeFrameKeys();
-
-    /**
-    * @brief Clear all data and reset DataManager to initial state
-    *
-    * This function removes all loaded data objects, TimeFrame objects (except the default "time" frame),
-    * and clears all mappings between data keys and time frame keys. This is useful for batch processing
-    * where you want to load different datasets with the same configuration.
-    * 
-    * The function will:
-    * - Remove all data objects from _data
-    * - Remove all TimeFrame objects except the default "time" frame
-    * - Clear all data-to-timeframe mappings
-    * - Remove all TimeFrameV2 objects and mappings
-    * - Reset media data to default empty state
-    * - Notify observers of the state change
-    *
-    * @note The default "time" TimeFrame and "media" data key are preserved but reset to empty state
-    */
     void reset();
 
-    using ObserverCallback = std::function<void()>;
+    // ======= TimeFrame Clock Residency & Binding =======
 
-    /**
-    * @brief Add a callback function to a specific data object
-    *
-    * Registers a callback function that will be invoked when the specified data object changes.
-    *
-    * @param key The data key to attach the callback to
-    * @param callback The function to call when the data changes
-    * @return int A unique identifier for the callback (>= 0) or -1 if registration failed
-    *
-    * @note If the data key doesn't exist, the function returns -1
-    */
-    [[nodiscard]] int addCallbackToData(std::string const & key, ObserverCallback callback);
+    bool setTime(TimeKey const & key,
+                 std::shared_ptr<TimeFrame> timeframe,
+                 bool overwrite = false,
+                 AnchorState anchor_state = AnchorState::InMemoryRoot);
 
-    /**
-    * @brief Remove a callback from a specific data object
-    *
-    * Removes a previously registered callback using its unique identifier.
-    *
-    * @param key The data key from which to remove the callback
-    * @param callback_id The unique identifier of the callback to remove
-    * @return bool True if the callback was successfully removed, false if the key doesn't exist
-    *
-    * @note If the data key doesn't exist, the function returns false.
-    *       The underlying removeObserver implementation determines what happens if the callback_id is invalid.
-    */
-    bool removeCallbackFromData(std::string const & key, int callback_id);
+    [[nodiscard]] std::shared_ptr<TimeFrame> getTime() const;
+    [[nodiscard]] std::shared_ptr<TimeFrame> getTime(TimeKey const & key) const;
+    [[nodiscard]] std::shared_ptr<TimeFrame> getTime(EntityId clock_id) const;
 
-    /**
-    * @brief Register a callback function for DataManager state changes
-    *
-    * Adds a callback function that will be invoked when the DataManager's state changes,
-    * such as when data is added or modified.
-    *
-    * @param callback The function to call when the DataManager state changes
-    * @param name The name of the observer. This is used for debugging and logging.
-    * @return int A unique identifier for the observer registration. Use this ID
-    *         to remove the observer later via removeObserver().
-    */
-    int addObserver(ObserverCallback callback, std::string name = "Anonymous");
+    [[nodiscard]] bool hasTime(EntityId clock_id) const noexcept;
+    [[nodiscard]] bool hasTime(TimeKey const & key) const;
+    [[nodiscard]] EntityId resolveTimeKey(TimeKey const & key) const;
 
-    void removeObserver(int callback_id);
+    bool removeTime(EntityId clock_id);
+    bool removeTime(TimeKey const & key);
 
-    /**
-    * @brief Get all registered data keys
-    *
-    * Retrieves a vector of all data object keys in the DataManager.
-    *
-    * @return A vector of strings containing all data keys
-    *
-    * @example
-    * @code
-    * DataManager dm;
-    * dm.setData<PointData>("points1");
-    * dm.setData<LineData>("line1");
-    *
-    * // Get all keys
-    * auto keys = dm.getAllKeys(); // Returns ["media", "points1", "line1"]
-    * @endcode
-    */
+    bool setTimeKey(EntityId container_id, EntityId clock_id);
+    bool setTimeKey(std::string const & data_key, TimeKey const & time_key);
+
+    [[nodiscard]] EntityId getClockId(EntityId container_id) const;
+    [[nodiscard]] TimeKey getTimeKey(EntityId container_id) const;
+    [[nodiscard]] TimeKey getTimeKey(std::string const & data_key) const;
+
+    [[nodiscard]] std::vector<EntityId> getTimeFrameIds() const;
+    [[nodiscard]] std::vector<TimeKey> getTimeFrameKeys();
+
+    // ======= Materialized DataObject Residency & IPayloadProvider =======
+
+    [[nodiscard]] bool hasData(EntityId container_id) const noexcept;
+    [[nodiscard]] bool hasData(std::string_view key) const;
+    [[nodiscard]] EntityId resolveDataKey(std::string_view key) const;
+
+    [[nodiscard]] std::vector<EntityId> getAllContainerIds() const;
     [[nodiscard]] std::vector<std::string> getAllKeys() const;
 
-    /**
-    * @brief Get all keys associated with a specific data type
-    *
-    * Retrieves a vector of all keys that correspond to data objects
-    * of the specified template type T.
-    *
-    * @tparam T The data type to filter by (e.g., PointData, LineData)
-    * @return A vector of strings containing all keys with data of type T
-    *
-    * @example
-    * @code
-    * DataManager dm;
-    * dm.setData<PointData>("points1");
-    * dm.setData<PointData>("points2");
-    * dm.setData<LineData>("line1");
-    *
-    * // Get only keys for PointData objects
-    * auto pointKeys = dm.getKeys<PointData>(); // Returns ["points1", "points2"]
-    * @endcode
-    */
+    template<typename T>
+    [[nodiscard]] std::vector<EntityId> getContainerIds() const {
+        std::vector<EntityId> ids;
+        for (EntityId const cid: getAllContainerIds()) {
+            if (auto const it = _data_by_id.find(cid);
+                it != _data_by_id.end() &&
+                std::holds_alternative<std::shared_ptr<T>>(it->second)) {
+                ids.push_back(cid);
+            }
+        }
+        return ids;
+    }
+
     template<typename T>
     [[nodiscard]] std::vector<std::string> getKeys() const {
         std::vector<std::string> keys;
-        for (auto const & [key, value]: _data) {
-            if (std::holds_alternative<std::shared_ptr<T>>(value)) {
-                keys.push_back(key);
+        for (EntityId const cid: getContainerIds<T>()) {
+            std::string name = _containerKeyName(cid);
+            if (!name.empty()) {
+                keys.push_back(std::move(name));
             }
         }
         return keys;
     }
 
-    /**
-    * @brief Get data as a variant type
-    *
-    * Retrieves data associated with the specified key as a variant wrapper,
-    * allowing access without knowing the concrete type at compile time.
-    *
-    * @param key The key associated with the data to retrieve
-    * @return An optional containing the data variant if the key exists, empty optional otherwise
-    *
-    */
-    std::optional<DataTypeVariant> getDataVariant(std::string const & key);
+    [[nodiscard]] std::optional<DataTypeVariant> getDataVariant(EntityId container_id) const;
+    [[nodiscard]] std::optional<DataTypeVariant> getDataVariant(std::string const & key) const;
+
+    [[nodiscard]] std::optional<DataTypeVariant> getPayload(VersionedEntityId id) const override;
+    [[nodiscard]] std::shared_ptr<TimeFrame> getClock(EntityId clock_id) const override;
+    using IPayloadProvider::getClock;
 
     template<typename T>
-    std::shared_ptr<T> getData(std::string const & key) {
-        auto it = _data.find(key);
-        if (it != _data.end()) {
-            if (std::holds_alternative<std::shared_ptr<T>>(it->second)) {
-                return std::get<std::shared_ptr<T>>(it->second);
-            }
+    [[nodiscard]] std::shared_ptr<T> getData(EntityId container_id) const {
+        if (auto const it = _data_by_id.find(container_id);
+            it != _data_by_id.end() &&
+            std::holds_alternative<std::shared_ptr<T>>(it->second)) {
+            return std::get<std::shared_ptr<T>>(it->second);
         }
         return nullptr;
     }
+
+    template<typename T>
+    std::shared_ptr<T> getData(std::string const & key) {
+        return getData<T>(resolveDataKey(key));
+    }
+
+    [[nodiscard]] DM_DataType getType(EntityId container_id) const;
+    [[nodiscard]] DM_DataType getType(std::string const & key) const;
+
+    // ======= Container Writes (Modes 1–3) & Deletion =======
+
+    ContainerWriteResult writeData(
+            std::string const & key,
+            DataTypeVariant data,
+            TimeKey const & time_key,
+            ContainerWriteOptions const & options);
+
+    ContainerWriteResult reviseDataInPlace(
+            EntityId container_id,
+            DataTypeVariant revised_data,
+            ContainerWriteOptions const & options = ContainerWriteOptions{
+                    .mode = ContainerWriteMode::InPlaceRevision});
 
     template<typename T>
     void setData(std::string const & key, TimeKey const & time_key) {
@@ -279,220 +213,77 @@ public:
         setData(key, DataTypeVariant{std::move(data)}, time_key);
     }
 
-    /**
-     * @brief Delete data associated with the specified key
-     * 
-     * Removes the data object and its associated time frame mapping from the DataManager.
-     * All observers are notified of the change, allowing dependent widgets to clean up.
-     * 
-     * @param key The key of the data to delete
-     * @return bool True if the data was successfully deleted, false if the key doesn't exist
-     * 
-     * @note This method will:
-     *       - Remove the data from the internal storage
-     *       - Remove the time frame mapping for this data
-     *       - Notify all observers of the change
-     *       - The shared_ptr will be automatically cleaned up when no other references exist
-     */
+    bool deleteData(EntityId container_id);
     bool deleteData(std::string const & key);
 
-    [[nodiscard]] DM_DataType getType(std::string const & key) const;
+    // ======= Observers =======
 
-    void setOutputPath(std::string const & output_path) { _output_path = output_path; }
+    using ObserverCallback = std::function<void()>;
 
-    [[nodiscard]] std::string const & getOutputPath() const {
-        return _output_path;
-    }
+    [[nodiscard]] int addCallbackToData(EntityId container_id, ObserverCallback callback);
+    [[nodiscard]] int addCallbackToData(std::string const & key, ObserverCallback callback);
 
-    void notifyTableObservers(TableEvent const & ev);
+    bool removeCallbackFromData(EntityId container_id, int callback_id);
+    bool removeCallbackFromData(std::string const & key, int callback_id);
 
-    // ======= Time Entity helpers =======
+    int addObserver(ObserverCallback callback, std::string name = "Anonymous");
+    void removeObserver(int callback_id);
 
-    /**
-     * @brief Register (or retrieve) an EntityId for a specific time point on a clock.
-     *
-     * Uses the TimeKey string as the entity's data_key and EntityKind::TimeEntity.
-     * The local_index is always 0 since a TimeFrameIndex uniquely identifies
-     * a time point within a clock.
-     *
-     * @param time_key The TimeFrame key (clock identity)
-     * @param index The TimeFrameIndex within that clock
-     * @return The EntityId for this time point
-     */
-    [[nodiscard]] EntityId ensureTimeEntityId(TimeKey const & time_key, TimeFrameIndex index);
+    // ======= Session Sub-Registries & Legacy Bridges =======
 
-    /**
-     * @brief Batch-register EntityIds for a contiguous range of time points [start, end].
-     *
-     * Inclusive on both ends. Iterates the range and calls ensureTimeEntityId for each.
-     *
-     * @param time_key The TimeFrame key (clock identity)
-     * @param start First TimeFrameIndex in the range
-     * @param end Last TimeFrameIndex in the range (inclusive)
-     * @return Vector of EntityIds, one per index in [start, end]
-     */
-    [[nodiscard]] std::vector<EntityId> ensureTimeEntityIds(
-            TimeKey const & time_key, TimeFrameIndex start, TimeFrameIndex end);
-
-    /**
-     * @brief Resolve a TimeEntity's EntityId back to its (TimeKey, TimeFrameIndex).
-     *
-     * @param id The EntityId to look up
-     * @return A pair of (TimeKey, TimeFrameIndex) if the entity is a TimeEntity,
-     *         std::nullopt otherwise (including if the id is not registered)
-     */
-    [[nodiscard]] std::optional<std::pair<TimeKey, TimeFrameIndex>>
-    resolveTimeEntity(EntityId id) const;
-
-    /**
-     * @brief Get all TimeFrameIndex values in a group for a specific clock.
-     *
-     * Iterates the group's entities, filters to TimeEntity entries whose data_key
-     * matches the given TimeKey, and returns their TimeFrameIndex values.
-     * Non-TimeEntity members and TimeEntities from other clocks are skipped.
-     *
-     * @param group_id The group to query
-     * @param time_key The clock to filter by
-     * @return Vector of TimeFrameIndex values (unordered), empty if group doesn't exist
-     */
-    [[nodiscard]] std::vector<TimeFrameIndex>
-    getTimeIndicesInGroup(GroupId group_id, TimeKey const & time_key) const;
-
-    /**
-     * @brief Get all TimeFrameIndex values in a group, converted to a target clock.
-     *
-     * For each TimeEntity in the group (regardless of its source clock), converts
-     * its index to the target clock using convert_time_index(). TimeEntities already
-     * on the target clock are included without conversion. Non-TimeEntity members
-     * are skipped. Requires that both the source and target TimeFrames are registered.
-     *
-     * @param group_id The group to query
-     * @param target_key The target clock to convert indices into
-     * @return Vector of converted TimeFrameIndex values (unordered), empty if group
-     *         doesn't exist or target TimeFrame is not registered
-     */
-    [[nodiscard]] std::vector<TimeFrameIndex>
-    getTimeIndicesInGroupConverted(GroupId group_id, TimeKey const & target_key) const;
-
-    /**
-     * @brief Access the session-scoped EntityRegistry (raw pointer for source compatibility).
-     */
     [[nodiscard]] EntityRegistry * getEntityRegistry() const { return _entity_registry.get(); }
-
-    /**
-     * @brief Access the shared ownership handle to the session-scoped EntityRegistry.
-     *
-     * Used when binding `ContainerIdentity` weak handles or detached widget previews so
-     * DataObjects safely outlive DataManager without dangling pointers.
-     */
     [[nodiscard]] std::shared_ptr<EntityRegistry> const & getEntityRegistryShared() const noexcept {
         return _entity_registry;
     }
 
-    /**
-     * @brief Access the session-scoped EntityGroupManager.
-     */
-    [[nodiscard]] EntityGroupManager * getEntityGroupManager() const { return _entity_group_manager.get(); }
+    [[nodiscard]] EntityGroupManager * getEntityGroupManager() const {
+        return _entity_group_manager.get();
+    }
 
-    /**
-     * @brief Access the session-scoped LineageRegistry.
-     * 
-     * The LineageRegistry tracks relationships between derived data containers
-     * and their source containers, enabling entity propagation.
-     */
     [[nodiscard]] Neuralyzer::Entity::Lineage::LineageRegistry * getLineageRegistry() const {
         return _lineage_registry.get();
     }
 
+    TableRegistry * getTableRegistry();
+    TableRegistry const * getTableRegistry() const;
+
+    using TableObserver = std::function<void(TableEvent const &)>;
+    [[nodiscard]] int addTableObserver(TableObserver callback);
+    bool removeTableObserver(int callback_id);
+    void notifyTableObservers(TableEvent const & ev);
+
+    void setOutputPath(std::string const & output_path) { _output_path = output_path; }
+    [[nodiscard]] std::string const & getOutputPath() const { return _output_path; }
+
 private:
-    // ======= Identity / Entity registry (declared FIRST so it outlives _times and _data) =======
+    // Declared FIRST so _entity_registry outlives _times_by_id and _data_by_id during destruction.
     std::shared_ptr<EntityRegistry> _entity_registry;
     int _entity_catalog_observer_id{-1};
 
-    std::unordered_map<TimeKey, std::shared_ptr<TimeFrame>> _times;
-
+    std::unordered_map<EntityId, std::shared_ptr<TimeFrame>> _times_by_id;
     ObserverData _manager_observers = ObserverData("DataManager");
-
-    std::unordered_map<std::string, DataTypeVariant>
-            _data;
-
-    std::unordered_map<std::string, TimeKey> _time_frames;
+    std::unordered_map<EntityId, DataTypeVariant> _data_by_id;
 
     std::string _output_path;
 
     void _notifyObservers();
     void _removeLineageForKey(std::string const & key);
-    void _bindDefaultSessionEntities();
+    void _createDefaultSessionEntities();
     void _retireContainerInRegistry(DataTypeVariant const & variant);
+    [[nodiscard]] std::string _containerKeyName(EntityId container_id) const;
+    [[nodiscard]] ContainerWriteResult _reviseHostedContainerInPlace(
+            EntityId container_id,
+            DataTypeVariant revised_data,
+            EntityId override_clock_id,
+            ContainerWriteOptions const & options);
 
-    // ======= Table Registry and observer internals =======
     std::unique_ptr<TableRegistry> _table_registry;
     std::unordered_map<int, TableObserver> _table_observers;
     int _next_table_observer_id{1};
 
     std::unique_ptr<EntityGroupManager> _entity_group_manager;
-
-    // ======= Lineage registry =======
     std::unique_ptr<Neuralyzer::Entity::Lineage::LineageRegistry> _lineage_registry;
 };
-
-/**
- * @brief Progress callback function type for JSON config loading
- * @param current Current item index (0-based)
- * @param total Total number of items to load
- * @param message Description of current operation (e.g., "Loading points from file.json")
- * @return true to continue loading, false to cancel
- */
-using JsonLoadProgressCallback = std::function<bool(int current, int total, std::string const & message)>;
-
-/**
- * @brief Optional callback used to configure embedded Python before JSON data loading.
- *
- * Applications that provide Python-backed loaders can install a configurator so a
- * top-level JSON `python` block can activate a venv/conda environment before
- * registry loaders run. Core DataManager remains independent of PythonRuntime.
- *
- * @param python_config Top-level JSON object from `python`.
- * @param error_message Filled with a user-facing error when the callback returns false.
- * @return true if loading may continue.
- */
-using JsonPythonEnvironmentConfigurator = std::function<bool(nlohmann::json const & python_config,
-                                                             std::string & error_message)>;
-
-void setJsonPythonEnvironmentConfigurator(JsonPythonEnvironmentConfigurator configurator);
-void clearJsonPythonEnvironmentConfigurator();
-
-/**
- * @brief Populate the default @c time TimeFrame when it is still empty after JSON loading.
- *
- * Scans all loaded @c MediaData keys with a positive frame count and builds an identity
- * @c TimeFrame @c [0, N-1] on @c TimeKey("time"). Does nothing if @c time already has samples
- * or no suitable media exists.
- *
- * @param dm DataManager to update.
- * @return @c true if a new @c time TimeFrame was created.
- */
-bool ensureDefaultTimeFrameFallback(DataManager & dm);
-
-std::vector<DataInfo> load_data_from_json_config(DataManager *, std::string const & json_filepath);
-std::vector<DataInfo> load_data_from_json_config(DataManager *, std::string const & json_filepath, JsonLoadProgressCallback const & progress_callback);
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, nlohmann::json const & j, std::string const & base_path);
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, nlohmann::json const & j, std::string const & base_path, JsonLoadProgressCallback const & progress_callback);
-
-std::string convert_data_type_to_string(DM_DataType type);
-
-/**
- * @brief Parse a snake_case JSON config data_type string (e.g. "points", "analog", "time") into DM_DataType.
- * @return Matching DM_DataType, or DM_DataType::Unknown if unrecognized.
- */
-[[nodiscard]] DM_DataType stringToDataType(std::string_view data_type_str);
-
-/**
- * @brief Parse either a snake_case JSON config name (e.g. "points") or C++ container name (e.g. "PointData").
- * @return Matching DM_DataType, or std::nullopt if unrecognized.
- */
-[[nodiscard]] std::optional<DM_DataType> parseDataTypeName(std::string_view name);
-
 
 extern template std::shared_ptr<AnalogTimeSeries> DataManager::getData<AnalogTimeSeries>(std::string const & key);
 extern template void DataManager::setData<AnalogTimeSeries>(std::string const & key, TimeKey const & time_key);
@@ -523,6 +314,5 @@ extern template void DataManager::setData<PointData>(std::string const & key, st
 extern template std::shared_ptr<TensorData> DataManager::getData<TensorData>(std::string const & key);
 extern template void DataManager::setData<TensorData>(std::string const & key, TimeKey const & time_key);
 extern template void DataManager::setData<TensorData>(std::string const & key, std::shared_ptr<TensorData> data, TimeKey const & time_key);
-
 
 #endif// DATAMANAGER_HPP

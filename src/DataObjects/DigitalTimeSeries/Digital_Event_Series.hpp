@@ -450,7 +450,28 @@ public:
      * @brief Bind directly to a `ContainerEntity` slot in `EntityRegistry`.
      */
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
-                               EntityId container_id) noexcept;
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    /**
+     * @brief Single-lock hosted registration probe + batch `EventEntity` assignment.
+     */
+    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
+            std::string_view data_key,
+            std::string_view time_key,
+            std::shared_ptr<EntityRegistry> const & registry,
+            AnchorState anchor_state,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx);
+
+    /**
+     * @brief Assign Mode 2 (`InPlaceRevision`) `EventEntity` IDs and bind to @p container_id.
+     */
+    void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
+                                 EntityId container_id,
+                                 std::uint32_t synced_version,
+                                 std::vector<EntityId> assigned_ids);
 
     /**
      * @brief Atomically register this container and batch-assign all owned `EventEntity` IDs

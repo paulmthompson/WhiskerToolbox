@@ -345,7 +345,7 @@ TEST_CASE("V1 Transform: Progress Callback",
           "[transforms][v1][digital_interval_boolean][progress]") {
     using namespace digital_interval_boolean_scenarios;
     BooleanParams params;
-    
+
     SECTION("Progress callback is invoked") {
         auto [input, other] = large_intervals();
         params.operation = BooleanParams::BooleanOperation::AND;
@@ -358,7 +358,7 @@ TEST_CASE("V1 Transform: Progress Callback",
 
         auto result = apply_boolean_operation(input.get(), params, callback);
         REQUIRE(result != nullptr);
-        
+
         // Verify that progress was reported
         REQUIRE(!progress_values.empty());
         REQUIRE(progress_values.back() == 100);
@@ -401,13 +401,13 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - Class Tests", "[
 
     SECTION("Execute with default parameters") {
         auto input_dis = makeIntervalSeries({TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(10))});
-        
+
         variant = input_dis;
-        
+
         // Execute with nullptr parameters - should use defaults
         // Default is AND, but with no other_series it should return empty
         auto result_variant = operation.execute(variant, nullptr);
-        
+
         REQUIRE(std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(result_variant));
         auto result = std::get<std::shared_ptr<DigitalIntervalSeries>>(result_variant);
         REQUIRE(result != nullptr);
@@ -418,7 +418,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - Class Tests", "[
     SECTION("getDefaultParameters") {
         auto default_params = operation.getDefaultParameters();
         REQUIRE(default_params != nullptr);
-        
+
         auto * bool_params = dynamic_cast<BooleanParams *>(default_params.get());
         REQUIRE(bool_params != nullptr);
         REQUIRE(bool_params->operation == BooleanParams::BooleanOperation::AND);
@@ -455,7 +455,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - Edge Cases and E
 
     SECTION("Null input pointer") {
         params.operation = BooleanParams::BooleanOperation::AND;
-        
+
         auto result = apply_boolean_operation(nullptr, params);
         REQUIRE(result != nullptr);
         REQUIRE(result->size() == 0);
@@ -487,11 +487,11 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - Edge Cases and E
 
 TEST_CASE("Progress Callback", "[transforms][digital_interval_boolean][progress]") {
     BooleanParams params;
-    
+
     SECTION("Progress callback is invoked") {
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(100))};
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(50), TimeFrameIndex(150))};
-        
+
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
 
@@ -505,7 +505,7 @@ TEST_CASE("Progress Callback", "[transforms][digital_interval_boolean][progress]
 
         auto result = apply_boolean_operation(input_dis.get(), params, callback);
         REQUIRE(result != nullptr);
-        
+
         // Verify that progress was reported
         REQUIRE(!progress_values.empty());
         REQUIRE(progress_values.back() == 100);
@@ -514,70 +514,70 @@ TEST_CASE("Progress Callback", "[transforms][digital_interval_boolean][progress]
 
 TEST_CASE("Data Transform: Digital Interval Boolean Transform - TimeFrame Conversion", "[transforms][digital_interval_boolean][timeframe]") {
     BooleanParams params;
-    
+
     SECTION("AND operation with upsampling (input has higher sampling rate)") {
         // Input TimeFrame: 1ms sampling (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
         std::vector<int> input_times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto input_timeframe = std::make_shared<TimeFrame>(input_times);
-        
+
         // Other TimeFrame: 2ms sampling (0, 2, 4, 6, 8, 10)
         std::vector<int> other_times = {0, 2, 4, 6, 8, 10};
         auto other_timeframe = std::make_shared<TimeFrame>(other_times);
-        
+
         // Input intervals in indices: (2,5) means times 2-5ms
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(5))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(input_timeframe);
-        
+
         // Other intervals in indices: (1,3) means indices 1-3, which are times 2-6ms
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(3))};
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
         other_dis->setTimeFrame(other_timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::AND;
         params.other_series = other_dis;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == input_timeframe);
-        
+
         auto const & result_intervals = result->view();
         REQUIRE(result->size() == 1);
-        
+
         // Input (2,5) AND Other (2,6) in input timeframe = (2,5)
         REQUIRE(result_intervals[0].value().start == ClockTicks(2));
         REQUIRE(result_intervals[0].value().end == ClockTicks(5));
     }
-    
+
     SECTION("AND operation with downsampling (input has lower sampling rate)") {
         // Input TimeFrame: 2ms sampling (0, 2, 4, 6, 8, 10)
         std::vector<int> input_times = {0, 2, 4, 6, 8, 10};
         auto input_timeframe = std::make_shared<TimeFrame>(input_times);
-        
+
         // Other TimeFrame: 1ms sampling (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
         std::vector<int> other_times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto other_timeframe = std::make_shared<TimeFrame>(other_times);
-        
+
         // Input intervals in indices: (1,3) means times 2-6ms
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(3))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(input_timeframe);
-        
+
         // Other intervals in indices: (3,7) means times 3-7ms
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(3), TimeFrameIndex(7))};
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
         other_dis->setTimeFrame(other_timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::AND;
         params.other_series = other_dis;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == input_timeframe);
-        
+
         auto const & result_intervals = result->view();
         REQUIRE(result->size() == 1);
-        
+
         // Input (1,3) in input timeframe = times [2, 4, 6]ms
         // Other (3,7) in other timeframe = times [3, 4, 5, 6, 7]ms
         // After conversion, other becomes (2,3) in input timeframe = times [4, 6]ms
@@ -586,129 +586,130 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - TimeFrame Conver
         REQUIRE(result_intervals[0].value().start == ClockTicks(4));
         REQUIRE(result_intervals[0].value().end == ClockTicks(6));
     }
-    
+
     SECTION("OR operation with different sampling rates") {
         // Input TimeFrame: 1ms sampling
         std::vector<int> input_times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto input_timeframe = std::make_shared<TimeFrame>(input_times);
-        
+
         // Other TimeFrame: 3ms sampling
         std::vector<int> other_times = {0, 3, 6, 9};
         auto other_timeframe = std::make_shared<TimeFrame>(other_times);
-        
+
         // Input: (1,3) = times 1-3ms
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(3))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(input_timeframe);
-        
+
         // Other: (2,3) = indices 2-3 = times 6-9ms
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(3))};
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
         other_dis->setTimeFrame(other_timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::OR;
         params.other_series = other_dis;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == input_timeframe);
-        
+
         auto const & result_intervals = result->view();
         // Should have two separate intervals since they don't overlap
         REQUIRE(result->size() == 2);
-        
+
         REQUIRE(result_intervals[0].value().start == ClockTicks(1));
         REQUIRE(result_intervals[0].value().end == ClockTicks(3));
         REQUIRE(result_intervals[1].value().start == ClockTicks(6));
         REQUIRE(result_intervals[1].value().end == ClockTicks(9));
     }
-    
+
     SECTION("XOR operation with different sampling rates") {
         // Input TimeFrame: 1ms sampling
         std::vector<int> input_times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto input_timeframe = std::make_shared<TimeFrame>(input_times);
-        
+
         // Other TimeFrame: 2ms sampling
         std::vector<int> other_times = {0, 2, 4, 6, 8, 10};
         auto other_timeframe = std::make_shared<TimeFrame>(other_times);
-        
+
         // Input: (2,7) = times 2-7ms
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(7))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(input_timeframe);
-        
+
         // Other: (2,4) = indices 2-4 = times 4-8ms
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4))};
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
         other_dis->setTimeFrame(other_timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::XOR;
         params.other_series = other_dis;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == input_timeframe);
-        
+
         auto const & result_intervals = result->view();
         // XOR should exclude the overlap
         REQUIRE(result->size() == 2);
-        
+
         // (2,7) XOR (4,8) = (2,3) and (8,8)
         REQUIRE(result_intervals[0].value().start == ClockTicks(2));
         REQUIRE(result_intervals[0].value().end == ClockTicks(3));
         REQUIRE(result_intervals[1].value().start == ClockTicks(8));
         REQUIRE(result_intervals[1].value().end == ClockTicks(8));
     }
-    
+
     SECTION("Same TimeFrame object - no conversion needed") {
         std::vector<int> times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto timeframe = std::make_shared<TimeFrame>(times);
-        
+
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(5))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(timeframe);
-        
+
         std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(4), TimeFrameIndex(7))};
         auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
         other_dis->setTimeFrame(timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::AND;
         params.other_series = other_dis;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == timeframe);
-        
+
         auto const & result_intervals = result->view();
         REQUIRE(result->size() == 1);
-        
+
         REQUIRE(result_intervals[0].value().start == ClockTicks(4));
         REQUIRE(result_intervals[0].value().end == ClockTicks(5));
     }
-    
+
     SECTION("NOT operation preserves input TimeFrame") {
         std::vector<int> times = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         auto timeframe = std::make_shared<TimeFrame>(times);
-        
+
         std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(2), TimeFrameIndex(4)), TimeFrameInterval(TimeFrameIndex(7), TimeFrameIndex(9))};
         auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
         input_dis->setTimeFrame(timeframe);
-        
+
         params.operation = BooleanParams::BooleanOperation::NOT;
-        
+
         auto result = apply_boolean_operation(input_dis.get(), params);
         REQUIRE(result != nullptr);
         REQUIRE(result->getTimeFrame() == timeframe);
-        
+
         auto const & result_intervals = result->view();
         REQUIRE(result->size() == 1);
-        
+
         REQUIRE(result_intervals[0].value().start == ClockTicks(5));
         REQUIRE(result_intervals[0].value().end == ClockTicks(6));
     }
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
 
@@ -717,18 +718,8 @@ TEST_CASE("Data Transform: Digital Interval Boolean Transform - TimeFrame Conver
 #include <iostream>
 
 TEST_CASE("Data Transform: Digital Interval Boolean - JSON pipeline", "[transforms][digital_interval_boolean][json]") {
-    const nlohmann::json json_config = {
-        {"steps", {{
-            {"step_id", "boolean_step_1"},
-            {"transform_name", "Boolean Operation"},
-            {"input_key", "TestIntervals.input"},
-            {"output_key", "BooleanResult"},
-            {"parameters", {
-                {"operation", "AND"},
-                {"other_series", "TestIntervals.other"}
-            }}
-        }}}
-    };
+    nlohmann::json const json_config = {
+            {"steps", {{{"step_id", "boolean_step_1"}, {"transform_name", "Boolean Operation"}, {"input_key", "TestIntervals.input"}, {"output_key", "BooleanResult"}, {"parameters", {{"operation", "AND"}, {"other_series", "TestIntervals.other"}}}}}}};
 
     DataManager dm;
     TransformRegistry registry;
@@ -747,12 +738,12 @@ TEST_CASE("Data Transform: Digital Interval Boolean - JSON pipeline", "[transfor
     // Expected AND result: (5,10), (25,30)
     std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(10)), TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30))};
     std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(5), TimeFrameIndex(15)), TimeFrameInterval(TimeFrameIndex(25), TimeFrameIndex(35))};
-    
+
     auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
     input_dis->setTimeFrame(time_frame);
     auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
     other_dis->setTimeFrame(time_frame);
-    
+
     dm.setData("TestIntervals.input", input_dis, TimeKey("default"));
     dm.setData("TestIntervals.other", other_dis, TimeKey("default"));
 
@@ -784,94 +775,94 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     std::ranges::iota(times.begin(), times.end(), 0);
     time_frame = std::make_shared<TimeFrame>(times);
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Create test interval data in code
     // Input: (1,10), (20,30)
     // Other: (5,15), (25,35)
     std::vector<TimeFrameInterval> input_intervals = {TimeFrameInterval(TimeFrameIndex(1), TimeFrameIndex(10)), TimeFrameInterval(TimeFrameIndex(20), TimeFrameIndex(30))};
     std::vector<TimeFrameInterval> other_intervals = {TimeFrameInterval(TimeFrameIndex(5), TimeFrameIndex(15)), TimeFrameInterval(TimeFrameIndex(25), TimeFrameIndex(35))};
-    
+
     auto input_dis = std::make_shared<DigitalIntervalSeries>(input_intervals);
     auto other_dis = std::make_shared<DigitalIntervalSeries>(other_intervals);
-    
+
     // Store the interval data in DataManager with known keys
     dm.setData("input_intervals", input_dis, TimeKey("default"));
     dm.setData("other_intervals", other_dis, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Boolean Operations Pipeline\",\n"
-        "            \"description\": \"Test boolean operations on digital interval series\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"analysis\",\n"
-        "                \"transform_name\": \"Boolean Operation\",\n"
-        "                \"phase\": \"1\",\n"
-        "                \"input_key\": \"input_intervals\",\n"
-        "                \"output_key\": \"and_result\",\n"
-        "                \"parameters\": {\n"
-        "                    \"operation\": \"AND\",\n"
-        "                    \"other_series\": \"other_intervals\"\n"
-        "                }\n"
-        "            },\n"
-        "            {\n"
-        "                \"step_id\": \"2\",\n"
-        "                \"transform_name\": \"Boolean Operation\",\n"
-        "                \"phase\": \"2\",\n"
-        "                \"input_key\": \"input_intervals\",\n"
-        "                \"output_key\": \"or_result\",\n"
-        "                \"parameters\": {\n"
-        "                    \"operation\": \"OR\",\n"
-        "                    \"other_series\": \"other_intervals\"\n"
-        "                }\n"
-        "            },\n"
-        "            {\n"
-        "                \"step_id\": \"3\",\n"
-        "                \"transform_name\": \"Boolean Operation\",\n"
-        "                \"phase\": \"3\",\n"
-        "                \"input_key\": \"input_intervals\",\n"
-        "                \"output_key\": \"xor_result\",\n"
-        "                \"parameters\": {\n"
-        "                    \"operation\": \"XOR\",\n"
-        "                    \"other_series\": \"other_intervals\"\n"
-        "                }\n"
-        "            },\n"
-        "            {\n"
-        "                \"step_id\": \"4\",\n"
-        "                \"transform_name\": \"Boolean Operation\",\n"
-        "                \"phase\": \"4\",\n"
-        "                \"input_key\": \"input_intervals\",\n"
-        "                \"output_key\": \"not_result\",\n"
-        "                \"parameters\": {\n"
-        "                    \"operation\": \"NOT\"\n"
-        "                }\n"
-        "            },\n"
-        "            {\n"
-        "                \"step_id\": \"5\",\n"
-        "                \"transform_name\": \"Boolean Operation\",\n"
-        "                \"phase\": \"5\",\n"
-        "                \"input_key\": \"input_intervals\",\n"
-        "                \"output_key\": \"and_not_result\",\n"
-        "                \"parameters\": {\n"
-        "                    \"operation\": \"AND_NOT\",\n"
-        "                    \"other_series\": \"other_intervals\"\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Boolean Operations Pipeline\",\n"
+            "            \"description\": \"Test boolean operations on digital interval series\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"analysis\",\n"
+            "                \"transform_name\": \"Boolean Operation\",\n"
+            "                \"phase\": \"1\",\n"
+            "                \"input_key\": \"input_intervals\",\n"
+            "                \"output_key\": \"and_result\",\n"
+            "                \"parameters\": {\n"
+            "                    \"operation\": \"AND\",\n"
+            "                    \"other_series\": \"other_intervals\"\n"
+            "                }\n"
+            "            },\n"
+            "            {\n"
+            "                \"step_id\": \"2\",\n"
+            "                \"transform_name\": \"Boolean Operation\",\n"
+            "                \"phase\": \"2\",\n"
+            "                \"input_key\": \"input_intervals\",\n"
+            "                \"output_key\": \"or_result\",\n"
+            "                \"parameters\": {\n"
+            "                    \"operation\": \"OR\",\n"
+            "                    \"other_series\": \"other_intervals\"\n"
+            "                }\n"
+            "            },\n"
+            "            {\n"
+            "                \"step_id\": \"3\",\n"
+            "                \"transform_name\": \"Boolean Operation\",\n"
+            "                \"phase\": \"3\",\n"
+            "                \"input_key\": \"input_intervals\",\n"
+            "                \"output_key\": \"xor_result\",\n"
+            "                \"parameters\": {\n"
+            "                    \"operation\": \"XOR\",\n"
+            "                    \"other_series\": \"other_intervals\"\n"
+            "                }\n"
+            "            },\n"
+            "            {\n"
+            "                \"step_id\": \"4\",\n"
+            "                \"transform_name\": \"Boolean Operation\",\n"
+            "                \"phase\": \"4\",\n"
+            "                \"input_key\": \"input_intervals\",\n"
+            "                \"output_key\": \"not_result\",\n"
+            "                \"parameters\": {\n"
+            "                    \"operation\": \"NOT\"\n"
+            "                }\n"
+            "            },\n"
+            "            {\n"
+            "                \"step_id\": \"5\",\n"
+            "                \"transform_name\": \"Boolean Operation\",\n"
+            "                \"phase\": \"5\",\n"
+            "                \"input_key\": \"input_intervals\",\n"
+            "                \"output_key\": \"and_not_result\",\n"
+            "                \"parameters\": {\n"
+            "                    \"operation\": \"AND_NOT\",\n"
+            "                    \"other_series\": \"other_intervals\"\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "digital_interval_boolean_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -879,10 +870,10 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify AND result: (5,10), (25,30)
     auto and_result = dm.getData<DigitalIntervalSeries>("and_result");
     REQUIRE(and_result != nullptr);
@@ -892,7 +883,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     REQUIRE(and_intervals[0].value().end == ClockTicks(10));
     REQUIRE(and_intervals[1].value().start == ClockTicks(25));
     REQUIRE(and_intervals[1].value().end == ClockTicks(30));
-    
+
     // Verify OR result: (1,15), (20,35)
     auto or_result = dm.getData<DigitalIntervalSeries>("or_result");
     REQUIRE(or_result != nullptr);
@@ -902,7 +893,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     REQUIRE(or_intervals[0].value().end == ClockTicks(15));
     REQUIRE(or_intervals[1].value().start == ClockTicks(20));
     REQUIRE(or_intervals[1].value().end == ClockTicks(35));
-    
+
     // Verify XOR result: (1,4), (11,15), (20,24), (31,35)
     auto xor_result = dm.getData<DigitalIntervalSeries>("xor_result");
     REQUIRE(xor_result != nullptr);
@@ -916,7 +907,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     REQUIRE(xor_intervals[2].value().end == ClockTicks(24));
     REQUIRE(xor_intervals[3].value().start == ClockTicks(31));
     REQUIRE(xor_intervals[3].value().end == ClockTicks(35));
-    
+
     // Verify NOT result: (11,19)
     auto not_result = dm.getData<DigitalIntervalSeries>("not_result");
     REQUIRE(not_result != nullptr);
@@ -924,7 +915,7 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     REQUIRE(not_result->size() == 1);
     REQUIRE(not_intervals[0].value().start == ClockTicks(11));
     REQUIRE(not_intervals[0].value().end == ClockTicks(19));
-    
+
     // Verify AND_NOT result: (1,4), (20,24)
     auto and_not_result = dm.getData<DigitalIntervalSeries>("and_not_result");
     REQUIRE(and_not_result != nullptr);
@@ -934,11 +925,11 @@ TEST_CASE("Data Transform: Digital Interval Boolean - load_data_from_json_config
     REQUIRE(and_not_intervals[0].value().end == ClockTicks(4));
     REQUIRE(and_not_intervals[1].value().start == ClockTicks(20));
     REQUIRE(and_not_intervals[1].value().end == ClockTicks(24));
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

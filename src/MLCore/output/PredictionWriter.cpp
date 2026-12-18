@@ -7,6 +7,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -217,7 +218,7 @@ std::vector<GroupId> writeTimePredictionsToGroups(
     // Bin observations by class
     std::vector<std::vector<std::size_t>> class_obs(num_classes);
     for (std::size_t j = 0; j < output.class_predictions.n_elem; ++j) {
-        std::size_t label = output.class_predictions[j];
+        std::size_t const label = output.class_predictions[j];
         class_obs[label].push_back(j);
     }
 
@@ -226,16 +227,18 @@ std::vector<GroupId> writeTimePredictionsToGroups(
 
     for (std::size_t c = 0; c < num_classes; ++c) {
         // Create putative group
-        std::string group_name = config.output_prefix + class_names[c];
-        GroupId gid = groups->createGroup(group_name,
-                                          "ML prediction output for class: " + class_names[c]);
+        std::string const group_name = config.output_prefix + class_names[c];
+        GroupId const gid = groups->createGroup(group_name,
+                                                "ML prediction output for class: " + class_names[c]);
 
         // Register TimeEntities and add to group
         std::vector<EntityId> entity_ids;
         entity_ids.reserve(class_obs[c].size());
+        TimeKey const pred_time_key(config.time_key_str);
 
-        for (std::size_t obs_idx: class_obs[c]) {
-            EntityId eid = dm.ensureTimeEntityId(TimeKey(config.time_key_str), output.prediction_times[obs_idx]);
+        for (std::size_t const obs_idx: class_obs[c]) {
+            EntityId const eid = Neuralyzer::Entity::ensureTimeEntityId(
+                    dm, pred_time_key, output.prediction_times[obs_idx]);
             entity_ids.push_back(eid);
         }
 
@@ -279,9 +282,9 @@ std::vector<GroupId> writeClusterAssignmentsToGroups(
     group_ids.reserve(num_clusters);
 
     for (std::size_t k = 0; k < num_clusters; ++k) {
-        std::string cluster_name = group_prefix + std::to_string(k);
-        GroupId gid = groups.createGroup(cluster_name,
-                                         "Cluster assignment from unsupervised ML");
+        std::string const cluster_name = group_prefix + std::to_string(k);
+        GroupId const gid = groups.createGroup(cluster_name,
+                                               "Cluster assignment from unsupervised ML");
 
         groups.addEntitiesToGroup(gid, cluster_entities[k]);
         group_ids.push_back(gid);

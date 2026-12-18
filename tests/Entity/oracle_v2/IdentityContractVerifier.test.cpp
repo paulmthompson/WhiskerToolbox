@@ -10,6 +10,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -102,7 +103,7 @@ struct MultiContainerFixture {
                 Line2D{std::vector<float>{0.0f, 1.0f}, std::vector<float>{1.0f, 2.0f}},
                 NotifyObservers::No);
 
-        (void) dm.ensureTimeEntityId(TimeKey("cam"), TimeFrameIndex{15});
+        (void) Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam"), TimeFrameIndex{15});
 
         gid = dm.getEntityGroupManager()->createGroup("tracked_entities");
         dm.getEntityGroupManager()->addEntitiesToGroup(

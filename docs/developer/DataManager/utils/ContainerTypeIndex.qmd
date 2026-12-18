@@ -4,11 +4,11 @@ title: Container Type Index Utilities
 
 ## Overview
 
-Container/element type metadata for DataManager lives under `src/DataManager/utils/` in the `WhiskerToolbox::TypeTraits` namespace:
+Container/element type metadata for DataManager lives under `src/DataManager/utils/` in the `Neuralyzer::TypeTraits` namespace:
 
 - `ContainerElementMapping.hpp` — compile-time `ContainerFor` / `ElementFor` traits
-- `ContainerTypeIndex.hpp` / `.cpp` — runtime `TypeIndexMapper` (`std::type_index`, strings)
-- `DataTypeIndexBridge.hpp` / `.cpp` — `DM_DataType` ↔ `std::type_index`
+- `ContainerTypeIndex.hpp` / `.cpp` — `TypeIndexMapper` (`consteval containerToString<Container>()` returning `std::string_view` backed by `Container::DataTraits::type_name`, plus runtime `std::type_index` ↔ string lookups derived from the same compile-time traits)
+- `DataTypeIndexBridge.hpp` / `.cpp` — `DM_DataType` ↔ `std::type_index` (backed by `consteval containerToDmDataType<Container>()`)
 
 TransformsV2 consumes these utilities; it no longer defines its own `ContainerTraits`.
 

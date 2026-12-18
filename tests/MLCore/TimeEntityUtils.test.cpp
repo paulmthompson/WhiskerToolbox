@@ -4,6 +4,7 @@
 #include "entity_utils/TimeEntityUtils.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
@@ -196,7 +197,7 @@ TEST_CASE("intervalsToTimeEntities - single interval",
 
     // IDs should be sorted by time value (ascending)
     for (std::size_t i = 0; i < ids.size(); ++i) {
-        auto resolved = dm->resolveTimeEntity(ids[i]);
+        auto resolved = Neuralyzer::Entity::resolveTimeEntity(*dm, ids[i]);
         REQUIRE(resolved.has_value());
         REQUIRE(resolved->second.getValue() == static_cast<int64_t>(10 + i));
     }
@@ -215,7 +216,7 @@ TEST_CASE("intervalsToTimeEntities - multiple disjoint intervals",
     // Sorted by time
     std::vector<int64_t> time_values;
     for (auto const & id: ids) {
-        auto resolved = dm->resolveTimeEntity(id);
+        auto resolved = Neuralyzer::Entity::resolveTimeEntity(*dm, id);
         REQUIRE(resolved.has_value());
         time_values.push_back(resolved->second.getValue());
     }
@@ -235,7 +236,7 @@ TEST_CASE("intervalsToTimeEntities - overlapping intervals are deduplicated",
 
     std::vector<int64_t> time_values;
     for (auto const & id: ids) {
-        auto resolved = dm->resolveTimeEntity(id);
+        auto resolved = Neuralyzer::Entity::resolveTimeEntity(*dm, id);
         REQUIRE(resolved.has_value());
         time_values.push_back(resolved->second.getValue());
     }
@@ -260,7 +261,7 @@ TEST_CASE("intervalsToTimeEntities - single-frame interval",
     auto ids = MLCore::intervalsToTimeEntities(*dm, *series, "camera");
 
     REQUIRE(ids.size() == 1);
-    auto resolved = dm->resolveTimeEntity(ids[0]);
+    auto resolved = Neuralyzer::Entity::resolveTimeEntity(*dm, ids[0]);
     REQUIRE(resolved.has_value());
     REQUIRE(resolved->second.getValue() == 42);
 }

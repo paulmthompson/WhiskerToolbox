@@ -4,6 +4,7 @@
  */
 
 #include "oracle_v2/IdentitySnapshot.hpp"
+#include "oracle_v2/IdentityContractVerifier.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
@@ -12,6 +13,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -29,11 +31,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <numeric>
+#include <random>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -106,8 +110,8 @@ TEST_CASE("ShadowOracle v2 [Step S1.1] - captureIdentitySnapshot is non-mutating
             TensorData::createOrdinal2D({1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f}, 3, 2, {"c0", "c1"}));
     dm.setData("tensor", tensor, TimeKey("cam"));
 
-    EntityId const t_cam_12 = dm.ensureTimeEntityId(TimeKey("cam"), TimeFrameIndex{12});
-    EntityId const t_ephys_99 = dm.ensureTimeEntityId(TimeKey("ephys"), TimeFrameIndex{99});
+    EntityId const t_cam_12 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam"), TimeFrameIndex{12});
+    EntityId const t_ephys_99 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("ephys"), TimeFrameIndex{99});
 
     GroupId const gid = dm.getEntityGroupManager()->createGroup("trial_group");
     dm.getEntityGroupManager()->addEntitiesToGroup(gid, std::vector<EntityId>{p0, l0, m0, ev_live, t_cam_12});
@@ -447,6 +451,8 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
         auto pts = dm.getData<PointData>("pts");
         auto events = dm.getData<DigitalEventSeries>("events");
         auto intervals = dm.getData<DigitalIntervalSeries>("intervals");
+        auto const default_tf = dm.getTime(TimeKey("time"));
+        REQUIRE(default_tf != nullptr);
         (void) pts->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
         events->addEvent(TimeFrameIndex{2});
         intervals->addEvent(TimeFrameInterval{TimeFrameIndex{3}, TimeFrameIndex{5}});
@@ -482,7 +488,7 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
         DigitalEventSeries copied_ev(*events);
         DigitalIntervalSeries copied_iv(*intervals);
         TensorData copied_ten(*tensor_src);
-        TimeFrame const copied_tf(*dm.getTime(TimeKey("time")));
+        TimeFrame const copied_tf(*default_tf);// NOLINT(performance-unnecessary-copy-initialization)
         copied_ev.addEvent(TimeFrameIndex{99});
         copied_iv.addEvent(TimeFrameInterval{TimeFrameIndex{90}, TimeFrameIndex{95}});
         copied_ten.setColumnNames({"c0", "c1"});
@@ -556,8 +562,8 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
         EntityId const e0 = events->getStoredEntityId(0);
         intervals->addEvent(TimeFrameInterval{TimeFrameIndex{7}, TimeFrameIndex{9}});
         EntityId const iv0 = intervals->getStoredEntityId(0);
-        EntityId const t0 = dm.ensureTimeEntityId(TimeKey("cam"), TimeFrameIndex{10});
-        auto const t_seq = dm.ensureTimeEntityIds(TimeKey("cam"), TimeFrameIndex{20}, TimeFrameIndex{22});
+        EntityId const t0 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam"), TimeFrameIndex{10});
+        auto const t_seq = Neuralyzer::Entity::ensureTimeEntityIds(dm, TimeKey("cam"), TimeFrameIndex{20}, TimeFrameIndex{22});
         REQUIRE(t_seq.size() == 3U);
 
         // Direct ContainerEntity / TimeFrameEntity ownership (zero implicit 0-owner orphans!)
@@ -686,5 +692,710 @@ TEST_CASE("Entity Track A [Step 2.1] - ContainerIdentity embedding, zero-registr
         EntityId const post_stack_id = outliving_stack_pts.addAtTime(
                 TimeFrameIndex{1}, Point2D<float>{8.0f, 8.0f}, NotifyObservers::No);
         CHECK(post_stack_id == EntityId{0});
+    }
+}
+
+TEST_CASE("Entity Track A [Step 2.2] - EntityId-primary DataManager, IPayloadProvider, AnchorState, and Three Write Modes",
+          "[entity][oracle_v2][step2_2]") {
+    using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+    using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
+
+    commands::CommandGuard const command_guard;
+    DataManager dm;
+    EntityRegistry * reg = dm.getEntityRegistry();
+    REQUIRE(reg != nullptr);
+
+    std::vector<int> cam_ticks(64);
+    std::ranges::iota(cam_ticks, 0);
+    REQUIRE(dm.setTime(
+            TimeKey("cam_clk"),
+            std::make_shared<TimeFrame>(cam_ticks),
+            /*overwrite=*/false,
+            AnchorState::DiskBackedAnchor));
+    EntityId const cam_clock_id = dm.resolveTimeKey(TimeKey("cam_clk"));
+    REQUIRE(cam_clock_id.isValid());
+    CHECK(dm.hasTime(cam_clock_id));
+    CHECK(dm.hasTime(TimeKey("cam_clk")));
+    CHECK(dm.getTime(cam_clock_id) == dm.getTime(TimeKey("cam_clk")));
+    CHECK(reg->anchorState(cam_clock_id) == AnchorState::DiskBackedAnchor);
+
+    // Register a TimeEntity on cam_clk so clock rename also tests TimeEntity dynamic owner resolution
+    EntityId const cam_te_5 = Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam_clk"), TimeFrameIndex{5});
+    REQUIRE(cam_te_5.isValid());
+
+    TombstoneLedger ledger;
+
+    SECTION("Mode 1 (NewContainer), EntityId accessors, and zero-drift container/clock rename via EntityRegistry") {
+        auto pts = std::make_shared<PointData>();
+        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+        (void) pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+        (void) pts->addAtTime(TimeFrameIndex{7}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
+
+        IdentitySnapshot const s0 = captureIdentitySnapshot(dm);
+        ContainerWriteResult const w1 = dm.writeData(
+                "whisker_pts",
+                pts,
+                TimeKey("cam_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::NewContainer,
+                        .anchor_state = AnchorState::DiskBackedAnchor});
+        REQUIRE(w1.ok());
+        REQUIRE(w1.container_id == pts->containerId());
+        CHECK(w1.version == pts->version());
+        CHECK(w1.version == reg->editVersion(w1.container_id));
+        CHECK(reg->anchorState(w1.container_id) == AnchorState::DiskBackedAnchor);
+
+        IdentitySnapshot const s1 = captureIdentitySnapshot(dm);
+        auto r_mint = verifyLiveContractTransition(
+                dm,
+                IdentityContract::PureMint,
+                ContractTargetScope::forTarget("whisker_pts", "writeData(NewContainer)"),
+                s0,
+                s1,
+                ledger);
+        INFO(r_mint.formatReport());
+        REQUIRE(r_mint.ok());
+
+        // Mode 1 on an already-populated key refuses collision without mutating existing container
+        auto colliding_pts = std::make_shared<PointData>();
+        (void) colliding_pts->addAtTime(TimeFrameIndex{9}, Point2D<float>{9.0f, 9.0f}, NotifyObservers::No);
+        ContainerWriteResult const w_collide = dm.writeData(
+                "whisker_pts",
+                colliding_pts,
+                TimeKey("cam_clk"),
+                ContainerWriteOptions{.mode = ContainerWriteMode::NewContainer});
+        CHECK(w_collide.status == ContainerWriteStatus::KeyAlreadyExists);
+        CHECK(w_collide.container_id == w1.container_id);
+        CHECK(dm.getData<PointData>("whisker_pts") == pts);
+
+        // Direct O(1) EntityId lookup APIs
+        CHECK(dm.hasData(w1.container_id));
+        CHECK(dm.hasData("whisker_pts"));
+        CHECK(dm.resolveDataKey("whisker_pts") == w1.container_id);
+        CHECK(dm.getData<PointData>(w1.container_id) == pts);
+        CHECK(dm.getType(w1.container_id) == DM_DataType::Points);
+        CHECK(dm.getClockId(w1.container_id) == cam_clock_id);
+        CHECK(dm.getTimeKey(w1.container_id) == TimeKey("cam_clk"));
+        auto const pt_cids = dm.getContainerIds<PointData>();
+        REQUIRE(pt_cids.size() == 1U);
+        CHECK(pt_cids[0] == w1.container_id);
+
+        // Put one point in an EntityGroupManager group before renaming
+        GroupId const gid = dm.getEntityGroupManager()->createGroup("tracked_pts");
+        EntityId const first_pt_id = (*pts->elementsView().begin()).id();
+        dm.getEntityGroupManager()->addEntityToGroup(gid, first_pt_id);
+
+        // Rename container directly in EntityRegistry -> DataManager updates immediately with zero drift
+        IdentitySnapshot const s_pre_rename = captureIdentitySnapshot(dm);
+        REQUIRE(reg->renameContainer(w1.container_id, "whisker_pts_renamed"));
+        IdentitySnapshot const s_post_rename = captureIdentitySnapshot(dm);
+
+        auto r_rename = verifyLiveContractTransition(
+                dm,
+                IdentityContract::IdentityInvariant,
+                ContractTargetScope::forContainerRename("whisker_pts", "whisker_pts_renamed"),
+                s_pre_rename,
+                s_post_rename,
+                ledger);
+        INFO(r_rename.formatReport());
+        REQUIRE(r_rename.ok());
+
+        CHECK_FALSE(dm.hasData("whisker_pts"));
+        CHECK(dm.getData<PointData>("whisker_pts") == nullptr);
+        CHECK(dm.hasData("whisker_pts_renamed"));
+        CHECK(dm.getData<PointData>("whisker_pts_renamed") == pts);
+        CHECK(dm.getData<PointData>(w1.container_id) == pts);
+        CHECK(dm.getKeys<PointData>() == std::vector<std::string>{"whisker_pts_renamed"});
+
+        // Rename clock directly in EntityRegistry -> DataManager & TimeEntity owner resolve immediately
+        REQUIRE(reg->renameContainer(cam_clock_id, "cam_clk_v2"));
+        IdentitySnapshot const s_post_clk_rename = captureIdentitySnapshot(dm);
+        auto r_clk_rename = verifyLiveContractTransition(
+                dm,
+                IdentityContract::IdentityInvariant,
+                ContractTargetScope::forClockRename("cam_clk", "cam_clk_v2"),
+                s_post_rename,
+                s_post_clk_rename,
+                ledger);
+        INFO(r_clk_rename.formatReport());
+        REQUIRE(r_clk_rename.ok());
+
+        CHECK_FALSE(dm.hasTime(TimeKey("cam_clk")));
+        CHECK(dm.hasTime(TimeKey("cam_clk_v2")));
+        CHECK(dm.getTimeKey(w1.container_id) == TimeKey("cam_clk_v2"));
+        CHECK(dm.getTimeKey("whisker_pts_renamed") == TimeKey("cam_clk_v2"));
+        auto const resolved_te = Neuralyzer::Entity::resolveTimeEntity(dm, cam_te_5);
+        REQUIRE(resolved_te.has_value());
+        CHECK(resolved_te->first == TimeKey("cam_clk_v2"));
+        CHECK(resolved_te->second == TimeFrameIndex{5});
+
+        // Delete by EntityId
+        REQUIRE(dm.deleteData(w1.container_id));
+        IdentitySnapshot const s_post_del = captureIdentitySnapshot(dm);
+        ContractTargetScope del_scope =
+                ContractTargetScope::forTarget("whisker_pts_renamed", "deleteData(EntityId)");
+        del_scope.allow_primary_container_removal = true;
+        auto r_del = verifyLiveContractTransition(
+                dm,
+                IdentityContract::MonotonicTombstone,
+                del_scope,
+                s_post_clk_rename,
+                s_post_del,
+                ledger);
+        INFO(r_del.formatReport());
+        REQUIRE(r_del.ok());
+        CHECK_FALSE(dm.hasData(w1.container_id));
+    }
+
+    SECTION("Mode 2 (InPlaceRevision), InMemoryRoot protection, BitmaskSurvivor1To1 drops, IPayloadProvider, and Mode 3") {
+        // 1. Unbacked InMemoryRoot container is protected from accidental destructive Mode 2 overwrite
+        auto mem_analog = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{1.0f, 2.0f, 3.0f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+        dm.setData("raw_mem_analog", mem_analog, TimeKey("cam_clk"));
+        EntityId const mem_cid = mem_analog->containerId();
+        REQUIRE(mem_cid.isValid());
+        CHECK(reg->anchorState(mem_cid) == AnchorState::InMemoryRoot);
+
+        auto filtered_analog = std::make_shared<AnalogTimeSeries>(
+                std::vector<float>{0.5f, 1.5f, 2.5f},
+                std::vector<TimeFrameIndex>{TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}});
+        ContainerWriteResult const blocked_rev = dm.reviseDataInPlace(
+                mem_cid,
+                filtered_analog,
+                ContainerWriteOptions{.mode = ContainerWriteMode::InPlaceRevision});
+        CHECK(blocked_rev.status == ContainerWriteStatus::ProtectedInMemoryRoot);
+        CHECK(dm.getData<AnalogTimeSeries>(mem_cid) == mem_analog);
+        CHECK(mem_analog->version() == 1U);
+
+        // Explicit opt-in allows InMemoryRoot destructive revision and preserves historical v=1 in OverlayPayloadProvider
+        OverlayPayloadProvider overlay(&dm);
+        auto const v1_snapshot_payload = dm.getPayload(VersionedEntityId{.id = mem_cid, .version = 1U});
+        REQUIRE(v1_snapshot_payload.has_value());
+        overlay.putPayload(VersionedEntityId{.id = mem_cid, .version = 1U}, *v1_snapshot_payload);
+
+        ContainerWriteResult const allowed_rev = dm.reviseDataInPlace(
+                mem_cid,
+                filtered_analog,
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::InPlaceRevision,
+                        .allow_destructive_in_memory_root_overwrite = true});
+        REQUIRE(allowed_rev.ok());
+        CHECK(allowed_rev.container_id == mem_cid);
+        CHECK(allowed_rev.version == 2U);
+        CHECK(filtered_analog->containerId() == mem_cid);
+        CHECK(filtered_analog->version() == 2U);
+        // Gap 5: An opted-in destructive revision of an unbacked InMemoryRoot becomes the new InMemoryRoot
+        CHECK(reg->anchorState(mem_cid) == AnchorState::InMemoryRoot);
+
+        // DataManager IPayloadProvider checks exact version match
+        CHECK_FALSE(dm.getPayload(VersionedEntityId{.id = mem_cid, .version = 1U}).has_value());
+        REQUIRE(dm.getPayload(VersionedEntityId{.id = mem_cid, .version = 2U}).has_value());
+        REQUIRE(dm.getLatestPayload(mem_cid).has_value());
+
+        // OverlayPayloadProvider serves both historical v=1 and live v=2 + clocks with 0 EntityRegistry locks
+        auto const locks_before_ov = reg->mutexLockCount();
+        auto const ov_v1 = overlay.getPayload(VersionedEntityId{.id = mem_cid, .version = 1U});
+        auto const ov_v2 = overlay.getPayload(VersionedEntityId{.id = mem_cid, .version = 2U});
+        auto const ov_clk = overlay.getClock(cam_clock_id);
+        CHECK(reg->mutexLockCount() == locks_before_ov);
+        REQUIRE(ov_v1.has_value());
+        REQUIRE(ov_v2.has_value());
+        CHECK(std::get<std::shared_ptr<AnalogTimeSeries>>(*ov_v1) == mem_analog);
+        CHECK(std::get<std::shared_ptr<AnalogTimeSeries>>(*ov_v2) == filtered_analog);
+        CHECK(ov_clk == dm.getTime(cam_clock_id));
+
+        // 2. DiskBackedAnchor discrete container: Mode 2 1:1 revision + filtered surviving_source_indices revision
+        auto disk_lines = std::make_shared<LineData>();
+        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(1.0f), NotifyObservers::No);
+        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(2.0f), NotifyObservers::No);
+        (void) disk_lines->addAtTime(TimeFrameIndex{4}, sampleLine(3.0f), NotifyObservers::No);
+        (void) disk_lines->addAtTime(TimeFrameIndex{9}, sampleLine(4.0f), NotifyObservers::No);
+
+        ContainerWriteResult const w_lines = dm.writeData(
+                "whisker_lines",
+                disk_lines,
+                TimeKey("cam_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::NewContainer,
+                        .anchor_state = AnchorState::DiskBackedAnchor});
+        REQUIRE(w_lines.ok());
+        EntityId const lines_cid = w_lines.container_id;
+
+        std::vector<EntityId> orig_line_ids;
+        for (auto const elem: disk_lines->elementsView()) {
+            orig_line_ids.push_back(elem.id());
+        }
+        REQUIRE(orig_line_ids.size() == 4U);
+
+        GroupId const line_gid = dm.getEntityGroupManager()->createGroup("curated_whiskers");
+        for (EntityId const lid: orig_line_ids) {
+            dm.getEntityGroupManager()->addEntityToGroup(line_gid, lid);
+        }
+
+        // Mode 2a: 1:1 Affine1To1 smoothed revision (all 4 lines survive at identical timestamps)
+        IdentitySnapshot const s_lines_v1 = captureIdentitySnapshot(dm);
+        auto smoothed_lines = std::make_shared<LineData>();
+        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(10.0f), NotifyObservers::No);
+        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(20.0f), NotifyObservers::No);
+        (void) smoothed_lines->addAtTime(TimeFrameIndex{4}, sampleLine(30.0f), NotifyObservers::No);
+        (void) smoothed_lines->addAtTime(TimeFrameIndex{9}, sampleLine(40.0f), NotifyObservers::No);
+
+        ContainerWriteResult const rev_1to1 = dm.reviseDataInPlace(lines_cid, smoothed_lines);
+        REQUIRE(rev_1to1.ok());
+        CHECK(rev_1to1.version == w_lines.version + 1U);
+        CHECK(smoothed_lines->version() == rev_1to1.version);
+        // Revising a DiskBackedAnchor in place transitions its RAM state to LiveInMemory
+        CHECK(reg->anchorState(lines_cid) == AnchorState::LiveInMemory);
+        IdentitySnapshot const s_lines_v2 = captureIdentitySnapshot(dm);
+
+        ContractTargetScope rev1_scope =
+                ContractTargetScope::forTarget("whisker_lines", "reviseDataInPlace(1:1)");
+        rev1_scope.require_version_increment = true;
+        rev1_scope.check_registry_local_index = true;
+        auto r_rev1 = verifyLiveContractTransition(
+                dm,
+                IdentityContract::InPlaceValueMutation,
+                rev1_scope,
+                s_lines_v1,
+                s_lines_v2,
+                ledger);
+        INFO(r_rev1.formatReport());
+        REQUIRE(r_rev1.ok());
+
+        // Mode 2b: Filtered surviving_source_indices revision dropping index 0 & index 2 at t=4
+        // (index 1 at t=4 shifts from local_index=1 -> local_index=0 cleanly without tuple collision!)
+        auto decimated_lines = std::make_shared<LineData>();
+        (void) decimated_lines->addAtTime(TimeFrameIndex{4}, sampleLine(200.0f), NotifyObservers::No);
+        (void) decimated_lines->addAtTime(TimeFrameIndex{9}, sampleLine(400.0f), NotifyObservers::No);
+        std::vector<std::size_t> const survivors{1U, 3U};
+
+        ContainerWriteResult const rev_filtered = dm.writeData(
+                "whisker_lines",
+                decimated_lines,
+                TimeKey("cam_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::InPlaceRevision,
+                        .surviving_source_indices = survivors});
+        REQUIRE(rev_filtered.ok());
+        CHECK(rev_filtered.container_id == lines_cid);
+        CHECK(rev_filtered.version == rev_1to1.version + 1U);
+
+        IdentitySnapshot const s_lines_v3 = captureIdentitySnapshot(dm);
+        ContractTargetScope rev2_scope =
+                ContractTargetScope::forTarget("whisker_lines", "reviseDataInPlace(BitmaskSurvivor1To1)");
+        rev2_scope.check_registry_local_index = true;
+        auto r_rev2 = verifyLiveContractTransition(
+                dm,
+                IdentityContract::MonotonicTombstone,
+                rev2_scope,
+                s_lines_v2,
+                s_lines_v3,
+                ledger);
+        INFO(r_rev2.formatReport());
+        REQUIRE(r_rev2.ok());
+
+        // Survivors kept their exact EntityIds and live group memberships; dropped elements are tombstoned in O(1)
+        std::vector<EntityId> v3_ids;
+        for (auto const elem: decimated_lines->elementsView()) {
+            v3_ids.push_back(elem.id());
+        }
+        REQUIRE(v3_ids == std::vector<EntityId>{orig_line_ids[1], orig_line_ids[3]});
+        CHECK_FALSE(reg->isAlive(orig_line_ids[0]));
+        CHECK_FALSE(reg->isAlive(orig_line_ids[2]));
+        CHECK(reg->isAlive(orig_line_ids[1]));
+        CHECK(reg->isAlive(orig_line_ids[3]));
+        CHECK(dm.getEntityGroupManager()->isEntityInGroup(line_gid, orig_line_ids[1]));
+        CHECK(dm.getEntityGroupManager()->isEntityInGroup(line_gid, orig_line_ids[3]));
+
+        // Mode 3: WholesaleReplacement tombstones old ContainerEntity + elements and mints fresh ContainerEntity
+        auto replacement_lines = std::make_shared<LineData>();
+        (void) replacement_lines->addAtTime(TimeFrameIndex{12}, sampleLine(999.0f), NotifyObservers::No);
+        ContainerWriteResult const w_mode3 = dm.writeData(
+                "whisker_lines",
+                replacement_lines,
+                TimeKey("cam_clk"),
+                ContainerWriteOptions{
+                        .mode = ContainerWriteMode::WholesaleReplacement,
+                        .anchor_state = AnchorState::GeneratorAnchor});
+        REQUIRE(w_mode3.ok());
+        CHECK(w_mode3.container_id != lines_cid);
+        CHECK(w_mode3.version == replacement_lines->version());
+        CHECK(w_mode3.version == reg->editVersion(w_mode3.container_id));
+        CHECK_FALSE(reg->isAlive(lines_cid));
+        CHECK(reg->anchorState(w_mode3.container_id) == AnchorState::GeneratorAnchor);
+
+        IdentitySnapshot const s_lines_mode3 = captureIdentitySnapshot(dm);
+        auto r_mode3 = verifyLiveContractTransition(
+                dm,
+                IdentityContract::DerivedTransformMapping,
+                ContractTargetScope::forDerived("whisker_lines", {}, "writeData(WholesaleReplacement)"),
+                s_lines_v3,
+                s_lines_mode3,
+                ledger);
+        INFO(r_mode3.formatReport());
+        REQUIRE(r_mode3.ok());
+
+        auto const history = reg->historicalContainersForKey("whisker_lines");
+        CHECK(history == std::vector<EntityId>{lines_cid, w_mode3.container_id});
+    }
+}
+
+TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step write/revise/rename/delete/promote fuzzer",
+          "[entity][oracle_v2][step2_2][fuzz]") {
+    using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto;
+    using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+    using Neuralyzer::Entity::OracleV2::ContractVerificationReport;
+    using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
+
+    commands::CommandGuard const command_guard;
+
+    for (std::uint32_t seed = 1U; seed <= 8U; ++seed) {
+        std::mt19937 rng(0x52200000U + seed);
+        DataManager dm;
+        EntityRegistry * reg = dm.getEntityRegistry();
+        std::shared_ptr<EntityRegistry> const reg_shared = dm.getEntityRegistryShared();
+        REQUIRE(reg != nullptr);
+
+        std::vector<int> aux_ticks(128);
+        std::ranges::iota(aux_ticks, 0);
+        std::string current_aux_clock = "aux_clk_0";
+        REQUIRE(dm.setTime(
+                TimeKey(current_aux_clock),
+                std::make_shared<TimeFrame>(aux_ticks),
+                /*overwrite=*/false,
+                AnchorState::DiskBackedAnchor));
+        EntityId const aux_clock_id = dm.resolveTimeKey(TimeKey(current_aux_clock));
+        REQUIRE(aux_clock_id.isValid());
+        (void) Neuralyzer::Entity::ensureTimeEntityIds(dm, TimeKey(current_aux_clock), TimeFrameIndex{0}, TimeFrameIndex{7});
+
+        GroupId const fuzz_group = dm.getEntityGroupManager()->createGroup("fuzz_tracked");
+
+        std::vector<EntityId> live_cids;
+        std::size_t key_serial = 0U;
+        std::size_t clock_serial = 1U;
+
+        auto make_random_container = [&](DM_DataType dt, std::size_t count) -> DataTypeVariant {
+            switch (dt) {
+                case DM_DataType::Points: {
+                    auto obj = std::make_shared<PointData>();
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        TimeFrameIndex const t{static_cast<std::int64_t>((i / 2U) * 3U + (rng() % 2U))};
+                        (void) obj->addAtTime(
+                                t,
+                                Point2D<float>{static_cast<float>(i), static_cast<float>(rng() % 50U)},
+                                NotifyObservers::No);
+                    }
+                    return obj;
+                }
+                case DM_DataType::DigitalEvent: {
+                    auto obj = std::make_shared<DigitalEventSeries>();
+                    std::int64_t cur_t = 1;
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        cur_t += static_cast<std::int64_t>(1U + (rng() % 3U));
+                        obj->addEvent(TimeFrameIndex{cur_t});
+                    }
+                    return obj;
+                }
+                case DM_DataType::DigitalInterval: {
+                    auto obj = std::make_shared<DigitalIntervalSeries>();
+                    std::int64_t cur_t = 1;
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        cur_t += static_cast<std::int64_t>(4U + (rng() % 3U));
+                        obj->addEvent(TimeFrameIndex{cur_t}, TimeFrameIndex{cur_t + 2});
+                    }
+                    return obj;
+                }
+                case DM_DataType::Analog: {
+                    std::vector<float> vals(count);
+                    std::vector<TimeFrameIndex> times(count, TimeFrameIndex{0});
+                    for (std::size_t i = 0U; i < count; ++i) {
+                        vals[i] = static_cast<float>(rng() % 100U) * 0.25f;
+                        times[i] = TimeFrameIndex{static_cast<std::int64_t>(i)};
+                    }
+                    return std::make_shared<AnalogTimeSeries>(std::move(vals), std::move(times));
+                }
+                default: {
+                    std::size_t const rows = std::max<std::size_t>(1U, count);
+                    std::vector<float> const flat(rows * 2U, 1.0f);
+                    return std::make_shared<TensorData>(
+                            TensorData::createOrdinal2D(flat, rows, 2U, {"f0", "f1"}));
+                }
+            }
+        };
+
+        auto enroll_some_in_group = [&](EntityId cid) {
+            if (auto const pts = dm.getData<PointData>(cid)) {
+                for (auto const elem: pts->elementsView()) {
+                    if ((rng() & 1U) != 0U) {
+                        dm.getEntityGroupManager()->addEntityToGroup(fuzz_group, elem.id());
+                    }
+                }
+            } else if (auto const ev = dm.getData<DigitalEventSeries>(cid)) {
+                for (std::size_t i = 0U; i < ev->size(); ++i) {
+                    if ((rng() & 1U) != 0U) {
+                        dm.getEntityGroupManager()->addEntityToGroup(fuzz_group, ev->getStoredEntityId(i));
+                    }
+                }
+            } else if (auto const iv = dm.getData<DigitalIntervalSeries>(cid)) {
+                for (std::size_t i = 0U; i < iv->size(); ++i) {
+                    if ((rng() & 1U) != 0U) {
+                        dm.getEntityGroupManager()->addEntityToGroup(fuzz_group, iv->getStoredEntityId(i));
+                    }
+                }
+            }
+        };
+
+        constexpr std::array<DM_DataType, 5> kTypes{
+                DM_DataType::Points,
+                DM_DataType::DigitalEvent,
+                DM_DataType::DigitalInterval,
+                DM_DataType::Analog,
+                DM_DataType::Tensor};
+        constexpr std::array<AnchorState, 3> kAnchors{
+                AnchorState::InMemoryRoot,
+                AnchorState::DiskBackedAnchor,
+                AnchorState::GeneratorAnchor};
+
+        TombstoneLedger ledger;
+        IdentitySnapshot s_before;
+        IdentitySnapshot s_after;
+        captureIdentitySnapshotInto(dm, s_before);
+
+        for (std::size_t step = 0U; step < 80U; ++step) {
+            auto op = static_cast<std::uint32_t>(rng() % 8U);
+            if (live_cids.empty() && op >= 2U && op != 6U) {
+                op = static_cast<std::uint32_t>(rng() % 2U);
+            }
+
+            IdentityContract contract = IdentityContract::IdentityInvariant;
+            ContractTargetScope scope = ContractTargetScope::readOnly("noop");
+
+            if (op == 0U || op == 1U) {
+                // Mode 1 NewContainer (op == 1 promotes a pre-bound detached preview container!)
+                DM_DataType const dt = kTypes[rng() % kTypes.size()];
+                std::size_t const cnt = 2U + (rng() % 6U);
+                DataTypeVariant payload = make_random_container(dt, cnt);
+
+                if (op == 1U) {
+                    std::visit(
+                            [&](auto & ptr) {
+                                (void) ptr->bindDetachedPreview(reg_shared);
+                            },
+                            payload);
+                    // Capture snapshot AFTER detached preview slot exists so promotion is audited directly!
+                    captureIdentitySnapshotInto(dm, s_before);
+                }
+
+                std::string const new_key = "c_" + std::to_string(++key_serial);
+                TimeKey const tk((rng() & 1U) != 0U ? current_aux_clock : std::string("time"));
+                AnchorState const anchor = kAnchors[rng() % kAnchors.size()];
+
+                ContainerWriteResult const res = dm.writeData(
+                        new_key,
+                        std::move(payload),
+                        tk,
+                        ContainerWriteOptions{
+                                .mode = ContainerWriteMode::NewContainer,
+                                .anchor_state = anchor});
+                REQUIRE(res.ok());
+                live_cids.push_back(res.container_id);
+
+                captureIdentitySnapshotInto(dm, s_after);
+                contract = IdentityContract::PureMint;
+                scope = ContractTargetScope::forTarget(
+                        new_key,
+                        op == 1U ? "PromoteDetachedPreview->NewContainer" : "writeData(NewContainer)");
+                ContractVerificationReport const rep =
+                        verifyLiveContractTransition(dm, contract, scope, s_before, s_after, ledger);
+                INFO("seed=" << seed << " step=" << step << " " << rep.formatReport());
+                REQUIRE(rep.ok());
+
+                enroll_some_in_group(res.container_id);
+                captureIdentitySnapshotInto(dm, s_before);
+                continue;
+            }
+
+            if (op == 2U) {
+                // Mode 2 1:1 InPlaceRevision
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const key = reg->containerName(cid);
+                DM_DataType const dt = dm.getType(cid);
+                bool const was_in_mem_root = (reg->anchorState(cid) == AnchorState::InMemoryRoot);
+
+                DataTypeVariant next_payload;
+                if (dt == DM_DataType::Points) {
+                    auto const cur = dm.getData<PointData>(cid);
+                    auto next = std::make_shared<PointData>();
+                    for (auto const elem: cur->elementsView()) {
+                        (void) next->addAtTime(
+                                elem.time(),
+                                Point2D<float>{elem.data().x + 1.0f, elem.data().y + 1.0f},
+                                NotifyObservers::No);
+                    }
+                    next_payload = std::move(next);
+                } else if (dt == DM_DataType::DigitalEvent) {
+                    auto const cur = dm.getData<DigitalEventSeries>(cid);
+                    auto next = std::make_shared<DigitalEventSeries>();
+                    for (std::size_t i = 0U; i < cur->size(); ++i) {
+                        next->addEvent(cur->getStoredEvent(i));
+                    }
+                    next_payload = std::move(next);
+                } else if (dt == DM_DataType::DigitalInterval) {
+                    auto const cur = dm.getData<DigitalIntervalSeries>(cid);
+                    auto next = std::make_shared<DigitalIntervalSeries>();
+                    for (std::size_t i = 0U; i < cur->size(); ++i) {
+                        TimeFrameInterval const iv = cur->getStoredInterval(i);
+                        next->addEvent(iv.start, iv.end);
+                    }
+                    next_payload = std::move(next);
+                } else {
+                    std::size_t const cur_n =
+                            (dt == DM_DataType::Analog)
+                                    ? dm.getData<AnalogTimeSeries>(cid)->getNumSamples()
+                                    : dm.getData<TensorData>(cid)->numRows();
+                    next_payload = make_random_container(dt, cur_n);
+                }
+
+                if (was_in_mem_root && (rng() & 1U) == 0U) {
+                    // Verify protection blocks unopted InMemoryRoot overwrite with zero side effects
+                    ContainerWriteResult const blocked = dm.reviseDataInPlace(
+                            cid,
+                            std::move(next_payload),
+                            ContainerWriteOptions{.mode = ContainerWriteMode::InPlaceRevision});
+                    REQUIRE(blocked.status == ContainerWriteStatus::ProtectedInMemoryRoot);
+                    contract = IdentityContract::IdentityInvariant;
+                    scope = ContractTargetScope::readOnly("ProtectedInMemoryRootNoOp");
+                } else {
+                    ContainerWriteResult const ok_rev = dm.reviseDataInPlace(
+                            cid,
+                            std::move(next_payload),
+                            ContainerWriteOptions{
+                                    .mode = ContainerWriteMode::InPlaceRevision,
+                                    .allow_destructive_in_memory_root_overwrite = true});
+                    REQUIRE(ok_rev.ok());
+                    contract = IdentityContract::InPlaceValueMutation;
+                    scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(1:1)");
+                    scope.require_version_increment = true;
+                    scope.check_registry_local_index = true;
+                }
+            } else if (op == 3U) {
+                // Mode 2 Filtered surviving_source_indices revision on discrete container (or Mode 3 fallback)
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const key = reg->containerName(cid);
+                DM_DataType const dt = dm.getType(cid);
+
+                if (dt == DM_DataType::Points || dt == DM_DataType::DigitalEvent ||
+                    dt == DM_DataType::DigitalInterval) {
+                    std::vector<std::size_t> survivors;
+                    DataTypeVariant filtered_payload;
+                    if (dt == DM_DataType::Points) {
+                        auto const cur = dm.getData<PointData>(cid);
+                        auto next = std::make_shared<PointData>();
+                        std::size_t idx = 0U;
+                        for (auto const elem: cur->elementsView()) {
+                            if ((rng() % 3U) != 0U) {
+                                survivors.push_back(idx);
+                                (void) next->addAtTime(elem.time(), elem.data(), NotifyObservers::No);
+                            }
+                            ++idx;
+                        }
+                        filtered_payload = std::move(next);
+                    } else if (dt == DM_DataType::DigitalEvent) {
+                        auto const cur = dm.getData<DigitalEventSeries>(cid);
+                        auto next = std::make_shared<DigitalEventSeries>();
+                        for (std::size_t i = 0U; i < cur->size(); ++i) {
+                            if ((rng() % 3U) != 0U) {
+                                survivors.push_back(i);
+                                next->addEvent(cur->getStoredEvent(i));
+                            }
+                        }
+                        filtered_payload = std::move(next);
+                    } else {
+                        auto const cur = dm.getData<DigitalIntervalSeries>(cid);
+                        auto next = std::make_shared<DigitalIntervalSeries>();
+                        for (std::size_t i = 0U; i < cur->size(); ++i) {
+                            if ((rng() % 3U) != 0U) {
+                                survivors.push_back(i);
+                                TimeFrameInterval const iv = cur->getStoredInterval(i);
+                                next->addEvent(iv.start, iv.end);
+                            }
+                        }
+                        filtered_payload = std::move(next);
+                    }
+
+                    ContainerWriteResult const rev = dm.reviseDataInPlace(
+                            cid,
+                            std::move(filtered_payload),
+                            ContainerWriteOptions{
+                                    .mode = ContainerWriteMode::InPlaceRevision,
+                                    .surviving_source_indices = survivors,
+                                    .allow_destructive_in_memory_root_overwrite = true});
+                    REQUIRE(rev.ok());
+                    contract = IdentityContract::MonotonicTombstone;
+                    scope = ContractTargetScope::forTarget(key, "reviseDataInPlace(survivors)");
+                    scope.check_registry_local_index = true;
+                } else {
+                    contract = IdentityContract::IdentityInvariant;
+                    scope = ContractTargetScope::readOnly("SkipNonDiscreteFilter");
+                }
+            } else if (op == 4U) {
+                // Mode 3 WholesaleReplacement on an existing key
+                std::size_t const slot_idx = rng() % live_cids.size();
+                EntityId const old_cid = live_cids[slot_idx];
+                std::string const key = reg->containerName(old_cid);
+                TimeKey const tk = dm.getTimeKey(old_cid);
+                DM_DataType const next_dt = kTypes[rng() % kTypes.size()];
+
+                ContainerWriteResult const rep_res = dm.writeData(
+                        key,
+                        make_random_container(next_dt, 2U + (rng() % 5U)),
+                        tk,
+                        ContainerWriteOptions{
+                                .mode = ContainerWriteMode::WholesaleReplacement,
+                                .anchor_state = kAnchors[rng() % kAnchors.size()]});
+                REQUIRE(rep_res.ok());
+                REQUIRE(rep_res.container_id != old_cid);
+                live_cids[slot_idx] = rep_res.container_id;
+
+                contract = IdentityContract::DerivedTransformMapping;
+                scope = ContractTargetScope::forDerived(key, {}, "writeData(WholesaleReplacement)");
+            } else if (op == 5U) {
+                // Rename hosted container in EntityRegistry
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const old_key = reg->containerName(cid);
+                std::string const new_key = "renamed_c_" + std::to_string(++key_serial);
+                REQUIRE(reg->renameContainer(cid, new_key));
+                contract = IdentityContract::IdentityInvariant;
+                scope = ContractTargetScope::forContainerRename(old_key, new_key);
+            } else if (op == 6U) {
+                // Rename secondary TimeFrame clock in EntityRegistry
+                std::string const old_clk = current_aux_clock;
+                std::string const new_clk = "aux_clk_" + std::to_string(clock_serial++);
+                REQUIRE(reg->renameContainer(aux_clock_id, new_clk));
+                current_aux_clock = new_clk;
+                contract = IdentityContract::IdentityInvariant;
+                scope = ContractTargetScope::forClockRename(old_clk, new_clk);
+            } else {
+                // Delete hosted container by EntityId
+                std::size_t const slot_idx = rng() % live_cids.size();
+                EntityId const victim_cid = live_cids[slot_idx];
+                std::string const victim_key = reg->containerName(victim_cid);
+                REQUIRE(dm.deleteData(victim_cid));
+                live_cids.erase(live_cids.begin() + static_cast<std::ptrdiff_t>(slot_idx));
+                contract = IdentityContract::MonotonicTombstone;
+                scope = ContractTargetScope::forTarget(victim_key, "deleteData(EntityId)");
+                scope.allow_primary_container_removal = true;
+            }
+
+            captureIdentitySnapshotInto(dm, s_after);
+            ContractVerificationReport const rep =
+                    verifyLiveContractTransition(dm, contract, scope, s_before, s_after, ledger);
+            INFO("seed=" << seed << " step=" << step << " op=" << op << " " << rep.formatReport());
+            REQUIRE(rep.ok());
+            std::swap(s_before, s_after);
+        }
     }
 }

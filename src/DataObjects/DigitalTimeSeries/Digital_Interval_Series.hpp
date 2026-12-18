@@ -467,7 +467,22 @@ public:
     void setIdentityContext(std::string const & data_key, EntityRegistry * registry);
 
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
-                               EntityId container_id) noexcept;
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
+            std::string_view data_key,
+            std::string_view time_key,
+            std::shared_ptr<EntityRegistry> const & registry,
+            AnchorState anchor_state,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx);
+
+    void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
+                                 EntityId container_id,
+                                 std::uint32_t synced_version,
+                                 std::vector<EntityId> assigned_ids);
 
     EntityId bindAndRebuildEntityIds(std::string_view data_key,
                                      std::shared_ptr<EntityRegistry> const & registry,

@@ -764,7 +764,8 @@ public:
      * @brief Bind this tensor to a `ContainerEntity` slot in `EntityRegistry`.
      */
     void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
-                               EntityId container_id) noexcept;
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
 
     /**
      * @brief Allocate or reuse a single unbound preview `ContainerEntity` (`key == ""`)
