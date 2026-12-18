@@ -18,6 +18,7 @@
  * @see GatherResult for the gather+reduce pattern
  */
 
+#include "Entity/EntityId.hpp"                        // EntityId
 #include "Tensors/InvalidationWiringFn.hpp"           // InvalidationWiringFn
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"// ColumnProviderFn, ColumnSource
 #include "TimeFrame/TimeFrameIndex.hpp"               // TimeFrameIndex
@@ -26,11 +27,14 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 class DataManager;
 class DigitalIntervalSeries;
+class EntityRegistry;
+class IPayloadProvider;
 
 namespace Neuralyzer::Transforms::V2 {
 class TransformPipeline;
@@ -151,6 +155,17 @@ ColumnProviderFn buildAnalogSampleAtOffsetProvider(
         int64_t offset);
 
 /**
+ * @brief `IPayloadProvider` / `ContainerEntity`-bound overload of
+ *        `buildAnalogSampleAtOffsetProvider` (immune to container renames and
+ *        usable against `OverlayPayloadProvider` during Shadow-DAG replay).
+ */
+ColumnProviderFn buildAnalogSampleAtOffsetProvider(
+        IPayloadProvider const & payloads,
+        EntityId source_id,
+        std::vector<TimeFrameIndex> const & row_times,
+        int64_t offset);
+
+/**
  * @brief Build a generic ColumnProviderFn for timestamp-row tensors from any
  *        source type.
  *
@@ -187,6 +202,17 @@ ColumnProviderFn buildAnalogSampleAtOffsetProvider(
 ColumnProviderFn buildPipelineColumnProvider(
         DataManager & dm,
         std::string const & source_key,
+        std::vector<TimeFrameIndex> const & row_times,
+        Neuralyzer::Transforms::V2::TransformPipeline pipeline);
+
+/**
+ * @brief `IPayloadProvider` / `ContainerEntity`-bound overload of
+ *        `buildPipelineColumnProvider` (immune to container renames and
+ *        usable against `OverlayPayloadProvider` during Shadow-DAG replay).
+ */
+ColumnProviderFn buildPipelineColumnProvider(
+        IPayloadProvider const & payloads,
+        EntityId source_id,
         std::vector<TimeFrameIndex> const & row_times,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline);
 
@@ -240,6 +266,18 @@ ColumnProviderFn buildIntervalPipelineProvider(
         std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores);
 
 /**
+ * @brief `IPayloadProvider` / `ContainerEntity`-bound overload of
+ *        `buildIntervalPipelineProvider` (immune to container renames and
+ *        usable against `OverlayPayloadProvider` during Shadow-DAG replay).
+ */
+ColumnProviderFn buildIntervalPipelineProvider(
+        IPayloadProvider const & payloads,
+        EntityId source_id,
+        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        Neuralyzer::Transforms::V2::TransformPipeline pipeline,
+        std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores = {});
+
+/**
  * @brief Build a ColumnProviderFn from a ColumnRecipe.
  *
  * This is the main entry point for building providers from serialized
@@ -258,24 +296,47 @@ ColumnProviderFn buildProviderFromRecipe(
         std::vector<TimeFrameIndex> const & row_times,
         std::shared_ptr<DigitalIntervalSeries const> const & intervals);
 
+/**
+ * @brief `IPayloadProvider` + `EntityRegistry` overload of `buildProviderFromRecipe`.
+ *
+ * Resolves `recipe.source_key` (and `pipeline_value_bindings` keys) once at build
+ * time into `ContainerEntity` `EntityId`s so subsequent `RenameData` operations never
+ * invalidate or misroute lazy column materialization, and `OverlayPayloadProvider`
+ * shadow workers can construct and evaluate lazy columns without a `DataManager`.
+ */
+ColumnProviderFn buildProviderFromRecipe(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        ColumnRecipe const & recipe,
+        std::vector<TimeFrameIndex> const & row_times,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals);
+
 // ============================================================================
 // Invalidation Wiring
 // ============================================================================
 
 /**
- * @brief Build an InvalidationWiringFn that registers DataManager observers
- *        to invalidate tensor columns when source data changes.
+ * @brief Build an InvalidationWiringFn bound directly to `ContainerEntity` IDs.
  *
- * For each (column_index, source_key) pair, the wiring function registers
- * an observer on the source data. When the source notifies, the wiring
- * callback invalidates the corresponding column and notifies the tensor's
- * own observers.
+ * Uses `TensorData::ensureLazyInvalidationRelay()` so observer callbacks remain
+ * valid across `TensorData` moves (`std::optional<TensorData>`, `std::make_shared`)
+ * and automatically unregister on `~TensorData()`.
  *
- * @param dm          DataManager that owns source data
- * @param source_keys Ordered list of DataManager keys, one per column.
- *                    Empty strings mean "no source dependency" (e.g. interval
- *                    property columns) and will be skipped.
- * @return InvalidationWiringFn suitable for TensorData::createFromLazyColumns()
+ * @param dm          DataManager that hosts the live source objects
+ * @param source_ids  Ordered list of `ContainerEntity` IDs, **one per column**.
+ *                    `EntityId{0}` entries mean "no source dependency" (e.g.,
+ *                    `interval_property` columns) and are skipped while preserving
+ *                    column index alignment.
+ */
+InvalidationWiringFn buildInvalidationWiringFnForEntities(
+        DataManager & dm,
+        std::span<EntityId const> source_ids);
+
+/**
+ * @brief String-key convenience overload of `buildInvalidationWiringFn`.
+ *
+ * Resolves each non-empty `source_keys[col]` to its `ContainerEntity` `EntityId`
+ * at call time (`""` maps to `EntityId{0}`) and delegates to the `EntityId` overload.
  */
 InvalidationWiringFn buildInvalidationWiringFn(
         DataManager & dm,

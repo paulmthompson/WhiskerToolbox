@@ -1002,6 +1002,92 @@ EntityId EntityRegistry::registerTimeFrame(std::string_view time_key,
     return id;
 }
 
+std::optional<EntityDescriptor> EntityRegistry::getLive(EntityId id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return std::nullopt;
+    }
+    EntitySlot const & slot = m_slots[id.id];
+    if (!slot.isAlive()) {
+        return std::nullopt;
+    }
+    DataKeyId const key_id = m_containers[slot.owner_or_meta_idx].current_key_id;
+    return EntityDescriptor{
+            .data_key = m_key_names[key_id],
+            .kind = slot.kind,
+            .time_value = slot.time_value,
+            .local_index = slot.local_index};
+}
+
+std::optional<EntitySlot> EntityRegistry::getSlotIfAlive(EntityId id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return std::nullopt;
+    }
+    EntitySlot const & slot = m_slots[id.id];
+    if (!slot.isAlive()) {
+        return std::nullopt;
+    }
+    return slot;
+}
+
+std::optional<ClockScopedStorageLocation>
+EntityRegistry::findLiveStorageLocation(EntityId id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return std::nullopt;
+    }
+    EntitySlot const & slot = m_slots[id.id];
+    if (!slot.isAlive() || isContainerLevelEntityKind(slot.kind)) {
+        return std::nullopt;
+    }
+    ContainerMeta const & meta = m_containers[slot.owner_or_meta_idx];
+    EntityId const clock_id = (slot.kind == EntityKind::TimeEntity)
+                                      ? meta.container_id
+                                      : meta.clock_entity_id;
+    return ClockScopedStorageLocation{
+            .owner_container_id = meta.container_id,
+            .clock_entity_id = clock_id,
+            .kind = slot.kind,
+            .storage_frame_index = TimeFrameIndex{slot.time_value},
+            .local_index = slot.local_index,
+            .edit_version = slot.edit_version};
+}
+
+std::optional<HistoricalEntityRecord> EntityRegistry::getHistorical(EntityId id) const {
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+
+    if (id.id == 0U || id.id >= m_slots.size()) {
+        return std::nullopt;
+    }
+    EntitySlot const & slot = m_slots[id.id];
+    ContainerMeta const & meta = m_containers[slot.owner_or_meta_idx];
+    EntityId const clock_id = (slot.kind == EntityKind::TimeEntity ||
+                               slot.kind == EntityKind::TimeFrameEntity)
+                                      ? meta.container_id
+                                      : meta.clock_entity_id;
+    std::optional<TimeFrameIndex> const frame_opt =
+            isContainerLevelEntityKind(slot.kind)
+                    ? std::nullopt
+                    : std::optional<TimeFrameIndex>{TimeFrameIndex{slot.time_value}};
+    return HistoricalEntityRecord{
+            .owner_container_id = meta.container_id,
+            .clock_entity_id = clock_id,
+            .current_owner_key = m_key_names[meta.current_key_id],
+            .kind = slot.kind,
+            .is_alive = slot.isAlive(),
+            .storage_frame_index = frame_opt,
+            .local_index = slot.local_index,
+            .edit_version = slot.edit_version};
+}
+
 std::optional<EntityDescriptor> EntityRegistry::get(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();

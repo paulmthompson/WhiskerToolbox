@@ -167,6 +167,9 @@ public:
 
     [[nodiscard]] std::optional<DataTypeVariant> getPayload(VersionedEntityId id) const override;
     [[nodiscard]] std::shared_ptr<TimeFrame> getClock(EntityId clock_id) const override;
+    [[nodiscard]] EntityRegistry const * entityRegistry() const noexcept override {
+        return _entity_registry.get();
+    }
     using IPayloadProvider::getClock;
 
     template<typename T>

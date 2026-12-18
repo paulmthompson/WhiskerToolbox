@@ -8,7 +8,7 @@ title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
 
 - **`EntityRegistry`** is the single source of truth for container and clock identity (`ContainerEntity`, `TimeFrameEntity`), user-facing string names (`containerName`, `findContainerByKey`, `findTimeFrameByKey`, `renameContainer`), historical key collisions (`historicalContainersForKey`), temporal clock links (`ContainerMeta::clock_entity_id`), and root reproducibility anchors (`AnchorState`).
 - **`DataManager`** stores live materialized payloads and clocks exclusively by integer `EntityId` (`_data_by_id` and `_times_by_id` — zero duplicate string keys stored in `DataManager`), while delegating string-key resolution to `EntityRegistry` so renaming a container or clock in `EntityRegistry` updates every `DataManager` lookup in $O(1)$ with zero drift.
-- **`IPayloadProvider`** exposes a minimal read-only interface (`getPayload(VersionedEntityId)`, `getLatestPayload(EntityId)`, `getClock(EntityId)`, `getClock(VersionedEntityId)`) implemented by both `DataManager` and lightweight thread-local `OverlayPayloadProvider` instances.
+- **`IPayloadProvider`** exposes a minimal read-only interface (`getPayload(VersionedEntityId)`, `getLatestPayload(EntityId)`, `getClock(EntityId)`, `getClock(VersionedEntityId)`, `entityRegistry()`, `resolveEntityClockTicks(EntityId)`) implemented by both `DataManager` and lightweight thread-local `OverlayPayloadProvider` instances.
 
 ## `IPayloadProvider` & `OverlayPayloadProvider`
 
@@ -17,6 +17,9 @@ title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
 - **`getPayload({id, version})`**:
   - When `version == 0`, returns the latest materialized `DataTypeVariant` for `id` (if hosted).
   - When `version > 0`, returns the payload **if and only if** revision `version` of `id` is currently materialized; if `id` has been mutated in place past `version` (or deleted/evicted), `DataManager::getPayload` returns `std::nullopt`.
+- **`resolveEntityClockTicks(EntityId)`**:
+  - Enforces the cross-object `ClockTicks` boundary contract: resolves a live temporal entity (`Point`, `Line`, `Mask`, `Event`, `Interval`, or `TimeEntity`) via `EntityRegistry::findLiveStorageLocation(id)` and `this->getClock(clock_entity_id)` directly to physical `ClockTicks` (`std::nullopt` for tombstoned IDs, `ContainerEntity`, `TimeFrameEntity`, or out-of-range indices).
+  - Because clock resolution dispatches virtually through `getClock(clock_id)`, overriding a clock via `OverlayPayloadProvider::putClock(clock_id, perturbed_tf)` automatically returns perturbed `ClockTicks` inside shadow workers without mutating `DataManager`.
 - **`OverlayPayloadProvider`**:
   - Wraps an optional read-only base `IPayloadProvider const *` (such as `DataManager`) with a thread-local `std::unordered_map<VersionedEntityId, DataTypeVariant>` and `std::unordered_map<EntityId, std::shared_ptr<TimeFrame>>`.
   - Can hold multiple historical or Monte Carlo-perturbed revisions (`(C, v=1)` and `(C, v=2)`) simultaneously while falling back to the base provider for unperturbed upstream inputs and clocks.

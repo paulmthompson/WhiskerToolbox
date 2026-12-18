@@ -108,10 +108,7 @@ std::vector<EntityId> ensureTimeEntityIds(
 
 std::optional<std::pair<TimeKey, TimeFrameIndex>>
 resolveTimeEntity(EntityRegistry const & registry, EntityId id) {
-    if (!registry.isAlive(id)) {
-        return std::nullopt;
-    }
-    auto const desc = registry.get(id);
+    auto const desc = registry.getLive(id);
     if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
         return std::nullopt;
     }
@@ -140,13 +137,12 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroup(
     auto const entities = groups.getEntitiesInGroup(group_id);
     result.reserve(entities.size());
     for (EntityId const entity_id: entities) {
-        auto const slot_opt = registry.getSlot(entity_id);
-        if (!slot_opt.has_value() || !slot_opt->isAlive() ||
-            slot_opt->kind != EntityKind::TimeEntity) {
+        auto const loc = registry.findLiveStorageLocation(entity_id);
+        if (!loc.has_value() || loc->kind != EntityKind::TimeEntity) {
             continue;
         }
-        if (registry.ownerContainer(entity_id) == target_clock_id) {
-            result.emplace_back(slot_opt->time_value);
+        if (loc->owner_container_id == target_clock_id) {
+            result.push_back(loc->storage_frame_index);
         }
     }
     return result;
@@ -163,22 +159,21 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroup(
     result.reserve(entities.size());
 
     for (EntityId const entity_id: entities) {
-        auto const slot_opt = registry.getSlot(entity_id);
-        if (!slot_opt.has_value() || !slot_opt->isAlive() ||
-            slot_opt->kind != EntityKind::TimeEntity) {
+        auto const loc = registry.findLiveStorageLocation(entity_id);
+        if (!loc.has_value() || loc->kind != EntityKind::TimeEntity) {
             continue;
         }
-        if (target_clock_id.isValid()) {
-            if (registry.ownerContainer(entity_id) != target_clock_id) {
+        if (target_clock_id.isValid() && loc->owner_container_id.isValid()) {
+            if (loc->owner_container_id != target_clock_id) {
                 continue;
             }
         } else {
-            auto const desc = registry.get(entity_id);
+            auto const desc = registry.getLive(entity_id);
             if (!desc.has_value() || desc->data_key != time_key.str()) {
                 continue;
             }
         }
-        result.emplace_back(slot_opt->time_value);
+        result.push_back(loc->storage_frame_index);
     }
     return result;
 }
@@ -220,16 +215,15 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroupConverted(
     result.reserve(entities.size());
 
     for (EntityId const entity_id: entities) {
-        auto const slot_opt = registry.getSlot(entity_id);
-        if (!slot_opt.has_value() || !slot_opt->isAlive() ||
-            slot_opt->kind != EntityKind::TimeEntity) {
+        auto const loc = registry.findLiveStorageLocation(entity_id);
+        if (!loc.has_value() || loc->kind != EntityKind::TimeEntity) {
             continue;
         }
 
-        TimeFrameIndex const source_idx(slot_opt->time_value);
-        EntityId source_clock_id = registry.ownerContainer(entity_id);
+        TimeFrameIndex const source_idx = loc->storage_frame_index;
+        EntityId source_clock_id = loc->owner_container_id;
         if (!source_clock_id.isValid()) {
-            auto const desc = registry.get(entity_id);
+            auto const desc = registry.getLive(entity_id);
             if (!desc.has_value()) {
                 continue;
             }

@@ -9,10 +9,14 @@
 #include "../fixtures/GatherAlignmentFixtures.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/IPayloadProvider.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TransformsV2/core/TensorColumnBuilders.hpp"
 
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -55,6 +59,14 @@ T requireValue(std::optional<T> const & opt) {
         throw std::runtime_error("expected optional value");
     }
     return opt.value();
+}
+
+template<typename T>
+T requireValue(std::optional<T> && opt) {
+    if (!opt.has_value()) {
+        throw std::runtime_error("expected optional value");
+    }
+    return std::move(*opt);
 }
 
 std::shared_ptr<AnalogTimeSeries> createLinearAnalog(std::size_t num_samples) {
@@ -1635,4 +1647,370 @@ TEST_CASE("serializeDesignJson round-trips pipeline_value_bindings", "[TensorDes
     REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].source_key == "contacts");
     REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].store_key == "row_alignment_time");
     REQUIRE(roundtrip.columns[0].pipeline_value_bindings[0].source_pipeline_json.find("IntervalToEvent") != std::string::npos);
+}
+
+// =============================================================================
+// Step 2.5 Red->Green TDD: Lazy TensorColumnBuilders ContainerEntity Binding
+// =============================================================================
+
+namespace {
+
+std::shared_ptr<AnalogTimeSeries> createConstantAnalog(
+        std::size_t num_samples,
+        float constant_value) {
+    std::vector<float> data(num_samples, constant_value);
+    std::vector<TimeFrameIndex> times;
+    times.reserve(num_samples);
+    for (std::size_t i = 0; i < num_samples; ++i) {
+        times.emplace_back(static_cast<int64_t>(i));
+    }
+    return std::make_shared<AnalogTimeSeries>(std::move(data), std::move(times));
+}
+
+}// namespace
+
+TEST_CASE("Lazy analog offset column survives upstream container rename",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<AnalogTimeSeries>("signal", createLinearAnalog(20), TimeKey("time"));
+
+    EntityId const signal_id = dm.resolveDataKey("signal");
+    REQUIRE(signal_id.isValid());
+
+    std::vector<TimeFrameIndex> const row_times{
+            TimeFrameIndex{0}, TimeFrameIndex{5}, TimeFrameIndex{10}};
+    auto provider = Neuralyzer::TensorBuilders::buildAnalogSampleAtOffsetProvider(
+            dm, "signal", row_times, /*offset=*/2);
+
+    std::vector<ColumnSource> cols;
+    cols.push_back(ColumnSource{.name = "sig_plus_2", .provider = std::move(provider), .cache = {}});
+    auto tensor = TensorData::createFromLazyColumns(
+            row_times.size(), std::move(cols), RowDescriptor::ordinal(row_times.size()));
+
+    // Rename upstream container BEFORE lazy materialization
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            signal_id, "signal_renamed", NotifyObservers::Yes));
+    REQUIRE_FALSE(dm.hasData("signal"));
+    REQUIRE(dm.hasData("signal_renamed"));
+
+    auto const values = tensor.getColumn(0);
+    REQUIRE(values.size() == 3);
+    CHECK_THAT(values[0], WithinAbs(2.0, 1e-4));
+    CHECK_THAT(values[1], WithinAbs(7.0, 1e-4));
+    CHECK_THAT(values[2], WithinAbs(12.0, 1e-4));
+}
+
+TEST_CASE("Lazy timestamp pipeline columns survive upstream container rename",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<AnalogTimeSeries>("trace", createLinearAnalog(20), TimeKey("time"));
+    dm.setData<DigitalEventSeries>("triggers", createEventSeries({2, 6, 10}), TimeKey("time"));
+
+    auto keypoints = std::make_shared<PointData>();
+    keypoints->addAtTime(TimeFrameIndex{2}, Point2D<float>{20.0f, 1.0f}, NotifyObservers::No);
+    keypoints->addAtTime(TimeFrameIndex{6}, Point2D<float>{60.0f, 2.0f}, NotifyObservers::No);
+    keypoints->addAtTime(TimeFrameIndex{10}, Point2D<float>{100.0f, 3.0f}, NotifyObservers::No);
+    dm.setData<PointData>("keypoints", keypoints, TimeKey("time"));
+
+    EntityId const trace_id = dm.resolveDataKey("trace");
+    EntityId const keypoints_id = dm.resolveDataKey("keypoints");
+    REQUIRE(trace_id.isValid());
+    REQUIRE(keypoints_id.isValid());
+
+    std::string const json = R"({
+        "row_source": {
+            "data_key": "triggers",
+            "row_type": "timestamp"
+        },
+        "columns": [
+            {
+                "name": "raw_trace",
+                "source_key": "trace",
+                "pipeline_json": ""
+            },
+            {
+                "name": "keypoint_x",
+                "source_key": "keypoints",
+                "pipeline_json": "{\"steps\": [{\"step_id\": \"x\", \"transform_name\": \"PointCoordinate\", \"parameters\": {\"coordinate\": \"X\"}}]}"
+            }
+        ]
+    })";
+
+    auto const built = requireValue(buildTensorFromDesignJson(dm, json));
+
+    // Rename BOTH upstream containers BEFORE lazy materialization
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            trace_id, "trace_renamed", NotifyObservers::Yes));
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            keypoints_id, "keypoints_renamed", NotifyObservers::Yes));
+
+    auto const raw_col = built.getColumn(0);
+    auto const kp_x_col = built.getColumn(1);
+    REQUIRE(raw_col.size() == 3);
+    REQUIRE(kp_x_col.size() == 3);
+    CHECK_THAT(raw_col[0], WithinAbs(2.0, 1e-4));
+    CHECK_THAT(raw_col[1], WithinAbs(6.0, 1e-4));
+    CHECK_THAT(raw_col[2], WithinAbs(10.0, 1e-4));
+    CHECK_THAT(kp_x_col[0], WithinAbs(20.0, 1e-4));
+    CHECK_THAT(kp_x_col[1], WithinAbs(60.0, 1e-4));
+    CHECK_THAT(kp_x_col[2], WithinAbs(100.0, 1e-4));
+}
+
+TEST_CASE("Lazy interval-gather column survives upstream container rename",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<DigitalIntervalSeries>(
+            "contacts", createIntervalSeries({{0, 4}, {6, 9}}), TimeKey("time"));
+    dm.setData<AnalogTimeSeries>("curvature", createLinearAnalog(20), TimeKey("time"));
+
+    EntityId const curvature_id = dm.resolveDataKey("curvature");
+    REQUIRE(curvature_id.isValid());
+
+    TensorDesignSpec spec;
+    spec.row_source_key = "contacts";
+    spec.row_type = DesignRowType::Interval;
+    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
+            .column_name = "mean_curvature",
+            .source_key = "curvature",
+            .pipeline_json = kMeanValuePipelineJson,
+            .row_pipeline_json = {},
+            .interval_property = std::nullopt,
+            .pipeline_value_bindings = {}});
+
+    auto const built = requireValue(buildTensor(dm, spec));
+
+    // Rename upstream container BEFORE lazy materialization
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            curvature_id, "whisker_curvature", NotifyObservers::Yes));
+
+    auto const col = built.getColumn(0);
+    REQUIRE(col.size() == 2);
+    CHECK_THAT(col[0], WithinAbs(2.0, 1e-4));// mean of [0, 1, 2, 3, 4]
+    CHECK_THAT(col[1], WithinAbs(7.5, 1e-4));// mean of [6, 7, 8, 9]
+}
+
+TEST_CASE("Lazy column stays bound to original ContainerEntity when old key name is reused",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<DigitalIntervalSeries>(
+            "contacts", createIntervalSeries({{0, 4}, {6, 9}}), TimeKey("time"));
+    dm.setData<AnalogTimeSeries>("curvature", createConstantAnalog(20, 10.0f), TimeKey("time"));
+
+    EntityId const original_curvature_id = dm.resolveDataKey("curvature");
+    REQUIRE(original_curvature_id.isValid());
+
+    TensorDesignSpec spec;
+    spec.row_source_key = "contacts";
+    spec.row_type = DesignRowType::Interval;
+    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
+            .column_name = "mean_curvature",
+            .source_key = "curvature",
+            .pipeline_json = kMeanValuePipelineJson,
+            .row_pipeline_json = {},
+            .interval_property = std::nullopt,
+            .pipeline_value_bindings = {}});
+
+    auto const built = requireValue(buildTensor(dm, spec));
+
+    // Rename original ContainerEntity away from "curvature", then register an
+    // unrelated container under the vacated name "curvature".
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            original_curvature_id, "whisker_curvature", NotifyObservers::Yes));
+    dm.setData<AnalogTimeSeries>("curvature", createConstantAnalog(20, 999.0f), TimeKey("time"));
+    REQUIRE(dm.resolveDataKey("curvature") != original_curvature_id);
+
+    // Must read 10.0f from original_curvature_id, NOT 999.0f from the new "curvature" squatter!
+    auto const col = built.getColumn(0);
+    REQUIRE(col.size() == 2);
+    CHECK_THAT(col[0], WithinAbs(10.0, 1e-4));
+    CHECK_THAT(col[1], WithinAbs(10.0, 1e-4));
+}
+
+TEST_CASE("Mixed interval_property and data columns invalidate and re-materialize after rename",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<DigitalIntervalSeries>(
+            "contacts", createIntervalSeries({{0, 4}, {10, 14}}), TimeKey("time"));
+    auto spikes = createEventSeries({1, 11});
+    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
+
+    EntityId const spikes_id = dm.resolveDataKey("spikes");
+    REQUIRE(spikes_id.isValid());
+
+    TensorDesignSpec spec;
+    spec.row_source_key = "contacts";
+    spec.row_type = DesignRowType::Interval;
+    // Column 0 has no source_key (interval_property); Column 1 depends on spikes_id.
+    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
+            .column_name = "duration",
+            .source_key = "",
+            .pipeline_json = {},
+            .row_pipeline_json = {},
+            .interval_property = IntervalProperty::Duration,
+            .pipeline_value_bindings = {}});
+    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
+            .column_name = "spike_count",
+            .source_key = "spikes",
+            .pipeline_json = R"({"steps": [], "range_reduction": {"reduction_name": "EventCount"}})",
+            .row_pipeline_json = {},
+            .interval_property = std::nullopt,
+            .pipeline_value_bindings = {}});
+
+    auto built = requireValue(buildTensor(dm, spec));
+
+    // Materialize initial cache: 1 spike in [0, 4], 1 spike in [10, 14]
+    REQUIRE_THAT(built.getColumn(0)[0], WithinAbs(4.0, 1e-4));
+    REQUIRE_THAT(built.getColumn(1)[0], WithinAbs(1.0, 1e-4));
+    REQUIRE_THAT(built.getColumn(1)[1], WithinAbs(1.0, 1e-4));
+
+    // Rename source container, then add an event in place (firing observers on spikes_id)
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            spikes_id, "unit_01_spikes", NotifyObservers::Yes));
+    spikes->addEvent(TimeFrameIndex{2});
+
+    // Column 1 must have been invalidated (not Column 0!) and must re-materialize from spikes_id
+    auto const updated_col1 = built.getColumn(1);
+    REQUIRE(updated_col1.size() == 2);
+    CHECK_THAT(updated_col1[0], WithinAbs(2.0, 1e-4));
+    CHECK_THAT(updated_col1[1], WithinAbs(1.0, 1e-4));
+}
+
+TEST_CASE("populateDataManager lazy tensor survives move, rename, invalidation, and deletion",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    dm.setData<DigitalIntervalSeries>(
+            "contacts", createIntervalSeries({{0, 4}, {10, 14}}), TimeKey("time"));
+    auto spikes = createEventSeries({1, 11});
+    dm.setData<DigitalEventSeries>("spikes", spikes, TimeKey("time"));
+    EntityId const spikes_id = dm.resolveDataKey("spikes");
+
+    TensorDesignSpec spec;
+    spec.tensor_key = "hosted_lazy";
+    spec.output_time_key = "time";
+    spec.row_source_key = "contacts";
+    spec.row_type = DesignRowType::Interval;
+    spec.columns.push_back(Neuralyzer::TensorBuilders::ColumnRecipe{
+            .column_name = "spike_count",
+            .source_key = "spikes",
+            .pipeline_json = R"({"steps": [], "range_reduction": {"reduction_name": "EventCount"}})",
+            .row_pipeline_json = {},
+            .interval_property = std::nullopt,
+            .pipeline_value_bindings = {}});
+
+    REQUIRE(populateDataManager(dm, spec));
+    auto hosted = dm.getData<TensorData>("hosted_lazy");
+    REQUIRE(hosted != nullptr);
+    REQUIRE_THAT(hosted->getColumn(0)[0], WithinAbs(1.0, 1e-4));
+
+    int notify_count = 0;
+    (void) hosted->addObserver([&notify_count]() { ++notify_count; });
+
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            spikes_id, "renamed_spikes", NotifyObservers::Yes));
+    spikes->addEvent(TimeFrameIndex{3});
+    CHECK(notify_count == 1);
+    CHECK_THAT(hosted->getColumn(0)[0], WithinAbs(2.0, 1e-4));
+
+    // Drop our local shared_ptr and delete from DataManager -> ~TensorData() must unregister cleanly
+    hosted.reset();
+    REQUIRE(dm.deleteData("hosted_lazy"));
+    spikes->addEvent(TimeFrameIndex{4});// Must not touch destroyed TensorData
+    CHECK(notify_count == 1);
+}
+
+TEST_CASE("buildProviderFromRecipe evaluates against OverlayPayloadProvider without DataManager lookup",
+          "[TensorDesign][RenameData][Step2_5]") {
+    DataManager dm;
+    setDefaultIdentityTimeFrame(dm, 100);
+    auto const intervals = createIntervalSeries({{0, 4}, {6, 9}});
+    dm.setData<DigitalIntervalSeries>("contacts", intervals, TimeKey("time"));
+    dm.setData<AnalogTimeSeries>("curvature", createConstantAnalog(20, 10.0f), TimeKey("time"));
+    EntityId const curvature_id = dm.resolveDataKey("curvature");
+
+    auto perturbed = createConstantAnalog(20, 77.0f);
+    perturbed->setTimeFrame(dm.getTime(TimeKey("time")));
+
+    OverlayPayloadProvider overlay(&dm);
+    overlay.putPayload(
+            VersionedEntityId{.id = curvature_id, .version = 2U},
+            DataTypeVariant{perturbed});
+
+    Neuralyzer::TensorBuilders::ColumnRecipe const recipe{
+            .column_name = "mean_curvature",
+            .source_key = "curvature",
+            .pipeline_json = kMeanValuePipelineJson,
+            .row_pipeline_json = {},
+            .interval_property = std::nullopt,
+            .pipeline_value_bindings = {}};
+
+    auto provider = Neuralyzer::TensorBuilders::buildProviderFromRecipe(
+            overlay, *dm.getEntityRegistry(), recipe, {}, intervals);
+
+    REQUIRE(dm.getEntityRegistry()->renameContainer(
+            curvature_id, "whisker_curvature", NotifyObservers::Yes));
+
+    auto const overlay_col = provider();
+    REQUIRE(overlay_col.size() == 2);
+    CHECK_THAT(overlay_col[0], WithinAbs(77.0, 1e-4));
+    CHECK_THAT(overlay_col[1], WithinAbs(77.0, 1e-4));
+    CHECK_THAT(requireValue(dm.getData<AnalogTimeSeries>(curvature_id)->getAtTime(TimeFrameIndex{0})),
+               WithinAbs(10.0, 1e-4));
+}
+
+TEST_CASE("resolveEntityClockTicks and misuse-resistant EntityRegistry lookups enforce liveness and ClockTicks",
+          "[TensorDesign][Entity][Step2_5]") {
+    DataManager dm;
+    REQUIRE(dm.setTime(TimeKey("camera_clk"), createTimeFrameFromTimes({0, 60, 120, 180, 240}), true));
+    EntityId const camera_clock_id = dm.resolveTimeKey(TimeKey("camera_clk"));
+    REQUIRE(camera_clock_id.isValid());
+
+    auto pts = std::make_shared<PointData>();
+    pts->addAtTime(TimeFrameIndex{2}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    pts->addAtTime(TimeFrameIndex{3}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    dm.setData<PointData>("pts", pts, TimeKey("camera_clk"));
+
+    auto hosted_pts = dm.getData<PointData>("pts");
+    REQUIRE(hosted_pts != nullptr);
+    EntityId const pts_container_id = hosted_pts->containerId();
+    EntityId const pt_frame2_id = *hosted_pts->getEntityIdsAtTime(TimeFrameIndex{2}).begin();
+    EntityId const pt_frame3_id = *hosted_pts->getEntityIdsAtTime(TimeFrameIndex{3}).begin();
+    auto * reg = dm.getEntityRegistry();
+
+    // Live element resolves to physical ClockTicks (frame 2 -> 120 ticks, frame 3 -> 180 ticks)
+    REQUIRE(dm.resolveEntityClockTicks(pt_frame2_id) == ClockTicks{120});
+    REQUIRE(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});
+
+    // ContainerEntity and TimeFrameEntity NEVER masquerade as frame 0 / ClockTicks{0}
+    CHECK_FALSE(dm.resolveEntityClockTicks(pts_container_id).has_value());
+    CHECK_FALSE(dm.resolveEntityClockTicks(camera_clock_id).has_value());
+    CHECK_FALSE(reg->findLiveStorageLocation(pts_container_id).has_value());
+    CHECK_FALSE(reg->findLiveStorageLocation(camera_clock_id).has_value());
+    auto const container_hist = requireValue(reg->getHistorical(pts_container_id));
+    CHECK(container_hist.is_alive);
+    CHECK_FALSE(container_hist.storage_frame_index.has_value());
+
+    // Perturbed clock in OverlayPayloadProvider returns perturbed ClockTicks without touching dm
+    OverlayPayloadProvider overlay(&dm);
+    overlay.putClock(camera_clock_id, createTimeFrameFromTimes({0, 60, 125, 185, 245}));
+    CHECK(overlay.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{185});
+    CHECK(dm.resolveEntityClockTicks(pt_frame3_id) == ClockTicks{180});
+
+    // Tombstoned element returns nullopt on all live APIs, while explicit getHistorical retains origin
+    REQUIRE(hosted_pts->clearByEntityIds({pt_frame2_id}, NotifyObservers::No) == 1);
+    CHECK_FALSE(reg->getLive(pt_frame2_id).has_value());
+    CHECK_FALSE(reg->getSlotIfAlive(pt_frame2_id).has_value());
+    CHECK_FALSE(reg->findLiveStorageLocation(pt_frame2_id).has_value());
+    CHECK_FALSE(dm.resolveEntityClockTicks(pt_frame2_id).has_value());
+
+    auto const dead_hist = requireValue(reg->getHistorical(pt_frame2_id));
+    CHECK_FALSE(dead_hist.is_alive);
+    CHECK(dead_hist.storage_frame_index == TimeFrameIndex{2});
+    CHECK(dead_hist.owner_container_id == pts_container_id);
+    CHECK(dead_hist.clock_entity_id == camera_clock_id);
 }

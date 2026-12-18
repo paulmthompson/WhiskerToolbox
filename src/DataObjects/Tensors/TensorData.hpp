@@ -476,6 +476,14 @@ public:
             RowDescriptor rows,
             InvalidationWiringFn const & wiring = {});
 
+    /**
+     * @brief Obtain (creating if needed) the move- and destruction-safe observer relay
+     *        for a lazy-column `TensorData`.
+     *
+     * Returns `nullptr` if this tensor is not currently backed by `LazyColumnTensorStorage`.
+     */
+    [[nodiscard]] std::shared_ptr<LazyInvalidationRelay> ensureLazyInvalidationRelay();
+
     // ========== Dimension Queries ==========
 
     /**
@@ -941,11 +949,12 @@ private:
                std::shared_ptr<TimeFrame> time_frame);
 
     // ========== Members ==========
-    DimensionDescriptor _dimensions;       ///< Named axes + shape
-    RowDescriptor _rows;                   ///< Row type (time/interval/ordinal)
-    TensorStorageWrapper _storage;         ///< Type-erased storage backend
-    std::shared_ptr<TimeFrame> _time_frame;///< Absolute time reference (nullable)
-    ContainerIdentity _identity{};         ///< Intrinsic container identity & 1-based revision counter
+    DimensionDescriptor _dimensions;                     ///< Named axes + shape
+    RowDescriptor _rows;                                 ///< Row type (time/interval/ordinal/entity)
+    TensorStorageWrapper _storage;                       ///< Type-erased storage backend
+    std::shared_ptr<TimeFrame> _time_frame;              ///< Absolute time reference (nullable)
+    ContainerIdentity _identity{};                       ///< Intrinsic container identity & 1-based revision counter
+    std::shared_ptr<LazyInvalidationRelay> _lazy_relay{};///< Move-safe observer relay for lazy columns (null otherwise)
 };
 
 

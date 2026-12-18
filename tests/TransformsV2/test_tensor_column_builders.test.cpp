@@ -32,6 +32,7 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -107,7 +108,7 @@ std::shared_ptr<DigitalIntervalSeries> createIntervalSeries(
     auto series = std::make_shared<DigitalIntervalSeries>(vec);
     int64_t max_time = 0;
     for (auto const & [s, e]: intervals) {
-        max_time = std::max(max_time, std::max(s, e));
+        max_time = std::max({max_time, s, e});
     }
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
     return series;
@@ -216,6 +217,8 @@ TEST_CASE("buildPipelineColumnProvider - reflects data changes on re-invoke", "[
     setDefaultIdentityTimeFrame(dm, 1000);
     auto analog = createLinearAnalog(10);
     dm.setData<AnalogTimeSeries>("src", analog, TimeKey("time"));
+    EntityId const src_id = dm.resolveDataKey("src");
+    REQUIRE(src_id.isValid());
 
     auto row_times = makeRowTimes({0, 5});
     auto provider = buildPipelineColumnProvider(dm, "src", row_times, TransformPipeline{});
@@ -224,18 +227,28 @@ TEST_CASE("buildPipelineColumnProvider - reflects data changes on re-invoke", "[
     CHECK(v1[0] == 0.0f);
     CHECK(v1[1] == 5.0f);
 
-    // Replace source data with different values
+    // Revise the same ContainerEntity in place (Mode 2) with updated values
     std::vector<float> new_data{100.0f, 101.0f, 102.0f, 103.0f, 104.0f,
                                 105.0f, 106.0f, 107.0f, 108.0f, 109.0f};
     std::vector<TimeFrameIndex> new_times;
     new_times.reserve(10);
     for (int i = 0; i < 10; ++i) new_times.emplace_back(i);
     auto new_analog = std::make_shared<AnalogTimeSeries>(std::move(new_data), std::move(new_times));
-    dm.setData<AnalogTimeSeries>("src", new_analog, TimeKey("time"));
+    auto const rev = dm.reviseDataInPlace(
+            src_id,
+            new_analog,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::InPlaceRevision,
+                    .allow_destructive_in_memory_root_overwrite = true});
+    REQUIRE(rev.ok());
 
     auto v2 = provider();
     CHECK(v2[0] == 100.0f);
     CHECK(v2[1] == 105.0f);
+
+    // Mode 3 wholesale replacement retires src_id rather than silently hopping to an unrelated container
+    dm.setData<AnalogTimeSeries>("src", createLinearAnalog(10), TimeKey("time"));
+    CHECK_THROWS_AS(provider(), std::runtime_error);
 }
 
 TEST_CASE("buildPipelineColumnProvider - empty row times throws", "[TensorColumnBuilders]") {
@@ -904,8 +917,8 @@ TEST_CASE("buildInvalidationWiringFn - wires observers correctly", "[TensorColum
     auto provider2 = buildPipelineColumnProvider(dm, "src2", row_times, TransformPipeline{});
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"col1", std::move(provider1), {}});
-    columns.push_back(ColumnSource{"col2", std::move(provider2), {}});
+    columns.push_back(ColumnSource{.name="col1", .provider=std::move(provider1), .cache={}});
+    columns.push_back(ColumnSource{.name="col2", .provider=std::move(provider2), .cache={}});
 
     auto wiring = buildInvalidationWiringFn(dm, {"src1", "src2"});
 
@@ -946,8 +959,8 @@ TEST_CASE("buildInvalidationWiringFn - empty source key skipped", "[TensorColumn
     auto provider2 = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"values", std::move(provider1), {}});
-    columns.push_back(ColumnSource{"duration", std::move(provider2), {}});
+    columns.push_back(ColumnSource{.name="values", .provider=std::move(provider1), .cache={}});
+    columns.push_back(ColumnSource{.name="duration", .provider=std::move(provider2), .cache={}});
 
     auto row_desc = RowDescriptor::ordinal(3);
     // Should not throw — empty key is just skipped
@@ -992,9 +1005,9 @@ TEST_CASE("Integration - build lazy tensor from interval reductions", "[TensorCo
 
     // Assemble tensor
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"mean", std::move(mean_provider), {}});
-    columns.push_back(ColumnSource{"max", std::move(max_provider), {}});
-    columns.push_back(ColumnSource{"duration", std::move(duration_provider), {}});
+    columns.push_back(ColumnSource{.name="mean", .provider=std::move(mean_provider), .cache={}});
+    columns.push_back(ColumnSource{.name="max", .provider=std::move(max_provider), .cache={}});
+    columns.push_back(ColumnSource{.name="duration", .provider=std::move(duration_provider), .cache={}});
 
     auto wiring = buildInvalidationWiringFn(dm, {"signal", "signal", ""});
     auto row_desc = RowDescriptor::ordinal(3);
@@ -1036,7 +1049,7 @@ TEST_CASE("Integration - build lazy tensor from timestamp rows", "[TensorColumnB
     auto provider = buildPipelineColumnProvider(dm, "signal", row_times, TransformPipeline{});
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"value", std::move(provider), {}});
+    columns.push_back(ColumnSource{.name="value", .provider=std::move(provider), .cache={}});
 
     auto row_desc = RowDescriptor::ordinal(5);
     auto tensor = TensorData::createFromLazyColumns(5, std::move(columns), std::move(row_desc));
@@ -1066,7 +1079,7 @@ TEST_CASE("Integration - multiple columns added via appendColumn", "[TensorColum
             dm, "signal", intervals, std::move(mean_pipeline));
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"mean", std::move(mean_provider), {}});
+    columns.push_back(ColumnSource{.name="mean", .provider=std::move(mean_provider), .cache={}});
 
     auto row_desc = RowDescriptor::ordinal(2);
     auto tensor = TensorData::createFromLazyColumns(2, std::move(columns), std::move(row_desc));
@@ -1256,9 +1269,9 @@ TEST_CASE("Integration - cross-TimeFrame lazy tensor assembly",
     auto dur_provider = buildIntervalPropertyProvider(intervals, IntervalProperty::Duration);
 
     std::vector<ColumnSource> columns;
-    columns.push_back(ColumnSource{"mean", std::move(mean_provider), {}});
-    columns.push_back(ColumnSource{"max", std::move(max_provider), {}});
-    columns.push_back(ColumnSource{"duration", std::move(dur_provider), {}});
+    columns.push_back(ColumnSource{.name="mean", .provider=std::move(mean_provider), .cache={}});
+    columns.push_back(ColumnSource{.name="max", .provider=std::move(max_provider), .cache={}});
+    columns.push_back(ColumnSource{.name="duration", .provider=std::move(dur_provider), .cache={}});
 
     auto row_desc = RowDescriptor::ordinal(2);
     auto tensor = TensorData::createFromLazyColumns(2, std::move(columns), std::move(row_desc));

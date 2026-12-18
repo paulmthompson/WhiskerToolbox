@@ -196,6 +196,26 @@ std::shared_ptr<TimeFrame> IPayloadProvider::getClock(VersionedEntityId clock_re
     return tf;
 }
 
+std::optional<ClockTicks> IPayloadProvider::resolveEntityClockTicks(EntityId entity_id) const {
+    EntityRegistry const * reg = entityRegistry();
+    if (reg == nullptr || !entity_id.isValid()) {
+        return std::nullopt;
+    }
+    auto const loc = reg->findLiveStorageLocation(entity_id);
+    if (!loc.has_value() || !loc->clock_entity_id.isValid()) {
+        return std::nullopt;
+    }
+    auto const tf = getClock(loc->clock_entity_id);
+    if (!tf) {
+        return std::nullopt;
+    }
+    std::int64_t const idx = loc->storage_frame_index.getValue();
+    if (idx < 0 || idx >= static_cast<std::int64_t>(tf->getTotalFrameCount())) {
+        return std::nullopt;
+    }
+    return tf->getTimeAtIndex(loc->storage_frame_index);
+}
+
 DataManager::DataManager()
     : _entity_registry(std::make_shared<EntityRegistry>()) {
     _createDefaultSessionEntities();

@@ -44,13 +44,92 @@ TensorData::TensorData()
       _time_frame{nullptr} {
 }
 
-TensorData::~TensorData() = default;
+TensorData::~TensorData() {
+    if (_lazy_relay) {
+        _lazy_relay->detachAndCleanup();
+    }
+}
 
-TensorData::TensorData(TensorData const & other) = default;
-TensorData & TensorData::operator=(TensorData const & other) = default;
+TensorData::TensorData(TensorData const & other)
+    : ObserverData(other),
+      _dimensions(other._dimensions),
+      _rows(other._rows),
+      _storage(other._storage),
+      _time_frame(other._time_frame),
+      _identity(other._identity),
+      _lazy_relay(nullptr) {
+}
 
-TensorData::TensorData(TensorData && other) noexcept = default;
-TensorData & TensorData::operator=(TensorData && other) noexcept = default;
+TensorData & TensorData::operator=(TensorData const & other) {
+    if (this != &other) {
+        if (_lazy_relay) {
+            _lazy_relay->detachAndCleanup();
+            _lazy_relay.reset();
+        }
+        ObserverData::operator=(other);
+        _dimensions = other._dimensions;
+        _rows = other._rows;
+        _storage = other._storage;
+        _time_frame = other._time_frame;
+        _identity = other._identity;
+    }
+    return *this;
+}
+
+TensorData::TensorData(TensorData && other) noexcept
+    : ObserverData(static_cast<ObserverData &&>(other)),
+      _dimensions(std::move(other._dimensions)),
+      _rows(std::move(other._rows)),
+      _storage(std::move(other._storage)),
+      _time_frame(std::move(other._time_frame)),
+      _identity(std::move(other._identity)),
+      _lazy_relay(std::move(other._lazy_relay)) {
+    if (_lazy_relay) {
+        _lazy_relay->rebindOwner(_storage.tryGetMutableAs<LazyColumnTensorStorage>(), this);
+    }
+}
+
+TensorData & TensorData::operator=(TensorData && other) noexcept {
+    if (this != &other) {
+        if (_lazy_relay) {
+            _lazy_relay->detachAndCleanup();
+            _lazy_relay.reset();
+        }
+        ObserverData::operator=(static_cast<ObserverData &&>(other));
+        _dimensions = std::move(other._dimensions);
+        _rows = std::move(other._rows);
+        _storage = std::move(other._storage);
+        _time_frame = std::move(other._time_frame);
+        _identity = std::move(other._identity);
+        _lazy_relay = std::move(other._lazy_relay);
+        if (_lazy_relay) {
+            _lazy_relay->rebindOwner(_storage.tryGetMutableAs<LazyColumnTensorStorage>(), this);
+        }
+    }
+    return *this;
+}
+
+void LazyInvalidationRelay::triggerColumnInvalidation(std::size_t col) const {
+    if (_storage != nullptr && col < _storage->numColumns()) {
+        _storage->invalidateColumn(col);
+    }
+    if (_owner != nullptr) {
+        _owner->notifyObservers();
+    }
+}
+
+std::shared_ptr<LazyInvalidationRelay> TensorData::ensureLazyInvalidationRelay() {
+    auto * lazy = _storage.tryGetMutableAs<LazyColumnTensorStorage>();
+    if (lazy == nullptr) {
+        return nullptr;
+    }
+    if (!_lazy_relay) {
+        _lazy_relay = std::make_shared<LazyInvalidationRelay>(lazy, this);
+    } else {
+        _lazy_relay->rebindOwner(lazy, this);
+    }
+    return _lazy_relay;
+}
 
 // =============================================================================
 // Private Constructor
@@ -1146,6 +1225,10 @@ void TensorData::setData(std::vector<float> const & data,
         throw std::invalid_argument("TensorData::setData: shape must not be empty");
     }
 
+    if (_lazy_relay) {
+        _lazy_relay->detachAndCleanup();
+        _lazy_relay.reset();
+    }
     _storage = makeStorage(data, new_shape);
 
     // Rebuild dimensions from shape (use generic axis names)
@@ -1557,6 +1640,10 @@ void TensorData::upsertRows(
         dims.setColumnNames(columnNames());
     }
 
+    if (_lazy_relay) {
+        _lazy_relay->detachAndCleanup();
+        _lazy_relay.reset();
+    }
     _rows = RowDescriptor::fromTimeIndices(std::move(time_storage), time_frame);
     _dimensions = std::move(dims);
     _storage = makeStorage(flat_data, {n_rows, new_cols});

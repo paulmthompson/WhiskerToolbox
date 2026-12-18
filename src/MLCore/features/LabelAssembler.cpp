@@ -66,22 +66,31 @@ std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
         std::string const & match_key,
         std::optional<EntityKind> require_kind) {
     std::unordered_map<std::int64_t, std::size_t> time_to_label;
+    EntityId const match_container_id =
+            (require_kind == EntityKind::TimeEntity)
+                    ? registry.findTimeFrameByKey(match_key)
+                    : registry.findContainerByKey(match_key);
 
     for (std::size_t label = 0; label < class_groups.size(); ++label) {
         auto entity_ids = groups.getEntitiesInGroup(class_groups[label]);
         for (auto eid: entity_ids) {
-            if (!registry.isAlive(eid)) continue;
-            auto desc = registry.get(eid);
-            if (!desc) continue;
-            if (desc->data_key != match_key) continue;
+            auto const loc = registry.findLiveStorageLocation(eid);
+            if (!loc.has_value()) continue;
             if (require_kind.has_value()) {
-                if (desc->kind != *require_kind) continue;
-            } else if (!isDiscreteElementEntityKind(desc->kind)) {
+                if (loc->kind != *require_kind) continue;
+            } else if (!isDiscreteElementEntityKind(loc->kind)) {
                 continue;
             }
 
+            if (match_container_id.isValid() && loc->owner_container_id.isValid()) {
+                if (loc->owner_container_id != match_container_id) continue;
+            } else {
+                auto const desc = registry.getLive(eid);
+                if (!desc.has_value() || desc->data_key != match_key) continue;
+            }
+
             // First assignment wins — lower class index has priority
-            time_to_label.try_emplace(desc->time_value, label);
+            time_to_label.try_emplace(loc->storage_frame_index.getValue(), label);
         }
     }
 
@@ -232,16 +241,20 @@ AssembledLabels assembleLabelsFromDataEntityGroups(
         EntityId const eid = row_entity_ids[i];
         bool matched = false;
 
-        if (registry.isAlive(eid)) {
-            auto const desc = registry.get(eid);
-            if (desc.has_value() &&
-                (config.data_key.empty() || desc->data_key == config.data_key)) {
-                for (std::size_t label = 0; label < config.class_groups.size(); ++label) {
-                    if (groups.isEntityInGroup(config.class_groups[label], eid)) {
-                        result.labels(i) = label;
-                        matched = true;
-                        break;
-                    }
+        bool key_ok = false;
+        if (config.data_key.empty()) {
+            key_ok = registry.getSlotIfAlive(eid).has_value();
+        } else {
+            auto const desc = registry.getLive(eid);
+            key_ok = desc.has_value() && desc->data_key == config.data_key;
+        }
+
+        if (key_ok) {
+            for (std::size_t label = 0; label < config.class_groups.size(); ++label) {
+                if (groups.isEntityInGroup(config.class_groups[label], eid)) {
+                    result.labels(i) = label;
+                    matched = true;
+                    break;
                 }
             }
         }

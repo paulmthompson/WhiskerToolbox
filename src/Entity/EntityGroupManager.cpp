@@ -704,7 +704,7 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
 
         g_entry.members.reserve(sorted_members.size());
         for (EntityId const eid: sorted_members) {
-            auto const desc = registry.get(eid);
+            auto const desc = registry.getLive(eid);
             if (!desc.has_value() || desc->data_key.empty()) {
                 continue;
             }

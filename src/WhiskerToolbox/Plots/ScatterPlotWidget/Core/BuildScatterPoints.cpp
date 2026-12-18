@@ -346,11 +346,9 @@ ScatterPointData buildFromEntityIdEntityId(
     EntityRegistry const * registry = dm.getEntityRegistry();
     auto const resolve_time_for_entity = [registry](EntityId eid) -> TimeFrameIndex {
         if (registry) {
-            if (auto const desc = registry->get(eid);
-                desc.has_value() &&
-                (isDiscreteElementEntityKind(desc->kind) || desc->kind == EntityKind::TimeEntity) &&
-                desc->time_value >= 0) {
-                return TimeFrameIndex{desc->time_value};
+            if (auto const loc = registry->findLiveStorageLocation(eid);
+                loc.has_value() && loc->storage_frame_index.getValue() >= 0) {
+                return loc->storage_frame_index;
             }
         }
         return TimeFrameIndex{-1};

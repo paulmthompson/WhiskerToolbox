@@ -54,6 +54,42 @@ struct RevisionApplyResult {
 };
 
 /**
+ * @brief Clock-paired internal storage coordinate for a live discrete element or `TimeEntity`.
+ *
+ * Returned ONLY when an `EntityId` is alive and carries an internal `TimeFrameIndex`
+ * (`isDiscreteElementEntityKind(kind) || kind == EntityKind::TimeEntity`).
+ * Never returned for tombstoned entities, `ContainerEntity`, or `TimeFrameEntity`
+ * (preventing a container slot's `0` field from ever masquerading as frame `0`), and
+ * pairs `storage_frame_index` with `clock_entity_id` and `owner_container_id` with
+ * zero `std::string` heap allocations.
+ */
+struct ClockScopedStorageLocation {
+    EntityId owner_container_id{0};///< Owning `ContainerEntity` (or `TimeFrameEntity` for `TimeEntity`)
+    EntityId clock_entity_id{0};   ///< `TimeFrameEntity` clock defining `storage_frame_index`
+    EntityKind kind{EntityKind::PointEntity};
+    TimeFrameIndex storage_frame_index{0};
+    std::int32_t local_index{0};
+    std::uint32_t edit_version{1};
+};
+
+/**
+ * @brief Complete historical audit record for an allocated `EntityId` (live or tombstoned).
+ *
+ * Explicitly carries `is_alive` and hides `storage_frame_index` behind `std::optional`
+ * (`std::nullopt` for `ContainerEntity` and `TimeFrameEntity`).
+ */
+struct HistoricalEntityRecord {
+    EntityId owner_container_id{0};
+    EntityId clock_entity_id{0};
+    std::string current_owner_key;///< Current logical alias of owner/self ("" if detached)
+    EntityKind kind{EntityKind::PointEntity};
+    bool is_alive{false};
+    std::optional<TimeFrameIndex> storage_frame_index{};
+    std::int32_t local_index{0};
+    std::uint32_t edit_version{1};
+};
+
+/**
  * @brief Session catalog entry for a DataObject (`ContainerEntity`) or TimeFrame (`TimeFrameEntity`).
  */
 struct ContainerMeta {
@@ -296,11 +332,51 @@ public:
                                              std::uint32_t initial_version = 1U);
 
     /**
-     * @brief Lookup historical or live descriptor for an EntityId in O(1).
+     * @brief Lookup descriptor ONLY if @p id is currently alive (`isAlive(id) == true`).
      *
-     * @param id EntityId to look up.
-     * @return EntityDescriptor if @p id was ever allocated on this registry (before `clear()`),
-     *         otherwise `std::nullopt`.
+     * Returns `std::nullopt` for unknown or tombstoned IDs. Prefer `findLiveStorageLocation()`,
+     * `getSlotIfAlive()`, or `IPayloadProvider::resolveEntityClockTicks()` when no `std::string`
+     * key copy is needed.
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::optional<EntityDescriptor> getLive(EntityId id) const;
+
+    /**
+     * @brief Lookup the raw 24-byte `EntitySlot` ONLY if @p id is currently alive (`0` string allocs).
+     *
+     * Returns `std::nullopt` if @p id is unknown or tombstoned.
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::optional<EntitySlot> getSlotIfAlive(EntityId id) const;
+
+    /**
+     * @brief Lookup clock-paired internal storage coordinates for a live temporal entity
+     *        (`Point`, `Line`, `Mask`, `Event`, `Interval`, or `TimeEntity`) with zero string allocs.
+     *
+     * Returns `std::nullopt` if @p id is unknown, tombstoned, or a `ContainerEntity` / `TimeFrameEntity`
+     * (so container/clock slots can never masquerade as `TimeFrameIndex{0}`).
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::optional<ClockScopedStorageLocation>
+    findLiveStorageLocation(EntityId id) const;
+
+    /**
+     * @brief Explicitly tombstone-inclusive historical audit lookup for @p id.
+     *
+     * Surfaces `bool is_alive` and sets `storage_frame_index` to `std::nullopt` on
+     * `ContainerEntity` / `TimeFrameEntity` slots. Reserved for provenance, `undo()`,
+     * and invariant/oracle audits.
+     * @note Thread-safe (1 mutex acquisition)
+     */
+    [[nodiscard]] std::optional<HistoricalEntityRecord> getHistorical(EntityId id) const;
+
+    /**
+     * @brief Legacy tombstone-inclusive descriptor lookup for @p id in O(1).
+     *
+     * @note Returns a descriptor even after `markDeleted(id)`. In live production paths,
+     *       use `getLive()`, `getSlotIfAlive()`, `findLiveStorageLocation()`, or
+     *       `IPayloadProvider::resolveEntityClockTicks()` so tombstoned entities and
+     *       container slots (`time_value == 0`) cannot be misread as live timestamps.
      * @note Thread-safe
      */
     [[nodiscard]] std::optional<EntityDescriptor> get(EntityId id) const;

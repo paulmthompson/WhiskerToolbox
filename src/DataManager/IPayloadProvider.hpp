@@ -8,12 +8,14 @@
 
 #include "DataManagerTypes.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "TimeFrame/ClockTicks.hpp"
 
 #include <memory>
 #include <optional>
 #include <unordered_map>
 #include <utility>
 
+class EntityRegistry;
 class TimeFrame;
 
 /**
@@ -64,6 +66,27 @@ public:
      */
     [[nodiscard]] virtual std::shared_ptr<TimeFrame>
     getClock(VersionedEntityId clock_rev) const;
+
+    /**
+     * @brief Return the associated `EntityRegistry` catalog (may be `nullptr` on standalone overlays).
+     */
+    [[nodiscard]] virtual EntityRegistry const *
+    entityRegistry() const noexcept {
+        return nullptr;
+    }
+
+    /**
+     * @brief Resolve a live temporal entity (`Point`, `Line`, `Mask`, `Event`, `Interval`, or
+     *        `TimeEntity`) directly to physical `ClockTicks` via its owning `TimeFrame` clock.
+     *
+     * Enforces the cross-object `ClockTicks` boundary rule without leaking raw `TimeFrameIndex`es:
+     * - Returns `std::nullopt` if @p entity_id is unknown, tombstoned (`!isAlive`), or a
+     *   `ContainerEntity` / `TimeFrameEntity`.
+     * - Automatically consults `this->getClock(clock_id)` so `OverlayPayloadProvider` shadow
+     *   workers with perturbed `TimeFrame` clocks return perturbed `ClockTicks`.
+     */
+    [[nodiscard]] std::optional<ClockTicks>
+    resolveEntityClockTicks(EntityId entity_id) const;
 };
 
 /**
@@ -144,6 +167,11 @@ public:
             return it->second;
         }
         return _base != nullptr ? _base->getClock(clock_id) : nullptr;
+    }
+
+    [[nodiscard]] EntityRegistry const *
+    entityRegistry() const noexcept override {
+        return _base != nullptr ? _base->entityRegistry() : nullptr;
     }
 
 private:

@@ -30,7 +30,7 @@ namespace Neuralyzer::TensorDesign {
 namespace {
 
 using Neuralyzer::TensorBuilders::buildIntervalPropertyProvider;
-using Neuralyzer::TensorBuilders::buildInvalidationWiringFn;
+using Neuralyzer::TensorBuilders::buildInvalidationWiringFnForEntities;
 using Neuralyzer::TensorBuilders::buildProviderFromRecipe;
 using Neuralyzer::TensorBuilders::ColumnRecipe;
 using Neuralyzer::TensorBuilders::IntervalProperty;
@@ -467,8 +467,9 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
     }
 
     std::vector<ColumnSource> column_sources;
-    std::vector<std::string> source_keys;
+    std::vector<EntityId> source_ids;
     column_sources.reserve(spec.columns.size());
+    source_ids.reserve(spec.columns.size());
 
     for (auto const & recipe: spec.columns) {
         auto provider = buildColumnProvider(
@@ -478,12 +479,12 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
                 .name = recipe.column_name,
                 .provider = std::move(provider)});
 
-        if (!recipe.source_key.empty()) {
-            source_keys.push_back(recipe.source_key);
-        }
+        source_ids.push_back(recipe.interval_property.has_value() || recipe.source_key.empty()
+                                     ? EntityId{0}
+                                     : dm.resolveDataKey(recipe.source_key));
     }
 
-    auto wiring = buildInvalidationWiringFn(dm, source_keys);
+    auto wiring = buildInvalidationWiringFnForEntities(dm, source_ids);
 
     try {
         return TensorData::createFromLazyColumns(

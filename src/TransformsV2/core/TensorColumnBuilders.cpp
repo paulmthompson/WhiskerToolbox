@@ -9,13 +9,16 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager/DataManager.hpp"
+#include "DataManager/IPayloadProvider.hpp"
 #include "DataManager/utils/ContainerTypeIndex.hpp"
 #include "DataManager/utils/DataTypeIndexBridge.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
 #include "Media/Media_Data.hpp"
+#include "Observer/Observer_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/LazyColumnTensorStorage.hpp"
@@ -57,17 +60,66 @@ std::vector<std::string> getStepNames(
            output_type == typeid(int);
 }
 
+[[nodiscard]] std::type_index resolvePayloadContainerTypeIndex(
+        DataTypeVariant const & var,
+        std::string const & label) {
+    return std::visit(
+            [&label](auto const & ptr) -> std::type_index {
+                using ContainerT = std::remove_cvref_t<decltype(*ptr)>;
+                if (!ptr) {
+                    throw std::runtime_error(
+                            "TensorColumnBuilders: null payload pointer for source '" + label + "'");
+                }
+                if constexpr (std::is_same_v<ContainerT, MediaData>) {
+                    throw std::runtime_error(
+                            "TensorColumnBuilders: MediaData cannot be used as a pipeline source ('" +
+                            label + "')");
+                } else {
+                    return std::type_index(typeid(ContainerT));
+                }
+            },
+            var);
+}
+
+[[nodiscard]] EntityId resolveRequiredContainerId(
+        DataManager const & dm,
+        std::string const & source_key,
+        char const * caller_name) {
+    EntityId const source_id = dm.resolveDataKey(source_key);
+    if (!source_id.isValid() || !dm.hasData(source_id)) {
+        throw std::runtime_error(
+                std::string(caller_name) + ": source_key '" + source_key +
+                "' not found in DataManager");
+    }
+    return source_id;
+}
+
+[[nodiscard]] EntityId resolveRequiredContainerId(
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        std::string const & source_key,
+        char const * caller_name) {
+    EntityId const source_id = registry.findContainerByKey(source_key);
+    if (!source_id.isValid() || !payloads.getLatestPayload(source_id).has_value()) {
+        throw std::runtime_error(
+                std::string(caller_name) + ": source_key '" + source_key +
+                "' not found in payload provider");
+    }
+    return source_id;
+}
+
 std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> buildPipelineValueRowStores(
-        DataManager & dm,
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
         std::vector<PipelineValueBindingRecipe> const & bindings,
         std::size_t row_count) {
     using Neuralyzer::Transforms::V2::executePipeline;
     using Neuralyzer::Transforms::V2::PipelineValueStore;
 
-    std::vector<PipelineValueStore> row_stores(row_count);
     if (bindings.empty()) {
-        return row_stores;
+        return {};
     }
+    std::vector<PipelineValueStore> row_stores(row_count);
 
     std::set<std::string> store_keys;
     for (auto const & binding: bindings) {
@@ -79,7 +131,10 @@ std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> buildPipelineValueRo
                     "pipeline_value_bindings: duplicate store_key '" + binding.store_key + "'");
         }
 
-        auto source_variant = dm.getDataVariant(binding.source_key);
+        EntityId const binding_id = registry.findContainerByKey(binding.source_key);
+        auto source_variant = binding_id.isValid()
+                                      ? payloads.getLatestPayload(binding_id)
+                                      : std::nullopt;
         if (!source_variant) {
             throw std::runtime_error(
                     "pipeline_value_bindings: source_key '" + binding.source_key + "' not found");
@@ -226,25 +281,33 @@ ColumnProviderFn buildIntervalPropertyProvider(
 // ============================================================================
 
 ColumnProviderFn buildAnalogSampleAtOffsetProvider(
-        DataManager & dm,
-        std::string const & source_key,
+        IPayloadProvider const & payloads,
+        EntityId source_id,
         std::vector<TimeFrameIndex> const & row_times,
         int64_t offset) {
-    // Validate source exists
-    auto source = dm.getData<AnalogTimeSeries>(source_key);
-    if (!source) {
+    auto const initial_var = payloads.getLatestPayload(source_id);
+    auto const * initial_src = initial_var
+                                       ? std::get_if<std::shared_ptr<AnalogTimeSeries>>(&(*initial_var))
+                                       : nullptr;
+    if (!initial_src || !(*initial_src)) {
         throw std::runtime_error(
-                "buildAnalogSampleAtOffsetProvider: source_key '" + source_key +
-                "' not found or is not AnalogTimeSeries");
+                "buildAnalogSampleAtOffsetProvider: source ContainerEntity #" +
+                std::to_string(source_id.id) + " not found or is not AnalogTimeSeries");
     }
 
-    return [&dm, key = source_key, times = row_times, off = offset]() -> std::vector<float> {
-        auto src = dm.getData<AnalogTimeSeries>(key);
-        if (!src) {
+    return [payloads_ptr = &payloads,
+            source_id,
+            times = row_times,
+            off = offset]() -> std::vector<float> {
+        auto const var = payloads_ptr->getLatestPayload(source_id);
+        auto const * src_ptr = var ? std::get_if<std::shared_ptr<AnalogTimeSeries>>(&(*var))
+                                   : nullptr;
+        if (!src_ptr || !(*src_ptr)) {
             throw std::runtime_error(
-                    "buildAnalogSampleAtOffsetProvider: source '" + key +
-                    "' no longer available");
+                    "buildAnalogSampleAtOffsetProvider: source ContainerEntity #" +
+                    std::to_string(source_id.id) + " no longer available");
         }
+        auto const & src = *src_ptr;
 
         std::vector<float> result;
         result.reserve(times.size());
@@ -255,6 +318,17 @@ ColumnProviderFn buildAnalogSampleAtOffsetProvider(
         }
         return result;
     };
+}
+
+ColumnProviderFn buildAnalogSampleAtOffsetProvider(
+        DataManager & dm,
+        std::string const & source_key,
+        std::vector<TimeFrameIndex> const & row_times,
+        int64_t offset) {
+    EntityId const source_id =
+            resolveRequiredContainerId(dm, source_key, "buildAnalogSampleAtOffsetProvider");
+    return buildAnalogSampleAtOffsetProvider(
+            static_cast<IPayloadProvider const &>(dm), source_id, row_times, offset);
 }
 
 // ============================================================================
@@ -316,12 +390,21 @@ std::vector<TimeFrameIndex> sampleTimesToTimeFrameIndices(
 }
 
 std::shared_ptr<TimeFrame> getSourceTimeFrameForSampling(
-        DataManager & dm,
-        std::string const & source_key) {
-    auto source_variant = dm.getDataVariant(source_key);
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
+        EntityId source_id,
+        std::string const & source_label) {
+    auto const source_variant = payloads.getLatestPayload(source_id);
     if (!source_variant) {
         throw std::runtime_error(
-                "buildProviderFromRecipe: source_key '" + source_key + "' not found in DataManager");
+                "buildProviderFromRecipe: source '" + source_label + "' not found");
+    }
+
+    if (auto const meta = registry.containerMeta(source_id);
+        meta.has_value() && meta->clock_entity_id.isValid()) {
+        if (auto clock = payloads.getClock(meta->clock_entity_id)) {
+            return clock;
+        }
     }
 
     return std::visit([](auto const & ptr) -> std::shared_ptr<TimeFrame> {
@@ -337,8 +420,8 @@ std::shared_ptr<TimeFrame> getSourceTimeFrameForSampling(
 }// anonymous namespace
 
 ColumnProviderFn buildPipelineColumnProvider(
-        DataManager & dm,
-        std::string const & source_key,
+        IPayloadProvider const & payloads,
+        EntityId source_id,
         std::vector<TimeFrameIndex> const & row_times,
         Neuralyzer::Transforms::V2::TransformPipeline pipeline) {
     if (row_times.empty()) {
@@ -346,19 +429,18 @@ ColumnProviderFn buildPipelineColumnProvider(
                 "buildPipelineColumnProvider: row_times must not be empty");
     }
 
-    // ── Validate source exists ───────────────────────────────────────────
-    auto const src_type = dm.getType(source_key);
-    if (src_type == DM_DataType::Unknown) {
+    auto const initial_var = payloads.getLatestPayload(source_id);
+    if (!initial_var) {
         throw std::runtime_error(
-                "buildPipelineColumnProvider: source_key '" + source_key +
-                "' not found in DataManager");
+                "buildPipelineColumnProvider: source ContainerEntity #" +
+                std::to_string(source_id.id) + " not found");
     }
 
-    auto const src_type_index = Neuralyzer::TypeTraits::dmDataTypeToContainerTypeIndex(src_type);
+    std::string const label = "#" + std::to_string(source_id.id);
+    auto const src_type_index = resolvePayloadContainerTypeIndex(*initial_var, label);
 
     bool const is_empty_pipeline = pipeline.empty() && !pipeline.hasRangeReduction();
 
-    // ── Reject terminal range reductions for timestamp rows ─────────────
     if (pipeline.hasRangeReduction()) {
         throw std::runtime_error(
                 "buildPipelineColumnProvider: terminal range reductions are not "
@@ -367,36 +449,36 @@ ColumnProviderFn buildPipelineColumnProvider(
                 "for interval-row columns instead.");
     }
 
-    // ── Validate pipeline produces float output ─────────────────────────
     if (!pipelineProducesFloat(src_type_index, pipeline)) {
         throw std::runtime_error(
                 "buildPipelineColumnProvider: pipeline does not produce float "
-                "output for source '" +
-                source_key + "'");
+                "output for source " +
+                label);
     }
 
-    // ── Empty pipeline (passthrough): sample source directly ────────────
     if (is_empty_pipeline) {
-        return [&dm, key = source_key,
+        return [payloads_ptr = &payloads,
+                source_id,
                 times = row_times]() -> std::vector<float> {
-            auto var = dm.getDataVariant(key);
+            auto const var = payloads_ptr->getLatestPayload(source_id);
             if (!var) {
                 throw std::runtime_error(
-                        "buildPipelineColumnProvider(passthrough): source '" +
-                        key + "' no longer available");
+                        "buildPipelineColumnProvider(passthrough): source ContainerEntity #" +
+                        std::to_string(source_id.id) + " no longer available");
             }
             return sampleOutputAtRowTimes(*var, times);
         };
     }
 
-    // ── Non-empty pipeline: execute then sample ─────────────────────────
-    return [&dm, key = source_key, times = row_times,
+    return [payloads_ptr = &payloads,
+            source_id,
+            times = row_times,
             pipe = std::move(pipeline)]() -> std::vector<float> {
-        auto var = dm.getDataVariant(key);
+        auto const var = payloads_ptr->getLatestPayload(source_id);
         if (!var) {
             throw std::runtime_error(
-                    "buildPipelineColumnProvider: source '" + key +
-                    "' no longer available");
+                    "buildPipelineColumnProvider: source ContainerEntity #" +
+                    std::to_string(source_id.id) + " no longer available");
         }
 
         DataTypeVariant const output =
@@ -406,9 +488,85 @@ ColumnProviderFn buildPipelineColumnProvider(
     };
 }
 
+ColumnProviderFn buildPipelineColumnProvider(
+        DataManager & dm,
+        std::string const & source_key,
+        std::vector<TimeFrameIndex> const & row_times,
+        Neuralyzer::Transforms::V2::TransformPipeline pipeline) {
+    if (row_times.empty()) {
+        throw std::runtime_error(
+                "buildPipelineColumnProvider: row_times must not be empty");
+    }
+    EntityId const source_id =
+            resolveRequiredContainerId(dm, source_key, "buildPipelineColumnProvider");
+    return buildPipelineColumnProvider(
+            static_cast<IPayloadProvider const &>(dm),
+            source_id,
+            row_times,
+            std::move(pipeline));
+}
+
 // ============================================================================
 // buildIntervalPipelineProvider (Pattern B — generic interval-row)
 // ============================================================================
+
+ColumnProviderFn buildIntervalPipelineProvider(
+        IPayloadProvider const & payloads,
+        EntityId source_id,
+        std::shared_ptr<DigitalIntervalSeries const> intervals,
+        Neuralyzer::Transforms::V2::TransformPipeline pipeline,
+        std::vector<Neuralyzer::Transforms::V2::PipelineValueStore> row_stores) {
+    if (!intervals) {
+        throw std::runtime_error(
+                "buildIntervalPipelineProvider: intervals must not be null");
+    }
+
+    if (!row_stores.empty() && row_stores.size() != intervals->size()) {
+        throw std::runtime_error(
+                "buildIntervalPipelineProvider: row store count must match interval count");
+    }
+
+    auto const initial_var = payloads.getLatestPayload(source_id);
+    if (!initial_var) {
+        throw std::runtime_error(
+                "buildIntervalPipelineProvider: source ContainerEntity #" +
+                std::to_string(source_id.id) + " not found");
+    }
+
+    std::string const label = "#" + std::to_string(source_id.id);
+    auto const src_type_index = resolvePayloadContainerTypeIndex(*initial_var, label);
+
+    if (!pipeline.hasRangeReduction()) {
+        throw std::runtime_error(
+                "buildIntervalPipelineProvider: pipeline must have a range "
+                "reduction set (interval rows require collapsing each gathered "
+                "view to a single scalar)");
+    }
+
+    if (!pipelineProducesFloat(src_type_index, pipeline)) {
+        throw std::runtime_error(
+                "buildIntervalPipelineProvider: pipeline does not produce float "
+                "output for source " +
+                label);
+    }
+
+    return [payloads_ptr = &payloads,
+            source_id,
+            ivals = std::move(intervals),
+            pipe = std::move(pipeline),
+            stores = std::move(row_stores)]() -> std::vector<float> {
+        auto const var = payloads_ptr->getLatestPayload(source_id);
+        if (!var) {
+            throw std::runtime_error(
+                    "buildIntervalPipelineProvider: source ContainerEntity #" +
+                    std::to_string(source_id.id) + " no longer available");
+        }
+        if (stores.empty()) {
+            return Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe);
+        }
+        return Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe, stores);
+    };
+}
 
 ColumnProviderFn buildIntervalPipelineProvider(
         DataManager & dm,
@@ -429,54 +587,14 @@ ColumnProviderFn buildIntervalPipelineProvider(
         throw std::runtime_error(
                 "buildIntervalPipelineProvider: intervals must not be null");
     }
-
-    if (!row_stores.empty() && row_stores.size() != intervals->size()) {
-        throw std::runtime_error(
-                "buildIntervalPipelineProvider: row store count must match interval count");
-    }
-
-    // ── Validate source exists ───────────────────────────────────────────
-    auto const src_type = dm.getType(source_key);
-    if (src_type == DM_DataType::Unknown) {
-        throw std::runtime_error(
-                "buildIntervalPipelineProvider: source_key '" + source_key +
-                "' not found in DataManager");
-    }
-
-    auto const src_type_index = Neuralyzer::TypeTraits::dmDataTypeToContainerTypeIndex(src_type);
-
-    // ── Require a range reduction for interval rows ─────────────────────
-    if (!pipeline.hasRangeReduction()) {
-        throw std::runtime_error(
-                "buildIntervalPipelineProvider: pipeline must have a range "
-                "reduction set (interval rows require collapsing each gathered "
-                "view to a single scalar)");
-    }
-
-    // ── Validate pipeline produces float output ─────────────────────────
-    if (!pipelineProducesFloat(src_type_index, pipeline)) {
-        throw std::runtime_error(
-                "buildIntervalPipelineProvider: pipeline does not produce float "
-                "output for source '" +
-                source_key + "'");
-    }
-
-    // ── Return closure that delegates to gatherAndExecutePipeline ────────
-    return [&dm, key = source_key,
-            ivals = std::move(intervals),
-            pipe = std::move(pipeline),
-            stores = std::move(row_stores)]() -> std::vector<float> {
-        auto var = dm.getDataVariant(key);
-        if (!var) {
-            throw std::runtime_error(
-                    "buildIntervalPipelineProvider: source '" + key +
-                    "' no longer available");
-        }
-        if (stores.empty()) {
-            return Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe);
-        }
-        return Neuralyzer::Gather::gatherAndExecutePipeline(*var, ivals, pipe, stores);
-    };
+    EntityId const source_id =
+            resolveRequiredContainerId(dm, source_key, "buildIntervalPipelineProvider");
+    return buildIntervalPipelineProvider(
+            static_cast<IPayloadProvider const &>(dm),
+            source_id,
+            std::move(intervals),
+            std::move(pipeline),
+            std::move(row_stores));
 }
 
 // ============================================================================
@@ -484,7 +602,8 @@ ColumnProviderFn buildIntervalPipelineProvider(
 // ============================================================================
 
 ColumnProviderFn buildProviderFromRecipe(
-        DataManager & dm,
+        IPayloadProvider const & payloads,
+        EntityRegistry const & registry,
         ColumnRecipe const & recipe,
         std::vector<TimeFrameIndex> const & row_times,
         std::shared_ptr<DigitalIntervalSeries const> const & intervals) {
@@ -502,6 +621,9 @@ ColumnProviderFn buildProviderFromRecipe(
         throw std::runtime_error(
                 "buildProviderFromRecipe: source_key is empty and no interval_property set");
     }
+
+    EntityId const source_id =
+            resolveRequiredContainerId(payloads, registry, recipe.source_key, "buildProviderFromRecipe");
 
     // 3. Interval-row columns → Pattern B (generic gather + pipeline)
     if (intervals) {
@@ -526,15 +648,16 @@ ColumnProviderFn buildProviderFromRecipe(
                         "buildProviderFromRecipe: DigitalEventSeries row_pipeline_json output "
                         "selects sample times and cannot be combined with a range reduction");
             }
-            auto source_time_frame = getSourceTimeFrameForSampling(dm, recipe.source_key);
+            auto source_time_frame =
+                    getSourceTimeFrameForSampling(payloads, registry, source_id, recipe.source_key);
             if (!source_time_frame) {
                 throw std::runtime_error(
                         "buildProviderFromRecipe: source '" + recipe.source_key +
                         "' has no TimeFrame for sample-time row pipeline output");
             }
             return buildPipelineColumnProvider(
-                    dm,
-                    recipe.source_key,
+                    payloads,
+                    source_id,
                     sampleTimesToTimeFrameIndices(**sample_times, *source_time_frame),
                     std::move(pipeline));
         }
@@ -548,16 +671,11 @@ ColumnProviderFn buildProviderFromRecipe(
         }
 
         auto row_stores = buildPipelineValueRowStores(
-                dm, recipe.pipeline_value_bindings, gather_windows->size());
-
-        if (recipe.pipeline_value_bindings.empty()) {
-            return buildIntervalPipelineProvider(
-                    dm, recipe.source_key, std::move(gather_windows), std::move(pipeline));
-        }
+                payloads, registry, recipe.pipeline_value_bindings, gather_windows->size());
 
         return buildIntervalPipelineProvider(
-                dm,
-                recipe.source_key,
+                payloads,
+                source_id,
                 std::move(gather_windows),
                 std::move(pipeline),
                 std::move(row_stores));
@@ -569,7 +687,6 @@ ColumnProviderFn buildProviderFromRecipe(
                 "buildProviderFromRecipe: timestamp-row column requires non-empty row_times");
     }
 
-    // Load pipeline from JSON (empty or explicit identity JSON = passthrough)
     Neuralyzer::Transforms::V2::TransformPipeline pipeline;
     if (!Neuralyzer::Gather::isIdentityRowPipelineJson(recipe.pipeline_json)) {
         auto pipeline_result = Neuralyzer::Transforms::V2::Examples::loadPipelineFromJson(recipe.pipeline_json);
@@ -582,34 +699,102 @@ ColumnProviderFn buildProviderFromRecipe(
     }
 
     return buildPipelineColumnProvider(
-            dm, recipe.source_key, row_times, std::move(pipeline));
+            payloads, source_id, row_times, std::move(pipeline));
+}
+
+ColumnProviderFn buildProviderFromRecipe(
+        DataManager & dm,
+        ColumnRecipe const & recipe,
+        std::vector<TimeFrameIndex> const & row_times,
+        std::shared_ptr<DigitalIntervalSeries const> const & intervals) {
+    EntityRegistry const * registry = dm.getEntityRegistry();
+    if (registry == nullptr) {
+        throw std::runtime_error("buildProviderFromRecipe: DataManager has no EntityRegistry");
+    }
+    return buildProviderFromRecipe(
+            static_cast<IPayloadProvider const &>(dm),
+            *registry,
+            recipe,
+            row_times,
+            intervals);
 }
 
 // ============================================================================
 // buildInvalidationWiringFn
 // ============================================================================
 
+namespace {
+
+[[nodiscard]] std::shared_ptr<ObserverData> resolveObserverTarget(
+        DataManager const & dm,
+        EntityId source_id) {
+    if (!source_id.isValid()) {
+        return nullptr;
+    }
+    auto const var = dm.getDataVariant(source_id);
+    if (!var) {
+        return nullptr;
+    }
+    return std::visit(
+            [](auto const & ptr) -> std::shared_ptr<ObserverData> {
+                return std::static_pointer_cast<ObserverData>(ptr);
+            },
+            *var);
+}
+
+}// anonymous namespace
+
+InvalidationWiringFn buildInvalidationWiringFnForEntities(
+        DataManager & dm,
+        std::span<EntityId const> source_ids) {
+    std::vector<EntityId> owned_ids(source_ids.begin(), source_ids.end());
+    return [&dm, ids = std::move(owned_ids)](
+                   LazyColumnTensorStorage & /*storage*/,
+                   TensorData & tensor) {
+        auto relay = tensor.ensureLazyInvalidationRelay();
+        if (!relay) {
+            return;
+        }
+        std::weak_ptr<LazyInvalidationRelay> const weak_relay = relay;
+
+        for (std::size_t col = 0; col < ids.size(); ++col) {
+            EntityId const src_id = ids[col];
+            if (!src_id.isValid()) {
+                continue;// no source dependency for this column (e.g., interval_property)
+            }
+
+            auto obs_target = resolveObserverTarget(dm, src_id);
+            if (!obs_target) {
+                continue;
+            }
+
+            int const cb_id = obs_target->addObserver([weak_relay, col]() {
+                if (auto live_relay = weak_relay.lock()) {
+                    live_relay->triggerColumnInvalidation(col);
+                }
+            });
+
+            if (cb_id >= 0) {
+                std::weak_ptr<ObserverData> const weak_target = obs_target;
+                relay->addCleanup([weak_target, cb_id]() {
+                    if (auto live_target = weak_target.lock()) {
+                        live_target->removeObserver(cb_id);
+                    }
+                });
+            }
+        }
+    };
+}
+
 InvalidationWiringFn buildInvalidationWiringFn(
         DataManager & dm,
         std::vector<std::string> const & source_keys) {
-    return [&dm, keys = source_keys](
-                   LazyColumnTensorStorage & storage,
-                   TensorData & tensor) {
-        for (std::size_t col = 0; col < keys.size(); ++col) {
-            auto const & key = keys[col];
-            if (key.empty()) {
-                continue;// no source dependency for this column
-            }
-
-            // Register a DataManager observer that invalidates this column
-            // and notifies the tensor's observers.
-            [[maybe_unused]] auto cb_id =
-                    dm.addCallbackToData(key, [&storage, &tensor, col]() {
-                        storage.invalidateColumn(col);
-                        tensor.notifyObservers();
-                    });
-        }
-    };
+    std::vector<EntityId> source_ids;
+    source_ids.reserve(source_keys.size());
+    for (auto const & key: source_keys) {
+        source_ids.push_back(key.empty() ? EntityId{0} : dm.resolveDataKey(key));
+    }
+    return buildInvalidationWiringFnForEntities(dm, source_ids);
 }
 
 }// namespace Neuralyzer::TensorBuilders
