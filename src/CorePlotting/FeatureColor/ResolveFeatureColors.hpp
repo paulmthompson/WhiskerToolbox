@@ -16,6 +16,7 @@
 
 #include "FeatureColorSourceDescriptor.hpp"
 
+#include "Entity/EntityId.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 
 #include <cstddef>
@@ -37,16 +38,18 @@ namespace CorePlotting::FeatureColor {
  * - result[i] is nullopt when no matching value was found
  *
  * Join strategies (selected automatically based on data type):
- * - AnalogTimeSeries:  ATS::getAtTime(point_time) per point
- * - TensorData (TFI):  Hash join — build TFI→row map, lookup per point
- * - TensorData (Ordinal): Positional join — row i maps to point i
+ * - AnalogTimeSeries:      ATS::getAtTime(point_time) per point
+ * - TensorData (TFI):      Hash join — build TFI→row map, lookup per point
+ * - TensorData (EntityId): Matching-EntityId join when @p point_entity_ids is non-empty (falls back to positional)
+ * - TensorData (Ordinal):  Positional join — row i maps to point i
  * - DigitalIntervalSeries: Containment check — 1.0 if inside interval, 0.0 otherwise
  *
- * @param dm              DataManager to look up the color data source
- * @param descriptor      Which data key / column to use
- * @param point_times     Per-point TimeFrameIndex values (parallel to scene glyph positions)
+ * @param dm               DataManager to look up the color data source
+ * @param descriptor       Which data key / column to use
+ * @param point_times      Per-point TimeFrameIndex values (parallel to scene glyph positions)
  * @param point_time_frame TimeFrame that @p point_times are expressed in
  *                         (needed for cross-timebase conversion with DIS)
+ * @param point_entity_ids Optional per-point foreign-key EntityId values (for RowType::EntityId scatter points)
  * @return Vector of optional<float> parallel to point_times
  *
  * @pre descriptor.data_key must be non-empty
@@ -56,7 +59,8 @@ namespace CorePlotting::FeatureColor {
         DataManager & dm,
         FeatureColorSourceDescriptor const & descriptor,
         std::span<TimeFrameIndex const> point_times,
-        std::shared_ptr<TimeFrame> const & point_time_frame);
+        std::shared_ptr<TimeFrame> const & point_time_frame,
+        std::span<EntityId const> point_entity_ids = {});
 
 }// namespace CorePlotting::FeatureColor
 

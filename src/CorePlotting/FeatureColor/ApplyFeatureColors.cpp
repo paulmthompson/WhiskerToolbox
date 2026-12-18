@@ -60,8 +60,11 @@ void applyFeatureColorsToScene(
     }
 
     for (auto & batch: scene.glyph_batches) {
-        for (std::size_t i = 0; i < batch.entity_ids.size(); ++i) {
-            auto const scatter_idx = static_cast<std::size_t>(batch.entity_ids[i].id);
+        if (batch.point_indices.size() != batch.colors.size()) {
+            continue;
+        }
+        for (std::size_t i = 0; i < batch.point_indices.size(); ++i) {
+            std::size_t const scatter_idx = batch.point_indices[i];
 
             // Only process glyphs that belong to the scatter point array
             if (scatter_idx >= point_count) {
@@ -78,7 +81,7 @@ void applyFeatureColorsToScene(
                 continue;
             }
 
-            float const val = resolved_values[scatter_idx].value(); // NOLINT(bugprone-unchecked-optional-access)
+            float const val = resolved_values[scatter_idx].value();// NOLINT(bugprone-unchecked-optional-access)
             batch.colors[i] = mapValue(mapping, val);
         }
     }

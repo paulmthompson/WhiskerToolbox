@@ -34,8 +34,9 @@ Descriptor → Resolve → Range → Apply
 | Source Type              | Join Strategy                        | Output |
 |--------------------------|--------------------------------------|--------|
 | `AnalogTimeSeries`       | Per-point `getAtTime(tfi)` lookup    | float  |
-| `TensorData` (TFI rows) | Hash-join on `TimeFrameIndex`        | float  |
-| `TensorData` (Ordinal)  | Positional: row *i* → point *i*      | float  |
+| `TensorData` (TFI rows)  | Hash-join on `TimeFrameIndex`        | float  |
+| `TensorData` (`EntityId`)| Matching-`EntityId` join (when `point_entity_ids` provided) | float |
+| `TensorData` (Ordinal)   | Positional: row *i* → point *i*      | float  |
 | `DigitalIntervalSeries`  | `hasIntervalAtTime()` → 1.0 / 0.0   | float  |
 
 The join strategy is selected automatically based on the source's data type and (for
@@ -100,7 +101,8 @@ std::vector<std::optional<float>> resolveFeatureColors(
     DataManager & dm,
     FeatureColorSourceDescriptor const & descriptor,
     std::span<TimeFrameIndex const> point_times,
-    std::shared_ptr<TimeFrame> const & point_time_frame);
+    std::shared_ptr<TimeFrame> const & point_time_frame,
+    std::span<EntityId const> point_entity_ids = {});
 ```
 
 ### `applyFeatureColorsToScene()`
@@ -113,6 +115,11 @@ void applyFeatureColorsToScene(
     std::size_t point_count,
     std::unordered_set<std::size_t> const & skip_indices = {});
 ```
+
+> [!NOTE]
+> `applyFeatureColorsToScene()` indexes into `resolved_values` via `RenderableGlyphBatch::point_indices`
+> (populated by `SceneBuilder::addIndexedGlyphs`), keeping 0-based positional scatter indices completely
+> decoupled from real `RenderableGlyphBatch::entity_ids`.
 
 ### `computeEffectiveColorRange()`
 

@@ -3,8 +3,8 @@
 
 #include "CoordinateTransform/ViewState.hpp"
 #include "Layout/LayoutEngine.hpp"
-#include "Mappers/MapperConcepts.hpp"
 #include "Mappers/MappedElement.hpp"
+#include "Mappers/MapperConcepts.hpp"
 #include "RenderablePrimitives.hpp"
 
 #include <cassert>
@@ -142,6 +142,21 @@ public:
             std::string const & series_key,
             R && elements,
             GlyphStyle const & style = {});
+
+    /**
+     * @brief Add glyphs carrying explicit 0-based `point_index` values alongside optional real `EntityId`s
+     *
+     * Populates `RenderableGlyphBatch::point_indices` for multi-batch coloring/selection without
+     * aliasing raw point indices into `EntityId`. When @p index_in_point_quadtree is true, inserts
+     * `point_index` into `RenderableScene::point_spatial_index` (and inserts `entity_id` into
+     * `RenderableScene::spatial_index` only when `entity_id.isValid()`).
+     */
+    template<IndexedMappedElementRange R>
+    SceneBuilder & addIndexedGlyphs(
+            std::string const & series_key,
+            R && elements,
+            GlyphStyle const & style = {},
+            bool index_in_point_quadtree = true);
 
     /**
      * @brief Add rectangles from a range of mapped rect elements
@@ -309,6 +324,14 @@ private:
     };
     std::vector<PendingSpatialInsert> _pending_spatial_inserts;
 
+    // Pending 0-based point-index spatial insertions (populated by addIndexedGlyphs)
+    struct PendingPointIndexInsert {
+        float x;
+        float y;
+        std::size_t point_index;
+    };
+    std::vector<PendingPointIndexInsert> _pending_point_spatial_inserts;
+
     // Mapping from batch index to series key
     std::map<size_t, std::string> _rectangle_batch_key_map;
     std::map<size_t, std::string> _glyph_batch_key_map;
@@ -329,21 +352,21 @@ SceneBuilder & SceneBuilder::addGlyphs(
         std::string const & series_key,
         R && elements,
         GlyphStyle const & style) {
-    
+
     RenderableGlyphBatch batch;
     batch.glyph_type = style.glyph_type;
     batch.size = style.size;
     batch.model_matrix = style.model_matrix;
 
     // Single traversal: populate both batch and spatial index pending list
-    for (auto const & elem : elements) {
+    for (auto const & elem: elements) {
         batch.positions.emplace_back(elem.x, elem.y);
         batch.entity_ids.push_back(elem.entity_id);
-        batch.colors.push_back(style.color);  // Per-glyph color
-        
+        batch.colors.push_back(style.color);// Per-glyph color
+
         // Queue for spatial index
         _pending_spatial_inserts.push_back({elem.x, elem.y, elem.entity_id});
-        
+
         // Track entity → series_key mapping for hit test result enrichment
         _entity_to_series_key[elem.entity_id] = series_key;
     }
@@ -358,7 +381,42 @@ SceneBuilder & SceneBuilder::addGlyphs(
            "SceneBuilder: _pending_spatial_inserts not populated - template instantiation issue?");
 
     _scene.glyph_batches.push_back(std::move(batch));
-    
+
+    _has_discrete_elements = true;
+
+    return *this;
+}
+
+template<IndexedMappedElementRange R>
+SceneBuilder & SceneBuilder::addIndexedGlyphs(
+        std::string const & series_key,
+        R && elements,
+        GlyphStyle const & style,
+        bool index_in_point_quadtree) {
+    RenderableGlyphBatch batch;
+    batch.glyph_type = style.glyph_type;
+    batch.size = style.size;
+    batch.model_matrix = style.model_matrix;
+
+    for (auto const & elem: elements) {
+        batch.positions.emplace_back(elem.x, elem.y);
+        batch.entity_ids.push_back(elem.entity_id);
+        batch.point_indices.push_back(elem.point_index);
+        batch.colors.push_back(style.color);
+
+        if (index_in_point_quadtree) {
+            _pending_point_spatial_inserts.push_back({elem.x, elem.y, elem.point_index});
+            if (elem.entity_id.isValid()) {
+                _pending_spatial_inserts.push_back({elem.x, elem.y, elem.entity_id});
+                _entity_to_series_key[elem.entity_id] = series_key;
+            }
+        }
+    }
+
+    size_t const batch_index = _scene.glyph_batches.size();
+    _glyph_batch_key_map[batch_index] = series_key;
+
+    _scene.glyph_batches.push_back(std::move(batch));
     _has_discrete_elements = true;
 
     return *this;
@@ -369,20 +427,20 @@ SceneBuilder & SceneBuilder::addRectangles(
         std::string const & series_key,
         R && elements,
         RectangleStyle const & style) {
-    
+
     RenderableRectangleBatch batch;
     batch.model_matrix = style.model_matrix;
-    
+
     // Single traversal: populate batch and spatial index
-    for (auto const & elem : elements) {
+    for (auto const & elem: elements) {
         batch.bounds.push_back(glm::vec4(elem.x, elem.y, elem.width, elem.height));
         batch.entity_ids.push_back(elem.entity_id);
-        
+
         // Use rectangle center for spatial index
         float const center_x = elem.x + elem.width / 2.0f;
         float const center_y = elem.y + elem.height / 2.0f;
         _pending_spatial_inserts.push_back({center_x, center_y, elem.entity_id});
-        
+
         // Track entity → series_key mapping for hit test result enrichment
         _entity_to_series_key[elem.entity_id] = series_key;
     }
@@ -403,7 +461,7 @@ SceneBuilder & SceneBuilder::addPolyLine(
         R && vertices,
         EntityId entity_id,
         PolyLineStyle const & style) {
-    
+
     RenderablePolyLineBatch batch;
     batch.thickness = style.thickness;
     batch.global_color = style.color;
@@ -413,7 +471,7 @@ SceneBuilder & SceneBuilder::addPolyLine(
     int32_t const start_index = 0;
     int32_t vertex_count = 0;
 
-    for (auto const & v : vertices) {
+    for (auto const & v: vertices) {
         batch.vertices.push_back(v.x);
         batch.vertices.push_back(v.y);
         ++vertex_count;
@@ -424,10 +482,10 @@ SceneBuilder & SceneBuilder::addPolyLine(
     batch.entity_ids.push_back(entity_id);
 
     _scene.poly_line_batches.push_back(std::move(batch));
-    
+
     // Note: We intentionally don't add polylines to spatial index
     // Dense line data should use compute shader hit testing
-    
+
     return *this;
 }
 
@@ -436,7 +494,7 @@ SceneBuilder & SceneBuilder::addPolyLines(
         [[maybe_unused]] std::string const & series_key,
         R && lines,
         PolyLineStyle const & style) {
-    
+
     RenderablePolyLineBatch batch;
     batch.thickness = style.thickness;
     batch.global_color = style.color;
@@ -444,23 +502,23 @@ SceneBuilder & SceneBuilder::addPolyLines(
 
     int32_t current_vertex_index = 0;
 
-    for (auto const & line : lines) {
+    for (auto const & line: lines) {
         batch.line_start_indices.push_back(current_vertex_index);
         batch.entity_ids.push_back(line.entity_id);
 
         int32_t line_vertex_count = 0;
-        for (auto const & v : line.vertices()) {
+        for (auto const & v: line.vertices()) {
             batch.vertices.push_back(v.x);
             batch.vertices.push_back(v.y);
             ++line_vertex_count;
         }
-        
+
         batch.line_vertex_counts.push_back(line_vertex_count);
         current_vertex_index += line_vertex_count;
     }
 
     _scene.poly_line_batches.push_back(std::move(batch));
-    
+
     return *this;
 }
 

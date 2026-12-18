@@ -16,7 +16,7 @@ HitTestResult SceneHitTester::hitTest(
 
     // Strategy 1: Query QuadTree for discrete elements (events, points)
     if (scene.spatial_index) {
-        HitTestResult quad_result = queryQuadTree(world_x, world_y, scene);
+        HitTestResult const quad_result = queryQuadTree(world_x, world_y, scene);
         best_result = selectBestHit(best_result, quad_result);
     }
 
@@ -26,7 +26,7 @@ HitTestResult SceneHitTester::hitTest(
     // (In practice, the widget maintains this mapping when building the scene)
 
     // Strategy 3: Query series regions (always do this as fallback)
-    HitTestResult region_result = querySeriesRegion(world_x, world_y, layout, scene.time_axis_origin_master_absolute);
+    HitTestResult const region_result = querySeriesRegion(world_x, world_y, layout, scene.time_axis_origin_master_absolute);
 
     // If we have a discrete hit, it takes priority over region hits
     if (_config.prioritize_discrete && best_result.isDiscrete()) {
@@ -48,9 +48,9 @@ HitTestResult SceneHitTester::queryQuadTree(
     auto * nearest = scene.spatial_index->findNearest(world_x, world_y, _config.point_tolerance);
 
     if (nearest) {
-        float dx = nearest->x - world_x;
-        float dy = nearest->y - world_y;
-        float dist = std::sqrt(dx * dx + dy * dy);
+        float const dx = nearest->x - world_x;
+        float const dy = nearest->y - world_y;
+        float const dist = std::sqrt(dx * dx + dy * dy);
 
         // Lookup series_key from entity_to_series_key map
         std::string series_key;
@@ -60,7 +60,7 @@ HitTestResult SceneHitTester::queryQuadTree(
         }
 
         // Create an event hit result
-        float const abs_x = static_cast<float>(
+        auto const abs_x = static_cast<float>(
                 static_cast<double>(nearest->x) + static_cast<double>(scene.time_axis_origin_master_absolute.getValue()));
         return HitTestResult::eventHit(
                 std::move(series_key),
@@ -71,6 +71,22 @@ HitTestResult SceneHitTester::queryQuadTree(
     }
 
     return HitTestResult::noHit();
+}
+
+std::optional<std::size_t> SceneHitTester::queryPointIndex(
+        float world_x,
+        float world_y,
+        RenderableScene const & scene) const {
+    if (!scene.point_spatial_index) {
+        return std::nullopt;
+    }
+
+    auto const * nearest =
+            scene.point_spatial_index->findNearest(world_x, world_y, _config.point_tolerance);
+    if (nearest) {
+        return nearest->data;
+    }
+    return std::nullopt;
 }
 
 HitTestResult SceneHitTester::queryIntervals(
@@ -93,10 +109,10 @@ HitTestResult SceneHitTester::queryIntervals(
         // Check each rectangle in the batch
         for (size_t i = 0; i < batch.bounds.size(); ++i) {
             auto const & rect = batch.bounds[i];
-            float rect_x = rect.x;
-            float rect_y = rect.y;
-            float rect_w = rect.z;
-            float rect_h = rect.w;
+            float const rect_x = rect.x;
+            float const rect_y = rect.y;
+            float const rect_w = rect.z;
+            float const rect_h = rect.w;
 
             // Check if world_x is within interval time range
             if (world_x >= rect_x && world_x <= (rect_x + rect_w)) {
@@ -108,7 +124,7 @@ HitTestResult SceneHitTester::queryIntervals(
                     y_dist = world_y - (rect_y + rect_h);
                 }
 
-                float dist = y_dist;// For intervals, X is always inside
+                float const dist = y_dist;// For intervals, X is always inside
 
                 EntityId entity_id{0};
                 if (i < batch.entity_ids.size()) {
@@ -165,8 +181,8 @@ HitTestResult SceneHitTester::findIntervalEdgeByEntityId(
             }
 
             auto const & rect = batch.bounds[i];
-            float rect_x = rect.x;
-            float rect_w = rect.z;
+            float const rect_x = rect.x;
+            float const rect_w = rect.z;
             float const left_edge = rect_x;
             float const right_edge = rect_x + rect_w;
 
@@ -179,7 +195,7 @@ HitTestResult SceneHitTester::findIntervalEdgeByEntityId(
             };
 
             // Check left edge
-            float left_dist = std::abs(world_x - left_edge);
+            float const left_dist = std::abs(world_x - left_edge);
             if (left_dist <= _config.edge_tolerance) {
                 auto result = HitTestResult::intervalEdgeHit(
                         series_key,
@@ -193,7 +209,7 @@ HitTestResult SceneHitTester::findIntervalEdgeByEntityId(
             }
 
             // Check right edge
-            float right_dist = std::abs(world_x - right_edge);
+            float const right_dist = std::abs(world_x - right_edge);
             if (right_dist <= _config.edge_tolerance) {
                 auto result = HitTestResult::intervalEdgeHit(
                         series_key,
@@ -215,11 +231,11 @@ HitTestResult SceneHitTester::querySeriesRegion(
         float world_x,
         float world_y,
         LayoutResponse const & layout,
-        ClockTicks const master_time_axis_origin_absolute) const {
+        ClockTicks const master_time_axis_origin_absolute) {
     auto series_result = findSeriesAtWorldY(world_y, layout);
 
     if (series_result.has_value()) {
-        float const absolute_world_x = static_cast<float>(
+        auto const absolute_world_x = static_cast<float>(
                 static_cast<double>(world_x) + static_cast<double>(master_time_axis_origin_absolute.getValue()));
         return HitTestResult::analogSeriesHit(
                 series_result->series_key,

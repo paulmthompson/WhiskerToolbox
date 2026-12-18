@@ -406,3 +406,33 @@ TEST_CASE("incompatibility: both sources not found",
     CHECK_FALSE(result.compatible);
     CHECK_FALSE(result.bothSourcesResolved());
 }
+
+TEST_CASE("compatibility: TensorEntityId x TensorEntityId allows differing row counts and rejects mismatched row types",
+          "[ScatterPlot][SourceCompatibility][EntityId]") {
+    auto dm = makeDataManager();
+    auto x_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {1.0f, 2.0f, 3.0f},
+            3U,
+            1U,
+            std::vector<EntityId>{EntityId{10}, EntityId{20}, EntityId{30}}));
+    auto y_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {4.0f, 5.0f},
+            2U,
+            1U,
+            std::vector<EntityId>{EntityId{30}, EntityId{10}}));
+    dm->setData<TensorData>("x_eid", x_tensor, TimeKey("time"));
+    dm->setData<TensorData>("y_eid", y_tensor, TimeKey("time"));
+    addTensorOrdinal(*dm, "ord", 3, 1);
+
+    ScatterAxisSource const x_src{.data_key = "x_eid"};
+    ScatterAxisSource const y_src{.data_key = "y_eid"};
+    ScatterAxisSource const ord_src{.data_key = "ord"};
+
+    auto const compat_eid = checkSourceCompatibility(*dm, x_src, y_src);
+    CHECK(compat_eid.compatible);
+    CHECK(compat_eid.x_row_type == ScatterSourceRowType::TensorEntityId);
+    CHECK(compat_eid.y_row_type == ScatterSourceRowType::TensorEntityId);
+
+    auto const incompat_ord = checkSourceCompatibility(*dm, x_src, ord_src);
+    CHECK_FALSE(incompat_ord.compatible);
+}

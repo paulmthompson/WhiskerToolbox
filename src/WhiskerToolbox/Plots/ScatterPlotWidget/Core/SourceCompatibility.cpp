@@ -134,6 +134,12 @@ SourceCompatibilityResult checkSourceCompatibility(
         return result;
     }
 
+    // Case 4: Both are EntityId TensorData — joined by matching foreign-key EntityId
+    if (x == ScatterSourceRowType::TensorEntityId && y == ScatterSourceRowType::TensorEntityId) {
+        result.compatible = true;
+        return result;
+    }
+
     // All other combinations are incompatible
     result.compatible = false;
     result.warning_message = "Incompatible row types: X is " + rowTypeLabel(x) + ", Y is " + rowTypeLabel(y) + ".";

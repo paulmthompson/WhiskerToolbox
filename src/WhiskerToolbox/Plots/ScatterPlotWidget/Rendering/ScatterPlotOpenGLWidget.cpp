@@ -24,6 +24,7 @@
 #include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "EditorState/ContextAction.hpp"
 #include "EditorState/SelectionContext.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "GroupContextMenu/GroupContextMenuHandler.hpp"
 #include "GroupManagementWidget/GroupManager.hpp"
 #include "KeymapSystem/KeyActionAdapter.hpp"
@@ -86,10 +87,17 @@ ScatterPlotOpenGLWidget::ScatterPlotOpenGLWidget(QWidget * parent)
                     return {};
                 }
                 auto const tfi = _scatter_data.time_indices[idx];
-                auto text = QString("X: %1\nY: %2\nIndex: %3")
+                auto text = QString("X: %1\nY: %2")
                                     .arg(static_cast<double>(hit.world_x), 0, 'f', 3)
-                                    .arg(static_cast<double>(hit.world_y), 0, 'f', 3)
-                                    .arg(tfi.getValue());
+                                    .arg(static_cast<double>(hit.world_y), 0, 'f', 3);
+                if (tfi.getValue() >= 0) {
+                    text += QString("\nIndex: %1").arg(tfi.getValue());
+                }
+                if (idx < _scatter_data.entity_ids.size() &&
+                    _scatter_data.entity_ids[idx].isValid()) {
+                    text += QString("\nEntity: #%1")
+                                    .arg(_scatter_data.entity_ids[idx].id);
+                }
 
                 // Append feature color value when coloring is active
                 if (_state && idx < _feature_values.size() && _feature_values[idx].has_value()) {
@@ -376,12 +384,24 @@ void ScatterPlotOpenGLWidget::mouseDoubleClickEvent(QMouseEvent * event) {
     _scene_dirty = true;
     update();
 
-    // Build TimePosition from the x-axis data source's TimeFrame
+    // Build TimePosition from the entity's owning container clock (or the x-axis data source's TimeFrame)
     auto const & x_source = _state->xSource();
-    if (x_source.has_value()) {
-        auto const time_key = _data_manager->getTimeKey(x_source->data_key);
-        auto time_frame = _data_manager->getTime(time_key);
-        TimeFrameIndex const tfi = _scatter_data.time_indices[idx];
+    TimeFrameIndex const tfi = _scatter_data.time_indices[idx];
+    if (x_source.has_value() && tfi.getValue() >= 0) {
+        std::shared_ptr<TimeFrame> time_frame;
+        if (idx < _scatter_data.entity_ids.size() &&
+            _scatter_data.entity_ids[idx].isValid()) {
+            if (auto const * reg = _data_manager->getEntityRegistry()) {
+                EntityId const owner_cid = reg->ownerContainer(_scatter_data.entity_ids[idx]);
+                if (owner_cid.isValid()) {
+                    time_frame = _data_manager->getClock(_data_manager->getClockId(owner_cid));
+                }
+            }
+        }
+        if (!time_frame) {
+            auto const time_key = _data_manager->getTimeKey(x_source->data_key);
+            time_frame = _data_manager->getTime(time_key);
+        }
         emit pointDoubleClicked(TimePosition{tfi, std::move(time_frame)});
     }
     event->accept();
@@ -554,10 +574,10 @@ void ScatterPlotOpenGLWidget::rebuildScene() {
         if (std::isnan(b)) return true;
         return a < b;
     };
-    float x_min = *std::min_element(_scatter_data.x_values.begin(), _scatter_data.x_values.end(), nan_less);
-    float x_max = *std::max_element(_scatter_data.x_values.begin(), _scatter_data.x_values.end(), nan_less);
-    float y_min = *std::min_element(_scatter_data.y_values.begin(), _scatter_data.y_values.end(), nan_less);
-    float y_max = *std::max_element(_scatter_data.y_values.begin(), _scatter_data.y_values.end(), nan_less);
+    float x_min = *std::ranges::min_element(_scatter_data.x_values, nan_less);
+    float x_max = *std::ranges::max_element(_scatter_data.x_values, nan_less);
+    float y_min = *std::ranges::min_element(_scatter_data.y_values, nan_less);
+    float y_max = *std::ranges::max_element(_scatter_data.y_values, nan_less);
 
     // If all values were NaN (shouldn't happen after filtering), bail out
     if (std::isnan(x_min) || std::isnan(x_max) || std::isnan(y_min) || std::isnan(y_max)) {
@@ -590,14 +610,18 @@ void ScatterPlotOpenGLWidget::rebuildScene() {
     CorePlotting::SceneBuilder builder;
     builder.setBounds(bbox);
 
-    // Add scatter points as glyphs (using glyph style from state)
-    std::vector<CorePlotting::MappedElement> elements;
+    // Add scatter points as indexed glyphs carrying explicit 0-based `point_index`
+    // alongside real `EntityId`s (`EntityId{0}` when source has no direct per-row entity).
+    std::vector<CorePlotting::IndexedMappedElement> elements;
     elements.reserve(_scatter_data.size());
     for (std::size_t i = 0; i < _scatter_data.size(); ++i) {
+        EntityId const real_entity_id =
+                (i < _scatter_data.entity_ids.size()) ? _scatter_data.entity_ids[i] : EntityId{0};
         elements.emplace_back(
                 _scatter_data.x_values[i],
                 _scatter_data.y_values[i],
-                EntityId{static_cast<uint64_t>(i)});
+                i,
+                real_entity_id);
     }
 
     auto const & glyph_data = _state->glyphStyleState()->data();
@@ -611,8 +635,8 @@ void ScatterPlotOpenGLWidget::rebuildScene() {
     auto const & selected_indices = _state->selectedIndices();
     std::unordered_set<std::size_t> const selected_set(selected_indices.begin(), selected_indices.end());
 
-    std::vector<CorePlotting::MappedElement> unselected_elements;
-    std::vector<CorePlotting::MappedElement> selected_elements;
+    std::vector<CorePlotting::IndexedMappedElement> unselected_elements;
+    std::vector<CorePlotting::IndexedMappedElement> selected_elements;
     unselected_elements.reserve(elements.size());
 
     for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -625,7 +649,7 @@ void ScatterPlotOpenGLWidget::rebuildScene() {
 
     // Render unselected points with the normal style
     if (!unselected_elements.empty()) {
-        builder.addGlyphs("scatter_points", std::move(unselected_elements), point_style);
+        builder.addIndexedGlyphs("scatter_points", std::move(unselected_elements), point_style);
     }
 
     // Render selected points with a highlighted style (larger, orange/yellow ring)
@@ -635,18 +659,20 @@ void ScatterPlotOpenGLWidget::rebuildScene() {
         selected_style.size = glyph_data.size + 4.0f;
         selected_style.color = glm::vec4(1.0f, 0.6f, 0.0f, 0.9f);// Orange highlight
 
-        builder.addGlyphs("scatter_selected", std::move(selected_elements), selected_style);
+        builder.addIndexedGlyphs("scatter_selected", std::move(selected_elements), selected_style);
     }
 
-    // Add highlight glyph for the most recently navigated-to point
+    // Add highlight glyph for the most recently navigated-to point (skip duplicate QuadTree entry)
     if (_navigated_index.has_value() && *_navigated_index < elements.size()) {
         CorePlotting::GlyphStyle highlight_style;
         highlight_style.glyph_type = CorePlotting::RenderableGlyphBatch::GlyphType::Circle;
         highlight_style.size = 9.0f;
         highlight_style.color = glm::vec4(1.0f, 0.8f, 0.0f, 1.0f);// Yellow highlight
 
-        std::vector<CorePlotting::MappedElement> const highlight_elem{elements[*_navigated_index]};
-        builder.addGlyphs("scatter_highlight", highlight_elem, highlight_style);
+        std::vector<CorePlotting::IndexedMappedElement> const highlight_elem{
+                elements[*_navigated_index]};
+        builder.addIndexedGlyphs(
+                "scatter_highlight", highlight_elem, highlight_style, /*index_in_point_quadtree=*/false);
     }
 
     // Add y=x reference line if enabled
@@ -699,15 +725,16 @@ void ScatterPlotOpenGLWidget::applyFeatureColorsToSceneImpl() {
     // Resolve per-point float values from the feature source
     _feature_values = CorePlotting::FeatureColor::resolveFeatureColors(
             *_data_manager, *cc.color_source,
-            _scatter_data.time_indices, point_time_frame);
+            _scatter_data.time_indices, point_time_frame,
+            _scatter_data.entity_ids);
 
     // Build the mapping
     CorePlotting::FeatureColor::FeatureColorMapping mapping;
     if (cc.mapping_mode == "threshold") {
         mapping = CorePlotting::FeatureColor::ThresholdMapping{
-                static_cast<float>(cc.threshold),
-                CorePlotting::hexColorToVec4(cc.above_color, cc.above_alpha),
-                CorePlotting::hexColorToVec4(cc.below_color, cc.below_alpha)};
+                .threshold = static_cast<float>(cc.threshold),
+                .above_color = CorePlotting::hexColorToVec4(cc.above_color, cc.above_alpha),
+                .below_color = CorePlotting::hexColorToVec4(cc.below_color, cc.below_alpha)};
     } else {
         CorePlotting::FeatureColor::ColorRangeConfig range_config;
         if (cc.color_range_mode == "manual") {
@@ -728,7 +755,9 @@ void ScatterPlotOpenGLWidget::applyFeatureColorsToSceneImpl() {
 
         auto const preset = CorePlotting::Colormaps::presetFromName(cc.colormap_preset);
         mapping = CorePlotting::FeatureColor::ContinuousMapping{
-                preset, range->first, range->second};
+                .preset = preset,
+                .vmin = range->first,
+                .vmax = range->second};
     }
 
     // Build skip set (selected + navigated points keep their dedicated colors)
@@ -764,10 +793,13 @@ void ScatterPlotOpenGLWidget::applyGroupColorsToScene() {
         skip_set.insert(*_navigated_index);
     }
 
-    // Apply group colors to glyph batches that contain scatter points.
+    // Apply group colors to indexed glyph batches that contain scatter points.
     for (auto & batch: _scene->glyph_batches) {
-        for (std::size_t i = 0; i < batch.entity_ids.size(); ++i) {
-            auto const scatter_idx = static_cast<std::size_t>(batch.entity_ids[i].id);
+        if (batch.point_indices.size() != batch.colors.size()) {
+            continue;
+        }
+        for (std::size_t i = 0; i < batch.point_indices.size(); ++i) {
+            std::size_t const scatter_idx = batch.point_indices[i];
             if (scatter_idx >= _scatter_data.size()) {
                 continue;
             }
@@ -777,7 +809,7 @@ void ScatterPlotOpenGLWidget::applyGroupColorsToScene() {
                 continue;
             }
 
-            // Map scatter index → EntityId via TimeFrameIndex
+            // Map scatter index → real EntityId (direct foreign key or TimeEntity)
             auto const entity_id = getEntityIdForPoint(scatter_idx);
             if (!entity_id.has_value()) {
                 continue;
@@ -966,16 +998,12 @@ std::optional<std::size_t> ScatterPlotOpenGLWidget::hitTestPointAt(QPoint const 
     auto & mutable_tester = const_cast<CorePlotting::SceneHitTester &>(*_hit_tester);
     mutable_tester.setConfig(config);
 
-    auto const result = mutable_tester.queryQuadTree(
+    auto const hit_idx = mutable_tester.queryPointIndex(
             static_cast<float>(world.x()),
             static_cast<float>(world.y()),
             *_scene);
-
-    if (result.hasHit() && result.entity_id.has_value()) {
-        auto const idx = static_cast<std::size_t>(result.entity_id->id);
-        if (idx < _scatter_data.size()) {
-            return idx;
-        }
+    if (hit_idx.has_value() && *hit_idx < _scatter_data.size()) {
+        return hit_idx;
     }
 
     return std::nullopt;
@@ -999,6 +1027,14 @@ std::unordered_set<EntityId> ScatterPlotOpenGLWidget::getSelectedEntities() cons
 
 std::optional<EntityId> ScatterPlotOpenGLWidget::getEntityIdForPoint(std::size_t index) const {
     if (index >= _scatter_data.size() || !_state || !_data_manager) {
+        return std::nullopt;
+    }
+
+    if (_scatter_data.source_row_type == ScatterSourceRowType::TensorEntityId) {
+        if (index < _scatter_data.entity_ids.size() &&
+            _scatter_data.entity_ids[index].isValid()) {
+            return _scatter_data.entity_ids[index];
+        }
         return std::nullopt;
     }
 
@@ -1126,12 +1162,40 @@ void ScatterPlotOpenGLWidget::_executeClusterSelection() {
     // Build flat row-major data for selected rows
     std::vector<float> filtered_data;
     filtered_data.reserve(selected.size() * num_cols);
-    for (auto const idx: selected) {
-        if (idx >= source_tensor->numRows()) {
-            continue;
+    std::vector<EntityId> selected_entity_ids;
+
+    if (source_tensor->rowType() == RowType::EntityId &&
+        _scatter_data.entity_ids.size() == _scatter_data.size()) {
+        auto const src_ids = source_tensor->rows().entityIds();
+        std::unordered_map<EntityId, std::size_t> eid_to_row;
+        eid_to_row.reserve(src_ids.size());
+        for (std::size_t r = 0; r < src_ids.size(); ++r) {
+            if (src_ids[r].isValid()) {
+                eid_to_row.try_emplace(src_ids[r], r);
+            }
         }
-        auto row_data = source_tensor->row(idx);
-        filtered_data.insert(filtered_data.end(), row_data.begin(), row_data.end());
+        selected_entity_ids.reserve(selected.size());
+        for (auto const idx: selected) {
+            if (idx >= _scatter_data.entity_ids.size()) {
+                continue;
+            }
+            EntityId const eid = _scatter_data.entity_ids[idx];
+            auto const it = eid_to_row.find(eid);
+            if (it == eid_to_row.end()) {
+                continue;
+            }
+            auto const row_data = source_tensor->row(it->second);
+            filtered_data.insert(filtered_data.end(), row_data.begin(), row_data.end());
+            selected_entity_ids.push_back(eid);
+        }
+    } else {
+        for (auto const idx: selected) {
+            if (idx >= source_tensor->numRows()) {
+                continue;
+            }
+            auto row_data = source_tensor->row(idx);
+            filtered_data.insert(filtered_data.end(), row_data.begin(), row_data.end());
+        }
     }
 
     auto const actual_rows = filtered_data.size() / num_cols;
@@ -1139,10 +1203,20 @@ void ScatterPlotOpenGLWidget::_executeClusterSelection() {
         return;
     }
 
-    // Create filtered tensor (ordinal — no time semantics for the subset)
-    auto filtered_tensor = TensorData::createOrdinal2D(
-            filtered_data, actual_rows, num_cols,
-            source_tensor->columnNames());
+    TensorData filtered_tensor =
+            (!selected_entity_ids.empty() && selected_entity_ids.size() == actual_rows)
+                    ? TensorData::createFromEntityIds(
+                              filtered_data,
+                              actual_rows,
+                              num_cols,
+                              std::move(selected_entity_ids),
+                              source_tensor->getTimeFrame(),
+                              source_tensor->columnNames())
+                    : TensorData::createOrdinal2D(
+                              filtered_data,
+                              actual_rows,
+                              num_cols,
+                              source_tensor->columnNames());
 
     // Store in DataManager with a derived key
     std::string const selection_key = source_key + "_selection";
@@ -1151,7 +1225,7 @@ void ScatterPlotOpenGLWidget::_executeClusterSelection() {
     _data_manager->setData<TensorData>(selection_key, filtered_ptr, time_key);
 
     // Set data focus to the new selection tensor
-    SelectionSource const source{EditorLib::EditorInstanceId(QStringLiteral("scatter_cluster_selection")), QStringLiteral("ScatterPlotWidget")};
+    SelectionSource const source{.editor_instance_id = EditorLib::EditorInstanceId(QStringLiteral("scatter_cluster_selection")), .widget_id = QStringLiteral("ScatterPlotWidget")};
     _selection_context->setDataFocus(
             SelectedDataKey(QString::fromStdString(selection_key)),
             QStringLiteral("TensorData"),

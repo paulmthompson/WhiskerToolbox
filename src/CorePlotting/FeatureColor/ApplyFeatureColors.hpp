@@ -24,17 +24,17 @@ struct RenderableScene;
 namespace CorePlotting::FeatureColor {
 
 /**
- * @brief Apply feature coloring to all glyph batches in the scene
+ * @brief Apply feature coloring to all indexed glyph batches in the scene
  *
- * For each glyph whose entity_id maps to a point index within the resolved values,
- * sets the glyph color according to the mapping. Points in @p skip_indices or with
- * nullopt resolved values retain their existing color.
+ * Iterates `RenderableGlyphBatch::point_indices` (explicit 0-based source point indices,
+ * decoupled from `RenderableGlyphBatch::entity_ids`) and maps each point's resolved float
+ * value to a color. Points in @p skip_indices or with nullopt resolved values retain their
+ * existing color. Unindexed glyph batches (`point_indices.empty()`) are untouched.
  *
  * @param scene            Scene whose glyph_batches will be mutated
  * @param resolved_values  Per-point float values (parallel to the point array)
  * @param mapping          How to convert floats to colors
  * @param point_count      Total number of points in the scatter data source
- *                         (used to filter entity_ids belonging to this source)
  * @param skip_indices     Point indices to skip (e.g., selected / navigated points)
  */
 void applyFeatureColorsToScene(

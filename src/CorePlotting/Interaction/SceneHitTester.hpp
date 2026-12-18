@@ -129,6 +129,22 @@ public:
             RenderableScene const & scene) const;
 
     /**
+     * @brief Query the 0-based point-index spatial index (`RenderableScene::point_spatial_index`)
+     *
+     * Used by point-cloud widgets (such as `ScatterPlotOpenGLWidget`) so hit testing resolves
+     * source point indices directly without stuffing synthetic `EntityId`s into `spatial_index`.
+     *
+     * @param world_x World X coordinate
+     * @param world_y World Y coordinate
+     * @param scene Scene containing `point_spatial_index`
+     * @return Nearest 0-based point index within `point_tolerance`, or `std::nullopt`
+     */
+    [[nodiscard]] std::optional<std::size_t> queryPointIndex(
+            float world_x,
+            float world_y,
+            RenderableScene const & scene) const;
+
+    /**
      * @brief Query for intervals at a given time coordinate
      * 
      * Checks all rectangle batches for intervals containing the given time.
@@ -176,11 +192,11 @@ public:
      * @param layout Layout information for series positioning
      * @return HitTestResult with AnalogSeries type if within a series region
      */
-    [[nodiscard]] HitTestResult querySeriesRegion(
+    [[nodiscard]] static HitTestResult querySeriesRegion(
             float world_x,
             float world_y,
             LayoutResponse const & layout,
-            ClockTicks master_time_axis_origin_absolute = ClockTicks(0)) const;
+            ClockTicks master_time_axis_origin_absolute = ClockTicks(0));
 
 private:
     HitTestConfig _config;
