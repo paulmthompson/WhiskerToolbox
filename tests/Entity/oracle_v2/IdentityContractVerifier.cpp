@@ -409,18 +409,21 @@ void verifyContainerMetadataPreserved(
         std::string const & key,
         ContainerIdentitySnapshot const & c_before,
         ContainerIdentitySnapshot const & c_after,
-        ContractVerificationReport & report) {
+        ContractVerificationReport & report,
+        std::optional<std::string> const & expected_new_time_key = std::nullopt) {
     if (c_after.container_id != c_before.container_id) {
         addViolation(report, "Container '" + key + "' container_id unexpectedly changed");
     }
     if (c_after.data_type != c_before.data_type) {
         addViolation(report, "Container '" + key + "' DM_DataType unexpectedly changed");
     }
-    if (c_after.time_key != c_before.time_key) {
+    std::string const & required_tk =
+            expected_new_time_key.has_value() ? *expected_new_time_key : c_before.time_key;
+    if (c_after.time_key != required_tk) {
         addViolation(
                 report,
                 "Container '" + key + "' time_key changed from '" + c_before.time_key +
-                        "' to '" + c_after.time_key + "'");
+                        "' to '" + c_after.time_key + "' (expected '" + required_tk + "')");
     }
     if (c_after.is_owning != c_before.is_owning) {
         addViolation(report, "Container '" + key + "' is_owning flag unexpectedly changed");
@@ -430,6 +433,25 @@ void verifyContainerMetadataPreserved(
         oss << "Container '" << key << "' container_version regressed from "
             << c_before.container_version << " to " << c_after.container_version;
         addViolation(report, oss.str());
+    }
+    if (expected_new_time_key.has_value()) {
+        if (*expected_new_time_key != c_before.time_key &&
+            c_after.container_version <= c_before.container_version) {
+            std::ostringstream oss;
+            oss << "Container '" << key << "' clock rebind ('" << c_before.time_key
+                << "' -> '" << c_after.time_key
+                << "') failed to increment container_version (" << c_before.container_version
+                << " -> " << c_after.container_version << ")";
+            addViolation(report, oss.str());
+        }
+        if (*expected_new_time_key == c_before.time_key &&
+            c_after.container_version != c_before.container_version) {
+            std::ostringstream oss;
+            oss << "Container '" << key << "' idempotent clock rebind ('" << c_before.time_key
+                << "') unexpectedly bumped container_version (" << c_before.container_version
+                << " -> " << c_after.container_version << ")";
+            addViolation(report, oss.str());
+        }
     }
 }
 
@@ -627,7 +649,8 @@ void verifyBucket1InPlaceValueMutation(
 
     ContainerIdentitySnapshot const & c_before = it_b->second;
     ContainerIdentitySnapshot const & c_after = it_a->second;
-    verifyContainerMetadataPreserved(target_key, c_before, c_after, report);
+    verifyContainerMetadataPreserved(
+            target_key, c_before, c_after, report, scope.expected_new_time_key);
 
     if (scope.require_version_increment && c_after.container_version <= c_before.container_version) {
         std::ostringstream oss;

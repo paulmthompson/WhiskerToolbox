@@ -370,6 +370,20 @@ public:
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
 
+    /**
+     * @brief Delete intervals matching specific EntityIds from this series
+     *
+     * Removes matching intervals in O(N), tombstones their EntityIds in a single batch,
+     * compacts surviving same-start ordinals (for Overlapping layouts), bumps version(),
+     * and notifies observers when requested.
+     *
+     * @param entity_ids Set of EntityIds to delete
+     * @param notify If Yes, observers are notified after a non-empty deletion
+     * @return Number of intervals actually deleted
+     */
+    std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
+                                  NotifyObservers notify = NotifyObservers::Yes);
+
     // NOTE: moveByEntityIds is intentionally NOT implemented for DigitalIntervalSeries.
     //
     // Moving intervals between series has unresolved edge cases due to interval merging:

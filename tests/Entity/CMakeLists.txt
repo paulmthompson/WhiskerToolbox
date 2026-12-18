@@ -78,6 +78,7 @@ add_executable(test_entity_state_machine
 
 target_link_libraries(test_entity_state_machine PRIVATE
     Catch2::Catch2WithMain
+    Commands
     DataManager
     WhiskerToolbox::Entity
     WhiskerToolbox::TimeFrame

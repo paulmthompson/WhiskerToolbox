@@ -75,6 +75,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -303,6 +304,25 @@ public:
     std::size_t moveByEntityIds(DigitalEventSeries & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
+
+    /**
+     * @brief Move events with specific EntityIds to another DigitalEventSeries at explicit target timestamps
+     *
+     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
+     * undo restoration while preserving EntityIds. If a mapped target timestamp is already occupied
+     * in @p target (or claimed by an earlier event in the same batch), that colliding event stays
+     * intact in this series.
+     *
+     * @param target The target series to move events to
+     * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
+     * @param notify If Yes, both source and target notify observers after the operation
+     * @return The number of events actually moved
+     * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
+     */
+    std::size_t moveByEntityIdsAtTimes(
+            DigitalEventSeries & target,
+            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+            NotifyObservers notify);
 
     /**
      * @brief Copy events with specific EntityIds to another DigitalEventSeries

@@ -31,6 +31,8 @@ add_executable(test_commands
         ${CMAKE_SOURCE_DIR}/src/Commands/IO/LoadData.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/IO/LoadConfigBuilder.test.cpp
 
+        ${CMAKE_SOURCE_DIR}/src/Commands/Identity/IdentityCommands.test.cpp
+
         ${CMAKE_SOURCE_DIR}/src/Commands/Core/Validation.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/Core/CommandRecorder.test.cpp
         ${CMAKE_SOURCE_DIR}/src/Commands/Core/CommandFactory.test.cpp

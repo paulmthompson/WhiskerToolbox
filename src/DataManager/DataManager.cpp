@@ -514,17 +514,34 @@ bool DataManager::setTimeKey(EntityId container_id, EntityId clock_id) {
         return false;
     }
 
+    EntityId const prev_clock_id = getClockId(container_id);
+    bool const clock_changed = (prev_clock_id != clock_id);
+
     std::visit(
-            [this, &time_it, container_id, clock_id](auto const & x) {
+            [this, &time_it, container_id, clock_id, clock_changed](auto const & x) {
                 if (!x) {
                     return;
                 }
                 x->setTimeFrame(time_it->second);
                 if (_entity_registry && !x->containerIdentity().owns_detached_preview_slot) {
                     _entity_registry->setContainerClock(container_id, clock_id);
+                    if (clock_changed) {
+                        _entity_registry->bumpVersion(container_id);
+                        x->bindContainerIdentity(
+                                _entity_registry,
+                                container_id,
+                                _entity_registry->editVersion(container_id));
+                    }
+                }
+                if (clock_changed) {
+                    x->notifyObservers();
                 }
             },
             data_it->second);
+
+    if (clock_changed) {
+        _notifyObservers();
+    }
     return true;
 }
 

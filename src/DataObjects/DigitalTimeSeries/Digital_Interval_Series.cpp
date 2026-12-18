@@ -724,6 +724,75 @@ std::size_t DigitalIntervalSeries::copyByEntityIds(
     return count;
 }
 
+std::size_t DigitalIntervalSeries::deleteByEntityIds(
+        std::unordered_set<EntityId> const & entity_ids,
+        NotifyObservers const notify) {
+    if (entity_ids.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
+
+    std::vector<size_t> indices_to_remove;
+    for (size_t i = 0; i < _storage.size(); ++i) {
+        EntityId const eid = _storage.getEntityId(i);
+        if (eid != EntityId{0} && entity_ids.contains(eid)) {
+            indices_to_remove.push_back(i);
+        }
+    }
+
+    if (indices_to_remove.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
+
+    auto * owning = _ensureMutableOwning();
+    if (!owning) {
+        return 0;
+    }
+
+    LockedEntityRegistry const reg = acquireContainerRegistry(_identity);
+    std::vector<EntityId> removed_ids;
+    std::vector<TimeFrameIndex> affected_starts;
+    if (reg) {
+        removed_ids.reserve(indices_to_remove.size());
+        affected_starts.reserve(indices_to_remove.size());
+    }
+
+    size_t removed_count = 0;
+    for (size_t const idx: std::views::reverse(indices_to_remove)) {
+        if (reg) {
+            EntityId const eid = owning->getEntityId(idx);
+            if (eid != EntityId{0}) {
+                removed_ids.push_back(eid);
+            }
+            affected_starts.push_back(owning->getInterval(idx).start);
+        }
+        owning->removeAt(idx);
+        ++removed_count;
+    }
+
+    if (removed_count > 0) {
+        if (reg) {
+            reg->markDeletedBatch(removed_ids, NotifyObservers::No);
+            std::ranges::sort(affected_starts);
+            auto const starts_end = std::ranges::unique(affected_starts).begin();
+            affected_starts.erase(starts_end, affected_starts.end());
+            for (TimeFrameIndex const s: affected_starts) {
+                compactIntervalOrdinalsAtStart(*owning, s, reg.get());
+            }
+        }
+        _identity.bumpVersion();
+        _cacheOptimizationPointers();
+        if (notify == NotifyObservers::Yes) {
+            notifyObservers();
+        }
+    } else {
+        _assertCacheCoherent();
+    }
+
+    return removed_count;
+}
+
 // ========== Entity Lookup Methods ==========
 
 std::optional<ClockTicksInterval> DigitalIntervalSeries::getIntervalByEntityId(EntityId entity_id) const {

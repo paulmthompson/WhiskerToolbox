@@ -204,6 +204,77 @@ std::size_t DigitalEventSeries::moveByEntityIds(
     return to_move.size();
 }
 
+std::size_t DigitalEventSeries::moveByEntityIdsAtTimes(
+        DigitalEventSeries & target,
+        std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+        NotifyObservers const notify) {
+    auto const * src_owning_const = _storage.tryGetOwning();
+    auto const * dst_owning_const = target._storage.tryGetOwning();
+    if (!src_owning_const || !dst_owning_const) {
+        throw std::runtime_error("Cannot move events to or from view or lazy storage");
+    }
+    if (&target == this || target_times_by_id.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
+
+    struct EventEntry {
+        TimeFrameIndex dst_time;
+        EntityId id;
+    };
+    std::vector<EventEntry> to_move;
+    to_move.reserve(std::min(target_times_by_id.size(), src_owning_const->size()));
+    std::unordered_set<TimeFrameIndex> claimed_dst_times;
+    claimed_dst_times.reserve(to_move.capacity());
+
+    for (size_t i = 0; i < src_owning_const->size(); ++i) {
+        EntityId const eid = src_owning_const->getEntityId(i);
+        auto const map_it = target_times_by_id.find(eid);
+        if (map_it != target_times_by_id.end()) {
+            TimeFrameIndex const dst_time = map_it->second;
+            if (!dst_owning_const->findByTime(dst_time).has_value() &&
+                claimed_dst_times.insert(dst_time).second) {
+                to_move.push_back({dst_time, eid});
+            }
+        }
+    }
+
+    if (to_move.empty()) {
+        _assertCacheCoherent();
+        return 0;
+    }
+
+    for (auto const & entry: to_move) {
+        target.addEvent(entry.dst_time, entry.id, NotifyObservers::No);
+    }
+
+    auto * owning = _storage.tryGetMutableOwning();
+    LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
+    LockedEntityRegistry const dst_reg = acquireContainerRegistry(target._identity);
+    bool const same_live_registry =
+            src_reg && dst_reg && (src_reg.get() == dst_reg.get()) && target.containerId().isValid();
+    for (auto const & entry: to_move) {
+        owning->removeByEntityId(entry.id);
+        if (entry.id != EntityId{0}) {
+            if (same_live_registry) {
+                src_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.dst_time, 0);
+            } else if (src_reg) {
+                src_reg->rebindOwnerAndIndex(entry.id, std::string_view{}, entry.dst_time, 0);
+            } else if (dst_reg && target.containerId().isValid()) {
+                dst_reg->rebindOwnerAndIndex(entry.id, target.containerId(), entry.dst_time, 0);
+            }
+        }
+    }
+    _identity.bumpVersion();
+    _cacheOptimizationPointers();
+
+    if (notify == NotifyObservers::Yes) {
+        target.notifyObservers();
+        notifyObservers();
+    }
+    return to_move.size();
+}
+
 std::size_t DigitalEventSeries::copyByEntityIds(
         DigitalEventSeries & target,
         std::unordered_set<EntityId> const & entity_ids,

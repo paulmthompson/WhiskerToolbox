@@ -8,7 +8,17 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
+#include "Commands/Core/CommandContext.hpp"
+#include "Commands/Core/CommandRegistry.hpp"
+#include "Commands/Core/ICommand.hpp"
+#include "Commands/Identity/DeleteByEntityIds.hpp"
+#include "Commands/Identity/DeleteData.hpp"
+#include "Commands/Identity/MoveByEntityIds.hpp"
+#include "Commands/Identity/RenameData.hpp"
+#include "Commands/Identity/RenameTimeFrame.hpp"
+#include "Commands/Identity/SetTimeFrame.hpp"
 #include "Commands/MutationGuard.hpp"
+#include "Commands/register_core_commands.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
@@ -30,6 +40,8 @@
 #include "TimeFrame/interval_data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <rfl/json.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -1397,5 +1409,468 @@ TEST_CASE("Entity Track A [Step 2.2] - Randomized ShadowOracle v2 multi-step wri
             REQUIRE(rep.ok());
             std::swap(s_before, s_after);
         }
+    }
+}
+
+TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity command and LIFO undo fuzzer",
+          "[entity][oracle_v2][step2_3][fuzz]") {
+    using Neuralyzer::Entity::IdentityContract;
+    using Neuralyzer::Entity::OracleV2::captureIdentitySnapshotInto;
+    using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+    using Neuralyzer::Entity::OracleV2::ContractVerificationReport;
+    using Neuralyzer::Entity::OracleV2::verifyLiveContractTransition;
+
+    commands::register_core_commands();
+    auto & cmd_reg = commands::CommandRegistry::instance();
+
+    struct UndoEntry {
+        std::unique_ptr<commands::ICommand> cmd;
+        IdentityContract undo_contract;
+        ContractTargetScope undo_scope;
+    };
+
+    for (std::uint32_t seed = 1U; seed <= 8U; ++seed) {
+        std::mt19937 rng(0x52300000U + seed);
+        auto dm_ptr = std::make_shared<DataManager>();
+        DataManager & dm = *dm_ptr;
+        EntityRegistry const * reg = dm.getEntityRegistry();
+        REQUIRE(reg != nullptr);
+
+        commands::CommandContext ctx;
+        ctx.data_manager = dm_ptr;
+
+        // Replace default empty "time" with a populated 1000 Hz clock and add a secondary 100 Hz clock
+        // so cross-clock MoveByEntityIds(convert_clock=true) exercises non-trivial timestamp conversion.
+        std::vector<int> fast_ticks(200);
+        for (int i = 0; i < 200; ++i) {
+            fast_ticks[static_cast<std::size_t>(i)] = i;
+        }
+        std::vector<int> slow_ticks(40);
+        for (int i = 0; i < 40; ++i) {
+            slow_ticks[static_cast<std::size_t>(i)] = i * 5;
+        }
+        REQUIRE(dm.setTime(
+                TimeKey("time"),
+                std::make_shared<TimeFrame>(fast_ticks),
+                /*overwrite=*/true,
+                AnchorState::DiskBackedAnchor));
+        REQUIRE(dm.setTime(
+                TimeKey("aux_clk_0"),
+                std::make_shared<TimeFrame>(slow_ticks),
+                /*overwrite=*/false,
+                AnchorState::DiskBackedAnchor));
+        EntityId const primary_clock_id = dm.resolveTimeKey(TimeKey("time"));
+        EntityId const aux_clock_id = dm.resolveTimeKey(TimeKey("aux_clk_0"));
+        REQUIRE(primary_clock_id.isValid());
+        REQUIRE(aux_clock_id.isValid());
+        (void) Neuralyzer::Entity::ensureTimeEntityIds(
+                dm, TimeKey("aux_clk_0"), TimeFrameIndex{0}, TimeFrameIndex{5});
+
+        GroupId const group_a = dm.getEntityGroupManager()->createGroup("fuzz_grp_a");
+        GroupId const group_b = dm.getEntityGroupManager()->createGroup("fuzz_grp_b");
+
+        // Seed pairs of discrete containers (Points, Lines, DigitalEvents, DigitalIntervals) + Analog
+        {
+            commands::CommandGuard const guard;
+
+            auto pts_0 = std::make_shared<PointData>();
+            auto pts_1 = std::make_shared<PointData>();
+            for (int i = 0; i < 6; ++i) {
+                (void) pts_0->addAtTime(
+                        TimeFrameIndex{i * 7 + 1},
+                        Point2D<float>{static_cast<float>(i), static_cast<float>(i * 2)},
+                        NotifyObservers::No);
+            }
+            for (int i = 0; i < 3; ++i) {
+                (void) pts_1->addAtTime(
+                        TimeFrameIndex{i * 3 + 2},
+                        Point2D<float>{10.0f + static_cast<float>(i), 5.0f},
+                        NotifyObservers::No);
+            }
+            dm.setData("pts_0", pts_0, TimeKey("time"));
+            dm.setData("pts_1", pts_1, TimeKey("aux_clk_0"));
+
+            auto lines_0 = std::make_shared<LineData>();
+            auto lines_1 = std::make_shared<LineData>();
+            for (int i = 0; i < 5; ++i) {
+                (void) lines_0->addAtTime(
+                        TimeFrameIndex{i * 6 + 2},
+                        sampleLine(static_cast<float>(i)),
+                        NotifyObservers::No);
+            }
+            dm.setData("lines_0", lines_0, TimeKey("time"));
+            dm.setData("lines_1", lines_1, TimeKey("time"));
+
+            auto ev_0 = std::make_shared<DigitalEventSeries>();
+            auto ev_1 = std::make_shared<DigitalEventSeries>();
+            for (int i = 0; i < 6; ++i) {
+                ev_0->addEvent(TimeFrameIndex{i * 11 + 3});
+            }
+            ev_1->addEvent(TimeFrameIndex{1});
+            dm.setData("ev_0", ev_0, TimeKey("time"));
+            dm.setData("ev_1", ev_1, TimeKey("aux_clk_0"));
+
+            auto iv_0 = std::make_shared<DigitalIntervalSeries>();
+            for (int i = 0; i < 4; ++i) {
+                iv_0->addEvent(TimeFrameIndex{i * 10 + 1}, TimeFrameIndex{i * 10 + 4});
+            }
+            dm.setData("iv_0", iv_0, TimeKey("time"));
+
+            dm.setData(
+                    "analog_0",
+                    std::make_shared<AnalogTimeSeries>(
+                            std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f},
+                            std::vector<TimeFrameIndex>{
+                                    TimeFrameIndex{0},
+                                    TimeFrameIndex{1},
+                                    TimeFrameIndex{2},
+                                    TimeFrameIndex{3}}),
+                    TimeKey("time"));
+
+            for (auto const e: dm.getData<PointData>("pts_0")->elementsView()) {
+                dm.getEntityGroupManager()->addEntityToGroup(
+                        ((e.id().id & 1ULL) != 0ULL) ? group_a : group_b, e.id());
+            }
+            for (auto const e: dm.getData<LineData>("lines_0")->elementsView()) {
+                dm.getEntityGroupManager()->addEntityToGroup(group_a, e.id());
+            }
+            auto const seeded_ev0 = dm.getData<DigitalEventSeries>("ev_0");
+            for (std::size_t i = 0U; i < seeded_ev0->size(); ++i) {
+                dm.getEntityGroupManager()->addEntityToGroup(
+                        group_b, seeded_ev0->getStoredEntityId(i));
+            }
+            auto const seeded_iv0 = dm.getData<DigitalIntervalSeries>("iv_0");
+            for (std::size_t i = 0U; i < seeded_iv0->size(); ++i) {
+                dm.getEntityGroupManager()->addEntityToGroup(
+                        group_a, seeded_iv0->getStoredEntityId(i));
+            }
+        }
+
+        auto collect_live_elements = [&](EntityId cid) -> std::vector<EntityId> {
+            std::vector<EntityId> out;
+            if (auto const pts = dm.getData<PointData>(cid)) {
+                for (auto const e: pts->elementsView()) {
+                    out.push_back(e.id());
+                }
+            } else if (auto const lines = dm.getData<LineData>(cid)) {
+                for (auto const e: lines->elementsView()) {
+                    out.push_back(e.id());
+                }
+            } else if (auto const masks = dm.getData<MaskData>(cid)) {
+                for (auto const e: masks->elementsView()) {
+                    out.push_back(e.id());
+                }
+            } else if (auto const ev = dm.getData<DigitalEventSeries>(cid)) {
+                for (std::size_t i = 0U; i < ev->size(); ++i) {
+                    out.push_back(ev->getStoredEntityId(i));
+                }
+            } else if (auto const iv = dm.getData<DigitalIntervalSeries>(cid)) {
+                for (std::size_t i = 0U; i < iv->size(); ++i) {
+                    out.push_back(iv->getStoredEntityId(i));
+                }
+            }
+            return out;
+        };
+
+        auto to_raw_ids = [](std::vector<EntityId> const & ids) -> std::vector<std::uint64_t> {
+            std::vector<std::uint64_t> raw;
+            raw.reserve(ids.size());
+            for (EntityId const id: ids) {
+                raw.push_back(id.id);
+            }
+            return raw;
+        };
+
+        // Snapshot initial user container keys, clock assignments, and element counts to verify full stack drain!
+        struct InitialContainerSummary {
+            DM_DataType type;
+            std::string time_key;
+        };
+        std::unordered_map<std::string, InitialContainerSummary> initial_summary;
+        std::unordered_map<DM_DataType, std::size_t> initial_elements_by_type;
+        for (EntityId const cid: dm.getAllContainerIds()) {
+            std::string const k = reg->containerName(cid);
+            DM_DataType const dt = dm.getType(cid);
+            initial_summary.emplace(
+                    k,
+                    InitialContainerSummary{
+                            .type = dt,
+                            .time_key = dm.getTimeKey(cid).str()});
+            initial_elements_by_type[dt] += collect_live_elements(cid).size();
+        }
+
+        TombstoneLedger ledger;
+        IdentitySnapshot s_before;
+        IdentitySnapshot s_after;
+        captureIdentitySnapshotInto(dm, s_before);
+
+        std::vector<UndoEntry> undo_stack;
+        std::size_t rename_serial = 0U;
+        std::size_t clock_serial = 1U;
+
+        EntityId const default_media_cid = dm.resolveDataKey("media");
+        auto non_media_containers = [&]() -> std::vector<EntityId> {
+            std::vector<EntityId> out;
+            for (EntityId const cid: dm.getAllContainerIds()) {
+                if (cid != default_media_cid) {
+                    out.push_back(cid);
+                }
+            }
+            return out;
+        };
+
+        for (std::size_t step = 0U; step < 75U; ++step) {
+            auto live_cids = non_media_containers();
+            // Pop undo ~30% of the time (or whenever all non-media containers were deleted)
+            bool const force_undo = live_cids.empty() && !undo_stack.empty();
+            if (force_undo || (!undo_stack.empty() && (rng() % 10U) < 3U)) {
+                UndoEntry top = std::move(undo_stack.back());
+                undo_stack.pop_back();
+
+                auto const undo_res = top.cmd->undo(ctx);
+                INFO("seed=" << seed << " step=" << step << " undo(" << top.cmd->commandName()
+                             << ") err=" << undo_res.error_message);
+                REQUIRE(undo_res.success);
+
+                captureIdentitySnapshotInto(dm, s_after);
+                ContractVerificationReport const rep = verifyLiveContractTransition(
+                        dm, top.undo_contract, top.undo_scope, s_before, s_after, ledger);
+                INFO("seed=" << seed << " step=" << step << " undo(" << top.cmd->commandName()
+                             << ") " << rep.formatReport());
+                REQUIRE(rep.ok());
+                std::swap(s_before, s_after);
+                continue;
+            }
+
+            if (live_cids.empty()) {
+                continue;
+            }
+
+            auto const op = static_cast<std::uint32_t>(rng() % 6U);
+            std::unique_ptr<commands::ICommand> cmd;
+            IdentityContract exec_contract = IdentityContract::IdentityInvariant;
+            ContractTargetScope exec_scope = ContractTargetScope::readOnly("noop");
+            IdentityContract undo_contract = IdentityContract::IdentityInvariant;
+            ContractTargetScope undo_scope = ContractTargetScope::readOnly("noop_undo");
+
+            if (op == 0U) {
+                // RenameData
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const old_key = reg->containerName(cid);
+                std::string const new_key = "ren_d_" + std::to_string(++rename_serial);
+                std::string const json = rfl::json::write(
+                        commands::RenameDataParams{.old_key = old_key, .new_key = new_key});
+                cmd = cmd_reg.create("RenameData", json);
+                exec_contract = IdentityContract::IdentityInvariant;
+                exec_scope = ContractTargetScope::forContainerRename(old_key, new_key);
+                undo_contract = IdentityContract::IdentityInvariant;
+                undo_scope =
+                        ContractTargetScope::forContainerRename(new_key, old_key, "Undo(RenameData)");
+            } else if (op == 1U) {
+                // RenameTimeFrame (pick either primary or aux clock)
+                EntityId const clk_id = ((rng() & 1U) != 0U) ? aux_clock_id : primary_clock_id;
+                std::string const old_tk = reg->containerName(clk_id);
+                std::string const new_tk = "ren_clk_" + std::to_string(clock_serial++);
+                std::string const json = rfl::json::write(commands::RenameTimeFrameParams{
+                        .old_time_key = old_tk,
+                        .new_time_key = new_tk});
+                cmd = cmd_reg.create("RenameTimeFrame", json);
+                exec_contract = IdentityContract::IdentityInvariant;
+                exec_scope = ContractTargetScope::forClockRename(old_tk, new_tk);
+                undo_contract = IdentityContract::IdentityInvariant;
+                undo_scope =
+                        ContractTargetScope::forClockRename(new_tk, old_tk, "Undo(RenameTimeFrame)");
+            } else if (op == 2U) {
+                // SetTimeFrame
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const data_key = reg->containerName(cid);
+                std::string const prev_tk = dm.getTimeKey(cid).str();
+                EntityId const next_clk_id =
+                        ((rng() % 4U) == 0U)
+                                ? dm.getClockId(cid)// occasional idempotent same-clock rebind!
+                                : ((dm.getClockId(cid) == primary_clock_id) ? aux_clock_id
+                                                                            : primary_clock_id);
+                std::string const next_tk = reg->containerName(next_clk_id);
+                std::string const json = rfl::json::write(
+                        commands::SetTimeFrameParams{.data_key = data_key, .time_key = next_tk});
+                cmd = cmd_reg.create("SetTimeFrame", json);
+                exec_contract = IdentityContract::InPlaceValueMutation;
+                exec_scope = ContractTargetScope::forClockRebind(data_key, next_tk);
+                undo_contract = IdentityContract::InPlaceValueMutation;
+                undo_scope =
+                        ContractTargetScope::forClockRebind(data_key, prev_tk, "Undo(SetTimeFrame)");
+            } else if (op == 3U && live_cids.size() >= 2U) {
+                // DeleteData (keep at least 1 live container so moves/deletes stay active)
+                EntityId const cid = live_cids[rng() % live_cids.size()];
+                std::string const data_key = reg->containerName(cid);
+                std::string const json =
+                        rfl::json::write(commands::DeleteDataParams{.data_key = data_key});
+                cmd = cmd_reg.create("DeleteData", json);
+                exec_contract = IdentityContract::MonotonicTombstone;
+                exec_scope = ContractTargetScope::forTarget(data_key, "DeleteData");
+                exec_scope.allow_primary_container_removal = true;
+                undo_contract = IdentityContract::PureMint;
+                undo_scope = ContractTargetScope::forTarget(data_key, "Undo(DeleteData)");
+                undo_scope.check_registry_local_index = true;
+            } else if (op == 4U) {
+                // MoveByEntityIds (same-type pair of Points, Lines, or DigitalEvents; same-clock or convert_clock=true)
+                std::vector<std::pair<EntityId, EntityId>> pairs;
+                for (std::size_t i = 0U; i < live_cids.size(); ++i) {
+                    DM_DataType const dt = dm.getType(live_cids[i]);
+                    if (dt != DM_DataType::Points && dt != DM_DataType::Line &&
+                        dt != DM_DataType::Mask && dt != DM_DataType::DigitalEvent) {
+                        continue;
+                    }
+                    for (std::size_t j = 0U; j < live_cids.size(); ++j) {
+                        if (i != j && dm.getType(live_cids[j]) == dt) {
+                            pairs.emplace_back(live_cids[i], live_cids[j]);
+                        }
+                    }
+                }
+                if (!pairs.empty()) {
+                    auto const [src_cid, dst_cid] = pairs[rng() % pairs.size()];
+                    std::string const src_key = reg->containerName(src_cid);
+                    std::string const dst_key = reg->containerName(dst_cid);
+                    auto const src_elems = collect_live_elements(src_cid);
+                    bool const use_group = ((rng() % 3U) == 0U);
+                    commands::MoveByEntityIdsParams move_params{
+                            .source_key = src_key,
+                            .destination_key = dst_key,
+                            .convert_clock = true};
+                    if (use_group) {
+                        move_params.group_id = ((rng() & 1U) != 0U) ? group_a : group_b;
+                    } else {
+                        std::vector<EntityId> picked;
+                        for (EntityId const eid: src_elems) {
+                            if ((rng() & 1U) != 0U) {
+                                picked.push_back(eid);
+                            }
+                        }
+                        if (picked.empty() && !src_elems.empty()) {
+                            picked.push_back(src_elems[rng() % src_elems.size()]);
+                        }
+                        move_params.entity_ids = to_raw_ids(picked);
+                    }
+                    std::string const json = rfl::json::write(move_params);
+                    cmd = cmd_reg.create("MoveByEntityIds", json);
+                    exec_contract = IdentityContract::PartitionTransfer;
+                    exec_scope = ContractTargetScope::forTransfer(src_key, dst_key, "MoveByEntityIds");
+                    exec_scope.check_registry_local_index = true;
+                    undo_contract = IdentityContract::PartitionTransfer;
+                    undo_scope = ContractTargetScope::forTransfer(
+                            dst_key, src_key, "Undo(MoveByEntityIds)");
+                    undo_scope.check_registry_local_index = true;
+                }
+            }
+
+            if (!cmd) {
+                // DeleteByEntityIds on any discrete container (or RenameData fallback if only Analog lives)
+                std::vector<EntityId> discrete_cids;
+                for (EntityId const cid: live_cids) {
+                    DM_DataType const dt = dm.getType(cid);
+                    if (dt == DM_DataType::Points || dt == DM_DataType::Line ||
+                        dt == DM_DataType::Mask || dt == DM_DataType::DigitalEvent ||
+                        dt == DM_DataType::DigitalInterval) {
+                        discrete_cids.push_back(cid);
+                    }
+                }
+                if (!discrete_cids.empty()) {
+                    EntityId const cid = discrete_cids[rng() % discrete_cids.size()];
+                    std::string const data_key = reg->containerName(cid);
+                    auto const elems = collect_live_elements(cid);
+                    bool const use_group = ((rng() % 3U) == 0U);
+                    commands::DeleteByEntityIdsParams del_params{.data_key = data_key};
+                    if (use_group) {
+                        del_params.group_id = ((rng() & 1U) != 0U) ? group_a : group_b;
+                    } else {
+                        std::vector<EntityId> picked;
+                        for (EntityId const eid: elems) {
+                            if ((rng() % 3U) == 0U) {
+                                picked.push_back(eid);
+                            }
+                        }
+                        if (picked.empty() && !elems.empty()) {
+                            picked.push_back(elems[rng() % elems.size()]);
+                        }
+                        del_params.entity_ids = to_raw_ids(picked);
+                    }
+                    std::string const json = rfl::json::write(del_params);
+                    cmd = cmd_reg.create("DeleteByEntityIds", json);
+                    exec_contract = IdentityContract::MonotonicTombstone;
+                    exec_scope = ContractTargetScope::forTarget(data_key, "DeleteByEntityIds");
+                    exec_scope.check_registry_local_index = true;
+                    undo_contract = IdentityContract::PureMint;
+                    undo_scope = ContractTargetScope::forTarget(data_key, "Undo(DeleteByEntityIds)");
+                    undo_scope.check_registry_local_index = true;
+                } else {
+                    EntityId const cid = live_cids[rng() % live_cids.size()];
+                    std::string const old_key = reg->containerName(cid);
+                    std::string const new_key = "ren_d_" + std::to_string(++rename_serial);
+                    std::string const json = rfl::json::write(
+                            commands::RenameDataParams{.old_key = old_key, .new_key = new_key});
+                    cmd = cmd_reg.create("RenameData", json);
+                    exec_contract = IdentityContract::IdentityInvariant;
+                    exec_scope = ContractTargetScope::forContainerRename(old_key, new_key);
+                    undo_contract = IdentityContract::IdentityInvariant;
+                    undo_scope =
+                            ContractTargetScope::forContainerRename(new_key, old_key, "Undo(RenameData)");
+                }
+            }
+
+            REQUIRE(cmd != nullptr);
+            auto const exec_res = cmd->execute(ctx);
+            INFO("seed=" << seed << " step=" << step << " exec(" << cmd->commandName()
+                         << ") err=" << exec_res.error_message);
+            REQUIRE(exec_res.success);
+
+            captureIdentitySnapshotInto(dm, s_after);
+            ContractVerificationReport const rep = verifyLiveContractTransition(
+                    dm, exec_contract, exec_scope, s_before, s_after, ledger);
+            INFO("seed=" << seed << " step=" << step << " exec(" << cmd->commandName() << ") "
+                         << rep.formatReport());
+            REQUIRE(rep.ok());
+            std::swap(s_before, s_after);
+
+            undo_stack.push_back(UndoEntry{
+                    .cmd = std::move(cmd),
+                    .undo_contract = undo_contract,
+                    .undo_scope = std::move(undo_scope)});
+        }
+
+        // Drain the entire remaining LIFO undo stack and verify every reverse transition + full workspace restoration!
+        while (!undo_stack.empty()) {
+            UndoEntry top = std::move(undo_stack.back());
+            undo_stack.pop_back();
+
+            auto const undo_res = top.cmd->undo(ctx);
+            INFO("seed=" << seed << " drain_undo(" << top.cmd->commandName()
+                         << ") err=" << undo_res.error_message);
+            REQUIRE(undo_res.success);
+
+            captureIdentitySnapshotInto(dm, s_after);
+            ContractVerificationReport const rep = verifyLiveContractTransition(
+                    dm, top.undo_contract, top.undo_scope, s_before, s_after, ledger);
+            INFO("seed=" << seed << " drain_undo(" << top.cmd->commandName() << ") "
+                         << rep.formatReport());
+            REQUIRE(rep.ok());
+            std::swap(s_before, s_after);
+        }
+
+        CHECK(dm.hasTime(TimeKey("time")));
+        CHECK(dm.hasTime(TimeKey("aux_clk_0")));
+        REQUIRE(dm.getAllContainerIds().size() == initial_summary.size());
+        std::unordered_map<DM_DataType, std::size_t> restored_elements_by_type;
+        for (auto const & [orig_key, summary]: initial_summary) {
+            INFO("Verifying restored container key: " << orig_key);
+            EntityId const cid = dm.resolveDataKey(orig_key);
+            REQUIRE(cid.isValid());
+            CHECK(dm.getType(cid) == summary.type);
+            CHECK(dm.getTimeKey(cid).str() == summary.time_key);
+            restored_elements_by_type[summary.type] += collect_live_elements(cid).size();
+        }
+        // Under Law A1 (non-resurrection), Delete -> Undo(Delete) mints fresh EntityIds rather than
+        // resurrecting tombstoned ones, so an older MoveByEntityIds sitting below a delete+undo cycle
+        // leaves the re-minted element in place while conserving total elements per DM_DataType.
+        CHECK(restored_elements_by_type == initial_elements_by_type);
     }
 }

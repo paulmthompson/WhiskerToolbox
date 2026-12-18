@@ -33,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -853,6 +854,127 @@ public:
             if (src_reg) {
                 for (TimeFrameIndex const t: affected_times) {
                     _compactSameFrameOrdinals(t);
+                }
+            }
+        }
+
+        if (notify == NotifyObservers::Yes) {
+            target.notifyObservers();
+            notifyObservers();
+        }
+        return moved_count;
+    }
+
+    /**
+     * @brief Move entries with specific EntityIds to another RaggedTimeSeries at explicit target timestamps
+     *
+     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
+     * undo restoration without deep-copying TData payloads while preserving EntityIds and
+     * compacting same-frame ordinals in both source and destination.
+     *
+     * @tparam DerivedTarget The derived class type (LineData, MaskData, or PointData)
+     * @param target The target series to move entries to
+     * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
+     * @param notify If Yes, both source and target notify their observers after the operation
+     * @return The number of entries actually moved
+     */
+    template<typename DerivedTarget>
+    std::size_t moveByEntityIdsAtTimes(
+            DerivedTarget & target,
+            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+            NotifyObservers notify) {
+        RaggedTimeSeries<TData> & target_base = target;
+        if (target_times_by_id.empty() || &target_base == this) {
+            return 0;
+        }
+        if (!isStorageContiguous() || !target_base.isStorageContiguous()) {
+            throw std::runtime_error("Cannot move entries to or from view or lazy storage");
+        }
+
+        _invalidateStorageCache();
+        std::vector<std::tuple<TimeFrameIndex, TData, EntityId>> to_move;
+        to_move.reserve(std::min(target_times_by_id.size(), _storage.size()));
+        std::unordered_set<EntityId> moved_set;
+        moved_set.reserve(std::min(target_times_by_id.size(), _storage.size()));
+
+        std::vector<TimeFrameIndex> src_affected_times;
+        std::vector<TimeFrameIndex> dst_affected_times;
+        LockedEntityRegistry const src_reg = acquireContainerRegistry(_identity);
+        LockedEntityRegistry const dst_reg = acquireContainerRegistry(target_base._identity);
+        bool const need_registry_sync = static_cast<bool>(src_reg) || static_cast<bool>(dst_reg);
+        if (need_registry_sync) {
+            src_affected_times.reserve(std::min(target_times_by_id.size(), _storage.size()));
+            dst_affected_times.reserve(std::min(target_times_by_id.size(), _storage.size()));
+        }
+
+        for (size_t i = 0; i < _storage.size(); ++i) {
+            EntityId const eid = _storage.getEntityId(i);
+            auto const map_it = target_times_by_id.find(eid);
+            if (map_it != target_times_by_id.end()) {
+                TimeFrameIndex const src_t = _storage.getTime(i);
+                TimeFrameIndex const dst_t = map_it->second;
+                if (need_registry_sync) {
+                    if (src_affected_times.empty() || src_affected_times.back() != src_t) {
+                        src_affected_times.push_back(src_t);
+                    }
+                    if (dst_affected_times.empty() || dst_affected_times.back() != dst_t) {
+                        dst_affected_times.push_back(dst_t);
+                    }
+                }
+                moved_set.insert(eid);
+                to_move.emplace_back(dst_t, std::move(_storage.getMutableData(i)), eid);
+            }
+        }
+
+        std::size_t const moved_count = to_move.size();
+        if (moved_count == 0) {
+            _updateStorageCache();
+            return 0;
+        }
+
+        _storage.removeByEntityIds(moved_set);
+        _identity.bumpVersion();
+        _updateStorageCache();
+
+        std::ranges::stable_sort(
+                to_move, {}, [](auto const & tup) { return std::get<0>(tup); });
+        target_base._appendPreservedEntries(std::move(to_move), NotifyObservers::No);
+
+        if (need_registry_sync) {
+            std::ranges::sort(dst_affected_times);
+            auto const u_dst = std::ranges::unique(dst_affected_times).begin();
+            dst_affected_times.erase(u_dst, dst_affected_times.end());
+
+            std::ranges::sort(src_affected_times);
+            auto const u_src = std::ranges::unique(src_affected_times).begin();
+            src_affected_times.erase(u_src, src_affected_times.end());
+
+            // 1. Rebind moved entries onto target's (container_id, dst_t, dst_local_index) first
+            //    so old source tuples are vacated before compacting source siblings in step 2.
+            if (dst_reg) {
+                for (TimeFrameIndex const dst_t: dst_affected_times) {
+                    target_base._compactSameFrameOrdinals(dst_t);
+                }
+            } else if (src_reg) {
+                for (TimeFrameIndex const dst_t: dst_affected_times) {
+                    auto const [dst_start, dst_end] = target_base._storage.getTimeRange(dst_t);
+                    for (size_t idx = dst_start; idx < dst_end; ++idx) {
+                        EntityId const eid = target_base._storage.getEntityId(idx);
+                        if (eid != EntityId(0) && moved_set.contains(eid)) {
+                            src_reg->rebindOwnerAndIndex(
+                                    eid,
+                                    std::string_view{},
+                                    dst_t,
+                                    static_cast<int>(idx - dst_start));
+                        }
+                    }
+                }
+            }
+
+            // 2. Compact surviving same-frame sibling ordinals in source
+            if (src_reg) {
+                for (TimeFrameIndex const src_t: src_affected_times) {
+                    _compactSameFrameOrdinals(src_t);
                 }
             }
         }

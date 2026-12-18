@@ -11,6 +11,7 @@ parameter struct and lives in `src/Commands/`. All commands are registered in th
 `createCommand()` factory.
 
 For the persistence command (`SaveData`), see [SaveData Command](save_data.qmd).
+For container alias, clock rebinding, container deletion, and `EntityId`/`GroupId`-addressed move/delete commands (`RenameData`, `RenameTimeFrame`, `SetTimeFrame`, `DeleteData`, `MoveByEntityIds`, `DeleteByEntityIds`), see [Identity & Ownership Commands](identity_commands.qmd).
 
 **Source files:**
 
