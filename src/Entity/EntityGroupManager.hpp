@@ -1,286 +1,446 @@
 /**
  * @file EntityGroupManager.hpp
- * @brief User-defined grouping of entities with observer notifications
+ * @brief User-defined grouping of entities with per-group edit_version tracking,
+ *        mutually exclusive Condition Factors, ContainerEntity cohorts, and
+ *        session-preserving logical JSON serialization.
  * @ingroup Entity
- *
- * Provides fast lookup and manipulation of entity groups to support linking data
- * across different formats (e.g., from TableView rows back to raw LineData).
- * Optimized for hundreds of thousands of entities with O(1) group operations.
  */
 #ifndef ENTITYGROUPMANAGER_HPP
 #define ENTITYGROUPMANAGER_HPP
 
+#include "DataTypeEnum/DM_DataType.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "Observer/Observer_Data.hpp"
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
-#include "Observer/Observer_Data.hpp"
+class EntityRegistry;
 
 /**
- * @brief Unique identifier for user-defined groups of entities.
+ * @brief Identifier for an experimental Condition Factor grouping mutually exclusive level groups
+ *        (`0` is reserved for invalid / unassigned).
  */
-using GroupId = std::uint64_t;
+using ConditionFactorId = std::uint64_t;
 
 /**
- * @brief Descriptor for a user-defined group containing metadata.
+ * @brief Logical semantic role of a group in `EntityGroupManager`.
  */
-struct GroupDescriptor {
-    GroupId id;
-    std::string name;
-    std::string description;
-    std::size_t entity_count;
+enum class GroupRole : std::uint8_t {
+    Scratchpad = 0,    ///< Ad-hoc, potentially overlapping selection or staging bucket (default)
+    ConditionLevel = 1,///< Mutually exclusive categorical level belonging to a `ConditionFactorId`
+    ContainerCohort = 2///< Cohort of `ContainerEntity` IDs (e.g., 400 spike units or 12 keypoints)
 };
 
 /**
- * @brief Manages user-defined groups of EntityIds for cross-data linking and visualization.
- * 
- * @details This class provides fast lookup and manipulation of entity groups to support
- * linking data across different formats (e.g., from TableView rows back to raw LineData).
- * Optimized for hundreds of thousands of entities with O(1) group operations.
+ * @brief Descriptor for a user-defined group containing metadata and mutation revision state.
+ */
+struct GroupDescriptor {
+    GroupId id{0};
+    std::string name;
+    std::string description;
+    std::size_t entity_count{0};
+    std::uint32_t edit_version{1};
+    GroupRole role{GroupRole::Scratchpad};
+    ConditionFactorId factor_id{0};
+    DM_DataType cohort_data_type{DM_DataType::Unknown};
+};
+
+/**
+ * @brief Descriptor for a named experimental Condition Factor (e.g., `"TrialChoice"` with levels
+ *        `"Lick_Left"` and `"Lick_Right"`).
+ */
+struct ConditionFactorDescriptor {
+    ConditionFactorId id{0};
+    std::string name;
+    std::string description;
+    std::vector<GroupId> level_group_ids;
+    std::uint32_t edit_version{1};
+};
+
+/**
+ * @brief Summary report returned by `EntityGroupManager::importGroupsFromJson()`.
+ */
+struct GroupImportResult {
+    bool success{false};
+    std::string error_message;
+    std::size_t groups_imported{0};
+    std::size_t factors_imported{0};
+    std::size_t members_resolved{0};
+    std::size_t members_unresolved{0};
+};
+
+/**
+ * @brief Manages user-defined groups of `EntityId`s for cross-data linking, experimental condition
+ *        factors, `ContainerEntity` population cohorts, and visualization.
  *
- * @note Thread Safety: This class is **not** thread-safe. Callers must synchronize
- *       access when using from multiple threads. Consider wrapping operations in a
- *       mutex or using from a single thread (e.g., the Qt UI thread).
+ * @note Thread Safety: This class is **not** thread-safe. Callers must synchronize access when
+ *       using from multiple threads.
  */
 class EntityGroupManager {
 public:
-    /**
-     * @brief Create a new empty group with the given name.
-     *
-     * @param name User-friendly name for the group (empty allowed).
-     * @param description Optional description for the group (default "").
-     * @return GroupId of the created group (never 0; 0 is reserved for invalid).
-     *
-     * No preconditions on name or description; both are stored as-is.
-     * @note Does not check for an existing group with the same name; each call
-     *       creates a new group and returns a new id. Duplicate names are allowed.
-     */
-    [[nodiscard]] GroupId createGroup(std::string const & name, std::string const & description = "");
+    // ========== Group Lifecycle & Metadata ==========
 
     /**
-     * @brief Delete a group and all its entities.
-     *
-     * @param group_id The group to delete (e.g. from createGroup or getAllGroupIds).
-     * @return True if the group existed and was deleted, false if the group did not exist.
-     *
-     * No preconditions on group_id; any GroupId is valid. Non-existent id returns false.
+     * @brief Create a new empty `Scratchpad` group with the given name (`edit_version == 1`).
+     */
+    [[nodiscard]] GroupId createGroup(
+            std::string const & name,
+            std::string const & description = "");
+
+    /**
+     * @brief Delete a group and remove it from all entities (and its owning Condition Factor, if any).
      */
     [[nodiscard]] bool deleteGroup(GroupId group_id);
 
     /**
      * @brief Check if a group exists.
-     *
-     * @param group_id The group to check (e.g. from createGroup or getAllGroupIds).
-     * @return True if the group exists, false otherwise.
-     *
-     * No preconditions on group_id; any GroupId is valid. Non-existent id returns false.
      */
     [[nodiscard]] bool hasGroup(GroupId group_id) const;
 
     /**
-     * @brief Get information about a group.
-     *
-     * @param group_id The group to query (e.g. from createGroup or getAllGroupIds).
-     * @return GroupDescriptor if the group exists, std::nullopt otherwise.
-     *
-     * No preconditions on group_id; any GroupId is valid. Non-existent id returns nullopt.
+     * @brief Get metadata and 1-based `edit_version` for a group (`std::nullopt` if missing).
      */
     [[nodiscard]] std::optional<GroupDescriptor> getGroupDescriptor(GroupId group_id) const;
 
     /**
+     * @brief Return the current 1-based `edit_version` of @p group_id (`0` if group does not exist).
+     */
+    [[nodiscard]] std::uint32_t groupEditVersion(GroupId group_id) const;
+
+    /**
      * @brief Update the name and/or description of a group.
      *
-     * @param group_id The group to update (e.g. from createGroup or getAllGroupIds).
-     * @param name New name for the group (empty allowed).
-     * @param description New description for the group (default "").
-     * @return True if the group existed and was updated, false if the group did not exist.
-     *
-     * No preconditions on group_id, name, or description. Non-existent group_id returns false.
+     * Bumps `edit_version` only when @p name or @p description actually differs from current state.
      */
-    [[nodiscard]] bool updateGroup(GroupId group_id, std::string const & name, std::string const & description = "");
+    [[nodiscard]] bool updateGroup(
+            GroupId group_id,
+            std::string const & name,
+            std::string const & description = "");
 
     /**
      * @brief Get all group IDs.
-     *
-     * @return Vector of all existing group IDs (empty if no groups exist).
      */
     [[nodiscard]] std::vector<GroupId> getAllGroupIds() const;
 
     /**
      * @brief Get all group descriptors.
-     * @return Vector of all group descriptors
      */
     [[nodiscard]] std::vector<GroupDescriptor> getAllGroupDescriptors() const;
 
-    // ========== Entity Management ==========
+    // ========== Experimental Condition Factors (Mutually Exclusive Levels) ==========
+
+    /**
+     * @brief Create a named experimental Condition Factor (`edit_version == 1`).
+     * @return Non-zero `ConditionFactorId`.
+     */
+    [[nodiscard]] ConditionFactorId createConditionFactor(
+            std::string const & name,
+            std::string const & description = "");
+
+    /**
+     * @brief Delete a Condition Factor.
+     *
+     * @param factor_id Factor to delete.
+     * @param delete_level_groups If true, also deletes all level groups belonging to @p factor_id;
+     *        if false (default), detaches its level groups back to `GroupRole::Scratchpad`.
+     */
+    [[nodiscard]] bool deleteConditionFactor(
+            ConditionFactorId factor_id,
+            bool delete_level_groups = false);
+
+    /**
+     * @brief Check whether @p factor_id exists.
+     */
+    [[nodiscard]] bool hasConditionFactor(ConditionFactorId factor_id) const;
+
+    /**
+     * @brief Retrieve descriptor for @p factor_id (`std::nullopt` if missing).
+     */
+    [[nodiscard]] std::optional<ConditionFactorDescriptor> getConditionFactor(
+            ConditionFactorId factor_id) const;
+
+    /**
+     * @brief Return the 1-based `edit_version` of @p factor_id (`0` if missing).
+     */
+    [[nodiscard]] std::uint32_t factorEditVersion(ConditionFactorId factor_id) const;
+
+    /**
+     * @brief Update name/description of @p factor_id (bumps `edit_version` only on actual change).
+     */
+    [[nodiscard]] bool updateConditionFactor(
+            ConditionFactorId factor_id,
+            std::string const & name,
+            std::string const & description = "");
+
+    /**
+     * @brief Return all existing `ConditionFactorId`s.
+     */
+    [[nodiscard]] std::vector<ConditionFactorId> getAllConditionFactorIds() const;
+
+    /**
+     * @brief Return descriptors for all existing Condition Factors.
+     */
+    [[nodiscard]] std::vector<ConditionFactorDescriptor> getAllConditionFactors() const;
+
+    /**
+     * @brief Create a new `GroupRole::ConditionLevel` group attached to @p factor_id.
+     * @return Created `GroupId`, or `0` if @p factor_id does not exist.
+     */
+    [[nodiscard]] GroupId createFactorLevelGroup(
+            ConditionFactorId factor_id,
+            std::string const & level_name,
+            std::string const & description = "");
+
+    /**
+     * @brief Attach an existing `Scratchpad` group as a mutually exclusive level of @p factor_id.
+     *
+     * Any entities in @p group_id that already exist in an earlier sibling level of @p factor_id
+     * are automatically evicted from the earlier sibling level (newly attached level wins),
+     * bumping the `edit_version` of affected groups and @p factor_id.
+     *
+     * @return `false` if @p factor_id or @p group_id does not exist, if @p group_id is a
+     *         `ContainerCohort`, or if @p group_id is already attached to a different factor.
+     */
+    [[nodiscard]] bool attachGroupToFactor(ConditionFactorId factor_id, GroupId group_id);
+
+    /**
+     * @brief Detach a `ConditionLevel` group from its Condition Factor back to `GroupRole::Scratchpad`.
+     */
+    [[nodiscard]] bool detachGroupFromFactor(GroupId group_id);
+
+    /**
+     * @brief Return the `ConditionFactorId` owning @p group_id (`0` if none or missing).
+     */
+    [[nodiscard]] ConditionFactorId getFactorForGroup(GroupId group_id) const;
+
+    /**
+     * @brief Return which level `GroupId` of @p factor_id currently contains @p entity_id
+     *        (`std::nullopt` if @p factor_id does not exist or @p entity_id is unlabeled in it).
+     */
+    [[nodiscard]] std::optional<GroupId> getEntityFactorLevel(
+            ConditionFactorId factor_id,
+            EntityId entity_id) const;
+
+    // ========== ContainerEntity Cohorts & Liveness-Filtered Queries ==========
+
+    /**
+     * @brief Create a `GroupRole::ContainerCohort` group for `ContainerEntity` IDs
+     *        (e.g., 400 spike-sorted `DigitalEventSeries` units or 12 `PointData` keypoints).
+     *
+     * @param expected_data_type Optional `DM_DataType` filter enforced by `resolveLiveCohortContainers`
+     *        (`DM_DataType::Unknown` allows any `ContainerEntity` data type).
+     */
+    [[nodiscard]] GroupId createContainerCohort(
+            std::string const & name,
+            DM_DataType expected_data_type = DM_DataType::Unknown,
+            std::string const & description = "");
+
+    /**
+     * @brief Return all currently live `EntityId`s in @p group_id (`registry.isAlive(id) == true`),
+     *        sorted ascending by `EntityId`. Does not mutate the group.
+     */
+    [[nodiscard]] std::vector<EntityId> getLiveEntitiesInGroup(
+            GroupId group_id,
+            EntityRegistry const & registry) const;
+
+    /**
+     * @brief Return live `ContainerEntity` IDs in @p cohort_id matching its optional
+     *        `cohort_data_type`, sorted ascending by `EntityId` (skipping tombstoned or
+     *        non-container entries in O(|G|) array reads).
+     */
+    [[nodiscard]] std::vector<EntityId> resolveLiveCohortContainers(
+            GroupId cohort_id,
+            EntityRegistry const & registry) const;
+
+    /**
+     * @brief Return current non-empty logical container names (`registry.containerName(cid)`)
+     *        for `resolveLiveCohortContainers(cohort_id, registry)`.
+     *
+     * Automatically reflects `RenameData` in O(1) and drops `DeleteData`-tombstoned containers.
+     */
+    [[nodiscard]] std::vector<std::string> resolveLiveCohortKeys(
+            GroupId cohort_id,
+            EntityRegistry const & registry) const;
+
+    // ========== Entity Membership Management ==========
 
     /**
      * @brief Add a single entity to a group.
      *
-     * @param group_id The group to add to (e.g. from createGroup or getAllGroupIds).
-     * @param entity_id The entity to add (any EntityId; e.g. from EntityRegistry::ensureId).
-     * @return True if the entity was added (group exists and entity was not already in group),
-     *         false if the group does not exist or the entity was already in the group.
-     *
-     * No preconditions on group_id or entity_id. Non-existent group returns false.
+     * If @p group_id belongs to a Condition Factor (`factor_id != 0`), @p entity_id is
+     * automatically evicted from any sibling level in that factor, bumping `edit_version`
+     * on the evicted sibling, @p group_id, and the factor.
      */
     bool addEntityToGroup(GroupId group_id, EntityId entity_id);
 
     /**
-     * @brief Add multiple entities to a group.
-     *
-     * @tparam Range A range type satisfying std::ranges::range whose elements are EntityId.
-     * @param group_id The group to add to (e.g. from createGroup or getAllGroupIds).
-     * @param entity_ids The entities to add (empty range is valid; duplicates are skipped).
-     * @return Number of entities successfully added (0 if group does not exist).
-     *
-     * No preconditions on group_id or entity_ids. Non-existent group returns 0.
+     * @brief Add multiple entities to a group in a single batch (`edit_version` increments at most once).
      */
-    std::size_t addEntitiesToGroup(GroupId group_id, std::ranges::range auto const & entity_ids) {
-        auto group_it = m_group_entities.find(group_id);
-        if (group_it == m_group_entities.end()) {
-            return 0;
-        }
-
-        auto & group_set = group_it->second;
-        // Reserve to reduce rehashing when adding many entities
-        group_set.reserve(group_set.size() + entity_ids.size());
-        m_entity_groups.reserve(m_entity_groups.size() + entity_ids.size());
-
-        std::size_t added_count = 0;
-        for (EntityId const entity_id: entity_ids) {
-            auto [ignored, inserted] = group_set.insert(entity_id);
-            if (!inserted) {
-                continue;
+    template<std::ranges::range R>
+    std::size_t addEntitiesToGroup(GroupId group_id, R const & entity_ids) {
+        if constexpr (std::ranges::contiguous_range<R> &&
+                      std::same_as<std::remove_cvref_t<std::ranges::range_value_t<R>>, EntityId>) {
+            return _addEntitiesSpan(
+                    group_id,
+                    std::span<EntityId const>(
+                            std::ranges::data(entity_ids), std::ranges::size(entity_ids)));
+        } else {
+            std::vector<EntityId> buffer;
+            if constexpr (std::ranges::sized_range<R>) {
+                buffer.reserve(std::ranges::size(entity_ids));
             }
-
-            auto [rev_it, created] = m_entity_groups.try_emplace(entity_id);
-            (void) created;
-            rev_it->second.insert(group_id);
-            ++added_count;
+            for (EntityId const eid: entity_ids) {
+                buffer.push_back(eid);
+            }
+            return _addEntitiesSpan(group_id, buffer);
         }
-
-        return added_count;
     }
 
     /**
-     * @brief Remove a single entity from a group.
-     * @param group_id The group to remove from
-     * @param entity_id The entity to remove
-     * @return True if the entity was removed (group exists and entity was in group), false otherwise
+     * @brief Remove a single entity from a group (bumps `edit_version` when removed).
      */
     [[nodiscard]] bool removeEntityFromGroup(GroupId group_id, EntityId entity_id);
 
     /**
-     * @brief Remove multiple entities from a group.
-     * @param group_id The group to remove from
-     * @param entity_ids The entities to remove
-     * @return Number of entities successfully removed
+     * @brief Remove multiple entities from a group (`edit_version` increments at most once).
      */
-    std::size_t removeEntitiesFromGroup(GroupId group_id, std::vector<EntityId> const & entity_ids);
+    std::size_t removeEntitiesFromGroup(
+            GroupId group_id,
+            std::span<EntityId const> entity_ids);
+
+    std::size_t removeEntitiesFromGroup(
+            GroupId group_id,
+            std::vector<EntityId> const & entity_ids);
 
     /**
-     * @brief Get all entities in a group.
-     * @param group_id The group to query
-     * @return Vector of EntityIds in the group, empty if group doesn't exist
+     * @brief Get all entities in a group (raw weak handles, including any tombstoned IDs).
      */
     [[nodiscard]] std::vector<EntityId> getEntitiesInGroup(GroupId group_id) const;
 
     /**
      * @brief Check if an entity is in a specific group.
-     * @param group_id The group to check
-     * @param entity_id The entity to check
-     * @return True if the entity is in the group, false otherwise
      */
     [[nodiscard]] bool isEntityInGroup(GroupId group_id, EntityId entity_id) const;
 
     /**
      * @brief Get all groups that contain a specific entity.
-     * @param entity_id The entity to query
-     * @return Vector of GroupIds that contain the entity
      */
     [[nodiscard]] std::vector<GroupId> getGroupsContainingEntity(EntityId entity_id) const;
 
     /**
      * @brief Get the number of entities in a group.
-     * @param group_id The group to query
-     * @return Number of entities in the group, 0 if group doesn't exist
      */
     [[nodiscard]] std::size_t getGroupSize(GroupId group_id) const;
 
     /**
-     * @brief Clear all entities from a group without deleting the group.
-     * @param group_id The group to clear
-     * @return True if the group existed and was cleared, false otherwise
+     * @brief Clear all entities from a group without deleting the group
+     *        (bumps `edit_version` only when the group was non-empty).
      */
     bool clearGroup(GroupId group_id);
 
     /**
-     * @brief Clear all groups and entities (session reset).
+     * @brief Clear all groups, Condition Factors, and entities (session reset).
      */
     void clear();
 
     /**
      * @brief Get total number of groups.
-     * @return Number of groups
      */
     [[nodiscard]] std::size_t getGroupCount() const;
 
     /**
      * @brief Get total number of unique entities across all groups.
-     * @return Number of unique entities
      */
     [[nodiscard]] std::size_t getTotalEntityCount() const;
 
-    // --- Observer integration for UI updates ---
-    /**
-     * @brief Access the observer sink for group changes.
-     * Subscribers will be notified when notifyGroupsChanged() is called.
-     */
-    [[nodiscard]] ObserverData & getGroupObservers() { return m_group_observers; }
+    // ========== Session-Preserving Logical JSON Serialization ==========
 
     /**
-     * @brief Notify observers that group membership or descriptors changed.
-     * Call this once after bulk updates to avoid excessive UI refreshes.
+     * @brief Serialize all groups, Condition Factors, and live member coordinates to JSON.
+     *
+     * Resolves raw session `EntityId`s through @p registry into logical coordinates
+     * (`{owner_key, kind, time_value, local_index}` for elements/`TimeEntity`s and
+     * `{owner_key, kind}` for `ContainerEntity`/`TimeFrameEntity` members), automatically
+     * pruning tombstoned/unregistered handles.
      */
+    [[nodiscard]] std::string exportGroupsToJson(EntityRegistry const & registry) const;
+
+    /**
+     * @brief Restore groups, Condition Factors, and member bindings from logical JSON against @p registry.
+     *
+     * Discrete element tuples are resolved strictly read-only via `EntityRegistry::findId()` so
+     * missing elements on disk never mint orphaned slots in @p registry; `TimeEntity` frame
+     * tuples on live `TimeFrameEntity` clocks are resolved (or lazily materialized) via `ensureId()`.
+     *
+     * @param clear_existing If true, clears existing groups/factors after JSON parsing succeeds
+     *        before importing; if false (default), appends imported groups/factors under fresh IDs.
+     */
+    [[nodiscard]] GroupImportResult importGroupsFromJson(
+            EntityRegistry & registry,
+            std::string_view json,
+            bool clear_existing = false);
+
+    // ========== Observer Integration for UI Updates ==========
+
+    [[nodiscard]] ObserverData & getGroupObservers() { return m_group_observers; }
+
     void notifyGroupsChanged() {
         ++m_generation;
         m_group_observers.notifyObservers();
     }
 
-    /**
-     * @brief Get the current generation counter.
-     *
-     * The generation is incremented on every call to notifyGroupsChanged().
-     * Widgets can cache this value and compare on each paint frame to detect
-     * changes without connecting to observer signals.
-     *
-     * @return Monotonically increasing generation counter
-     */
     [[nodiscard]] uint64_t generation() const { return m_generation; }
 
 private:
-    // Group metadata
-    std::unordered_map<GroupId, std::string> m_group_names;
-    std::unordered_map<GroupId, std::string> m_group_descriptions;
+    struct GroupRecord {
+        std::string name;
+        std::string description;
+        std::unordered_set<EntityId> entities;
+        std::uint32_t edit_version{1};
+        GroupRole role{GroupRole::Scratchpad};
+        ConditionFactorId factor_id{0};
+        DM_DataType cohort_data_type{DM_DataType::Unknown};
+    };
 
-    // Group to entities mapping (one-to-many)
-    std::unordered_map<GroupId, std::unordered_set<EntityId>> m_group_entities;
+    struct ConditionFactorRecord {
+        std::string name;
+        std::string description;
+        std::vector<GroupId> level_group_ids;
+        std::uint32_t edit_version{1};
+    };
 
-    // Entity to groups mapping (many-to-many reverse lookup)
+    static GroupDescriptor _makeGroupDescriptor(GroupId id, GroupRecord const & rec);
+    static ConditionFactorDescriptor _makeFactorDescriptor(
+            ConditionFactorId id,
+            ConditionFactorRecord const & rec);
+
+    std::size_t _addEntitiesSpan(GroupId group_id, std::span<EntityId const> entity_ids);
+    std::size_t _removeEntitiesSpan(GroupId group_id, std::span<EntityId const> entity_ids);
+    void _eraseReverseGroupLink(EntityId entity_id, GroupId group_id);
+    void _bumpGroupAndFactorVersion(GroupRecord & rec);
+    void _evictFromSiblingFactorLevels(
+            ConditionFactorRecord const & factor,
+            GroupId keep_group_id,
+            EntityId entity_id,
+            std::unordered_set<GroupId> & bumped_siblings);
+
+    std::unordered_map<GroupId, GroupRecord> m_groups;
+    std::unordered_map<ConditionFactorId, ConditionFactorRecord> m_factors;
     std::unordered_map<EntityId, std::unordered_set<GroupId>> m_entity_groups;
 
-    GroupId m_next_group_id{1};// Start at 1, 0 reserved for invalid/null
+    GroupId m_next_group_id{1};
+    ConditionFactorId m_next_factor_id{1};
 
-    // Observer for bulk change notifications
     ObserverData m_group_observers;
-
-    // Monotonically increasing counter; incremented on every notifyGroupsChanged()
     uint64_t m_generation{0};
 };
 

@@ -105,7 +105,8 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
         _previous_time_frame = ctx.data_manager->getTime(key);
 
         bool const allow_overwrite = _params.overwrite.value_or(true);
-        if (!ctx.data_manager->setTime(key, std::move(tf), allow_overwrite)) {
+        if (!ctx.data_manager->setTime(
+                    key, std::move(tf), allow_overwrite, AnchorState::DiskBackedAnchor)) {
             _previous_time_frame.reset();
             return CommandResult::error(
                     "TimeFrame key '" + _params.data_key + "' already exists and overwrite is false");
@@ -165,7 +166,13 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                 key = _params.data_key + "_" + std::to_string(i);
             }
 
-            ctx.data_manager->setData(key, std::move(*dm_variant), target_time_key);
+            static_cast<void>(ctx.data_manager->writeData(
+                    key,
+                    std::move(*dm_variant),
+                    target_time_key,
+                    ContainerWriteOptions{
+                            .mode = ContainerWriteMode::WholesaleReplacement,
+                            .anchor_state = AnchorState::DiskBackedAnchor}));
             recordOrigin(key, item_type_name);
             _loaded_keys.push_back(std::move(key));
         }
@@ -190,7 +197,13 @@ CommandResult LoadData::execute(CommandContext const & ctx) {
                 "Loaded data type cannot be stored in DataManager");
     }
 
-    ctx.data_manager->setData(_params.data_key, std::move(*dm_variant), target_time_key);
+    static_cast<void>(ctx.data_manager->writeData(
+            _params.data_key,
+            std::move(*dm_variant),
+            target_time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .anchor_state = AnchorState::DiskBackedAnchor}));
     recordOrigin(_params.data_key, _params.data_type);
 
     _loaded_keys.push_back(_params.data_key);

@@ -78,6 +78,9 @@ struct ContractTargetScope {
     /// Optional {old_time_key, new_time_key} alias transition for RenameTimeFrame under Bucket 0 (IdentityInvariant).
     std::optional<std::pair<std::string, std::string>> renamed_clock_alias{};
 
+    /// Optional expected post-transition time_key for SetTimeFrame clock rebind under Bucket 1 (InPlaceValueMutation).
+    std::optional<std::string> expected_new_time_key{};
+
     /// Allow primary_key container itself to be removed from DataManager under Bucket 3 (e.g. DeleteData).
     bool allow_primary_container_removal{false};
 
@@ -86,6 +89,10 @@ struct ContractTargetScope {
 
     /// Enforce strict within-time 0-based local_index equality on RegistrySlotSnapshot descriptors.
     bool check_registry_local_index{false};
+
+    /// True when primary_key identifies a TimeFrame clock (TimeKey) rather than a DataObject container
+    /// (e.g. DataManager::ensureTimeEntityId / ensureTimeEntityIds under Bucket 2 PureMint).
+    bool target_is_clock{false};
 
     [[nodiscard]] static ContractTargetScope readOnly(std::string label = {}) {
         ContractTargetScope s;
@@ -97,6 +104,14 @@ struct ContractTargetScope {
         ContractTargetScope s;
         s.operation_label = std::move(label);
         s.primary_key = std::move(key);
+        return s;
+    }
+
+    [[nodiscard]] static ContractTargetScope forClock(std::string time_key, std::string label = {}) {
+        ContractTargetScope s;
+        s.operation_label = std::move(label);
+        s.primary_key = std::move(time_key);
+        s.target_is_clock = true;
         return s;
     }
 
@@ -150,6 +165,17 @@ struct ContractTargetScope {
         ContractTargetScope s;
         s.operation_label = std::move(label);
         s.renamed_clock_alias = std::make_pair(std::move(old_time_key), std::move(new_time_key));
+        return s;
+    }
+
+    [[nodiscard]] static ContractTargetScope forClockRebind(
+            std::string data_key,
+            std::string new_time_key,
+            std::string label = "SetTimeFrame") {
+        ContractTargetScope s;
+        s.operation_label = std::move(label);
+        s.primary_key = std::move(data_key);
+        s.expected_new_time_key = std::move(new_time_key);
         return s;
     }
 };

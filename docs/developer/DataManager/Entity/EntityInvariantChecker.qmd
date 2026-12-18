@@ -68,7 +68,7 @@ To verify multi-step lineage and temporal `CouplingStencil` windows across arbit
 3. **Algebraic Command & View Laws:**
    - **`Execute + Undo` Round-Trip:** Every `CommandInfo` with `supports_undo == true` must satisfy its declared `IdentityContract` on `execute()` and restore container identity/elements cleanly on `undo()`.
    - **`Rename` Commutativity:** Renaming containers or `TimeFrame` clocks before vs. after executing a pipeline must yield identical root `EntityId` resolution and `merkle_hash`.
-   - **CoW View Isolation:** Any read-only view (`createView` / `createFullView`) captured at step $k$ must remain bit-for-bit invariant across arbitrary subsequent Bucket 1–5 mutations on its owning source container.
+   - **CoW View Isolation (`Law A3`, implemented in `tests/Entity/oracle_v2/CowViewIsolationVerifier.hpp/.cpp`):** A rolling ring buffer (`FrozenCowViewPool`) pins read-only CoW views (`DigitalEventSeries` / `DigitalIntervalSeries` `createView` & `createFullView`, `AnalogTimeSeries::createView`, `TensorColumnAnalogStorage` slices, nested views-of-views, and shallow-copied `TensorData` snapshots) mid-trace and verifies bit-exact IEEE-754 float + `EntityId` invariance across all subsequent Bucket 1–5 mutations on their owning source containers, alongside `MultiClockTimeEntityTracker` cross-clock `TimeEntity` namespace and `getTimeIndicesInGroupConverted()` audits.
 
 ## See Also
 

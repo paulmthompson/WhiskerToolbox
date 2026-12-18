@@ -1,5 +1,7 @@
 #include "RaggedAnalogTimeSeries.hpp"
 
+#include "Entity/EntityRegistry.hpp"
+
 #include <algorithm>
 #include <stdexcept>
 
@@ -67,8 +69,12 @@ size_t RaggedAnalogTimeSeries::getNumTimePoints() const {
 // ========== Data Modification ==========
 
 void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
+    if (data.empty() && !_storage.hasDataAtTime(time)) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.setAtTime(time, data);
+    _identity.bumpVersion();
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -77,9 +83,13 @@ void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<floa
 }
 
 void RaggedAnalogTimeSeries::setDataAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
+    if (data.empty() && !_storage.hasDataAtTime(time)) {
+        return;
+    }
     _invalidateStorageCache();
     // setAtTime copies anyway since it may need to remove existing data first
     _storage.setAtTime(time, data);
+    _identity.bumpVersion();
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -98,8 +108,12 @@ void RaggedAnalogTimeSeries::setDataAtTime(TimeIndexAndFrame const & time_index_
 }
 
 void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float> const & data, NotifyObservers notify) {
+    if (data.empty()) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.appendBatch(time, data);
+    _identity.bumpVersion();
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -108,8 +122,12 @@ void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float
 }
 
 void RaggedAnalogTimeSeries::appendAtTime(TimeFrameIndex time, std::vector<float> && data, NotifyObservers notify) {
+    if (data.empty()) {
+        return;
+    }
     _invalidateStorageCache();
     _storage.appendBatch(time, std::move(data));
+    _identity.bumpVersion();
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -124,6 +142,7 @@ bool RaggedAnalogTimeSeries::clearAtTime(TimeFrameIndex time, NotifyObservers no
 
     _invalidateStorageCache();
     _storage.removeAtTime(time);
+    _identity.bumpVersion();
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
@@ -139,13 +158,33 @@ bool RaggedAnalogTimeSeries::clearAtTime(TimeIndexAndFrame const & time_index_an
 }
 
 void RaggedAnalogTimeSeries::clearAll(NotifyObservers notify) {
+    bool const had_data = !_storage.empty() || _storage.getTimeCount() > 0;
     _invalidateStorageCache();
     _storage.clear();
+    if (had_data) {
+        _identity.bumpVersion();
+    }
     _updateStorageCache();
 
     if (notify == NotifyObservers::Yes) {
         notifyObservers();
     }
+}
+
+void RaggedAnalogTimeSeries::bindContainerIdentity(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id,
+        std::uint32_t synced_version) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
+}
+
+EntityId RaggedAnalogTimeSeries::bindDetachedPreview(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    EntityId const clock_id = clock_entity_id.isValid()
+                                      ? clock_entity_id
+                                      : (_time_frame ? _time_frame->containerId() : EntityId{0});
+    return registerDetachedPreviewContainer(_identity, registry, DataTraits::dm_data_type, clock_id);
 }
 
 // ========== Private Methods ==========

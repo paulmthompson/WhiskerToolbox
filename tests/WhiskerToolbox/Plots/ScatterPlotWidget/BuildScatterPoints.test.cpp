@@ -14,18 +14,21 @@
 #include "Core/ScatterAxisSource.hpp"
 #include "Core/ScatterPointData.hpp"
 
-#include "DataManager/DataManager.hpp"
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "DataManager/DataManager.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "Entity/EntityRegistry.hpp"
 #include "Tensors/TensorData.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
-#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/interval_data.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <string>
@@ -37,8 +40,7 @@
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size)
-{
+std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size) {
     std::vector<int> ts(size);
     for (std::size_t i = 0; i < size; ++i) {
         ts[i] = static_cast<int>(i);
@@ -46,13 +48,11 @@ std::shared_ptr<TimeFrame> makeTimeFrame(std::size_t size)
     return std::make_shared<TimeFrame>(ts);
 }
 
-std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count)
-{
+std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
 
-std::shared_ptr<DataManager> makeDataManager()
-{
+std::shared_ptr<DataManager> makeDataManager() {
     auto dm = std::make_shared<DataManager>();
     auto tf = makeTimeFrame(1000);
     dm->setTime(TimeKey("time"), tf, true);
@@ -61,8 +61,7 @@ std::shared_ptr<DataManager> makeDataManager()
 
 /// Add an AnalogTimeSeries with specific values
 void addAnalogWithValues(DataManager & dm, std::string const & key,
-                         std::vector<float> values)
-{
+                         std::vector<float> values) {
     auto count = values.size();
     auto ats = std::make_shared<AnalogTimeSeries>(values, count);
     ats->setTimeFrame(dm.getTime(TimeKey("time")));
@@ -72,40 +71,36 @@ void addAnalogWithValues(DataManager & dm, std::string const & key,
 /// Add a TensorData with TimeFrameIndex rows and specific column data
 void addTensorTFIWithValues(DataManager & dm, std::string const & key,
                             std::vector<float> col_data,
-                            std::vector<std::string> col_names = {})
-{
+                            std::vector<std::string> col_names = {}) {
     auto num_rows = col_data.size();
     std::size_t num_cols = 1;
     auto ts = makeDenseTimeStorage(num_rows);
     auto tf = dm.getTime(TimeKey("time"));
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createTimeSeries2D(col_data, num_rows, num_cols, ts, tf, col_names));
+            TensorData::createTimeSeries2D(col_data, num_rows, num_cols, ts, tf, col_names));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
 /// Add a TensorData with Ordinal rows and specific column data
 void addTensorOrdinalWithValues(DataManager & dm, std::string const & key,
-                                std::vector<float> col_data)
-{
+                                std::vector<float> col_data) {
     auto num_rows = col_data.size();
     std::vector<AxisDescriptor> axes = {
-        {"row", num_rows},
-        {"col", 1}
-    };
+            {"row", num_rows},
+            {"col", 1}};
     auto tensor = std::make_shared<TensorData>(
-        TensorData::createND(col_data, axes));
+            TensorData::createND(col_data, axes));
     dm.setData<TensorData>(key, tensor, TimeKey("time"));
 }
 
-}  // namespace
+}// namespace
 
 // =============================================================================
 // AnalogTimeSeries × AnalogTimeSeries
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: ATS x ATS basic pairing",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> x_vals = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f};
@@ -129,8 +124,7 @@ TEST_CASE("buildScatterPoints: ATS x ATS basic pairing",
 }
 
 TEST_CASE("buildScatterPoints: ATS x ATS with different lengths uses intersection",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> x_vals = {1.0f, 2.0f, 3.0f};
@@ -151,8 +145,7 @@ TEST_CASE("buildScatterPoints: ATS x ATS with different lengths uses intersectio
 }
 
 TEST_CASE("buildScatterPoints: ATS x ATS same source (self-pairing)",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> vals = {1.0f, 2.0f, 3.0f};
@@ -171,8 +164,7 @@ TEST_CASE("buildScatterPoints: ATS x ATS same source (self-pairing)",
 }
 
 TEST_CASE("buildScatterPoints: ATS x ATS with temporal offset on Y",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> vals = {10.0f, 20.0f, 30.0f, 40.0f, 50.0f};
@@ -197,8 +189,7 @@ TEST_CASE("buildScatterPoints: ATS x ATS with temporal offset on Y",
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: ATS x TensorData TFI",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> x_vals = {1.0f, 2.0f, 3.0f, 4.0f};
@@ -222,8 +213,7 @@ TEST_CASE("buildScatterPoints: ATS x TensorData TFI",
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: TensorData TFI x ATS",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> x_vals = {100.0f, 200.0f, 300.0f};
@@ -247,8 +237,7 @@ TEST_CASE("buildScatterPoints: TensorData TFI x ATS",
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: Ordinal Tensor x Ordinal Tensor",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> x_vals = {5.0f, 10.0f, 15.0f};
@@ -274,8 +263,7 @@ TEST_CASE("buildScatterPoints: Ordinal Tensor x Ordinal Tensor",
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: empty data key returns empty result",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     ScatterAxisSource x_src{.data_key = ""};
@@ -287,8 +275,7 @@ TEST_CASE("buildScatterPoints: empty data key returns empty result",
 }
 
 TEST_CASE("buildScatterPoints: nonexistent data key returns empty result",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     ScatterAxisSource x_src{.data_key = "no_such_key"};
@@ -300,8 +287,7 @@ TEST_CASE("buildScatterPoints: nonexistent data key returns empty result",
 }
 
 TEST_CASE("buildScatterPoints: incompatible sources return empty result",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> ats_vals = {1.0f, 2.0f, 3.0f};
@@ -324,8 +310,7 @@ TEST_CASE("buildScatterPoints: incompatible sources return empty result",
 // =============================================================================
 
 TEST_CASE("buildScatterPoints: TensorData with named column",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     auto dm = makeDataManager();
 
     std::vector<float> vals = {7.0f, 8.0f, 9.0f};
@@ -349,11 +334,10 @@ TEST_CASE("buildScatterPoints: TensorData with named column",
 // =============================================================================
 
 TEST_CASE("ScatterPointData: clear and empty",
-          "[ScatterPlot][BuildScatterPoints]")
-{
+          "[ScatterPlot][BuildScatterPoints]") {
     ScatterPointData data;
     CHECK(data.empty());
-    CHECK(data.size() == 0);
+    CHECK(data.empty());
 
     data.x_values = {1.0f};
     data.y_values = {2.0f};
@@ -364,4 +348,86 @@ TEST_CASE("ScatterPointData: clear and empty",
 
     data.clear();
     CHECK(data.empty());
+}
+
+// =============================================================================
+// Step 2.4c: TensorEntityId × TensorEntityId Matching-EntityId Joins
+// =============================================================================
+
+TEST_CASE("buildScatterPoints: TensorEntityId x TensorEntityId same-buffer fast path and cross-tensor dropped-NaN hash join",
+          "[ScatterPlot][BuildScatterPoints][EntityId]") {
+    auto dm = makeDataManager();
+
+    // Register two whiskers at the SAME video frame (TimeFrameIndex 42) and one spike-unit ContainerEntity
+    auto * reg = dm->getEntityRegistry();
+    REQUIRE(reg != nullptr);
+    EntityId const whiskers_cid = reg->registerContainer("whiskers", DM_DataType::Line);
+    std::vector<EntityId> const line_eids = {
+            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{42}, 0),
+            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{42}, 1),
+            reg->ensureId(whiskers_cid, EntityKind::LineEntity, TimeFrameIndex{75}, 0)};
+    REQUIRE(line_eids.size() == 3U);
+
+    auto unit = std::make_shared<DigitalEventSeries>();
+    unit->addEvent(TimeFrameIndex{10});
+    dm->setData("unit_1", unit, TimeKey("time"));
+    EntityId const unit_cid = dm->resolveDataKey("unit_1");
+    REQUIRE(unit_cid.isValid());
+
+    // 1. Same-tensor zero-copy fast path (e.g., t-SNE Dim1 vs Dim2)
+    auto tsne_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {1.0f, 10.0f,
+             2.0f, 20.0f,
+             3.0f, 30.0f,
+             4.0f, 40.0f},
+            4U,
+            2U,
+            std::vector<EntityId>{line_eids[0], line_eids[1], line_eids[2], unit_cid},
+            dm->getTime(TimeKey("time")),
+            {"Dim1", "Dim2"}));
+    dm->setData<TensorData>("tsne", tsne_tensor, TimeKey("time"));
+
+    ScatterAxisSource const same_x{.data_key = "tsne", .tensor_column_name = "Dim1"};
+    ScatterAxisSource const same_y{.data_key = "tsne", .tensor_column_name = "Dim2"};
+    auto const same_pts = buildScatterPoints(*dm, same_x, same_y);
+
+    REQUIRE(same_pts.size() == 4U);
+    REQUIRE(same_pts.entity_ids.size() == 4U);
+    CHECK(same_pts.source_row_type == ScatterSourceRowType::TensorEntityId);
+    CHECK(same_pts.entity_ids[0] == line_eids[0]);
+    CHECK(same_pts.entity_ids[1] == line_eids[1]);
+    CHECK(same_pts.entity_ids[2] == line_eids[2]);
+    CHECK(same_pts.entity_ids[3] == unit_cid);
+    // Discrete LineEntities resolve their exact video frame; ContainerEntity gets -1
+    CHECK(same_pts.time_indices[0] == TimeFrameIndex{42});
+    CHECK(same_pts.time_indices[1] == TimeFrameIndex{42});
+    CHECK(same_pts.time_indices[2] == TimeFrameIndex{75});
+    CHECK(same_pts.time_indices[3] == TimeFrameIndex{-1});
+
+    // 2. Cross-tensor hash join after NaN dropping & row reordering (plus NaN compaction)
+    auto y_filtered = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {300.0f, std::numeric_limits<float>::quiet_NaN(), 100.0f},
+            3U,
+            1U,
+            // Dropped line_eids[1], reordered {line_eids[2], unit_cid (NaN), line_eids[0]}
+            std::vector<EntityId>{line_eids[2], unit_cid, line_eids[0]},
+            dm->getTime(TimeKey("time")),
+            {"rate"}));
+    dm->setData<TensorData>("y_sub", y_filtered, TimeKey("time"));
+
+    ScatterAxisSource const cross_y{.data_key = "y_sub", .tensor_column_name = "rate"};
+    auto const joined = buildScatterPoints(*dm, same_x, cross_y);
+
+    // Only line_eids[0] and line_eids[2] match AND have finite X & Y values!
+    REQUIRE(joined.size() == 2U);
+    REQUIRE(joined.entity_ids.size() == 2U);
+    CHECK(joined.entity_ids[0] == line_eids[0]);
+    CHECK(joined.x_values[0] == 1.0f);
+    CHECK(joined.y_values[0] == 100.0f);
+    CHECK(joined.time_indices[0] == TimeFrameIndex{42});
+
+    CHECK(joined.entity_ids[1] == line_eids[2]);
+    CHECK(joined.x_values[1] == 3.0f);
+    CHECK(joined.y_values[1] == 300.0f);
+    CHECK(joined.time_indices[1] == TimeFrameIndex{75});
 }

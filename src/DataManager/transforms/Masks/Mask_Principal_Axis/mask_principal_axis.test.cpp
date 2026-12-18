@@ -220,7 +220,7 @@ TEST_CASE("MaskPrincipalAxisOperation - Operation metadata",
 
     REQUIRE(operation.getName() == "Calculate Mask Principal Axis");
     REQUIRE(operation.getTargetInputTypeIndex() == typeid(std::shared_ptr<MaskData>));
-    
+
     auto params = operation.getDefaultParameters();
     REQUIRE(params != nullptr);
 
@@ -294,10 +294,11 @@ TEST_CASE("MaskPrincipalAxisOperation - Execute with minor axis",
 // ============================================================================
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -309,42 +310,42 @@ TEST_CASE("Data Transform: Mask Principal Axis - JSON pipeline",
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Add test data from scenario
     auto test_mask = mask_scenarios::json_pipeline_multi_line_principal_axis();
     test_mask->setTimeFrame(time_frame);
     dm.setData("test_mask", test_mask, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask Principal Axis Pipeline\",\n"
-        "            \"description\": \"Test mask principal axis calculation on mask data\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_mask\",\n"
-        "                \"output_key\": \"principal_axes\",\n"
-        "                \"parameters\": {\n"
-        "                    \"axis_type\": \"Major\"\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask Principal Axis Pipeline\",\n"
+            "            \"description\": \"Test mask principal axis calculation on mask data\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_mask\",\n"
+            "                \"output_key\": \"principal_axes\",\n"
+            "                \"parameters\": {\n"
+            "                    \"axis_type\": \"Major\"\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_principal_axis_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -352,29 +353,29 @@ TEST_CASE("Data Transform: Mask Principal Axis - JSON pipeline",
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_lines = dm.getData<LineData>("principal_axes");
     REQUIRE(result_lines != nullptr);
-    
+
     // Verify the principal axis results - should have lines at all three timestamps
     auto const & times = result_lines->getTimesWithData();
     REQUIRE(times.size() == 3);
-    
+
     // Verify each timestamp has exactly one line with 2 points
-    for (auto const & time : times) {
+    for (auto const & time: times) {
         auto const & lines = result_lines->getAtTime(time);
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 2);
     }
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }
@@ -385,41 +386,41 @@ TEST_CASE("Data Transform: Mask Principal Axis - Minor axis JSON pipeline",
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Add test data from scenario
     auto test_mask = mask_scenarios::json_pipeline_multi_line_principal_axis();
     test_mask->setTimeFrame(time_frame);
     dm.setData("test_mask", test_mask, TimeKey("default"));
-    
-    const char* json_config_minor = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask Principal Axis Minor Pipeline\",\n"
-        "            \"description\": \"Test mask principal axis calculation with minor axis\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_mask\",\n"
-        "                \"output_key\": \"minor_axes\",\n"
-        "                \"parameters\": {\n"
-        "                    \"axis_type\": \"Minor\"\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+
+    char const * json_config_minor =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask Principal Axis Minor Pipeline\",\n"
+            "            \"description\": \"Test mask principal axis calculation with minor axis\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_mask\",\n"
+            "                \"output_key\": \"minor_axes\",\n"
+            "                \"parameters\": {\n"
+            "                    \"axis_type\": \"Minor\"\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_principal_axis_minor_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath_minor = test_dir / "pipeline_config_minor.json";
     {
         std::ofstream json_file(json_filepath_minor);
@@ -427,28 +428,28 @@ TEST_CASE("Data Transform: Mask Principal Axis - Minor axis JSON pipeline",
         json_file << json_config_minor;
         json_file.close();
     }
-    
+
     // Execute the minor axis pipeline
     auto data_info_list_minor = load_data_from_json_config(&dm, json_filepath_minor.string());
-    
+
     // Verify the minor axis results
     auto result_lines_minor = dm.getData<LineData>("minor_axes");
     REQUIRE(result_lines_minor != nullptr);
-    
+
     auto const & times_minor = result_lines_minor->getTimesWithData();
     REQUIRE(times_minor.size() == 3);
-    
+
     // Verify each timestamp has exactly one line with 2 points
-    for (auto const & time : times_minor) {
+    for (auto const & time: times_minor) {
         auto const & lines = result_lines_minor->getAtTime(time);
         REQUIRE(lines.size() == 1);
         REQUIRE(lines[0].size() == 2);
     }
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }
@@ -459,41 +460,41 @@ TEST_CASE("Data Transform: Mask Principal Axis - Rectangle major axis JSON pipel
     DataManager dm;
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Add test data from scenario
     auto rectangle_mask = mask_scenarios::json_pipeline_rectangle_principal_axis();
     rectangle_mask->setTimeFrame(time_frame);
     dm.setData("rectangle_mask", rectangle_mask, TimeKey("default"));
-    
-    const char* json_config_rect_major = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Rectangle Major Axis Pipeline\",\n"
-        "            \"description\": \"Test major axis on rectangle mask\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"rectangle_mask\",\n"
-        "                \"output_key\": \"rectangle_major_axes\",\n"
-        "                \"parameters\": {\n"
-        "                    \"axis_type\": \"Major\"\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+
+    char const * json_config_rect_major =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Rectangle Major Axis Pipeline\",\n"
+            "            \"description\": \"Test major axis on rectangle mask\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Mask Principal Axis\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"rectangle_mask\",\n"
+            "                \"output_key\": \"rectangle_major_axes\",\n"
+            "                \"parameters\": {\n"
+            "                    \"axis_type\": \"Major\"\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_principal_axis_rect_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath_rect_major = test_dir / "pipeline_config_rect_major.json";
     {
         std::ofstream json_file(json_filepath_rect_major);
@@ -501,34 +502,34 @@ TEST_CASE("Data Transform: Mask Principal Axis - Rectangle major axis JSON pipel
         json_file << json_config_rect_major;
         json_file.close();
     }
-    
+
     // Execute the rectangle major axis pipeline
     auto data_info_list_rect_major = load_data_from_json_config(&dm, json_filepath_rect_major.string());
-    
+
     // Verify the rectangle major axis results
     auto result_lines_rect_major = dm.getData<LineData>("rectangle_major_axes");
     REQUIRE(result_lines_rect_major != nullptr);
-    
+
     auto const & times_rect = result_lines_rect_major->getTimesWithData();
     REQUIRE(times_rect.size() == 1);
-    
+
     auto const & lines_rect = result_lines_rect_major->getAtTime(TimeFrameIndex(400));
     REQUIRE(lines_rect.size() == 1);
     REQUIRE(lines_rect[0].size() == 2);
-    
+
     // Verify major axis is more horizontal than vertical for the rectangle
     auto const & line = lines_rect[0];
     float dx = line[1].x - line[0].x;
     float dy = line[1].y - line[0].y;
     float angle = std::atan2(std::abs(dy), std::abs(dx));
-    
+
     // Major axis should be more horizontal than vertical for a wide rectangle
     REQUIRE(angle < M_PI / 4.0f);
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

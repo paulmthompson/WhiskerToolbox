@@ -1,6 +1,7 @@
 #ifndef ANALOG_TIME_SERIES_HPP
 #define ANALOG_TIME_SERIES_HPP
 
+#include "Entity/ContainerIdentity.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -140,7 +141,7 @@ public:
 
         // Use existing setData method for efficient storage setup
         setData(std::move(values), std::move(times));
-        _version = 0;
+        _identity.edit_version = 1U;
     }
 
     // ========== Factory Methods ==========
@@ -652,19 +653,32 @@ public:
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
     /**
-     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
-     * @note Starts at 0 on newly constructed series. Views do not inherit a live version link;
-     *       compare against a cached version to detect staleness in O(1).
+     * @note Starts at 1 on newly constructed series (`0` is reserved for invalid/uninitialized
+     *       version slots). Views do not inherit a live version link; compare against a cached
+     *       version to detect staleness in O(1).
      */
-    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
 
 protected:
 private:
     AnalogDataStorageWrapper _data_storage;
     std::shared_ptr<TimeIndexStorage> _time_storage;
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
-    uint64_t _version{0};
+    ContainerIdentity _identity{};
 
     // Cached optimization pointer for fast path access
     float const * _contiguous_data_ptr{nullptr};

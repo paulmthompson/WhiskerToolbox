@@ -32,4 +32,5 @@ void MaskData::changeImageSize(ImageSize const & image_size) {
         mask = resize_mask(mask, old_size, image_size);
     }
     _image_size = image_size;
+    _identity.bumpVersion();
 }

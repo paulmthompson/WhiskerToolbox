@@ -21,6 +21,7 @@
 #include "fixtures/scenarios/points/csv_point_loading_scenarios.hpp"
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistration.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/CSV/CSVLoader.hpp"

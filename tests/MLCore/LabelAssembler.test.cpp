@@ -885,3 +885,85 @@ TEST_CASE("LabelAssembler: events dense", "[LabelAssembler]") {
         }
     }
 }
+
+// ============================================================================
+// Direct RowType::EntityId Label Assembly (Multi-Whisker & Gotcha 8 Cohorts)
+// ============================================================================
+
+TEST_CASE("LabelAssembler: RowType::EntityId resolves multiple whiskers at the same TimeFrameIndex without collision",
+          "[LabelAssembler][EntityId]") {
+    EntityRegistry registry;
+    EntityGroupManager groups;
+
+    GroupId const g_c1 = groups.createGroup("Whisker_C1");
+    GroupId const g_c2 = groups.createGroup("Whisker_C2");
+
+    // Two distinct LineEntity whiskers living at the EXACT same frame TimeFrameIndex(42)!
+    EntityId const w1_f42 =
+            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 0);
+    EntityId const w2_f42 =
+            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 1);
+    EntityId const w_unlabeled_f42 =
+            registry.ensureId("whiskers", EntityKind::LineEntity, TimeFrameIndex{42}, 2);
+
+    groups.addEntityToGroup(g_c1, w1_f42);
+    groups.addEntityToGroup(g_c2, w2_f42);
+
+    MLCore::LabelFromDataEntityGroups cfg;
+    cfg.data_key = "whiskers";
+    cfg.class_groups = {g_c1, g_c2};
+
+    std::vector<EntityId> const row_eids{w2_f42, w1_f42, w_unlabeled_f42};
+    auto const assembled =
+            MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_eids, cfg);
+
+    REQUIRE(assembled.num_classes == 2);
+    REQUIRE(assembled.labels.n_elem == 3);
+    CHECK(assembled.labels(0) == 1);// w2_f42 -> Whisker_C2
+    CHECK(assembled.labels(1) == 0);// w1_f42 -> Whisker_C1
+    CHECK(assembled.labels(2) == 2);// unlabeled sentinel
+    CHECK(assembled.unlabeled_count == 1);
+}
+
+TEST_CASE("LabelAssembler: RowType::EntityId labels Gotcha 8 ContainerEntity spike-unit cohorts from ConditionFactor",
+          "[LabelAssembler][EntityId][Cohort]") {
+    EntityRegistry registry;
+    EntityGroupManager groups;
+
+    EntityId const u_s1_a = registry.registerContainer("unit_s1_a", DM_DataType::DigitalEvent);
+    EntityId const u_s1_b = registry.registerContainer("unit_s1_b", DM_DataType::DigitalEvent);
+    EntityId const u_m1_a = registry.registerContainer("unit_m1_a", DM_DataType::DigitalEvent);
+    EntityId const u_dead = registry.registerContainer("unit_dead", DM_DataType::DigitalEvent);
+
+    ConditionFactorId const region_factor = groups.createConditionFactor("Region");
+    GroupId const g_s1 = groups.createFactorLevelGroup(region_factor, "S1");
+    GroupId const g_m1 = groups.createFactorLevelGroup(region_factor, "M1");
+    REQUIRE(g_s1 != 0U);
+    REQUIRE(g_m1 != 0U);
+
+    groups.addEntityToGroup(g_s1, u_s1_a);
+    groups.addEntityToGroup(g_s1, u_s1_b);
+    groups.addEntityToGroup(g_m1, u_m1_a);
+    groups.addEntityToGroup(g_m1, u_dead);
+
+    // Tombstone u_dead before label assembly: dead ContainerEntity must be treated as unlabeled!
+    registry.markDeleted(u_dead);
+    CHECK_FALSE(registry.isAlive(u_dead));
+
+    MLCore::LabelFromDataEntityGroups cfg;
+    cfg.data_key.clear();// Empty data_key matches across multi-container population cohorts
+    cfg.class_groups = {g_s1, g_m1};
+
+    std::vector<EntityId> const row_eids{u_m1_a, u_s1_a, u_dead, u_s1_b};
+    auto const assembled =
+            MLCore::assembleLabelsFromDataEntityGroups(groups, registry, row_eids, cfg);
+
+    REQUIRE(assembled.num_classes == 2);
+    CHECK(assembled.class_names[0] == "S1");
+    CHECK(assembled.class_names[1] == "M1");
+    CHECK(assembled.labels(0) == 1);// u_m1_a -> M1
+    CHECK(assembled.labels(1) == 0);// u_s1_a -> S1
+    CHECK(assembled.labels(2) == 2);// u_dead -> tombstoned -> unlabeled sentinel
+    CHECK(assembled.labels(3) == 0);// u_s1_b -> S1
+    CHECK(assembled.unlabeled_count == 1);
+}

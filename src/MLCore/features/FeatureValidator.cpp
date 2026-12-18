@@ -43,24 +43,24 @@ std::string toString(RowCompatibility rc) {
 
 TensorValidationResult validateFeatureTensor(TensorData const & features) {
     if (features.isEmpty()) {
-        return {false, RowCompatibility::EmptyTensor, "Feature tensor is empty (no storage)"};
+        return {.valid = false, .reason = RowCompatibility::EmptyTensor, .message = "Feature tensor is empty (no storage)"};
     }
 
     if (features.ndim() != 2) {
         std::ostringstream oss;
         oss << "Feature tensor must be 2D, but has " << features.ndim() << " dimensions";
-        return {false, RowCompatibility::Not2D, oss.str()};
+        return {.valid = false, .reason = RowCompatibility::Not2D, .message = oss.str()};
     }
 
     if (features.numColumns() == 0) {
-        return {false, RowCompatibility::NoColumns, "Feature tensor has zero columns"};
+        return {.valid = false, .reason = RowCompatibility::NoColumns, .message = "Feature tensor has zero columns"};
     }
 
     if (features.numRows() == 0) {
-        return {false, RowCompatibility::EmptyTensor, "Feature tensor has zero rows"};
+        return {.valid = false, .reason = RowCompatibility::EmptyTensor, .message = "Feature tensor has zero rows"};
     }
 
-    return {true, RowCompatibility::Compatible, "Feature tensor is valid"};
+    return {.valid = true, .reason = RowCompatibility::Compatible, .message = "Feature tensor is valid"};
 }
 
 // ============================================================================
@@ -133,12 +133,12 @@ FeatureLabelValidationResult validateFeatureLabelCompatibility(
     auto tensor_result = validateFeatureTensor(features);
     if (!tensor_result.valid) {
         return {
-                false,
-                tensor_result.reason,
-                tensor_result.message,
-                features.isEmpty() ? 0 : features.numRows(),
-                features.isEmpty() ? 0 : features.numColumns(),
-                0};
+                .valid = false,
+                .reason = tensor_result.reason,
+                .message = tensor_result.message,
+                .feature_rows = features.isEmpty() ? 0 : features.numRows(),
+                .feature_cols = features.isEmpty() ? 0 : features.numColumns(),
+                .label_count = 0};
     }
 
     auto const feature_rows = features.numRows();
@@ -164,12 +164,12 @@ FeatureLabelValidationResult validateFeatureLabelCompatibility(
 
         if constexpr (std::is_same_v<T, LabelSourceTimeGroups> ||
                       std::is_same_v<T, LabelSourceIntervals>) {
-            if (row_type == RowType::Interval) {
+            if (row_type == RowType::Interval || row_type == RowType::EntityId) {
                 return RowCompatibility::RowTypeMismatch;
             }
         } else if constexpr (std::is_same_v<T, LabelSourceEntityGroups>) {
             // Entity group labels work with any row type — flexible matching
-            // (the entity groups might contain entities at intervals, time frames, etc.)
+            // (including direct RowType::EntityId rows, TimeFrameIndex, etc.)
         }
 
         return RowCompatibility::Compatible;
@@ -179,11 +179,9 @@ FeatureLabelValidationResult validateFeatureLabelCompatibility(
     if (compatibility != RowCompatibility::Compatible) {
         std::ostringstream oss;
         oss << "Row type mismatch: feature tensor has "
-            << (row_type == RowType::TimeFrameIndex ? "TimeFrameIndex"
-                : row_type == RowType::Interval     ? "Interval"
-                                                    : "Ordinal")
+            << rowTypeToString(row_type)
             << " rows, which is incompatible with the label source";
-        return {false, compatibility, oss.str(), feature_rows, feature_cols, label_count};
+        return {.valid = false, .reason = compatibility, .message = oss.str(), .feature_rows = feature_rows, .feature_cols = feature_cols, .label_count = label_count};
     }
 
     // Check row count matches label count
@@ -191,12 +189,10 @@ FeatureLabelValidationResult validateFeatureLabelCompatibility(
         std::ostringstream oss;
         oss << "Row count mismatch: feature tensor has " << feature_rows
             << " rows but label source expects " << label_count << " labels";
-        return {false, RowCompatibility::RowCountMismatch, oss.str(),
-                feature_rows, feature_cols, label_count};
+        return {.valid = false, .reason = RowCompatibility::RowCountMismatch, .message = oss.str(), .feature_rows = feature_rows, .feature_cols = feature_cols, .label_count = label_count};
     }
 
-    return {true, RowCompatibility::Compatible, "Features and labels are compatible",
-            feature_rows, feature_cols, label_count};
+    return {.valid = true, .reason = RowCompatibility::Compatible, .message = "Features and labels are compatible", .feature_rows = feature_rows, .feature_cols = feature_cols, .label_count = label_count};
 }
 
 }// namespace MLCore

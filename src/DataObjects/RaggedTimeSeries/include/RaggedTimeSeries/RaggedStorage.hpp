@@ -512,14 +512,27 @@ public:
     void rebuildEntityIdsBatch(BatchPopulator && populate_batch) {
         assert(_times.size() == _entity_ids.size());
         populate_batch(std::span<TimeFrameIndex const>{_times}, std::span<EntityId>{_entity_ids});
-        _entity_to_index.clear();
-        _entity_to_index.reserve(_entity_ids.size());
-        for (size_t i = 0; i < _entity_ids.size(); ++i) {
-            EntityId const eid = _entity_ids[i];
-            if (eid != EntityId(0)) {
-                _entity_to_index[eid] = i;
-            }
+        _rebuildEntityToIndexOnly();
+    }
+
+    /**
+     * @brief Conditionally populate `_entity_ids` in place; only rebuilds `_entity_to_index` when @p populate_batch returns true.
+     */
+    template<typename ConditionalBatchPopulator>
+    [[nodiscard]] bool tryRebuildEntityIdsBatch(ConditionalBatchPopulator && populate_batch) {
+        assert(_times.size() == _entity_ids.size());
+        if (!populate_batch(std::span<TimeFrameIndex const>{_times},
+                            std::span<EntityId>{_entity_ids})) {
+            return false;
         }
+        _rebuildEntityToIndexOnly();
+        return true;
+    }
+
+    void setEntityIdsInPlace(std::span<EntityId const> new_ids) {
+        assert(new_ids.size() == _entity_ids.size());
+        std::ranges::copy(new_ids, _entity_ids.begin());
+        _rebuildEntityToIndexOnly();
     }
 
     /**
@@ -538,6 +551,16 @@ public:
     }
 
 private:
+    void _rebuildEntityToIndexOnly() {
+        _entity_to_index.clear();
+        _entity_to_index.reserve(_entity_ids.size());
+        for (size_t i = 0; i < _entity_ids.size(); ++i) {
+            EntityId const eid = _entity_ids[i];
+            if (eid != EntityId(0)) {
+                _entity_to_index[eid] = i;
+            }
+        }
+    }
     void _assertValidRange([[maybe_unused]] TimeFrameIndex time,
                            [[maybe_unused]] std::pair<size_t, size_t> range) const {
         assert(range.first < range.second);

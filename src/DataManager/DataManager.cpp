@@ -1,464 +1,215 @@
+/**
+ * @file DataManager.cpp
+ * @brief Implementation of `EntityId`-primary materialized payload/clock storage,
+ *        `IPayloadProvider`, and three-mode container writes in `DataManager`.
+ */
 #include "DataManager.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
-#include "IO/core/LoaderRegistration.hpp"
-#include "IO/core/LoaderRegistry.hpp"
-#include "Lines/Line_Data.hpp"
-#include "Masks/Mask_Data.hpp"
-#include "Media/MediaDataFactory.hpp"
-#include "Points/Point_Data.hpp"
-//#include "Tensors/Tensor_Data.hpp"
-#include "Tensors/TensorData.hpp"
-
-// Media includes - now from separate MediaData library
-#include "Media/Media_Data.hpp"
-
-// Data type IO includes
-#include "IO/formats/CSV/points/Point_Data_CSV.hpp"// For load_multiple_PointData_from_dlc
-// Tensor numpy loading now handled through the IO registry (DataManagerNumpy library)
-#include "utils/JsonDataLoadExpansion.hpp"
-#include "utils/TableView/TableRegistry.hpp"
-
-#include "TimeFrame/TimeFrame.hpp"
-
-#include "nlohmann/json.hpp"
-#include <rfl.hpp>
-
-#include "CoreUtilities/string_manip.hpp"
-#include "transforms/TransformPipeline.hpp"
-#include "transforms/TransformRegistry.hpp"
-#include "utils/DerivedTimeFrame.hpp"
-
 #include "Entity/EntityGroupManager.hpp"
 #include "Entity/EntityRegistry.hpp"
-
 #include "Entity/Lineage/LineageRegistry.hpp"
-#include "Lineage/LineageRecorder.hpp"
+#include "IO/core/LoaderRegistration.hpp"
+#include "Lines/Line_Data.hpp"
+#include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/TimeFrame.hpp"
+#include "utils/TableView/TableRegistry.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <numeric>
 #include <optional>
-#include <regex>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
-
-#include <spdlog/spdlog.h>
-
-using namespace nlohmann;
+#include <vector>
 
 namespace {
 
-JsonPythonEnvironmentConfigurator & jsonPythonEnvironmentConfigurator() {
-    static JsonPythonEnvironmentConfigurator configurator;
-    return configurator;
-}
-
-/**
- * @brief Record filesystem provenance for a successfully loaded data key.
- * @param dm DataManager owning the session lineage registry.
- * @param data_key Key that was loaded into the DataManager.
- * @param file_path Resolved load path.
- * @param item JSON load descriptor.
- * @pre dm must not be null.
- * @post The data key has source lineage with optional file-origin metadata.
- */
-void recordLoadedFileSource(
-        DataManager * dm,
-        std::string const & data_key,
-        std::string const & file_path,
-        json const & item) {
-    if (dm == nullptr || dm->getLineageRegistry() == nullptr) {
-        return;
+void syncTimeFrameVersionCallback(ContainerIdentity const & identity) noexcept {
+    if (LockedEntityRegistry const reg = acquireContainerRegistry(identity)) {
+        reg->setEditVersion(identity.container_id, identity.edit_version);
     }
-
-    Neuralyzer::Entity::Lineage::FileOrigin origin{
-            .m_path = file_path,
-            .m_format = item.value("format", std::string{}),
-            .m_data_type = item.value("data_type", std::string{}),
-            .m_source_config_json = item.dump()};
-
-    Neuralyzer::Entity::Lineage::LineageRecorder::recordFileSource(
-            *dm->getLineageRegistry(), data_key, std::move(origin));
 }
 
-/**
- * @brief Check whether a JSON clock name is available for immediate registration.
- * @param dm DataManager owning registered TimeFrames.
- * @param clock_name Clock name from a data entry's `clock` field.
- * @param declared_clock_names Names from the top-level `clocks` array.
- * @return true when the clock is registered in @p dm (populated or forward-declared placeholder),
- *         or forward-declared in `clocks` but not yet registered.
- */
-bool isDeclaredClockAvailable(
-        DataManager * dm,
-        std::string const & clock_name,
-        std::unordered_set<std::string> const & declared_clock_names) {
-    assert(dm != nullptr && "isDeclaredClockAvailable: dm must not be null");
+bool isClockHostedCallback(void const * ctx, EntityId clock_id) noexcept {
+    auto const * dm = static_cast<DataManager const *>(ctx);
+    return dm != nullptr && dm->hasTime(clock_id);
+}
 
-    if (dm->getTime(TimeKey(clock_name)) != nullptr) {
+bool isContainerHostedCallback(void const * ctx, EntityId container_id) noexcept {
+    auto const * dm = static_cast<DataManager const *>(ctx);
+    return dm != nullptr && dm->hasData(container_id);
+}
+
+struct TimeOrdinalKey {
+    std::int64_t time_value{0};
+    std::int32_t local_index{0};
+
+    [[nodiscard]] constexpr bool operator==(TimeOrdinalKey const &) const noexcept = default;
+};
+
+struct TimeOrdinalKeyHash {
+    [[nodiscard]] std::size_t operator()(TimeOrdinalKey const & k) const noexcept {
+        std::size_t const h1 = std::hash<std::int64_t>{}(k.time_value);
+        std::size_t const h2 = std::hash<std::int32_t>{}(k.local_index);
+        return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6U) + (h1 >> 2U));
+    }
+};
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+[[nodiscard]] bool computeMode2ElementCarryForward(
+        std::span<TimeFrameIndex const> old_times,
+        std::span<EntityId const> old_ids,
+        std::span<TimeFrameIndex const> new_times,
+        std::span<std::size_t const> surviving_source_indices,
+        std::vector<EntityId> & out_carried_ids,
+        std::vector<EntityId> & out_dropped_ids) {
+    assert(old_times.size() == old_ids.size());
+    std::size_t const n_old = old_ids.size();
+    std::size_t const n_new = new_times.size();
+    out_carried_ids.assign(n_new, EntityId{0});
+    out_dropped_ids.clear();
+
+    if (!surviving_source_indices.empty()) {
+        if (surviving_source_indices.size() != n_new) {
+            return false;
+        }
+        std::vector<std::uint8_t> survived(n_old, 0U);
+        for (std::size_t dst = 0U; dst < n_new; ++dst) {
+            std::size_t const src = surviving_source_indices[dst];
+            if (src >= n_old || (dst > 0U && src <= surviving_source_indices[dst - 1U])) {
+                return false;
+            }
+            survived[src] = 1U;
+            out_carried_ids[dst] = old_ids[src];
+        }
+        for (std::size_t src = 0U; src < n_old; ++src) {
+            if (survived[src] == 0U && old_ids[src].isValid()) {
+                out_dropped_ids.push_back(old_ids[src]);
+            }
+        }
         return true;
     }
 
-    return declared_clock_names.contains(clock_name);
+    if (n_new == 0U) {
+        out_dropped_ids.reserve(n_old);
+        for (EntityId const id: old_ids) {
+            if (id.isValid()) {
+                out_dropped_ids.push_back(id);
+            }
+        }
+        return true;
+    }
+
+    // Fast path: 1:1 AffineBijection1To1 with identical timestamps
+    if (n_new == n_old && std::ranges::equal(old_times, new_times)) {
+        out_carried_ids.assign(old_ids.begin(), old_ids.end());
+        return true;
+    }
+
+    // General (time_value, local_index) ordinal carry-forward
+    std::unordered_map<TimeOrdinalKey, std::size_t, TimeOrdinalKeyHash> old_by_coord;
+    old_by_coord.reserve(n_old);
+    std::int64_t prev_t = 0;
+    std::int32_t ord = 0;
+    for (std::size_t i = 0U; i < n_old; ++i) {
+        std::int64_t const curr_t = old_times[i].getValue();
+        if (i == 0U || curr_t != prev_t) {
+            prev_t = curr_t;
+            ord = 0;
+        } else {
+            ++ord;
+        }
+        old_by_coord.emplace(TimeOrdinalKey{.time_value = curr_t, .local_index = ord}, i);
+    }
+
+    std::vector<std::uint8_t> survived(n_old, 0U);
+    prev_t = 0;
+    ord = 0;
+    for (std::size_t dst = 0U; dst < n_new; ++dst) {
+        std::int64_t const curr_t = new_times[dst].getValue();
+        if (dst == 0U || curr_t != prev_t) {
+            prev_t = curr_t;
+            ord = 0;
+        } else {
+            ++ord;
+        }
+        auto const it = old_by_coord.find(TimeOrdinalKey{.time_value = curr_t, .local_index = ord});
+        if (it != old_by_coord.end()) {
+            survived[it->second] = 1U;
+            out_carried_ids[dst] = old_ids[it->second];
+        }
+    }
+
+    for (std::size_t src = 0U; src < n_old; ++src) {
+        if (survived[src] == 0U && old_ids[src].isValid()) {
+            out_dropped_ids.push_back(old_ids[src]);
+        }
+    }
+    return true;
 }
 
-/**
- * @brief Resolve the TimeKey to use when registering a JSON data entry.
- * @param dm DataManager receiving the loaded data.
- * @param item JSON load descriptor for one data entry.
- * @param declared_clock_names Names from the top-level `clocks` array.
- * @return `item["clock"]` when declared and registered; otherwise `"time"`.
- */
-TimeKey resolveRegistrationTimeKey(
-        DataManager * dm,
-        json const & item,
-        std::unordered_set<std::string> const & declared_clock_names) {
-    if (!item.contains("clock") || !item["clock"].is_string()) {
-        return TimeKey("time");
+[[nodiscard]] ContainerWriteStatus mapRevisionStatus(RevisionApplyStatus s) noexcept {
+    switch (s) {
+        case RevisionApplyStatus::Applied:
+            return ContainerWriteStatus::Success;
+        case RevisionApplyStatus::TargetNotAlive:
+            return ContainerWriteStatus::TargetNotFound;
+        case RevisionApplyStatus::DataTypeMismatch:
+            return ContainerWriteStatus::DataTypeMismatch;
+        case RevisionApplyStatus::ProtectedInMemoryRoot:
+            return ContainerWriteStatus::ProtectedInMemoryRoot;
     }
+    return ContainerWriteStatus::InvalidInput;
+}
 
-    std::string const clock_name = item["clock"].get<std::string>();
-    if (!isDeclaredClockAvailable(dm, clock_name, declared_clock_names)) {
-        return TimeKey("time");
-    }
-
-    return TimeKey(clock_name);
+[[nodiscard]] DM_DataType variantDmDataType(DataTypeVariant const & variant) {
+    return std::visit(
+            [](auto const & ptr) -> DM_DataType {
+                using DataT = std::decay_t<decltype(*ptr)>;
+                if constexpr (std::is_same_v<DataT, MediaData>) {
+                    return ptr ? ptr->dmDataType() : DM_DataType::Video;
+                } else {
+                    return DataT::DataTraits::dm_data_type;
+                }
+            },
+            variant);
 }
 
 }// namespace
 
-void setJsonPythonEnvironmentConfigurator(JsonPythonEnvironmentConfigurator configurator) {
-    jsonPythonEnvironmentConfigurator() = std::move(configurator);
+std::shared_ptr<TimeFrame> IPayloadProvider::getClock(VersionedEntityId clock_rev) const {
+    auto tf = getClock(clock_rev.id);
+    if (!tf) {
+        return nullptr;
+    }
+    if (clock_rev.version != 0U && tf->version() != clock_rev.version) {
+        return nullptr;
+    }
+    return tf;
 }
 
-void clearJsonPythonEnvironmentConfigurator() {
-    jsonPythonEnvironmentConfigurator() = nullptr;
-}
-
-/**
- * @brief Try loading data using new registry system first, fallback to legacy if needed
- */
-bool tryRegistryThenLegacyLoad(
-        DataManager * dm,
-        std::string const & file_path,
-        DM_DataType data_type,
-        nlohmann::json const & item,
-        std::string const & name,
-        TimeKey const & registration_time_key,
-        std::vector<DataInfo> & data_info_list) {
-    // Extract format if available
-    if (item.contains("format")) {
-        std::string const format = item["format"];
-
-        // Try registry system first
-        LoaderRegistry & registry = LoaderRegistry::getInstance();
-        if (registry.isFormatSupported(format, data_type)) {
-            std::cout << "Using registry loader for " << name << " (format: " << format << ")" << std::endl;
-
-            LoadResult result = registry.tryLoad(format, data_type, file_path, item);
-            if (result.success) {
-                // Handle data setting and post-loading setup based on data type
-                switch (data_type) {
-                    case DM_DataType::Line: {
-                        // Set the LineData in DataManager
-                        if (std::holds_alternative<std::shared_ptr<LineData>>(result.data)) {
-                            auto line_data = std::get<std::shared_ptr<LineData>>(result.data);
-
-                            dm->setData<LineData>(name, line_data, registration_time_key);
-                            recordLoadedFileSource(dm, name, file_path, item);
-
-                            std::string const color = item.value("color", "0000FF");
-                            data_info_list.push_back({name, "LineData", color});
-                        }
-                        break;
-                    }
-                    case DM_DataType::Mask: {
-                        // Set the MaskData in DataManager
-                        if (std::holds_alternative<std::shared_ptr<MaskData>>(result.data)) {
-                            auto mask_data = std::get<std::shared_ptr<MaskData>>(result.data);
-
-                            dm->setData<MaskData>(name, mask_data, registration_time_key);
-                            recordLoadedFileSource(dm, name, file_path, item);
-
-                            std::string const color = item.value("color", "0000FF");
-                            data_info_list.push_back({name, "MaskData", color});
-                        }
-                        break;
-                    }
-                    case DM_DataType::Analog: {
-                        // Set the AnalogTimeSeries in DataManager
-                        // Note: Plugin returns single channel. For multi-channel binary files,
-                        // the legacy loader handles all channels. Plugin is useful for single-channel
-                        // CSV files or when only the first channel is needed.
-                        if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(result.data)) {
-                            auto analog_data = std::get<std::shared_ptr<AnalogTimeSeries>>(result.data);
-
-                            // For single channel, use the base name
-                            //std::string const channel_name = name + "_0";
-                            std::string const & channel_name = name;
-                            dm->setData<AnalogTimeSeries>(channel_name, analog_data, registration_time_key);
-                            recordLoadedFileSource(dm, channel_name, file_path, item);
-                        }
-                        break;
-                    }
-                    case DM_DataType::DigitalEvent: {
-                        // Set the DigitalEventSeries in DataManager
-                        // Note: Plugin returns single series. For multi-series CSV files,
-                        // the legacy loader handles all series.
-                        if (std::holds_alternative<std::shared_ptr<DigitalEventSeries>>(result.data)) {
-                            auto event_data = std::get<std::shared_ptr<DigitalEventSeries>>(result.data);
-
-                            //std::string const channel_name = name + "_0";
-                            std::string const & channel_name = name;
-                            dm->setData<DigitalEventSeries>(channel_name, event_data, registration_time_key);
-                            recordLoadedFileSource(dm, channel_name, file_path, item);
-                        }
-                        break;
-                    }
-                    case DM_DataType::DigitalInterval: {
-                        // Set the DigitalIntervalSeries in DataManager
-                        if (std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(result.data)) {
-                            auto interval_data = std::get<std::shared_ptr<DigitalIntervalSeries>>(result.data);
-
-                            dm->setData<DigitalIntervalSeries>(name, interval_data, registration_time_key);
-                            recordLoadedFileSource(dm, name, file_path, item);
-                        }
-                        break;
-                    }
-                    case DM_DataType::Points: {
-                        // Set the PointData in DataManager
-                        // Note: Plugin returns single PointData. For DLC files with multiple bodyparts,
-                        // use the dedicated load_multiple_PointData_from_dlc() function.
-                        if (std::holds_alternative<std::shared_ptr<PointData>>(result.data)) {
-                            auto point_data = std::get<std::shared_ptr<PointData>>(result.data);
-
-                            dm->setData<PointData>(name, point_data, registration_time_key);
-                            recordLoadedFileSource(dm, name, file_path, item);
-
-                            std::string const color = item.value("color", "#0000FF");
-                            data_info_list.push_back({name, "PointData", color});
-                        }
-                        break;
-                    }
-                    case DM_DataType::Tensor: {
-                        // Set the TensorData in DataManager
-                        if (std::holds_alternative<std::shared_ptr<TensorData>>(result.data)) {
-                            auto tensor_data = std::get<std::shared_ptr<TensorData>>(result.data);
-
-                            dm->setData<TensorData>(name, tensor_data, registration_time_key);
-                            recordLoadedFileSource(dm, name, file_path, item);
-                        }
-                        break;
-                    }
-                    case DM_DataType::Time: {
-                        if (std::holds_alternative<std::shared_ptr<TimeFrame>>(result.data)) {
-                            auto timeframe = std::get<std::shared_ptr<TimeFrame>>(result.data);
-                            dm->setTime(TimeKey(name), timeframe, true);
-                        }
-                        break;
-                    }
-                    default:
-                        std::cerr << "Registry loaded unsupported data type: " << static_cast<int>(data_type) << std::endl;
-                        return false;
-                }
-
-                return true;
-            } else {
-                std::cout << "Registry loading failed for " << name << ": " << result.error_message
-                          << ", falling back to legacy loader" << std::endl;
-            }
-        }
-    }
-
-    return false;// Indicates we should use legacy loading
-}
-
-/**
- * @brief Try batch loading using the registry system (for multi-channel/multi-series files)
- * 
- * This function handles file formats that can contain multiple data objects, such as:
- * - Multi-channel binary files (Analog, DigitalEvent)
- * - Multi-series CSV files (DigitalEvent)
- * - DLC files with multiple bodyparts (Points)
- * 
- * @param dm Pointer to the DataManager
- * @param file_path Path to the file to load
- * @param data_type Type of data being loaded
- * @param item JSON configuration for loading
- * @param name Base name for the loaded data objects
- * @return true if batch loading succeeded, false to fall back to legacy loading
- */
-bool tryBatchLoadFromRegistry(
-        DataManager * dm,
-        std::string const & file_path,
-        DM_DataType data_type,
-        nlohmann::json const & item,
-        std::string const & name,
-        TimeKey const & registration_time_key,
-        std::vector<std::string> * loaded_keys = nullptr) {
-
-    if (!item.contains("format")) {
-        return false;
-    }
-
-    std::string const format = item["format"];
-    LoaderRegistry & registry = LoaderRegistry::getInstance();
-    auto const io_data_type = data_type;
-
-    // Check if any loader supports batch loading for this format
-    if (!registry.isBatchLoadingSupported(format, io_data_type)) {
-        return false;
-    }
-
-    // For DigitalInterval with binary_state layout, only use batch loading when all_columns is true
-    // Otherwise, single-column loading should use the regular single-object path
-    if (data_type == DM_DataType::DigitalInterval) {
-        bool const all_columns = item.value("all_columns", false);
-        if (!all_columns) {
-            return false;// Fall back to single-object loading
-        }
-    }
-
-    // For DigitalEvent, only use batch loading when multi_file, csv_multi, or identifier column is specified
-    if (data_type == DM_DataType::DigitalEvent) {
-        bool const multi_file = item.value("multi_file", false) || format == "csv_multi";
-        bool const has_identifier = item.contains("identifier_column") && item["identifier_column"].get<int>() >= 0;
-        bool const has_label = item.contains("label_column") && item["label_column"].get<int>() >= 0;
-        if (!multi_file && !has_identifier && !has_label) {
-            return false;// Fall back to single-object loading
-        }
-    }
-
-    std::cout << "Using batch loading for " << name << " (format: " << format << ")" << std::endl;
-
-    BatchLoadResult batch_result = registry.tryLoadBatch(format, io_data_type, file_path, item);
-
-    if (!batch_result.success) {
-        std::cout << "Batch loading failed for " << name << ": " << batch_result.error_message
-                  << ", falling back to legacy loader" << std::endl;
-        return false;
-    }
-
-    // Process each result in the batch
-    for (size_t i = 0; i < batch_result.results.size(); ++i) {
-        auto const & result = batch_result.results[i];
-        if (!result.success) {
-            std::cerr << "Batch item " << i << " failed: " << result.error_message << std::endl;
-            continue;
-        }
-
-        std::string channel_name;
-
-        if (item.value("multi_file", false) || format == "csv_multi") {
-            if (item.value("append_filename", false) && !result.name.empty()) {
-                channel_name = name + "_" + result.name;
-            } else {
-                channel_name = name + "_" + std::to_string(i);
-            }
-        } else if (batch_result.results.size() == 1) {
-            // Single result without a name - use base name
-            channel_name = name;
-        } else {
-            // Generate channel name - use result.name if provided, otherwise index
-            if (!result.name.empty()) {
-                channel_name = name + "_" + result.name;
-            } else {
-                channel_name = name + "_" + std::to_string(i);
-            }
-        }
-
-        // Handle based on data type
-        switch (data_type) {
-            case DM_DataType::Analog: {
-                if (std::holds_alternative<std::shared_ptr<TensorData>>(result.data)) {
-                    // Tensor-backed batch: register the TensorData under base name
-                    auto tensor_data = std::get<std::shared_ptr<TensorData>>(result.data);
-                    dm->setData<TensorData>(name, tensor_data, registration_time_key);
-                    recordLoadedFileSource(dm, name, file_path, item);
-                    if (loaded_keys) {
-                        loaded_keys->push_back(name);
-                    }
-                } else if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(result.data)) {
-                    auto analog_data = std::get<std::shared_ptr<AnalogTimeSeries>>(result.data);
-                    dm->setData<AnalogTimeSeries>(channel_name, analog_data, registration_time_key);
-                    recordLoadedFileSource(dm, channel_name, file_path, item);
-                    if (loaded_keys) {
-                        loaded_keys->push_back(channel_name);
-                    }
-                }
-                break;
-            }
-            case DM_DataType::DigitalEvent: {
-                if (std::holds_alternative<std::shared_ptr<DigitalEventSeries>>(result.data)) {
-                    auto event_data = std::get<std::shared_ptr<DigitalEventSeries>>(result.data);
-                    dm->setData<DigitalEventSeries>(channel_name, event_data, registration_time_key);
-                    recordLoadedFileSource(dm, channel_name, file_path, item);
-                    if (loaded_keys) {
-                        loaded_keys->push_back(channel_name);
-                    }
-                }
-                break;
-            }
-            case DM_DataType::Points: {
-                if (std::holds_alternative<std::shared_ptr<PointData>>(result.data)) {
-                    auto point_data = std::get<std::shared_ptr<PointData>>(result.data);
-                    dm->setData<PointData>(channel_name, point_data, registration_time_key);
-                    recordLoadedFileSource(dm, channel_name, file_path, item);
-                    if (loaded_keys) {
-                        loaded_keys->push_back(channel_name);
-                    }
-                }
-                break;
-            }
-            case DM_DataType::DigitalInterval: {
-                if (std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(result.data)) {
-                    auto interval_data = std::get<std::shared_ptr<DigitalIntervalSeries>>(result.data);
-                    dm->setData<DigitalIntervalSeries>(channel_name, interval_data, registration_time_key);
-                    recordLoadedFileSource(dm, channel_name, file_path, item);
-                    if (loaded_keys) {
-                        loaded_keys->push_back(channel_name);
-                    }
-                }
-                break;
-            }
-            default:
-                std::cerr << "Batch loading not supported for data type: "
-                          << static_cast<int>(data_type) << std::endl;
-                break;
-        }
-    }
-
-    std::cout << "Batch loaded " << batch_result.results.size() << " objects for " << name << std::endl;
-    return true;
-}
-
-DataManager::DataManager() {
-
-    _times[TimeKey("time")] = std::make_shared<TimeFrame>();
-    _data["media"] = std::make_shared<EmptyMediaData>();
-
-    setTimeKey("media", TimeKey("time"));
+DataManager::DataManager()
+    : _entity_registry(std::make_shared<EntityRegistry>()) {
+    _createDefaultSessionEntities();
     _output_path = std::filesystem::current_path().string();
 
-    // Initialize TableRegistry
     _table_registry = std::make_unique<TableRegistry>(*this);
 
-    // Initialize EntityRegistry
-    _entity_registry = std::make_unique<EntityRegistry>();
+    _entity_catalog_observer_id = _entity_registry->catalogObservers().addObserver(
+            [this]() { _notifyObservers(); },
+            "DataManagerEntityCatalogForwarder");
 
-    // Initialize EntityGroupManager
     _entity_group_manager = std::make_unique<EntityGroupManager>();
-
-    // Initialize LineageRegistry
     _lineage_registry = std::make_unique<Neuralyzer::Entity::Lineage::LineageRegistry>();
 
-    // Register all available loaders
     static bool loaders_registered = false;
     if (!loaders_registered) {
         registerAllLoaders();
@@ -467,192 +218,444 @@ DataManager::DataManager() {
 }
 
 DataManager::~DataManager() {
-    // Clear data objects first to release their references to EntityRegistry
-    _data.clear();
-
-    // Then clear the EntityRegistry to prevent memory leaks
-    if (_entity_registry) {
-        _entity_registry->clear();
+    if (_entity_registry && _entity_catalog_observer_id != -1) {
+        _entity_registry->catalogObservers().removeObserver(_entity_catalog_observer_id);
+        _entity_catalog_observer_id = -1;
     }
+
+    // Release DataManager's references to hosted DataObjects and TimeFrames before
+    // _entity_registry drops; external shared_ptr handles hold only weak_ptr<EntityRegistry>.
+    _data_by_id.clear();
+    _times_by_id.clear();
+}
+
+void DataManager::_createDefaultSessionEntities() {
+    if (!_entity_registry) {
+        return;
+    }
+
+    auto default_tf = std::make_shared<TimeFrame>();
+    EntityId const time_clock_id = _entity_registry->registerTimeFrame(
+            "time",
+            AnchorState::InMemoryRoot,
+            NotifyObservers::No,
+            default_tf->version());
+    std::uint32_t const synced_tf_ver = _entity_registry->editVersion(time_clock_id);
+    default_tf->bindContainerIdentity(
+            _entity_registry,
+            time_clock_id,
+            synced_tf_ver,
+            &syncTimeFrameVersionCallback);
+    _times_by_id[time_clock_id] = default_tf;
+
+    auto default_media = std::make_shared<EmptyMediaData>();
+    default_media->setTimeFrame(default_tf);
+    EntityId const media_cid = _entity_registry->registerContainer(
+            "media",
+            default_media->dmDataType(),
+            time_clock_id,
+            AnchorState::InMemoryRoot,
+            NotifyObservers::No,
+            default_media->version());
+    std::uint32_t const synced_media_ver = _entity_registry->editVersion(media_cid);
+    default_media->bindContainerIdentity(_entity_registry, media_cid, synced_media_ver);
+    _data_by_id[media_cid] = std::move(default_media);
+}
+
+std::string DataManager::_containerKeyName(EntityId container_id) const {
+    if (!_entity_registry || !container_id.isValid()) {
+        return {};
+    }
+    return _entity_registry->containerName(container_id);
+}
+
+void DataManager::_retireContainerInRegistry(DataTypeVariant const & variant) {
+    if (!_entity_registry) {
+        return;
+    }
+
+    std::visit(
+            [this](auto const & ptr) {
+                if (!ptr) {
+                    return;
+                }
+                using DataT = std::decay_t<decltype(*ptr)>;
+                EntityId const cid = ptr->containerId();
+                if (!cid.isValid()) {
+                    return;
+                }
+
+                std::vector<EntityId> ids_to_retire;
+                if constexpr (std::is_same_v<DataT, PointData> ||
+                              std::is_same_v<DataT, LineData> ||
+                              std::is_same_v<DataT, MaskData>) {
+                    if (ptr->isStorageContiguous() && !ptr->isLazy()) {
+                        auto const & cache = ptr->getStorageCache();
+                        if (cache.isValid()) {
+                            ids_to_retire.reserve(cache.cache_size + 1U);
+                            for (std::size_t i = 0; i < cache.cache_size; ++i) {
+                                EntityId const eid = cache.getEntityId(i);
+                                if (eid.isValid()) {
+                                    ids_to_retire.push_back(eid);
+                                }
+                            }
+                        }
+                    }
+                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
+                    if (!ptr->isView() && !ptr->isLazy() && !ptr->storesRelativeTimes()) {
+                        ids_to_retire.reserve(ptr->size() + 1U);
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            EntityId const eid = ptr->getStoredEntityId(i);
+                            if (eid.isValid()) {
+                                ids_to_retire.push_back(eid);
+                            }
+                        }
+                    }
+                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
+                    if (!ptr->isView() && !ptr->isLazy()) {
+                        ids_to_retire.reserve(ptr->size() + 1U);
+                        for (std::size_t i = 0; i < ptr->size(); ++i) {
+                            EntityId const eid = ptr->getStoredEntityId(i);
+                            if (eid.isValid()) {
+                                ids_to_retire.push_back(eid);
+                            }
+                        }
+                    }
+                }
+
+                ids_to_retire.push_back(cid);
+                _entity_registry->markDeletedBatch(ids_to_retire, NotifyObservers::No);
+                ptr->bindContainerIdentity(nullptr, EntityId{0});
+            },
+            variant);
 }
 
 void DataManager::reset() {
     commands::warnIfOutsideCommand("reset");
     std::cout << "DataManager: Resetting to initial state..." << std::endl;
 
-    // Clear all data objects except media (which we'll reset)
-    _data.clear();
+    for (auto const & [_, variant]: _data_by_id) {
+        std::visit(
+                [](auto const & ptr) {
+                    if (ptr) {
+                        ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    }
+                },
+                variant);
+    }
+    for (auto const & [_, tf]: _times_by_id) {
+        if (tf) {
+            tf->bindContainerIdentity({}, EntityId{0});
+        }
+    }
 
-    // Reset media to a fresh empty MediaData object
-    _data["media"] = std::make_shared<EmptyMediaData>();
+    _data_by_id.clear();
+    _times_by_id.clear();
 
-    // Clear all TimeFrame objects except the default "time" frame
-    _times.clear();
-
-    // Recreate the default "time" TimeFrame
-    _times[TimeKey("time")] = std::make_shared<TimeFrame>();
-
-    // Clear all data-to-timeframe mappings and recreate the default media mapping
-    _time_frames.clear();
-    setTimeKey("media", TimeKey("time"));
-
-    // Notify observers that the state has changed
-    _notifyObservers();
-
-    std::cout << "DataManager: Reset complete. Default 'time' frame and 'media' data restored." << std::endl;
-
-    // Reset entity registry for a new session context
     if (_entity_registry) {
         _entity_registry->clear();
     }
-
-    // Reset entity group manager for a new session context
     if (_entity_group_manager) {
         _entity_group_manager->clear();
     }
-
     if (_lineage_registry) {
         _lineage_registry->clear();
     }
+
+    _createDefaultSessionEntities();
+    _notifyObservers();
+
+    std::cout << "DataManager: Reset complete. Default 'time' frame and 'media' data restored." << std::endl;
 }
 
-bool DataManager::setTime(TimeKey const & key, std::shared_ptr<TimeFrame> timeframe, bool overwrite) {
-
+bool DataManager::setTime(
+        TimeKey const & key,
+        std::shared_ptr<TimeFrame> timeframe,
+        bool overwrite,
+        AnchorState anchor_state) {
     if (!timeframe) {
         std::cerr << "Error: Cannot register a nullptr TimeFrame for key: " << key << std::endl;
         return false;
     }
 
-    if (_times.find(key) != _times.end()) {
-        if (!overwrite) {
-            std::cerr << "Error: Time key already exists in DataManager: " << key << std::endl;
-            return false;
+    EntityId const existing_clock_id = resolveTimeKey(key);
+    bool const existed = existing_clock_id.isValid();
+    if (existed && !overwrite) {
+        std::cerr << "Error: Time key already exists in DataManager: " << key << std::endl;
+        return false;
+    }
+
+    bool same_ptr = false;
+    if (existed) {
+        auto const old_it = _times_by_id.find(existing_clock_id);
+        same_ptr = (old_it != _times_by_id.end() && old_it->second == timeframe);
+        if (!same_ptr && old_it != _times_by_id.end() && old_it->second) {
+            old_it->second->bindContainerIdentity({}, EntityId{0});
         }
     }
 
-    _times[key] = std::move(timeframe);
+    EntityId clock_id{0};
+    if (_entity_registry) {
+        clock_id = _entity_registry->registerTimeFrame(
+                key.str(),
+                anchor_state,
+                NotifyObservers::No,
+                timeframe->version());
+        _entity_registry->setAnchorState(clock_id, anchor_state, NotifyObservers::No);
+        if (existed && !same_ptr) {
+            _entity_registry->bumpVersion(clock_id);
+        }
+        std::uint32_t const synced_ver = _entity_registry->editVersion(clock_id);
+        timeframe->bindContainerIdentity(
+                _entity_registry,
+                clock_id,
+                synced_ver,
+                &syncTimeFrameVersionCallback);
+    }
 
-    // Move ptr to new time frame to all data that hold
-    for (auto const & [data_key, data]: _data) {
-        if (_time_frames.find(data_key) != _time_frames.end()) {
-            auto time_key = _time_frames[data_key];
-            if (time_key == key) {
-                std::visit([this, key](auto & x) {
-                    x->setTimeFrame(_times[key]);
-                },
-                           data);
+    _times_by_id[clock_id] = std::move(timeframe);
+
+    if (_entity_registry && clock_id.isValid()) {
+        auto const & new_tf = _times_by_id[clock_id];
+        for (auto const & [cid, data]: _data_by_id) {
+            auto const meta = _entity_registry->containerMeta(cid);
+            if (!meta.has_value()) {
+                continue;
+            }
+            bool const matches_clock =
+                    (meta->clock_entity_id == clock_id) ||
+                    (meta->clock_entity_id.isValid() &&
+                     _entity_registry->containerName(meta->clock_entity_id) == key.str());
+            if (matches_clock) {
+                std::visit(
+                        [this, &new_tf, clock_id](auto const & x) {
+                            if (!x) {
+                                return;
+                            }
+                            x->setTimeFrame(new_tf);
+                            if (x->containerId().isValid() &&
+                                !x->containerIdentity().owns_detached_preview_slot) {
+                                _entity_registry->setContainerClock(x->containerId(), clock_id);
+                            }
+                        },
+                        data);
             }
         }
     }
 
-    // Notify observers that time frame configuration has changed
     _notifyObservers();
-
     return true;
 }
 
-std::shared_ptr<TimeFrame> DataManager::getTime() {
-    return _times[TimeKey("time")];
+std::shared_ptr<TimeFrame> DataManager::getTime() const {
+    return getTime(TimeKey("time"));
 }
 
-std::shared_ptr<TimeFrame> DataManager::getTime(TimeKey const & key) {
-    if (_times.find(key) != _times.end()) {
-        return _times[key];
+std::shared_ptr<TimeFrame> DataManager::getTime(TimeKey const & key) const {
+    return getTime(resolveTimeKey(key));
+}
+
+std::shared_ptr<TimeFrame> DataManager::getTime(EntityId clock_id) const {
+    if (!clock_id.isValid()) {
+        return nullptr;
     }
-    return nullptr;
+    auto const it = _times_by_id.find(clock_id);
+    return it != _times_by_id.end() ? it->second : nullptr;
+}
+
+bool DataManager::hasTime(EntityId clock_id) const noexcept {
+    return clock_id.isValid() && _times_by_id.contains(clock_id);
+}
+
+bool DataManager::hasTime(TimeKey const & key) const {
+    return resolveTimeKey(key).isValid();
+}
+
+EntityId DataManager::resolveTimeKey(TimeKey const & key) const {
+    if (!_entity_registry || key.empty()) {
+        return EntityId{0};
+    }
+    EntityId const clock_id = _entity_registry->findTimeFrameByKey(key.str());
+    return (clock_id.isValid() && _times_by_id.contains(clock_id)) ? clock_id : EntityId{0};
 }
 
 bool DataManager::removeTime(TimeKey const & key) {
-    if (_times.find(key) == _times.end()) {
+    EntityId const clock_id = resolveTimeKey(key);
+    if (!clock_id.isValid()) {
         std::cerr << "Error: could not find time key in DataManager: " << key << std::endl;
         return false;
     }
+    return removeTime(clock_id);
+}
 
-    auto it = _times.find(key);
-    _times.erase(it);
+bool DataManager::removeTime(EntityId clock_id) {
+    auto const it = _times_by_id.find(clock_id);
+    if (it == _times_by_id.end()) {
+        return false;
+    }
+    if (it->second) {
+        if (_entity_registry && clock_id.isValid()) {
+            _entity_registry->markDeleted(clock_id, NotifyObservers::No);
+        }
+        it->second->bindContainerIdentity({}, EntityId{0});
+    }
+    _times_by_id.erase(it);
+    return true;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+bool DataManager::setTimeKey(EntityId container_id, EntityId clock_id) {
+    auto const data_it = _data_by_id.find(container_id);
+    if (data_it == _data_by_id.end()) {
+        return false;
+    }
+    auto const time_it = _times_by_id.find(clock_id);
+    if (time_it == _times_by_id.end()) {
+        return false;
+    }
+
+    EntityId const prev_clock_id = getClockId(container_id);
+    bool const clock_changed = (prev_clock_id != clock_id);
+
+    std::visit(
+            [this, &time_it, container_id, clock_id, clock_changed](auto const & x) {
+                if (!x) {
+                    return;
+                }
+                x->setTimeFrame(time_it->second);
+                if (_entity_registry && !x->containerIdentity().owns_detached_preview_slot) {
+                    _entity_registry->setContainerClock(container_id, clock_id);
+                    if (clock_changed) {
+                        _entity_registry->bumpVersion(container_id);
+                        x->bindContainerIdentity(
+                                _entity_registry,
+                                container_id,
+                                _entity_registry->editVersion(container_id));
+                    }
+                }
+                if (clock_changed) {
+                    x->notifyObservers();
+                }
+            },
+            data_it->second);
+
+    if (clock_changed) {
+        _notifyObservers();
+    }
     return true;
 }
 
 bool DataManager::setTimeKey(std::string const & data_key, TimeKey const & time_key) {
-    if (_data.find(data_key) == _data.end()) {
+    EntityId const cid = resolveDataKey(data_key);
+    if (!cid.isValid()) {
         std::cerr << "Error: Data key not found in DataManager: " << data_key << std::endl;
         return false;
     }
 
-    if (_times.find(time_key) == _times.end()) {
+    EntityId const clock_id = resolveTimeKey(time_key);
+    if (!clock_id.isValid()) {
         std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
         return false;
     }
 
-    _time_frames[data_key] = time_key;
-
-    if (_data.find(data_key) != _data.end()) {
-        auto data = _data[data_key];
-        std::visit([this, time_key](auto & x) {
-            x->setTimeFrame(this->_times[time_key]);
-        },
-                   data);
-    }
-    return true;
+    return setTimeKey(cid, clock_id);
 }
 
-TimeKey DataManager::getTimeKey(std::string const & data_key) {
-    // check if data_key exists
-    if (_data.find(data_key) == _data.end()) {
+EntityId DataManager::getClockId(EntityId container_id) const {
+    if (!_entity_registry || !hasData(container_id)) {
+        return EntityId{0};
+    }
+    auto const meta = _entity_registry->containerMeta(container_id);
+    return meta.has_value() ? meta->clock_entity_id : EntityId{0};
+}
+
+TimeKey DataManager::getTimeKey(EntityId container_id) const {
+    EntityId const clock_id = getClockId(container_id);
+    if (!clock_id.isValid() || !_entity_registry) {
+        return TimeKey("");
+    }
+    return TimeKey(_entity_registry->containerName(clock_id));
+}
+
+TimeKey DataManager::getTimeKey(std::string const & data_key) const {
+    EntityId const cid = resolveDataKey(data_key);
+    if (!cid.isValid()) {
         std::cerr << "Error: Data key not found in DataManager: " << data_key << std::endl;
         return TimeKey("");
     }
 
-    // check if data key has time frame
-    if (_time_frames.find(data_key) == _time_frames.end()) {
-        std::cerr << "Error: Data key "
-                  << data_key
+    TimeKey tk = getTimeKey(cid);
+    if (tk.empty()) {
+        std::cerr << "Error: Data key " << data_key
                   << " exists, but not assigned to a TimeFrame" << std::endl;
         return TimeKey("");
     }
 
-    return _time_frames[data_key];
+    return tk;
+}
+
+std::vector<EntityId> DataManager::getTimeFrameIds() const {
+    std::vector<EntityId> ids;
+    if (!_entity_registry) {
+        return ids;
+    }
+    auto const live = _entity_registry->liveTimeFrames();
+    ids.reserve(live.size());
+    for (EntityId const clock_id: live) {
+        if (_times_by_id.contains(clock_id)) {
+            ids.push_back(clock_id);
+        }
+    }
+    return ids;
 }
 
 std::vector<TimeKey> DataManager::getTimeFrameKeys() {
     std::vector<TimeKey> keys;
-    keys.reserve(_times.size());
-    for (auto const & [key, value]: _times) {
-
-        keys.push_back(key);
+    if (!_entity_registry) {
+        return keys;
+    }
+    auto const ids = getTimeFrameIds();
+    keys.reserve(ids.size());
+    for (EntityId const clock_id: ids) {
+        std::string name = _entity_registry->containerName(clock_id);
+        if (!name.empty()) {
+            keys.emplace_back(std::move(name));
+        }
     }
     return keys;
 }
 
-int DataManager::addCallbackToData(std::string const & key, ObserverCallback callback) {
-
-    int id = -1;
-
-    if (_data.find(key) != _data.end()) {
-        auto data = _data[key];
-
-        id = std::visit([callback](auto & x) {
-            return x.get()->addObserver(callback);
-        },
-                        data);
+int DataManager::addCallbackToData(EntityId container_id, ObserverCallback callback) {
+    auto const it = _data_by_id.find(container_id);
+    if (it == _data_by_id.end()) {
+        return -1;
     }
+    return std::visit(
+            [&callback](auto const & x) -> int { return x ? x->addObserver(callback) : -1; },
+            it->second);
+}
 
-    return id;
+int DataManager::addCallbackToData(std::string const & key, ObserverCallback callback) {
+    return addCallbackToData(resolveDataKey(key), std::move(callback));
+}
+
+bool DataManager::removeCallbackFromData(EntityId container_id, int callback_id) {
+    auto const it = _data_by_id.find(container_id);
+    if (it == _data_by_id.end()) {
+        return false;
+    }
+    std::visit(
+            [callback_id](auto const & x) {
+                if (x) {
+                    x->removeObserver(callback_id);
+                }
+            },
+            it->second);
+    return true;
 }
 
 bool DataManager::removeCallbackFromData(std::string const & key, int callback_id) {
-    if (_data.find(key) != _data.end()) {
-        auto data = _data[key];
-
-        std::visit([callback_id](auto & x) {
-            x.get()->removeObserver(callback_id);
-        },
-                   data);
-
-        return true;
-    }
-
-    return false;
+    return removeCallbackFromData(resolveDataKey(key), callback_id);
 }
 
 int DataManager::addObserver(ObserverCallback callback, std::string name) {
@@ -673,7 +676,6 @@ void DataManager::_removeLineageForKey(std::string const & key) {
     }
 }
 
-// ===== Table Registry accessors =====
 TableRegistry * DataManager::getTableRegistry() {
     return _table_registry.get();
 }
@@ -682,9 +684,10 @@ TableRegistry const * DataManager::getTableRegistry() const {
     return _table_registry.get();
 }
 
-// ===== Table observer channel =====
 int DataManager::addTableObserver(TableObserver callback) {
-    if (!callback) return -1;
+    if (!callback) {
+        return -1;
+    }
     int const id = _next_table_observer_id++;
     _table_observers[id] = std::move(callback);
     return id;
@@ -701,1192 +704,599 @@ void DataManager::notifyTableObservers(TableEvent const & ev) {
     }
 }
 
-// Provide C-style bridge for TableRegistry to call
 void DataManager_NotifyTableObservers(DataManager & dm, TableEvent const & ev) {
     dm.notifyTableObservers(ev);
 }
 
+bool DataManager::hasData(EntityId container_id) const noexcept {
+    return container_id.isValid() && _data_by_id.contains(container_id);
+}
+
+bool DataManager::hasData(std::string_view key) const {
+    return resolveDataKey(key).isValid();
+}
+
+EntityId DataManager::resolveDataKey(std::string_view key) const {
+    if (!_entity_registry || key.empty()) {
+        return EntityId{0};
+    }
+    EntityId const cid = _entity_registry->findContainerByKey(key);
+    return (cid.isValid() && _data_by_id.contains(cid)) ? cid : EntityId{0};
+}
+
+std::vector<EntityId> DataManager::getAllContainerIds() const {
+    std::vector<EntityId> ids;
+    if (!_entity_registry) {
+        return ids;
+    }
+    auto const live = _entity_registry->liveContainers();
+    ids.reserve(live.size());
+    for (EntityId const cid: live) {
+        if (_data_by_id.contains(cid)) {
+            ids.push_back(cid);
+        }
+    }
+    return ids;
+}
+
 std::vector<std::string> DataManager::getAllKeys() const {
     std::vector<std::string> keys;
-    keys.reserve(_data.size());
-    for (auto const & [key, value]: _data) {
-
-        keys.push_back(key);
+    if (!_entity_registry) {
+        return keys;
+    }
+    auto const ids = getAllContainerIds();
+    keys.reserve(ids.size());
+    for (EntityId const cid: ids) {
+        std::string name = _entity_registry->containerName(cid);
+        if (!name.empty()) {
+            keys.push_back(std::move(name));
+        }
     }
     return keys;
 }
 
-std::optional<DataTypeVariant> DataManager::getDataVariant(std::string const & key) {
-    if (_data.find(key) != _data.end()) {
-        return _data[key];
+std::optional<DataTypeVariant> DataManager::getDataVariant(EntityId container_id) const {
+    if (!container_id.isValid()) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    auto const it = _data_by_id.find(container_id);
+    return it != _data_by_id.end() ? std::optional<DataTypeVariant>{it->second} : std::nullopt;
 }
 
-void DataManager::setData(std::string const & key, DataTypeVariant data, TimeKey const & time_key) {
-    commands::warnIfOutsideCommand("setData");
-    // Loop through all _data. If shared_ptr data is already in _data, return
-    for (auto const & [existing_key, existing_variant]: _data) {
-        // Safely compare only when the variant alternatives match; avoid std::bad_variant_access
-        bool const found = std::visit([&data](auto const & existing_ptr) -> bool {
-            using PtrT = std::decay_t<decltype(existing_ptr)>;
-            if (auto const * incoming_ptr = std::get_if<PtrT>(&data)) {
-                return existing_ptr == *incoming_ptr;// shared_ptr comparison (same pointee address)
-            }
-            return false;
-        },
-                                      existing_variant);
+std::optional<DataTypeVariant> DataManager::getDataVariant(std::string const & key) const {
+    return getDataVariant(resolveDataKey(key));
+}
 
-        if (found) {
-            std::cerr << "Data with key '" << existing_key
-                      << "' already exists; not setting duplicate under key '" << key << "'."
-                      << std::endl;
-            return;// Data already exists, do not set again
+std::optional<DataTypeVariant> DataManager::getPayload(VersionedEntityId id) const {
+    if (!id.id.isValid()) {
+        return std::nullopt;
+    }
+    auto const it = _data_by_id.find(id.id);
+    if (it == _data_by_id.end()) {
+        return std::nullopt;
+    }
+    if (id.version == 0U) {
+        return it->second;
+    }
+    std::uint32_t const cur_ver = std::visit(
+            [](auto const & ptr) -> std::uint32_t { return ptr ? ptr->version() : 0U; },
+            it->second);
+    return (cur_ver == id.version) ? std::optional<DataTypeVariant>{it->second} : std::nullopt;
+}
+
+std::shared_ptr<TimeFrame> DataManager::getClock(EntityId clock_id) const {
+    return getTime(clock_id);
+}
+
+DM_DataType DataManager::getType(EntityId container_id) const {
+    if (!container_id.isValid()) {
+        return DM_DataType::Unknown;
+    }
+    auto const it = _data_by_id.find(container_id);
+    if (it == _data_by_id.end()) {
+        return DM_DataType::Unknown;
+    }
+    return variantDmDataType(it->second);
+}
+
+DM_DataType DataManager::getType(std::string const & key) const {
+    return getType(resolveDataKey(key));
+}
+
+ContainerWriteResult DataManager::_reviseHostedContainerInPlace(
+        EntityId container_id,
+        DataTypeVariant revised_data,
+        EntityId override_clock_id,
+        ContainerWriteOptions const & options) {
+    if (!_entity_registry || !container_id.isValid()) {
+        return {.status = ContainerWriteStatus::TargetNotFound};
+    }
+
+    auto const existing_it = _data_by_id.find(container_id);
+    if (existing_it == _data_by_id.end()) {
+        return {.status = ContainerWriteStatus::TargetNotFound};
+    }
+
+    bool const incoming_null = std::visit(
+            [](auto const & ptr) -> bool { return !static_cast<bool>(ptr); }, revised_data);
+    if (incoming_null) {
+        return {.status = ContainerWriteStatus::InvalidInput};
+    }
+
+    if (revised_data.index() != existing_it->second.index()) {
+        return {.status = ContainerWriteStatus::DataTypeMismatch,
+                .container_id = container_id,
+                .version = _entity_registry->editVersion(container_id)};
+    }
+
+    for (auto const & [other_cid, other_variant]: _data_by_id) {
+        if (other_cid == container_id) {
+            continue;
+        }
+        bool const duplicate = std::visit(
+                [&revised_data](auto const & other_ptr) -> bool {
+                    using PtrT = std::decay_t<decltype(other_ptr)>;
+                    if (auto const * in_ptr = std::get_if<PtrT>(&revised_data)) {
+                        return other_ptr == *in_ptr;
+                    }
+                    return false;
+                },
+                other_variant);
+        if (duplicate) {
+            return {.status = ContainerWriteStatus::DuplicateObjectPointer,
+                    .container_id = other_cid};
         }
     }
 
-    // If the key already exists with a different data object, remove the old
-    // entry first and notify observers.  This lets consumers (inspectors, plots,
-    // etc.) see the key disappear before the new object appears, so they can
-    // detach per-object callbacks and reset any raw pointers they hold.
-    if (_times.find(time_key) == _times.end()) {
-        std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
-        return;
+    EntityId const target_clock_id =
+            override_clock_id.isValid() ? override_clock_id : getClockId(container_id);
+    if (target_clock_id.isValid() && !_times_by_id.contains(target_clock_id)) {
+        return {.status = ContainerWriteStatus::ClockNotFound, .container_id = container_id};
     }
+    std::shared_ptr<TimeFrame> const target_tf =
+            target_clock_id.isValid() ? _times_by_id.at(target_clock_id) : nullptr;
 
-    if (_data.contains(key)) {
-        _time_frames.erase(key);
-        _removeLineageForKey(key);
-        _data.erase(key);
+    ContainerWriteResult write_res{};
+    bool applied_ok = false;
+
+    std::visit(
+            [&](auto & new_ptr) {
+                using DataT = std::decay_t<decltype(*new_ptr)>;
+                auto & old_ptr = std::get<std::shared_ptr<DataT>>(existing_it->second);
+
+                DM_DataType expected_dt = DM_DataType::Unknown;
+                if constexpr (std::is_same_v<DataT, MediaData>) {
+                    expected_dt = new_ptr->dmDataType();
+                } else {
+                    expected_dt = DataT::DataTraits::dm_data_type;
+                }
+
+                if (new_ptr == old_ptr) {
+                    RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
+                            container_id,
+                            expected_dt,
+                            target_clock_id,
+                            options.allow_destructive_in_memory_root_overwrite,
+                            false,
+                            EntityKind::ContainerEntity,
+                            {},
+                            {},
+                            {});
+                    write_res.status = mapRevisionStatus(rev.status);
+                    write_res.container_id = container_id;
+                    write_res.version = rev.new_version;
+                    if (rev.status != RevisionApplyStatus::Applied) {
+                        return;
+                    }
+                    old_ptr->bindContainerIdentity(
+                            _entity_registry, container_id, rev.new_version);
+                    if (target_tf) {
+                        old_ptr->setTimeFrame(target_tf);
+                    }
+                    applied_ok = true;
+                    return;
+                }
+
+                if constexpr (std::is_same_v<DataT, PointData> ||
+                              std::is_same_v<DataT, LineData> ||
+                              std::is_same_v<DataT, MaskData>) {
+                    if (!new_ptr->isStorageContiguous() || new_ptr->isLazy()) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+                    EntityKind constexpr kElemKind =
+                            std::is_same_v<DataT, PointData>
+                                    ? EntityKind::PointEntity
+                                    : (std::is_same_v<DataT, LineData> ? EntityKind::LineEntity
+                                                                       : EntityKind::MaskEntity);
+                    auto const old_times = old_ptr->owningGroupedTimesSpan();
+                    auto const old_ids = old_ptr->owningEntityIdsSpan();
+                    auto const new_times = new_ptr->owningGroupedTimesSpan();
+
+                    std::vector<EntityId> carried_ids;
+                    std::vector<EntityId> dropped_ids;
+                    if (!computeMode2ElementCarryForward(
+                                old_times,
+                                old_ids,
+                                new_times,
+                                options.surviving_source_indices,
+                                carried_ids,
+                                dropped_ids)) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+
+                    RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
+                            container_id,
+                            expected_dt,
+                            target_clock_id,
+                            options.allow_destructive_in_memory_root_overwrite,
+                            true,
+                            kElemKind,
+                            dropped_ids,
+                            new_times,
+                            carried_ids);
+                    write_res.status = mapRevisionStatus(rev.status);
+                    write_res.container_id = container_id;
+                    write_res.version = rev.new_version;
+                    if (rev.status != RevisionApplyStatus::Applied) {
+                        return;
+                    }
+                    new_ptr->assignRevisionEntityIds(
+                            _entity_registry, container_id, rev.new_version, carried_ids);
+                    old_ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    if (target_tf) {
+                        new_ptr->setTimeFrame(target_tf);
+                    }
+                    applied_ok = true;
+                } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
+                    if (new_ptr->isView() || new_ptr->isLazy() || new_ptr->storesRelativeTimes()) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+                    std::vector<TimeFrameIndex> old_times;
+                    std::vector<EntityId> old_ids;
+                    if (!old_ptr->isView() && !old_ptr->isLazy() &&
+                        !old_ptr->storesRelativeTimes()) {
+                        old_times.reserve(old_ptr->size());
+                        old_ids.reserve(old_ptr->size());
+                        for (std::size_t i = 0U; i < old_ptr->size(); ++i) {
+                            old_times.push_back(old_ptr->getStoredEvent(i));
+                            old_ids.push_back(old_ptr->getStoredEntityId(i));
+                        }
+                    }
+                    std::vector<TimeFrameIndex> new_times;
+                    new_times.reserve(new_ptr->size());
+                    for (std::size_t i = 0U; i < new_ptr->size(); ++i) {
+                        new_times.push_back(new_ptr->getStoredEvent(i));
+                    }
+
+                    std::vector<EntityId> carried_ids;
+                    std::vector<EntityId> dropped_ids;
+                    if (!computeMode2ElementCarryForward(
+                                old_times,
+                                old_ids,
+                                new_times,
+                                options.surviving_source_indices,
+                                carried_ids,
+                                dropped_ids)) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+
+                    RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
+                            container_id,
+                            expected_dt,
+                            target_clock_id,
+                            options.allow_destructive_in_memory_root_overwrite,
+                            true,
+                            EntityKind::EventEntity,
+                            dropped_ids,
+                            new_times,
+                            carried_ids);
+                    write_res.status = mapRevisionStatus(rev.status);
+                    write_res.container_id = container_id;
+                    write_res.version = rev.new_version;
+                    if (rev.status != RevisionApplyStatus::Applied) {
+                        return;
+                    }
+                    new_ptr->assignRevisionEntityIds(
+                            _entity_registry,
+                            container_id,
+                            rev.new_version,
+                            std::move(carried_ids));
+                    old_ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    if (target_tf) {
+                        new_ptr->setTimeFrame(target_tf);
+                    }
+                    applied_ok = true;
+                } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
+                    if (new_ptr->isView() || new_ptr->isLazy()) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+                    std::vector<TimeFrameIndex> old_times;
+                    std::vector<EntityId> old_ids;
+                    if (!old_ptr->isView() && !old_ptr->isLazy()) {
+                        old_times.reserve(old_ptr->size());
+                        old_ids.reserve(old_ptr->size());
+                        for (std::size_t i = 0U; i < old_ptr->size(); ++i) {
+                            old_times.push_back(old_ptr->getStoredInterval(i).start);
+                            old_ids.push_back(old_ptr->getStoredEntityId(i));
+                        }
+                    }
+                    std::vector<TimeFrameIndex> new_times;
+                    new_times.reserve(new_ptr->size());
+                    for (std::size_t i = 0U; i < new_ptr->size(); ++i) {
+                        new_times.push_back(new_ptr->getStoredInterval(i).start);
+                    }
+
+                    std::vector<EntityId> carried_ids;
+                    std::vector<EntityId> dropped_ids;
+                    if (!computeMode2ElementCarryForward(
+                                old_times,
+                                old_ids,
+                                new_times,
+                                options.surviving_source_indices,
+                                carried_ids,
+                                dropped_ids)) {
+                        write_res.status = ContainerWriteStatus::InvalidInput;
+                        return;
+                    }
+
+                    RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
+                            container_id,
+                            expected_dt,
+                            target_clock_id,
+                            options.allow_destructive_in_memory_root_overwrite,
+                            true,
+                            EntityKind::IntervalEntity,
+                            dropped_ids,
+                            new_times,
+                            carried_ids);
+                    write_res.status = mapRevisionStatus(rev.status);
+                    write_res.container_id = container_id;
+                    write_res.version = rev.new_version;
+                    if (rev.status != RevisionApplyStatus::Applied) {
+                        return;
+                    }
+                    new_ptr->assignRevisionEntityIds(
+                            _entity_registry,
+                            container_id,
+                            rev.new_version,
+                            std::move(carried_ids));
+                    old_ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    if (target_tf) {
+                        new_ptr->setTimeFrame(target_tf);
+                    }
+                    applied_ok = true;
+                } else {
+                    RevisionApplyResult const rev = _entity_registry->applyContainerRevision(
+                            container_id,
+                            expected_dt,
+                            target_clock_id,
+                            options.allow_destructive_in_memory_root_overwrite,
+                            false,
+                            EntityKind::ContainerEntity,
+                            {},
+                            {},
+                            {});
+                    write_res.status = mapRevisionStatus(rev.status);
+                    write_res.container_id = container_id;
+                    write_res.version = rev.new_version;
+                    if (rev.status != RevisionApplyStatus::Applied) {
+                        return;
+                    }
+                    old_ptr->bindContainerIdentity(nullptr, EntityId{0});
+                    new_ptr->bindContainerIdentity(
+                            _entity_registry, container_id, rev.new_version);
+                    if (target_tf) {
+                        new_ptr->setTimeFrame(target_tf);
+                    }
+                    applied_ok = true;
+                }
+            },
+            revised_data);
+
+    if (applied_ok) {
+        existing_it->second = std::move(revised_data);
         _notifyObservers();
     }
-
-    _data[key] = data;
-    setTimeKey(key, time_key);
-
-    if (std::holds_alternative<std::shared_ptr<LineData>>(_data[key])) {
-        std::get<std::shared_ptr<LineData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<LineData>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<PointData>>(_data[key])) {
-        std::get<std::shared_ptr<PointData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<PointData>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<DigitalEventSeries>>(_data[key])) {
-        std::get<std::shared_ptr<DigitalEventSeries>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<DigitalEventSeries>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(_data[key])) {
-        std::get<std::shared_ptr<DigitalIntervalSeries>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<DigitalIntervalSeries>>(_data[key])->rebuildAllEntityIds();
-    } else if (std::holds_alternative<std::shared_ptr<MaskData>>(_data[key])) {
-        std::get<std::shared_ptr<MaskData>>(_data[key])->setIdentityContext(key, getEntityRegistry());
-        std::get<std::shared_ptr<MaskData>>(_data[key])->rebuildAllEntityIds();
-    }
-
-    _notifyObservers();
+    return write_res;
 }
 
-bool DataManager::deleteData(std::string const & key) {
+ContainerWriteResult DataManager::reviseDataInPlace(
+        EntityId container_id,
+        DataTypeVariant revised_data,
+        ContainerWriteOptions const & options) {
+    commands::warnIfOutsideCommand("reviseDataInPlace");
+    return _reviseHostedContainerInPlace(
+            container_id, std::move(revised_data), EntityId{0}, options);
+}
+
+ContainerWriteResult DataManager::writeData(
+        std::string const & key,
+        DataTypeVariant data,
+        TimeKey const & time_key,
+        ContainerWriteOptions const & options) {
+    commands::warnIfOutsideCommand("setData");
+    if (!_entity_registry || key.empty()) {
+        return {.status = ContainerWriteStatus::InvalidInput};
+    }
+
+    bool const incoming_null = std::visit(
+            [](auto const & ptr) -> bool { return !static_cast<bool>(ptr); }, data);
+    if (incoming_null) {
+        return {.status = ContainerWriteStatus::InvalidInput};
+    }
+
+    if (options.mode == ContainerWriteMode::InPlaceRevision) {
+        EntityId const clock_id = resolveTimeKey(time_key);
+        if (!clock_id.isValid()) {
+            std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
+            return {.status = ContainerWriteStatus::ClockNotFound};
+        }
+        EntityId const target_cid = resolveDataKey(key);
+        if (!target_cid.isValid()) {
+            return {.status = ContainerWriteStatus::TargetNotFound};
+        }
+        return _reviseHostedContainerInPlace(target_cid, std::move(data), clock_id, options);
+    }
+
+    for (auto const & [existing_cid, existing_variant]: _data_by_id) {
+        bool const found = std::visit(
+                [&data](auto const & existing_ptr) -> bool {
+                    using PtrT = std::decay_t<decltype(existing_ptr)>;
+                    if (auto const * incoming_ptr = std::get_if<PtrT>(&data)) {
+                        return existing_ptr == *incoming_ptr;
+                    }
+                    return false;
+                },
+                existing_variant);
+
+        if (found) {
+            std::uint32_t const existing_ver = std::visit(
+                    [](auto const & ptr) -> std::uint32_t { return ptr ? ptr->version() : 0U; },
+                    existing_variant);
+            std::cerr << "Data with key '" << _containerKeyName(existing_cid)
+                      << "' already exists; not setting duplicate under key '" << key << "'."
+                      << std::endl;
+            return {.status = ContainerWriteStatus::DuplicateObjectPointer,
+                    .container_id = existing_cid,
+                    .version = existing_ver};
+        }
+    }
+
+    auto try_register_once = [&]() -> HostedRegistrationResult {
+        return std::visit(
+                [&](auto & ptr) -> HostedRegistrationResult {
+                    using DataT = std::decay_t<decltype(*ptr)>;
+                    if constexpr (std::is_same_v<DataT, PointData> ||
+                                  std::is_same_v<DataT, LineData> ||
+                                  std::is_same_v<DataT, MaskData> ||
+                                  std::is_same_v<DataT, DigitalEventSeries> ||
+                                  std::is_same_v<DataT, DigitalIntervalSeries>) {
+                        return ptr->tryBindAndRegisterHosted(
+                                key,
+                                time_key.str(),
+                                _entity_registry,
+                                options.anchor_state,
+                                &isClockHostedCallback,
+                                &isContainerHostedCallback,
+                                this);
+                    } else {
+                        DM_DataType expected_dt = DM_DataType::Unknown;
+                        if constexpr (std::is_same_v<DataT, MediaData>) {
+                            expected_dt = ptr->dmDataType();
+                        } else {
+                            expected_dt = DataT::DataTraits::dm_data_type;
+                        }
+                        EntityId const preview_cid =
+                                (ptr->containerIdentity().owns_detached_preview_slot &&
+                                 ptr->containerId().isValid())
+                                        ? ptr->containerId()
+                                        : EntityId{0};
+                        HostedRegistrationResult const r =
+                                _entity_registry->tryRegisterFreshHostedContainer(
+                                        key,
+                                        time_key.str(),
+                                        expected_dt,
+                                        options.anchor_state,
+                                        ptr->version(),
+                                        preview_cid,
+                                        false,
+                                        EntityKind::ContainerEntity,
+                                        {},
+                                        {},
+                                        &isClockHostedCallback,
+                                        &isContainerHostedCallback,
+                                        this,
+                                        NotifyObservers::No);
+                        if (r.outcome == HostedRegistrationOutcome::RegisteredFresh) {
+                            ptr->bindContainerIdentity(
+                                    _entity_registry, r.container_id, r.synced_version);
+                        }
+                        return r;
+                    }
+                },
+                data);
+    };
+
+    HostedRegistrationResult reg_res = try_register_once();
+    if (reg_res.outcome == HostedRegistrationOutcome::ClockNotFound) {
+        std::cerr << "Error: Time key not found in DataManager: " << time_key << std::endl;
+        return {.status = ContainerWriteStatus::ClockNotFound};
+    }
+
+    if (reg_res.outcome == HostedRegistrationOutcome::ExistingHostedKey) {
+        if (options.mode == ContainerWriteMode::NewContainer) {
+            return {.status = ContainerWriteStatus::KeyAlreadyExists,
+                    .container_id = reg_res.container_id,
+                    .version = reg_res.synced_version};
+        }
+
+        if (auto const old_it = _data_by_id.find(reg_res.container_id);
+            old_it != _data_by_id.end()) {
+            _retireContainerInRegistry(old_it->second);
+            _data_by_id.erase(old_it);
+        }
+        _removeLineageForKey(key);
+        _notifyObservers();
+
+        reg_res = try_register_once();
+        if (reg_res.outcome != HostedRegistrationOutcome::RegisteredFresh) {
+            return {.status = ContainerWriteStatus::InvalidInput};
+        }
+    }
+
+    auto const & tf = _times_by_id.at(reg_res.clock_id);
+    std::visit([&tf](auto & ptr) { ptr->setTimeFrame(tf); }, data);
+    _data_by_id[reg_res.container_id] = std::move(data);
+    _notifyObservers();
+
+    return {.status = ContainerWriteStatus::Success,
+            .container_id = reg_res.container_id,
+            .version = reg_res.synced_version};
+}
+
+void DataManager::setData(std::string const & key, DataTypeVariant data, TimeKey const & time_key) {
+    static_cast<void>(writeData(
+            key,
+            std::move(data),
+            time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .anchor_state = AnchorState::InMemoryRoot}));
+}
+
+bool DataManager::deleteData(EntityId container_id) {
     commands::warnIfOutsideCommand("deleteData");
-    // Check if the key exists
-    if (_data.find(key) == _data.end()) {
-        std::cerr << "Error: Data key not found in DataManager: " << key << std::endl;
+    auto const it = _data_by_id.find(container_id);
+    if (it == _data_by_id.end()) {
         return false;
     }
 
-    // Remove the time frame mapping if it exists
-    _time_frames.erase(key);
-    _removeLineageForKey(key);
+    std::string const key = _containerKeyName(container_id);
+    _retireContainerInRegistry(it->second);
+    if (!key.empty()) {
+        _removeLineageForKey(key);
+    }
 
-    // Remove the data from storage
-    _data.erase(key);
-
-    // Notify all observers that data has changed
+    _data_by_id.erase(it);
     _notifyObservers();
 
     std::cout << "DataManager: Successfully deleted data with key: " << key << std::endl;
     return true;
 }
 
-// ======= Time Entity helpers =======
-
-EntityId DataManager::ensureTimeEntityId(TimeKey const & time_key, TimeFrameIndex index) {
-    return _entity_registry->ensureId(
-            time_key.str(), EntityKind::TimeEntity, index, /*local_index=*/0);
-}
-
-std::vector<EntityId> DataManager::ensureTimeEntityIds(
-        TimeKey const & time_key, TimeFrameIndex start, TimeFrameIndex end) {
-    std::vector<EntityId> ids;
-    auto const count = end.getValue() - start.getValue() + 1;
-    if (count <= 0) {
-        return ids;
-    }
-    ids.reserve(static_cast<std::size_t>(count));
-    for (auto idx = start; idx <= end; ++idx) {
-        ids.push_back(ensureTimeEntityId(time_key, idx));
-    }
-    return ids;
-}
-
-std::optional<std::pair<TimeKey, TimeFrameIndex>>
-DataManager::resolveTimeEntity(EntityId id) const {
-    auto desc = _entity_registry->get(id);
-    if (!desc.has_value()) {
-        return std::nullopt;
-    }
-    if (desc->kind != EntityKind::TimeEntity) {
-        return std::nullopt;
-    }
-    return std::make_pair(TimeKey(desc->data_key), TimeFrameIndex(desc->time_value));
-}
-
-std::vector<TimeFrameIndex>
-DataManager::getTimeIndicesInGroup(GroupId group_id, TimeKey const & time_key) const {
-    std::vector<TimeFrameIndex> result;
-
-    auto entities = _entity_group_manager->getEntitiesInGroup(group_id);
-    result.reserve(entities.size());
-
-    for (auto const & entity_id: entities) {
-        auto desc = _entity_registry->get(entity_id);
-        if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
-            continue;
-        }
-        if (TimeKey(desc->data_key) != time_key) {
-            continue;
-        }
-        result.emplace_back(desc->time_value);
-    }
-    return result;
-}
-
-std::vector<TimeFrameIndex>
-DataManager::getTimeIndicesInGroupConverted(GroupId group_id, TimeKey const & target_key) const {
-    std::vector<TimeFrameIndex> result;
-
-    // Look up the target TimeFrame (need non-const find since _times is mutable map)
-    auto target_it = _times.find(target_key);
-    if (target_it == _times.end() || !target_it->second) {
-        return result;
-    }
-    auto const * target_tf = target_it->second.get();
-
-    auto entities = _entity_group_manager->getEntitiesInGroup(group_id);
-    result.reserve(entities.size());
-
-    for (auto const & entity_id: entities) {
-        auto desc = _entity_registry->get(entity_id);
-        if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
-            continue;
-        }
-
-        TimeFrameIndex const source_idx(desc->time_value);
-        TimeKey const source_key(desc->data_key);
-
-        if (source_key == target_key) {
-            // Same clock — no conversion needed
-            result.push_back(source_idx);
-            continue;
-        }
-
-        // Look up the source TimeFrame for cross-clock conversion
-        auto source_it = _times.find(source_key);
-        if (source_it == _times.end() || !source_it->second) {
-            continue;// skip if source clock is not registered
-        }
-
-        result.push_back(
-                convert_time_index(source_idx, source_it->second.get(), target_tf));
-    }
-    return result;
-}
-
-std::optional<std::string> processFilePath(
-        std::string const & file_path,
-        std::string const & base_path) {
-    std::filesystem::path const base(base_path);
-    std::filesystem::path full_path = file_path;
-
-    // Check for wildcard character
-    if (file_path.find('*') != std::string::npos) {
-        // Convert wildcard pattern to regex
-        std::string const pattern = std::regex_replace(full_path.string(), std::regex("\\*"), ".*");
-        std::regex const regex_pattern(pattern);
-
-        // Iterate through the directory to find matching files
-        for (auto const & entry: std::filesystem::directory_iterator(base)) {
-            std::cout << "Checking " << entry.path().string() << " with full path " << full_path << std::endl;
-            if (std::regex_match(entry.path().string(), regex_pattern)) {
-                std::cout << "Loading file " << entry.path().string() << std::endl;
-                return entry.path().string();
-            }
-        }
-        return std::nullopt;
-    } else {
-        // Check if the file path is relative
-        if (!std::filesystem::path(file_path).is_absolute()) {
-            full_path = base / file_path;
-        }
-        // Check for the presence of the file
-        if (std::filesystem::exists(full_path)) {
-            std::cout << "Loading file " << full_path.string() << std::endl;
-            return full_path.string();
-        } else {
-            return std::nullopt;
-        }
-    }
-}
-
-bool checkRequiredFields(json const & item, std::vector<std::string> const & requiredFields) {
-    for (auto const & field: requiredFields) {
-        if (!item.contains(field)) {
-            std::cerr << "Error: Missing required field \"" << field << "\" in JSON item." << std::endl;
-            return false;
-        }
-    }
-    return true;
-}
-
-void checkOptionalFields(json const & item, std::vector<std::string> const & optionalFields) {
-    for (auto const & field: optionalFields) {
-        if (!item.contains(field)) {
-            std::cout << "Warning: Optional field \"" << field << "\" is missing in JSON item." << std::endl;
-        }
-    }
-}
-
-/// @brief Replace all \${variable_name} occurrences in \p json_str with their values.
-///
-/// Resolution order for each \${NAME}:
-///   1. Inline \p variables dict (from the JSON "variables" section).
-///   2. OS environment variables (std::getenv).
-///   3. Left as-is when neither source provides a value.
-///
-/// This lets machine-specific paths (e.g. Windows vs WSL) be supplied via the
-/// environment without requiring separate copies of the shared data.json file.
-static std::string substituteVariablesInJsonString(
-        std::string const & json_str,
-        std::map<std::string, std::string> const & variables) {
-    std::string result = json_str;
-    std::string::size_type pos = 0;
-    while ((pos = result.find("${", pos)) != std::string::npos) {
-        auto const end = result.find('}', pos + 2);
-        if (end == std::string::npos) {
-            pos += 2;
-            continue;
-        }
-        auto const name = result.substr(pos + 2, end - pos - 2);
-        std::string value;
-        bool resolved = false;
-        // 1. Inline variables take priority over environment variables
-        if (auto const it = variables.find(name); it != variables.end()) {
-            value = it->second;
-            resolved = true;
-        }
-        // 2. Fall back to OS environment variables (enables Windows vs WSL path differences)
-        if (!resolved) {
-            // NOLINTNEXTLINE(concurrency-mt-unsafe) -- single-threaded data loading path
-            if (char const * env_val = std::getenv(name.c_str()); env_val != nullptr) {
-                value = env_val;
-                resolved = true;
-            }
-        }
-        if (resolved) {
-            // Convert all '\' to '/' in the resolved value before injection
-            std::replace(value.begin(), value.end(), '\\', '/');
-            result.replace(pos, end - pos + 1, value);
-            pos += value.size();
-        } else {
-            pos = end + 1;
-        }
-    }
-    return result;
-}
-
-namespace {
-
-struct MediaTimeFallbackCandidate {
-    std::string key;
-    int frame_count{0};
-    bool is_video{false};
-};
-
-/**
- * @brief Pick the MediaData key whose frame count should define the default @c time TimeFrame.
- */
-std::optional<MediaTimeFallbackCandidate> selectMediaForTimeFallback(DataManager & dm) {
-    std::vector<MediaTimeFallbackCandidate> candidates;
-    for (auto const & key: dm.getKeys<MediaData>()) {
-        auto media = dm.getData<MediaData>(key);
-        if (!media) {
-            continue;
-        }
-        int const frame_count = media->getTotalFrameCount();
-        if (frame_count <= 0) {
-            continue;
-        }
-        candidates.push_back({key, frame_count, dm.getType(key) == DM_DataType::Video});
-    }
-
-    if (candidates.empty()) {
-        return std::nullopt;
-    }
-
-    auto const pick_best = [](std::vector<MediaTimeFallbackCandidate> const & pool) -> std::optional<MediaTimeFallbackCandidate> {
-        if (pool.empty()) {
-            return std::nullopt;
-        }
-        auto const * best = &pool.front();
-        for (auto const & candidate: pool) {
-            if (candidate.frame_count > best->frame_count) {
-                best = &candidate;
-            }
-        }
-        return *best;
-    };
-
-    std::vector<MediaTimeFallbackCandidate> media_key_pool;
-    for (auto const & candidate: candidates) {
-        if (candidate.key == "media") {
-            media_key_pool.push_back(candidate);
-        }
-    }
-    if (!media_key_pool.empty()) {
-        return pick_best(media_key_pool);
-    }
-
-    std::vector<MediaTimeFallbackCandidate> video_pool;
-    for (auto const & candidate: candidates) {
-        if (candidate.is_video) {
-            video_pool.push_back(candidate);
-        }
-    }
-    if (!video_pool.empty()) {
-        auto const chosen = pick_best(video_pool);
-        if (video_pool.size() > 1 && chosen.has_value()) {
-            spdlog::warn(
-                    "ensureDefaultTimeFrameFallback: multiple video media keys found; using '{}' "
-                    "({} frames) for default 'time' TimeFrame",
-                    chosen->key,
-                    chosen->frame_count);
-        }
-        return chosen;
-    }
-
-    auto const chosen = pick_best(candidates);
-    if (candidates.size() > 1 && chosen.has_value()) {
-        spdlog::warn(
-                "ensureDefaultTimeFrameFallback: multiple media keys found; using '{}' "
-                "({} frames) for default 'time' TimeFrame",
-                chosen->key,
-                chosen->frame_count);
-    }
-    return chosen;
-}
-
-}// namespace
-
-bool ensureDefaultTimeFrameFallback(DataManager & dm) {
-    auto const time_tf = dm.getTime(TimeKey("time"));
-    if (!time_tf || time_tf->getTotalFrameCount() > 0) {
+bool DataManager::deleteData(std::string const & key) {
+    commands::warnIfOutsideCommand("deleteData");
+    EntityId const cid = resolveDataKey(key);
+    if (!cid.isValid()) {
+        std::cerr << "Error: Data key not found in DataManager: " << key << std::endl;
         return false;
     }
-
-    auto const chosen = selectMediaForTimeFallback(dm);
-    if (!chosen) {
-        return false;
-    }
-
-    std::vector<int> times(static_cast<std::size_t>(chosen->frame_count));
-    std::iota(times.begin(), times.end(), 0);
-
-    auto new_timeframe = std::make_shared<TimeFrame>(times);
-    if (!dm.setTime(TimeKey("time"), new_timeframe, true)) {
-        spdlog::error(
-                "ensureDefaultTimeFrameFallback: failed to register 'time' TimeFrame from media '{}'",
-                chosen->key);
-        return false;
-    }
-
-    spdlog::info(
-            "ensureDefaultTimeFrameFallback: created default 'time' TimeFrame with {} samples from media '{}'",
-            chosen->frame_count,
-            chosen->key);
-    return true;
-}
-
-DM_DataType stringToDataType(std::string_view const data_type_str) {
-    if (data_type_str == "video") return DM_DataType::Video;
-    if (data_type_str == "images") return DM_DataType::Images;
-    if (data_type_str == "points") return DM_DataType::Points;
-    if (data_type_str == "mask") return DM_DataType::Mask;
-    if (data_type_str == "line") return DM_DataType::Line;
-    if (data_type_str == "analog") return DM_DataType::Analog;
-    if (data_type_str == "ragged_analog") return DM_DataType::RaggedAnalog;
-    if (data_type_str == "digital_event") return DM_DataType::DigitalEvent;
-    if (data_type_str == "digital_interval") return DM_DataType::DigitalInterval;
-    if (data_type_str == "tensor") return DM_DataType::Tensor;
-    if (data_type_str == "time") return DM_DataType::Time;
-    return DM_DataType::Unknown;
-}
-
-std::optional<DM_DataType> parseDataTypeName(std::string_view const name) {
-    if (auto const dt = stringToDataType(name); dt != DM_DataType::Unknown) {
-        return dt;
-    }
-    if (name == "PointData") return DM_DataType::Points;
-    if (name == "LineData") return DM_DataType::Line;
-    if (name == "MaskData") return DM_DataType::Mask;
-    if (name == "AnalogTimeSeries") return DM_DataType::Analog;
-    if (name == "RaggedAnalogTimeSeries") return DM_DataType::RaggedAnalog;
-    if (name == "DigitalEventSeries") return DM_DataType::DigitalEvent;
-    if (name == "DigitalIntervalSeries") return DM_DataType::DigitalInterval;
-    if (name == "TensorData") return DM_DataType::Tensor;
-    if (name == "TimeFrame") return DM_DataType::Time;
-    return std::nullopt;
-}
-
-/**
- * @brief Parse the top-level JSON `clocks` array into clock names.
- * @param clocks_json JSON value for the `clocks` key.
- * @param out Parsed clock names in declaration order.
- * @return false if `clocks` is not an array of strings.
- */
-bool parseDeclaredClockNames(json const & clocks_json, std::vector<std::string> & out) {
-    if (!clocks_json.is_array()) {
-        std::cerr << "Error: 'clocks' must be a JSON array of clock names" << std::endl;
-        return false;
-    }
-
-    for (auto const & entry: clocks_json) {
-        if (!entry.is_string()) {
-            std::cerr << "Error: each entry in 'clocks' must be a string" << std::endl;
-            return false;
-        }
-        out.push_back(entry.get<std::string>());
-    }
-    return true;
-}
-
-/**
- * @brief Register forward-declared empty TimeFrames for each clock name.
- * @param dm DataManager receiving the clock placeholders.
- * @param clock_names Names from the top-level `clocks` array.
- * @pre dm must not be null.
- * @return false if a name duplicates an already-populated TimeFrame or registration fails.
- */
-bool registerDeclaredClocks(DataManager * dm, std::vector<std::string> const & clock_names) {
-    assert(dm != nullptr && "registerDeclaredClocks: dm must not be null");
-
-    for (auto const & name: clock_names) {
-        auto const existing = dm->getTime(TimeKey(name));
-        if (existing) {
-            if (existing->getTotalFrameCount() > 0) {
-                std::cerr << "Error: Cannot forward-declare clock '" << name
-                          << "' because a populated TimeFrame already exists" << std::endl;
-                return false;
-            }
-            continue;
-        }
-
-        if (!dm->setTime(TimeKey(name), std::make_shared<TimeFrame>(), false)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
- * @brief Verify that every declared clock was populated during JSON load.
- * @param dm DataManager to inspect.
- * @param clock_names Names from the top-level `clocks` array.
- * @return false if any declared clock is missing or still empty.
- */
-bool validateDeclaredClocks(DataManager & dm, std::vector<std::string> const & clock_names) {
-    for (auto const & name: clock_names) {
-        auto const timeframe = dm.getTime(TimeKey(name));
-        if (!timeframe) {
-            std::cerr << "Error: Declared clock '" << name << "' was not registered" << std::endl;
-            return false;
-        }
-        if (timeframe->getTotalFrameCount() == 0) {
-            std::cerr << "Error: Declared clock '" << name << "' was not populated during load" << std::endl;
-            return false;
-        }
-    }
-    return true;
-}
-
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & j, std::string const & base_path, JsonLoadProgressCallback const & progress_callback) {
-    std::vector<DataInfo> data_info_list;
-
-    std::map<std::string, std::string> clock_mappings;
-    std::vector<std::string> declared_clocks;
-    std::unordered_set<std::string> declared_clock_names;
-    bool saw_video_in_config = false;
-
-    // Support the extended format where the root is an object rather than a plain array:
-    //
-    //   {
-    //     "variables": { "local": "/data/raw", "shared": "/mnt/shared" },
-    //     "data": [ { "filepath": "${local}/video.mp4", ... }, ... ]
-    //   }
-    //
-    // A plain JSON array is accepted unchanged (backward-compatible).
-    json resolved;// owns the array when variable substitution is applied
-    json const * working_ptr = &j;
-
-    if (j.is_object() && j.contains("data") && j["data"].is_array()) {
-        if (j.contains("python")) {
-            auto & configurator = jsonPythonEnvironmentConfigurator();
-            if (!configurator) {
-                std::cerr << "Error: JSON contains a top-level 'python' block, but no Python environment configurator is registered." << std::endl;
-                return data_info_list;
-            }
-
-            std::string error_message;
-            if (!configurator(j["python"], error_message)) {
-                std::cerr << "Error: Failed to configure Python environment for JSON loading: "
-                          << error_message << std::endl;
-                return data_info_list;
-            }
-        }
-
-        std::map<std::string, std::string> variables;
-        if (j.contains("variables") && j["variables"].is_object()) {
-            for (auto const & [k, v]: j["variables"].items()) {
-                if (v.is_string()) {
-                    variables[k] = v.get<std::string>();
-                }
-            }
-        }
-        json data_array = j["data"];
-        if (j.contains("loops")) {
-            data_array = expandDataArrayLoops(data_array, j["loops"]);
-        }
-        // Always run substitution: inline variables take priority, env vars are the fallback
-        auto data_str = data_array.dump();
-        data_str = substituteVariablesInJsonString(data_str, variables);
-        resolved = json::parse(data_str);
-        working_ptr = &resolved;
-    }
-
-    if (j.is_object() && j.contains("clocks")) {
-        if (!parseDeclaredClockNames(j["clocks"], declared_clocks)) {
-            return data_info_list;
-        }
-        if (!registerDeclaredClocks(dm, declared_clocks)) {
-            return data_info_list;
-        }
-        declared_clock_names.insert(declared_clocks.begin(), declared_clocks.end());
-    }
-
-    json const & working = *working_ptr;
-
-    // Count total items to load (excluding transformations which are processed separately)
-    int total_items = 0;
-    for (auto const & item: working) {
-        if (!item.contains("transformations")) {
-            total_items++;
-        }
-    }
-
-    // Report initial progress to show the dialog immediately
-    if (progress_callback) {
-        bool const should_continue = progress_callback(0, total_items, "Preparing to load data...");
-        if (!should_continue) {
-            std::cout << "Loading cancelled by user" << std::endl;
-            return data_info_list;
-        }
-    }
-
-    int current_item = 0;
-
-    std::cout << "getting ready to iterate through " << total_items << " items" << std::endl;
-
-    // Iterate through JSON array
-    for (auto const & item: working) {
-
-        // Skip transformation objects - they will be processed separately
-        if (item.contains("transformations")) {
-            continue;
-        }
-
-        // Check for "derived" format which doesn't require a filepath
-        if (item.contains("format") && item["format"] == "derived") {
-            if (!checkRequiredFields(item, {"data_type", "name"})) {
-                continue;
-            }
-
-            std::string const data_type_str = item["data_type"];
-            if (data_type_str != "time") {
-                std::cerr << "Error: 'derived' format is only supported for 'time' data type" << std::endl;
-                continue;
-            }
-
-            std::string const name = item["name"];
-
-            // Get required source_timeframe parameter
-            if (!item.contains("source_timeframe")) {
-                std::cerr << "Error: 'derived' format requires 'source_timeframe' parameter" << std::endl;
-                continue;
-            }
-            std::string const source_timeframe_name = item["source_timeframe"];
-            auto source_timeframe = dm->getTime(TimeKey(source_timeframe_name));
-            if (!source_timeframe) {
-                std::cerr << "Error: Source timeframe '" << source_timeframe_name << "' not found. "
-                          << "Make sure it is loaded before the derived TimeFrame." << std::endl;
-                continue;
-            }
-
-            std::shared_ptr<TimeFrame> derived_timeframe = nullptr;
-
-            // Determine the source series name and type
-            // Support two formats:
-            // 1. source_series + source_type (preferred)
-            // 2. interval_series or event_series as key names (legacy)
-            std::string series_name;
-            std::string series_type;
-
-            if (item.contains("source_series") && item.contains("source_type")) {
-                series_name = item["source_series"];
-                series_type = item["source_type"];
-            } else if (item.contains("interval_series")) {
-                series_name = item["interval_series"];
-                series_type = "interval";
-            } else if (item.contains("event_series")) {
-                series_name = item["event_series"];
-                series_type = "event";
-            } else {
-                std::cerr << "Error: 'derived' format requires either 'source_series'+'source_type' or "
-                          << "'interval_series'/'event_series' parameter" << std::endl;
-                continue;
-            }
-
-            // Normalize series_type to handle variants like "interval_series" -> "interval"
-            if (series_type == "interval_series" || series_type == "interval") {
-                auto interval_series = dm->getData<DigitalIntervalSeries>(series_name);
-                if (!interval_series) {
-                    std::cerr << "Error: Interval series '" << series_name << "' not found. "
-                              << "Make sure it is loaded before the derived TimeFrame." << std::endl;
-                    continue;
-                }
-
-                DerivedTimeFrameFromIntervalsOptions opts;
-                opts.source_timeframe = source_timeframe;
-                opts.interval_series = interval_series;
-
-                // Get optional edge parameter (default: start)
-                std::string const edge_str = item.value("edge", "start");
-                if (edge_str == "end") {
-                    opts.edge = IntervalEdge::END;
-                } else {
-                    opts.edge = IntervalEdge::START;
-                }
-
-                derived_timeframe = createDerivedTimeFrame(opts);
-            } else if (series_type == "event_series" || series_type == "event") {
-                auto event_series = dm->getData<DigitalEventSeries>(series_name);
-                if (!event_series) {
-                    std::cerr << "Error: Event series '" << series_name << "' not found. "
-                              << "Make sure it is loaded before the derived TimeFrame." << std::endl;
-                    continue;
-                }
-
-                DerivedTimeFrameFromEventsOptions opts;
-                opts.source_timeframe = source_timeframe;
-                opts.event_series = event_series;
-
-                derived_timeframe = createDerivedTimeFrame(opts);
-            } else {
-                std::cerr << "Error: Unknown source_type '" << series_type << "'. "
-                          << "Use 'interval', 'interval_series', 'event', or 'event_series'." << std::endl;
-                continue;
-            }
-
-            if (derived_timeframe) {
-                dm->setTime(TimeKey(name), derived_timeframe, true);
-                std::cout << "Created derived TimeFrame '" << name << "'" << std::endl;
-            } else {
-                std::cerr << "Error: Failed to create derived TimeFrame for " << name << std::endl;
-            }
-
-            // Increment progress counter
-            current_item++;
-            if (progress_callback) {
-                std::string const message = "Created derived TimeFrame: " + name;
-                bool const should_continue = progress_callback(current_item, total_items, message);
-                if (!should_continue) {
-                    std::cout << "Loading cancelled by user" << std::endl;
-                    return data_info_list;
-                }
-            }
-            continue;
-        }
-
-        // Check for "max_value" format which doesn't require a filepath
-        if (item.contains("format") && item["format"] == "max_value") {
-            if (!checkRequiredFields(item, {"data_type", "name"})) {
-                continue;
-            }
-
-            std::string const data_type_str = item["data_type"];
-            if (data_type_str != "time") {
-                std::cerr << "Error: 'max_value' format is only supported for 'time' data type" << std::endl;
-                continue;
-            }
-
-            std::string const name = item["name"];
-
-            // Get required source_data parameter
-            if (!item.contains("source_data")) {
-                std::cerr << "Error: 'max_value' format requires 'source_data' parameter" << std::endl;
-                continue;
-            }
-
-            std::string const source_data_name = item["source_data"];
-
-            // Determine start value (default: 0, but can be 1 if specified)
-            int const start_value = item.value("start_value", 0);
-
-            int64_t max_index = -1;
-
-            // Try to get max index from DigitalEventSeries
-            auto digital_event = dm->getData<DigitalEventSeries>(source_data_name);
-            if (digital_event) {
-                if (digital_event->size() > 0) {
-                    // Get the last (maximum) TimeFrameIndex
-                    auto last_event = *(digital_event->view().end() - 1);
-                    max_index = last_event.time().getValue();
-                    std::cout << "Found max TimeFrameIndex " << max_index
-                              << " in DigitalEventSeries '" << source_data_name << "'" << std::endl;
-                } else {
-                    std::cerr << "Error: DigitalEventSeries '" << source_data_name
-                              << "' is empty, cannot determine max value" << std::endl;
-                    continue;
-                }
-            }
-
-            // Try to get max index from AnalogTimeSeries if not found yet
-            if (max_index < 0) {
-                auto analog_series = dm->getData<AnalogTimeSeries>(source_data_name);
-                if (analog_series) {
-                    auto const & time_indices = analog_series->getTimeSeries();
-                    if (!time_indices.empty()) {
-                        max_index = time_indices.back().getValue();
-                        std::cout << "Found max TimeFrameIndex " << max_index
-                                  << " in AnalogTimeSeries '" << source_data_name << "'" << std::endl;
-                    } else {
-                        std::cerr << "Error: AnalogTimeSeries '" << source_data_name
-                                  << "' is empty, cannot determine max value" << std::endl;
-                        continue;
-                    }
-                }
-            }
-
-            // If still not found, report error
-            if (max_index < 0) {
-                std::cerr << "Error: Source data '" << source_data_name
-                          << "' not found or is not a DigitalEventSeries or AnalogTimeSeries" << std::endl;
-                std::cerr << "Make sure the source data is loaded before creating the TimeFrame" << std::endl;
-                continue;
-            }
-
-            if (max_index < start_value) {
-                std::cerr << "Error: start_value (" << start_value << ") exceeds max_index ("
-                          << max_index << ") for TimeFrame '" << name << "'" << std::endl;
-                continue;
-            }
-
-            // Create TimeFrame with values from start_value to max_index
-            std::vector<int> time_values;
-            auto const num_values = static_cast<std::size_t>(max_index - start_value + 1);
-            time_values.reserve(num_values);
-            for (int i = start_value; i <= static_cast<int>(max_index); ++i) {
-                time_values.push_back(i);
-            }
-
-            auto timeframe = std::make_shared<TimeFrame>(time_values);
-            dm->setTime(TimeKey(name), timeframe, true);
-            std::cout << "Created TimeFrame '" << name << "' with " << time_values.size()
-                      << " values [" << start_value << " to " << max_index << "]" << std::endl;
-
-            // Increment progress counter
-            current_item++;
-            if (progress_callback) {
-                std::string const message = "Created max_value TimeFrame: " + name;
-                bool const should_continue = progress_callback(current_item, total_items, message);
-                if (!should_continue) {
-                    std::cout << "Loading cancelled by user" << std::endl;
-                    return data_info_list;
-                }
-            }
-            continue;
-        }
-
-        if (!checkRequiredFields(item, {"data_type", "name", "filepath"})) {
-            continue;// Exit if any required field is missing
-        }
-
-        std::string const data_type_str = item["data_type"];
-        auto const data_type = stringToDataType(data_type_str);
-        if (data_type == DM_DataType::Unknown) {
-            std::cout << "Unknown data type: " << data_type_str << std::endl;
-            continue;
-        }
-
-        std::string const name = item["name"];
-        TimeKey const registration_time_key = resolveRegistrationTimeKey(dm, item, declared_clock_names);
-
-        auto file_exists = processFilePath(item["filepath"], base_path);
-        if (!file_exists) {
-            std::cout << "File does not exist: " << item["filepath"] << std::endl;
-            continue;
-        }
-
-        std::string const & file_path = file_exists.value();
-        std::vector<std::string> batch_loaded_keys;
-
-        switch (data_type) {
-            case DM_DataType::Video: {
-                saw_video_in_config = true;
-                auto media_data = MediaDataFactory::loadMediaData(data_type, file_path, item);
-                if (media_data) {
-                    auto item_key = item.value("name", "media");
-                    dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                    recordLoadedFileSource(dm, item_key, file_path, item);
-                    data_info_list.push_back({name, "VideoData", ""});
-                } else {
-                    std::cerr << "Failed to load video data: " << file_path << std::endl;
-                }
-                break;
-            }
-#ifdef ENABLE_OPENCV
-            case DM_DataType::Images: {
-                auto media_data = MediaDataFactory::loadMediaData(data_type, file_path, item);
-                if (media_data) {
-                    auto item_key = item.value("name", "media");
-                    dm->setData<MediaData>(item_key, media_data, registration_time_key);
-                    recordLoadedFileSource(dm, item_key, file_path, item);
-                    data_info_list.push_back({name, "ImageData", ""});
-                } else {
-                    std::cerr << "Failed to load image data: " << file_path << std::endl;
-                }
-                break;
-            }
-#endif
-            case DM_DataType::Points: {
-
-                // Check if this is a DLC CSV format that needs special handling for multiple bodyparts
-                if (item.contains("format") && item["format"] == "dlc_csv") {
-                    auto multi_point_data = load_multiple_PointData_from_dlc(file_path, item);
-
-                    // For DLC data, let Media_Window assign colors automatically via getColorForIndex
-                    // Don't use a single color for all bodyparts
-
-                    for (auto const & [bodypart, point_data]: multi_point_data) {
-                        std::string const bodypart_name = name + "_" + bodypart;
-
-                        dm->setData<PointData>(bodypart_name, point_data, registration_time_key);
-                        recordLoadedFileSource(dm, bodypart_name, file_path, item);
-                        // Use empty color string to let Media_Window auto-assign colors
-                        data_info_list.push_back({bodypart_name, "PointData", ""});
-                    }
-                    break;
-                }
-
-                // Use registry system for regular CSV point data
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If plugin loading failed, report the error
-                std::cerr << "Error: Failed to load PointData from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::Mask: {
-
-                // Use registry system for all mask formats (hdf5, image)
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If plugin loading failed, report the error
-                std::cerr << "Error: Failed to load MaskData from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::Line: {
-
-                // Use registry system for all line formats (csv, capnp, hdf5)
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If plugin loading failed, report the error
-                std::cerr << "Error: Failed to load LineData from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::Analog: {
-
-                // Use batch loading for multi-channel binary files
-                // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
-                    break;// Successfully loaded all channels with batch loader
-                }
-
-                // Try single-item registry loading for simple cases
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If all loading methods failed, report the error
-                std::cerr << "Error: Failed to load AnalogTimeSeries from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::DigitalEvent: {
-
-                // Use batch loading for multi-series CSV files
-                // Format-centric loaders (BinaryFormatLoader, CSVLoader) handle all formats
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
-                    break;// Successfully loaded all series with batch loader
-                }
-
-                // Try single-item registry loading for simple cases
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If all loading methods failed, report the error
-                std::cerr << "Error: Failed to load DigitalEventSeries from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::DigitalInterval: {
-
-                // Try batch loading first for multi-column binary_state CSV files
-                if (tryBatchLoadFromRegistry(dm, file_path, data_type, item, name, registration_time_key, &batch_loaded_keys)) {
-                    break;// Successfully loaded all series with batch loader
-                }
-
-                // Use registry system for all digital interval formats (uint16, csv, binary_state)
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;// Successfully loaded with plugin
-                }
-
-                // If plugin loading failed, report the error
-                std::cerr << "Error: Failed to load DigitalIntervalSeries from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::Tensor: {
-
-                // Try loading through the IO registry (handles numpy via DataManagerNumpy)
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;
-                }
-
-                std::cerr << "Error: Failed to load TensorData from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            case DM_DataType::Time: {
-                if (tryRegistryThenLegacyLoad(dm, file_path, data_type, item, name, registration_time_key, data_info_list)) {
-                    break;
-                }
-
-                std::cerr << "Error: Failed to load TimeFrame from " << file_path
-                          << " - no suitable loader found for format: " << item.value("format", "unknown") << std::endl;
-                break;
-            }
-            default:
-                std::cout << "Unsupported data type: " << data_type_str << std::endl;
-                continue;
-        }
-        if (item.contains("clock") && item["clock"].is_string()) {
-            std::string const clock_str = item["clock"].get<std::string>();
-            if (!batch_loaded_keys.empty()) {
-                for (auto const & loaded_key: batch_loaded_keys) {
-                    if (dm->getTimeKey(loaded_key) != TimeKey(clock_str)) {
-                        std::cout << "Deferring clock binding for " << loaded_key << " to " << clock_str << std::endl;
-                        clock_mappings[loaded_key] = clock_str;
-                    }
-                }
-            } else {
-                bool const skip_base_key = item.contains("format") && item["format"] == "dlc_csv";
-                if (!skip_base_key && dm->getTimeKey(name) != TimeKey(clock_str)) {
-                    std::cout << "Deferring clock binding for " << name << " to " << clock_str << std::endl;
-                    clock_mappings[name] = clock_str;
-                }
-            }
-        }
-
-        // Increment progress counter
-        current_item++;
-
-        // Report progress after loading this item
-        if (progress_callback) {
-            std::string const message = "Loaded " + data_type_str + ": " + name;
-            bool const should_continue = progress_callback(current_item, total_items, message);
-            if (!should_continue) {
-                std::cout << "Loading cancelled by user" << std::endl;
-                return data_info_list;
-            }
-        }
-    }
-
-    for (auto const & [data_name, clock_name]: clock_mappings) {
-        std::cout << "Data item '" << data_name << "' is mapped to clock '" << clock_name << "'" << std::endl;
-        if (!dm->setTimeKey(data_name, TimeKey(clock_name))) {
-            std::cerr << "Error: Failed to bind data item '" << data_name << "' to clock '" << clock_name << "'"
-                      << std::endl;
-            return data_info_list;
-        }
-    }
-
-    if (!declared_clocks.empty() && !validateDeclaredClocks(*dm, declared_clocks)) {
-        return data_info_list;
-    }
-
-    // Process all transformation objects found in the JSON array
-    for (auto const & item: working) {
-        if (item.contains("transformations")) {
-            std::cout << "Found transformations section, executing pipeline..." << std::endl;
-
-            try {
-                // Create registry and pipeline with proper constructors
-                auto registry = std::make_unique<TransformRegistry>();
-                TransformPipeline pipeline(dm, registry.get());
-
-                // Load the pipeline configuration from JSON
-                if (!pipeline.loadFromJson(item["transformations"])) {
-                    std::cerr << "Failed to load pipeline configuration from JSON" << std::endl;
-                    continue;
-                }
-
-                // Execute the pipeline with a progress callback
-                auto result = pipeline.execute([](int step_index, std::string const & step_name, int step_progress, int overall_progress) {
-                    std::cout << "Step " << step_index << " ('" << step_name << "'): "
-                              << step_progress << "% (Overall: " << overall_progress << "%)" << std::endl;
-                });
-
-                if (result.success) {
-                    std::cout << "Pipeline executed successfully!" << std::endl;
-                    std::cout << "Steps completed: " << result.steps_completed << "/" << result.total_steps << std::endl;
-                    std::cout << "Total execution time: " << result.total_execution_time_ms << " ms" << std::endl;
-                } else {
-                    std::cerr << "Pipeline execution failed: " << result.error_message << std::endl;
-                }
-
-            } catch (std::exception const & e) {
-                std::cerr << "Exception during pipeline execution: " << e.what() << std::endl;
-            }
-        }
-    }
-
-    ensureDefaultTimeFrameFallback(*dm);
-    if (saw_video_in_config && dm->getTime(TimeKey("time"))->getTotalFrameCount() == 0) {
-        spdlog::warn(
-                "JSON config included video entries but no media with frames was loaded; "
-                "default 'time' TimeFrame remains empty. Check file paths, ENABLE_FFMPEG, and decoder output.");
-    }
-
-    return data_info_list;
-}
-
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, json const & j, std::string const & base_path) {
-    // Call the version with progress callback, passing nullptr
-    return load_data_from_json_config(dm, j, base_path, nullptr);
-}
-
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, std::string const & json_filepath, JsonLoadProgressCallback const & progress_callback) {
-    // Open JSON file
-    std::ifstream ifs(json_filepath);
-    if (!ifs.is_open()) {
-        std::cerr << "Failed to open JSON file: " << json_filepath << std::endl;
-        return {};
-    }
-
-    // Parse JSON
-    json j;
-    ifs >> j;
-
-    // get base path of filepath
-    std::string const base_path = std::filesystem::path(json_filepath).parent_path().string();
-    return load_data_from_json_config(dm, j, base_path, progress_callback);
-}
-
-std::vector<DataInfo> load_data_from_json_config(DataManager * dm, std::string const & json_filepath) {
-    // Call the version with progress callback, passing nullptr
-    return load_data_from_json_config(dm, json_filepath, nullptr);
-}
-
-DM_DataType DataManager::getType(std::string const & key) const {
-    auto it = _data.find(key);
-    if (it != _data.end()) {
-        if (std::holds_alternative<std::shared_ptr<MediaData>>(it->second)) {
-            auto media_data = std::get<std::shared_ptr<MediaData>>(it->second);
-            switch (media_data->getMediaType()) {
-                case MediaData::MediaType::Video:
-                    return DM_DataType::Video;
-                case MediaData::MediaType::Images:
-                    return DM_DataType::Images;
-                case MediaData::MediaType::HDF5:
-                    // For HDF5, we might need additional logic to determine if it's video or images
-                    // For now, defaulting to Video (old behavior)
-                    return DM_DataType::Video;
-                default:
-                    return DM_DataType::Video;// Old behavior for unknown types
-            }
-        } else if (std::holds_alternative<std::shared_ptr<PointData>>(it->second)) {
-            return DM_DataType::Points;
-        } else if (std::holds_alternative<std::shared_ptr<LineData>>(it->second)) {
-            return DM_DataType::Line;
-        } else if (std::holds_alternative<std::shared_ptr<MaskData>>(it->second)) {
-            return DM_DataType::Mask;
-        } else if (std::holds_alternative<std::shared_ptr<AnalogTimeSeries>>(it->second)) {
-            return DM_DataType::Analog;
-        } else if (std::holds_alternative<std::shared_ptr<RaggedAnalogTimeSeries>>(it->second)) {
-            return DM_DataType::RaggedAnalog;
-        } else if (std::holds_alternative<std::shared_ptr<DigitalEventSeries>>(it->second)) {
-            return DM_DataType::DigitalEvent;
-        } else if (std::holds_alternative<std::shared_ptr<DigitalIntervalSeries>>(it->second)) {
-            return DM_DataType::DigitalInterval;
-        } else if (std::holds_alternative<std::shared_ptr<TensorData>>(it->second)) {
-            return DM_DataType::Tensor;
-        }
-        return DM_DataType::Unknown;
-    }
-    return DM_DataType::Unknown;
-}
-
-std::string convert_data_type_to_string(DM_DataType type) {
-    switch (type) {
-        case DM_DataType::Video:
-            return "video";
-        case DM_DataType::Images:
-            return "images";
-        case DM_DataType::Points:
-            return "points";
-        case DM_DataType::Mask:
-            return "mask";
-        case DM_DataType::Line:
-            return "line";
-        case DM_DataType::Analog:
-            return "analog";
-        case DM_DataType::DigitalEvent:
-            return "digital_event";
-        case DM_DataType::DigitalInterval:
-            return "digital_interval";
-        case DM_DataType::Tensor:
-            return "tensor";
-        case DM_DataType::Time:
-            return "time";
-        default:
-            return "unknown";
-    }
+    return deleteData(cid);
 }
 
 template std::shared_ptr<AnalogTimeSeries> DataManager::getData<AnalogTimeSeries>(std::string const & key);

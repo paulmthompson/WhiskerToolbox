@@ -58,6 +58,19 @@ set(COMMAND_SOURCES
         IO/LoadConfigBuilder.hpp
         IO/LoadConfigBuilder.cpp
 
+        Identity/RenameData.hpp
+        Identity/RenameData.cpp
+        Identity/RenameTimeFrame.hpp
+        Identity/RenameTimeFrame.cpp
+        Identity/SetTimeFrame.hpp
+        Identity/SetTimeFrame.cpp
+        Identity/DeleteData.hpp
+        Identity/DeleteData.cpp
+        Identity/MoveByEntityIds.hpp
+        Identity/MoveByEntityIds.cpp
+        Identity/DeleteByEntityIds.hpp
+        Identity/DeleteByEntityIds.cpp
+
 )
 
 add_library(Commands STATIC ${COMMAND_SOURCES})

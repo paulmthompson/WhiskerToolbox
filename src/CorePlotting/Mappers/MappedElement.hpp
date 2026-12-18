@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
+
 namespace CorePlotting {
 
 /**
@@ -17,18 +19,46 @@ namespace CorePlotting {
  *       have been applied by the mapper.
  */
 struct MappedElement {
-    float x;            ///< X position in world space
-    float y;            ///< Y position in world space  
-    EntityId entity_id; ///< Entity identifier for hit testing
+    float x;           ///< X position in world space
+    float y;           ///< Y position in world space
+    EntityId entity_id;///< Entity identifier for hit testing
 
     MappedElement() = default;
 
     MappedElement(float x_, float y_, EntityId id)
-        : x(x_), y(y_), entity_id(id) {}
-    
+        : x(x_),
+          y(y_),
+          entity_id(id) {}
+
     /**
      * @brief Convert to glm::vec2 for direct use with rendering
      */
+    [[nodiscard]] glm::vec2 position() const {
+        return {x, y};
+    }
+};
+
+/**
+ * @brief Mapped point-cloud element carrying an explicit 0-based source point index
+ *        alongside an optional real EntityId (`EntityId{0}` when the point has no direct entity).
+ *
+ * Decouples positional point-array indexing (used by multi-batch feature/group coloring
+ * and point-index proximity hit-testing) from true `EntityId` identity handles.
+ */
+struct IndexedMappedElement {
+    float x{0.0f};             ///< X position in world space
+    float y{0.0f};             ///< Y position in world space
+    std::size_t point_index{0};///< 0-based index into the source point array
+    EntityId entity_id{0};     ///< Real EntityId handle, or EntityId{0} when unmapped
+
+    IndexedMappedElement() = default;
+
+    IndexedMappedElement(float x_, float y_, std::size_t idx, EntityId id = EntityId{0})
+        : x(x_),
+          y(y_),
+          point_index(idx),
+          entity_id(id) {}
+
     [[nodiscard]] glm::vec2 position() const {
         return {x, y};
     }
@@ -41,16 +71,20 @@ struct MappedElement {
  * Contains world-space bounds and entity identification.
  */
 struct MappedRectElement {
-    float x;            ///< Left edge X position in world space
-    float y;            ///< Bottom edge Y position in world space
-    float width;        ///< Width in world space
-    float height;       ///< Height in world space
-    EntityId entity_id; ///< Entity identifier for hit testing
+    float x;           ///< Left edge X position in world space
+    float y;           ///< Bottom edge Y position in world space
+    float width;       ///< Width in world space
+    float height;      ///< Height in world space
+    EntityId entity_id;///< Entity identifier for hit testing
 
     MappedRectElement() = default;
 
     MappedRectElement(float x_, float y_, float w, float h, EntityId id)
-        : x(x_), y(y_), width(w), height(h), entity_id(id) {}
+        : x(x_),
+          y(y_),
+          width(w),
+          height(h),
+          entity_id(id) {}
 
     /**
      * @brief Get bounds as glm::vec4 (x, y, width, height)
@@ -77,13 +111,14 @@ struct MappedRectElement {
  * at the MappedLineView level rather than per-vertex.
  */
 struct MappedVertex {
-    float x;  ///< X position in world space
-    float y;  ///< Y position in world space
+    float x;///< X position in world space
+    float y;///< Y position in world space
 
     MappedVertex() = default;
 
     MappedVertex(float x_, float y_)
-        : x(x_), y(y_) {}
+        : x(x_),
+          y(y_) {}
 
     /**
      * @brief Convert to glm::vec2 for direct use with rendering
@@ -100,20 +135,22 @@ struct MappedVertex {
  * enabling gap detection based on index discontinuities.
  */
 struct MappedAnalogVertex {
-    float x;              ///< X position (absolute time)
-    float y;              ///< Y position (layout-transformed value)
-    int64_t time_index;   ///< Original time frame index for gap detection
-    
+    float x;           ///< X position (absolute time)
+    float y;           ///< Y position (layout-transformed value)
+    int64_t time_index;///< Original time frame index for gap detection
+
     MappedAnalogVertex() = default;
     MappedAnalogVertex(float x_, float y_, int64_t idx)
-        : x(x_), y(y_), time_index(idx) {}
-    
+        : x(x_),
+          y(y_),
+          time_index(idx) {}
+
     /// Convert to basic MappedVertex (drops time_index)
     [[nodiscard]] MappedVertex toVertex() const {
         return MappedVertex{x, y};
     }
 };
 
-} // namespace CorePlotting
+}// namespace CorePlotting
 
-#endif // COREPLOTTING_MAPPERS_MAPPEDELEMENT_HPP
+#endif// COREPLOTTING_MAPPERS_MAPPEDELEMENT_HPP

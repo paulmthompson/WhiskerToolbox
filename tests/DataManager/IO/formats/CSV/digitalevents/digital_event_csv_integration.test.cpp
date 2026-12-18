@@ -21,6 +21,7 @@
 #include "fixtures/scenarios/digital/csv_event_loading_scenarios.hpp"
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 
 #include <nlohmann/json.hpp>

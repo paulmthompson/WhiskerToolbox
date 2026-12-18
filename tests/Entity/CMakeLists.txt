@@ -62,6 +62,8 @@ add_executable(test_entity_state_machine
     oracle_v2/IdentitySnapshot.test.cpp
     oracle_v2/IdentityContractVerifier.cpp
     oracle_v2/IdentityContractVerifier.test.cpp
+    oracle_v2/CowViewIsolationVerifier.cpp
+    oracle_v2/CowViewIsolationVerifier.test.cpp
     oracle_v2/MethodTableFuzzer.cpp
     oracle_v2/method_tables/PointsMethodTable.cpp
     oracle_v2/method_tables/LinesMethodTable.cpp
@@ -76,6 +78,7 @@ add_executable(test_entity_state_machine
 
 target_link_libraries(test_entity_state_machine PRIVATE
     Catch2::Catch2WithMain
+    Commands
     DataManager
     WhiskerToolbox::Entity
     WhiskerToolbox::TimeFrame

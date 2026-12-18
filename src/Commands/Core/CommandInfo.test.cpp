@@ -24,7 +24,8 @@ TEST_CASE("getAvailableCommands returns all known commands", "[commands][introsp
             "SaveData", "LoadData", "SynthesizeData", "AdvanceFrame",
             "SetEventAtTime", "ClearLineDataAtTime", "FlipEventAtTime",
             "UpsampleTimeFrame", "RunTransformsV2PipelineAtTime", "RunTransformsV2Pipeline",
-            "ChangeImageSize"};
+            "ChangeImageSize", "RenameData", "RenameTimeFrame", "SetTimeFrame",
+            "DeleteData", "MoveByEntityIds", "DeleteByEntityIds"};
 
     REQUIRE(all.size() == expected_names.size());
 

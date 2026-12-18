@@ -29,8 +29,18 @@ struct MethodFuzzConfig {
     std::size_t steps_per_seed{52};
     /// Run live DataManager <-> EntityRegistry validateEntityInvariants() every N steps (and at end of seed).
     std::size_t live_invariant_stride{52};
-    /// Number of parallel seed workers (0 = auto up to 4 hardware threads; 1 = sequential).
+    /// Number of parallel seed workers (0 = auto up to 8 hardware threads; 1 = sequential).
     std::size_t worker_threads{0};
+    /// Maintain a rolling pool of live Copy-on-Write views and enforce bit-for-bit invariance (Law A3, Step S2.2).
+    bool enable_cow_view_pool{true};
+    /// Capacity of the per-seed rolling CoW view ring buffer.
+    std::size_t max_pinned_cow_views{8};
+    /// Pin a new CoW view from active containers every N steps.
+    std::size_t cow_pin_stride{4};
+    /// Seed multi-clock TimeEntities, run mid-trace clock PureMint steps, and audit cross-clock conversions (Step S2.2).
+    bool enable_multi_clock_time_entities{true};
+    /// Run mid-trace clock PureMint + multi-clock TimeEntity conversion audits every N steps (and at end of seed).
+    std::size_t multi_clock_audit_stride{26};
 };
 
 /**
@@ -46,6 +56,9 @@ struct MethodFuzzRunReport {
     std::size_t seeds_completed{0};
     std::size_t total_operations_executed{0};
     std::size_t live_invariant_audits_run{0};
+    std::size_t cow_views_pinned{0};
+    std::size_t cow_view_verifications_run{0};
+    std::size_t multi_clock_audits_run{0};
     double elapsed_ms{0.0};
 
     std::map<IdentityContract, std::size_t> executions_by_contract;

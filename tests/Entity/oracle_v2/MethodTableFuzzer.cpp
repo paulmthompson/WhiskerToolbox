@@ -17,6 +17,7 @@
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
+#include "oracle_v2/CowViewIsolationVerifier.hpp"
 #include "stochastic/FuzzRng.hpp"
 #include "stochastic/StochasticWorkspaceSeeder.hpp"
 
@@ -251,9 +252,32 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
     std::mt19937_64 rng(seed);
     std::vector<std::string> trace;
 
+    MultiClockTimeEntityTracker time_tracker;
+    time_tracker.seedSessionTimeEntities(session, rng);
+
+    FrozenCowViewPool cow_pool(16U);
+    std::array<TestStochastic::HostedDataSlot, 9> const smoke_cow_slots = {{
+            {.key = "ev_a", .data_type = DM_DataType::DigitalEvent},
+            {.key = "iv_dis_a", .data_type = DM_DataType::DigitalInterval},
+            {.key = "iv_ovl_a", .data_type = DM_DataType::DigitalInterval},
+            {.key = "ana_dense", .data_type = DM_DataType::Analog},
+            {.key = "ana_sparse", .data_type = DM_DataType::Analog},
+            {.key = "ten_ord", .data_type = DM_DataType::Tensor},
+            {.key = "ten_iv", .data_type = DM_DataType::Tensor},
+            {.key = "ten_time", .data_type = DM_DataType::Tensor},
+            {.key = "ten_eid", .data_type = DM_DataType::Tensor},
+    }};
+    for (TestStochastic::HostedDataSlot const & slot: smoke_cow_slots) {
+        std::array<TestStochastic::HostedDataSlot, 1> const single{slot};
+        if (cow_pool.pinRandomViewFromSession(session, single, 0U, rng)) {
+            ++report.cow_views_pinned;
+        }
+    }
+
     auto run_all_for = [&]<typename ContainerT>(std::string const & key) -> bool {
         auto const table = DataObjectMethodTable<ContainerT>::entries();
         for (std::size_t idx = 0; idx < table.size(); ++idx) {
+            std::size_t const step_index = report.total_operations_executed;
             MethodInvocationOutcome outcome =
                     dispatchTypedTableEntry<ContainerT>(session, key, idx, rng);
             std::string const step_desc = formatTraceRecord(TraceRecord{
@@ -266,13 +290,18 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
             trace.push_back(step_desc);
 
             IdentitySnapshot next_snapshot = captureIdentitySnapshot(*session.dm);
-            ContractVerificationReport const step_ver = verifyLiveContractTransition(
+            ContractVerificationReport step_ver = verifyLiveContractTransition(
                     *session.dm,
                     outcome.effective_contract,
                     outcome.scope,
                     session.current_snapshot,
                     next_snapshot,
                     session.ledger);
+
+            ++report.cow_view_verifications_run;
+            if (auto cow_err = cow_pool.verifyAllPinnedViews(step_index)) {
+                step_ver.violations.push_back(std::move(*cow_err));
+            }
 
             std::string const qualified =
                     std::string(outcome.type_name) + "::" + std::string(outcome.method_name);
@@ -284,12 +313,22 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
             if (!step_ver.ok()) {
                 report.ok = false;
                 report.failing_seed = seed;
-                report.failing_step = report.total_operations_executed - 1U;
+                report.failing_step = step_index;
                 report.failure_report = step_ver.formatReport();
                 report.failing_seed_trace = std::move(trace);
                 return false;
             }
             session.current_snapshot = std::move(next_snapshot);
+
+            ++report.multi_clock_audits_run;
+            if (auto clk_err = time_tracker.verifyInvariants(session)) {
+                report.ok = false;
+                report.failing_seed = seed;
+                report.failing_step = step_index;
+                report.failure_report = std::move(*clk_err);
+                report.failing_seed_trace = std::move(trace);
+                return false;
+            }
         }
         return true;
     };
@@ -305,6 +344,7 @@ MethodFuzzRunReport runExhaustiveMethodTableSmokeSweep(std::uint64_t seed) {
         run_all_for.template operator()<TensorData>("ten_ord") &&
         run_all_for.template operator()<TensorData>("ten_iv") &&
         run_all_for.template operator()<TensorData>("ten_time") &&
+        run_all_for.template operator()<TensorData>("ten_eid") &&
         run_all_for.template operator()<TensorData>("ten_lazy")) {
         report.seeds_completed = 1U;
     }
@@ -331,6 +371,9 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
         std::size_t seeds_completed{0};
         std::size_t total_operations_executed{0};
         std::size_t live_invariant_audits_run{0};
+        std::size_t cow_views_pinned{0};
+        std::size_t cow_view_verifications_run{0};
+        std::size_t multi_clock_audits_run{0};
         std::array<std::size_t, 7> contract_counts{};
         std::vector<std::pair<MethodCounterKey, std::size_t>> method_histogram;
     };
@@ -338,7 +381,7 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
     std::size_t num_workers = config.worker_threads;
     if (num_workers == 0U) {
         unsigned int const hw = std::thread::hardware_concurrency();
-        num_workers = std::clamp<std::size_t>(hw > 0U ? hw : 2U, 1U, 4U);
+        num_workers = std::clamp<std::size_t>(hw > 0U ? hw : 2U, 1U, 8U);
     }
     if (config.num_seeds > 0U) {
         num_workers = std::min(num_workers, config.num_seeds);
@@ -377,6 +420,8 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
         active_targets.reserve(8U);
         IdentitySnapshot next_snapshot;
         ContractVerificationReport step_ver;
+        FrozenCowViewPool cow_pool(config.max_pinned_cow_views);
+        MultiClockTimeEntityTracker time_tracker;
 
         for (std::size_t s = task.s_begin; s < task.s_end; ++s) {
             if (stop_requested.load(std::memory_order_relaxed)) {
@@ -384,10 +429,13 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
             }
             std::uint64_t const seed = config.start_seed + static_cast<std::uint64_t>(s);
             std::mt19937_64 init_rng(seed ^ 0x9E37'79B9'7F4A'7C15ULL);
+            std::mt19937_64 aux_rng(seed ^ 0xD1B5'4A32'D192'ED03ULL);
 
             MethodFuzzSession session;
             seedSessionClocks(session);
             active_targets.clear();
+            cow_pool.clear();
+            time_tracker.reset();
 
             DM_DataType const fam_a = kDiscreteFamilies[s % kDiscreteFamilies.size()];
             std::size_t fam_a_idx = 0U;
@@ -416,10 +464,22 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                     active_targets);
             finalizeSessionSnapshotAndGroups(session);
 
+            if (config.enable_multi_clock_time_entities) {
+                time_tracker.seedSessionTimeEntities(session, aux_rng);
+            }
+
             std::mt19937_64 step_rng(seed);
             seed_trace.clear();
 
             for (std::size_t step = 0; step < config.steps_per_seed; ++step) {
+                if (config.enable_cow_view_pool &&
+                    config.cow_pin_stride > 0U &&
+                    (step % config.cow_pin_stride) == 0U) {
+                    if (cow_pool.pinRandomViewFromSession(session, active_targets, step, aux_rng)) {
+                        ++out.cow_views_pinned;
+                    }
+                }
+
                 std::string_view selected_key;
                 MethodInvocationOutcome const outcome =
                         executeRandomStepOnTargets(session, active_targets, step_rng, selected_key);
@@ -443,6 +503,18 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                         next_snapshot,
                         session.ledger,
                         step_ver);
+
+                bool const should_verify_cow =
+                        config.enable_cow_view_pool &&
+                        cow_pool.size() > 0U &&
+                        (outcome.effective_contract != IdentityContract::IdentityInvariant ||
+                         (step + 1U == config.steps_per_seed));
+                if (should_verify_cow) {
+                    ++out.cow_view_verifications_run;
+                    if (auto cow_err = cow_pool.verifyAllPinnedViews(step)) {
+                        step_ver.violations.push_back(std::move(*cow_err));
+                    }
+                }
 
                 if (run_live_audit) {
                     EntityInvariantOptions live_opts{};
@@ -475,6 +547,45 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
                 }
 
                 std::swap(session.current_snapshot, next_snapshot);
+
+                bool const run_clock_audit =
+                        config.enable_multi_clock_time_entities &&
+                        ((step + 1U == config.steps_per_seed) ||
+                         (config.multi_clock_audit_stride > 0U &&
+                          ((step + 1U) % config.multi_clock_audit_stride) == 0U));
+                if (run_clock_audit) {
+                    ContractTargetScope const clk_scope =
+                            time_tracker.executeRandomClockMintStep(session, aux_rng);
+                    captureIdentitySnapshotInto(*session.dm, next_snapshot);
+                    verifyContractTransitionInto(
+                            IdentityContract::PureMint,
+                            clk_scope,
+                            session.current_snapshot,
+                            next_snapshot,
+                            session.ledger,
+                            step_ver);
+                    std::swap(session.current_snapshot, next_snapshot);
+
+                    if (auto clk_err = time_tracker.verifyInvariants(session)) {
+                        step_ver.violations.push_back(std::move(*clk_err));
+                    }
+                    ++out.multi_clock_audits_run;
+
+                    if (!step_ver.ok()) {
+                        stop_requested.store(true, std::memory_order_relaxed);
+                        step_ver.operation_label = clk_scope.operation_label;
+                        out.ok = false;
+                        out.failing_seed = seed;
+                        out.failing_step = step;
+                        out.failure_report = step_ver.formatReport();
+                        out.failing_seed_trace.reserve(seed_trace.size() + 1U);
+                        for (TraceRecord const & tr: seed_trace) {
+                            out.failing_seed_trace.push_back(formatTraceRecord(tr));
+                        }
+                        out.failing_seed_trace.push_back(clk_scope.operation_label);
+                        return;
+                    }
+                }
             }
 
             ++out.seeds_completed;
@@ -506,6 +617,9 @@ MethodFuzzRunReport runMethodTableFuzzSuite(MethodFuzzConfig const & config) {
         report.seeds_completed += wr.seeds_completed;
         report.total_operations_executed += wr.total_operations_executed;
         report.live_invariant_audits_run += wr.live_invariant_audits_run;
+        report.cow_views_pinned += wr.cow_views_pinned;
+        report.cow_view_verifications_run += wr.cow_view_verifications_run;
+        report.multi_clock_audits_run += wr.multi_clock_audits_run;
         for (std::size_t ci = 0; ci < wr.contract_counts.size(); ++ci) {
             if (wr.contract_counts[ci] > 0U) {
                 report.executions_by_contract[static_cast<IdentityContract>(ci)] +=

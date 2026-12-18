@@ -95,7 +95,7 @@ void FeatureSelectionPanel::refreshTensorList() {
     ui->tensorComboBox->addItem(QString{});
 
     auto tensor_keys = _data_manager->getKeys<TensorData>();
-    std::sort(tensor_keys.begin(), tensor_keys.end());
+    std::ranges::sort(tensor_keys);
 
     for (auto const & key: tensor_keys) {
         // Build display text with shape info
@@ -229,18 +229,9 @@ void FeatureSelectionPanel::_updateTensorInfo() {
     // --- Build info text ---
 
     // Row type
-    QString row_type_str;
-    switch (tensor->rowType()) {
-        case RowType::TimeFrameIndex:
-            row_type_str = QStringLiteral("TimeFrameIndex");
-            break;
-        case RowType::Interval:
-            row_type_str = QStringLiteral("Interval");
-            break;
-        case RowType::Ordinal:
-            row_type_str = QStringLiteral("Ordinal");
-            break;
-    }
+    auto const rt_sv = rowTypeToString(tensor->rowType());
+    QString const row_type_str =
+            QString::fromUtf8(rt_sv.data(), static_cast<qsizetype>(rt_sv.size()));
 
     // Shape info
     QString info = QStringLiteral("<b>Shape:</b> %1 rows × %2 columns<br>"
@@ -250,7 +241,8 @@ void FeatureSelectionPanel::_updateTensorInfo() {
                            .arg(row_type_str);
 
     // Time frame info (if temporal)
-    if (tensor->rowType() != RowType::Ordinal) {
+    if (tensor->rowType() == RowType::TimeFrameIndex ||
+        tensor->rowType() == RowType::Interval) {
         TimeKey const time_key = _data_manager->getTimeKey(key);
         if (!time_key.empty()) {
             auto time_frame = _data_manager->getTime(time_key);
@@ -321,5 +313,6 @@ void FeatureSelectionPanel::_registerDataManagerObserver() {
     _dm_observer_id = _data_manager->addObserver([this]() {
         // Use a queued invocation to avoid re-entrancy during DataManager mutations
         QTimer::singleShot(0, this, &FeatureSelectionPanel::refreshTensorList);
-    }, "FeatureSelectionPanel");
+    },
+                                                 "FeatureSelectionPanel");
 }

@@ -11,6 +11,12 @@
 #include "CopyByTimeRange.hpp"
 #include "DataObjects/DigitalTimeSeries/AddInterval.hpp"
 #include "ForEachKey.hpp"
+#include "Identity/DeleteByEntityIds.hpp"
+#include "Identity/DeleteData.hpp"
+#include "Identity/MoveByEntityIds.hpp"
+#include "Identity/RenameData.hpp"
+#include "Identity/RenameTimeFrame.hpp"
+#include "Identity/SetTimeFrame.hpp"
 #include "MoveByTimeRange.hpp"
 #include "VariableSubstitution.hpp"
 
@@ -171,6 +177,26 @@ ValidationResult validateSequence(
             continue;
         }
 
+        if (resolved_name == "MoveByEntityIds") {
+            auto p = rfl::json::read<MoveByEntityIdsParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p && !p.value().entity_ids.has_value() && !p.value().group_id.has_value()) {
+                result.errors.push_back(
+                        prefix + ": must specify entity_ids and/or group_id");
+                result.valid = false;
+                continue;
+            }
+        } else if (resolved_name == "DeleteByEntityIds") {
+            auto p = rfl::json::read<DeleteByEntityIdsParams, rfl::DefaultIfMissing>(
+                    params_to_validate);
+            if (p && !p.value().entity_ids.has_value() && !p.value().group_id.has_value()) {
+                result.errors.push_back(
+                        prefix + ": must specify entity_ids and/or group_id");
+                result.valid = false;
+                continue;
+            }
+        }
+
         // Checks 4 & 5: Data key existence and type compatibility
         if (ctx.data_manager) {
             if (resolved_name == "MoveByTimeRange") {
@@ -201,6 +227,119 @@ ValidationResult validateSequence(
                                     prefix + ": interval key '" +
                                     params.interval_key +
                                     "' not found and create_if_missing is false");
+                        }
+                    }
+                }
+            } else if (resolved_name == "RenameData") {
+                auto p = rfl::json::read<RenameDataParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    if (!ctx.data_manager->hasData(params.old_key)) {
+                        result.warnings.push_back(
+                                prefix + ": old_key '" + params.old_key +
+                                "' not found in DataManager");
+                    }
+                    if (params.old_key != params.new_key &&
+                        ctx.data_manager->hasData(params.new_key)) {
+                        result.warnings.push_back(
+                                prefix + ": new_key '" + params.new_key +
+                                "' already exists in DataManager");
+                    }
+                }
+            } else if (resolved_name == "RenameTimeFrame") {
+                auto p = rfl::json::read<RenameTimeFrameParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    if (!ctx.data_manager->hasTime(TimeKey(params.old_time_key))) {
+                        result.warnings.push_back(
+                                prefix + ": old_time_key '" + params.old_time_key +
+                                "' not found in DataManager");
+                    }
+                    if (params.old_time_key != params.new_time_key &&
+                        ctx.data_manager->hasTime(TimeKey(params.new_time_key))) {
+                        result.warnings.push_back(
+                                prefix + ": new_time_key '" + params.new_time_key +
+                                "' already exists in DataManager");
+                    }
+                }
+            } else if (resolved_name == "SetTimeFrame") {
+                auto p = rfl::json::read<SetTimeFrameParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    if (!ctx.data_manager->hasData(params.data_key)) {
+                        result.warnings.push_back(
+                                prefix + ": data_key '" + params.data_key +
+                                "' not found in DataManager");
+                    }
+                    if (!ctx.data_manager->hasTime(TimeKey(params.time_key))) {
+                        result.warnings.push_back(
+                                prefix + ": time_key '" + params.time_key +
+                                "' not found in DataManager");
+                    }
+                }
+            } else if (resolved_name == "DeleteData") {
+                auto p = rfl::json::read<DeleteDataParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    if (!ctx.data_manager->hasData(params.data_key)) {
+                        result.warnings.push_back(
+                                prefix + ": data_key '" + params.data_key +
+                                "' not found in DataManager");
+                    }
+                }
+            } else if (resolved_name == "MoveByEntityIds") {
+                auto p = rfl::json::read<MoveByEntityIdsParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    validateMoveOrCopyKeys(
+                            params.source_key, params.destination_key,
+                            prefix, *ctx.data_manager, result);
+                    EntityId const src_cid = ctx.data_manager->resolveDataKey(params.source_key);
+                    EntityId const dst_cid =
+                            ctx.data_manager->resolveDataKey(params.destination_key);
+                    if (src_cid.isValid()) {
+                        DM_DataType const dt = ctx.data_manager->getType(src_cid);
+                        if (dt != DM_DataType::Points && dt != DM_DataType::Line &&
+                            dt != DM_DataType::Mask && dt != DM_DataType::DigitalEvent) {
+                            result.errors.push_back(
+                                    prefix +
+                                    ": source data type does not support MoveByEntityIds");
+                            result.valid = false;
+                        }
+                    }
+                    if (src_cid.isValid() && dst_cid.isValid() && src_cid != dst_cid &&
+                        !params.convert_clock &&
+                        ctx.data_manager->getClockId(src_cid) !=
+                                ctx.data_manager->getClockId(dst_cid)) {
+                        result.warnings.push_back(
+                                prefix +
+                                ": source and destination have different TimeFrames while convert_clock is false");
+                    }
+                }
+            } else if (resolved_name == "DeleteByEntityIds") {
+                auto p = rfl::json::read<DeleteByEntityIdsParams, rfl::DefaultIfMissing>(
+                        params_to_validate);
+                if (p) {
+                    auto const & params = p.value();
+                    EntityId const cid = ctx.data_manager->resolveDataKey(params.data_key);
+                    if (!cid.isValid()) {
+                        result.warnings.push_back(
+                                prefix + ": data_key '" + params.data_key +
+                                "' not found in DataManager");
+                    } else {
+                        DM_DataType const dt = ctx.data_manager->getType(cid);
+                        if (dt != DM_DataType::Points && dt != DM_DataType::Line &&
+                            dt != DM_DataType::Mask && dt != DM_DataType::DigitalEvent &&
+                            dt != DM_DataType::DigitalInterval) {
+                            result.errors.push_back(
+                                    prefix +
+                                    ": data type does not support DeleteByEntityIds");
+                            result.valid = false;
                         }
                     }
                 }

@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef TENSOR_BACKEND_LIBTORCH
@@ -87,7 +88,7 @@ auto validateIncludedChannels(
         std::vector<int64_t> & included_channels) -> bool {
     std::vector<bool> excluded(num_cols, false);
     for (int const channel_index: excluded_channels) {
-        if (channel_index < 0 || static_cast<std::size_t>(channel_index) >= num_cols) {
+        if (channel_index < 0 || std::cmp_greater_equal(channel_index, num_cols)) {
             ctx.logMessage(
                     "TensorWhitening: exclude_channels contains out-of-range channel index " +
                     std::to_string(channel_index));
@@ -143,39 +144,14 @@ auto buildResultFromTorch(
     assert(result_tensor.device().is_cpu());
     assert(result_tensor.scalar_type() == c10::ScalarType::Float);
 
-    auto const & row_desc = input.rows();
     auto storage = TensorStorageWrapper{
             LibTorchTensorStorage{result_tensor.contiguous()}};
-
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex:
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2DFromStorage(
-                            std::move(storage),
-                            row_desc.timeStoragePtr(),
-                            input.getTimeFrame(),
-                            column_names));
-
-        case RowType::Interval: {
-            auto const interval_span = row_desc.intervals();
-            std::vector<TimeFrameInterval> intervals(
-                    interval_span.begin(), interval_span.end());
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervalsFromStorage(
-                            std::move(storage),
-                            std::move(intervals),
-                            input.getTimeFrame(),
-                            column_names));
-        }
-
-        case RowType::Ordinal:
-        default:
-            return std::make_shared<TensorData>(
-                    TensorData::createOrdinal2DFromStorage(
-                            std::move(storage),
-                            input.getTimeFrame(),
-                            column_names));
-    }
+    return std::make_shared<TensorData>(
+            TensorData::create2DFromStorage(
+                    std::move(storage),
+                    input.rows(),
+                    column_names,
+                    input.getTimeFrame()));
 }
 
 auto tensorWhiteningLibTorch(

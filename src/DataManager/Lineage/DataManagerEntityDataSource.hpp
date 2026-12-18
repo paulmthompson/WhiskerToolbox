@@ -108,7 +108,7 @@ private:
      */
     struct OverlappingIntervalCache {
         DigitalIntervalSeries const * series_ptr{nullptr};
-        std::uint64_t version{0};
+        std::uint32_t version{0};
         std::size_t size{0};
         std::vector<TimeFrameIndex> prefix_max_end;
     };

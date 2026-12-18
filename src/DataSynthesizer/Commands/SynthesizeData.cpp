@@ -20,9 +20,11 @@
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
+#include <numeric>
 #include <rfl/json.hpp>
 
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -53,7 +55,7 @@ std::size_t getSampleCount(DataTypeVariant const & data) {
 /// @brief Create a TimeFrame with identity mapping [0, 1, 2, ..., n-1]
 std::shared_ptr<TimeFrame> createIdentityTimeFrame(std::size_t num_samples) {
     std::vector<int> times(num_samples);
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
     return std::make_shared<TimeFrame>(times);
 }
 
@@ -97,7 +99,7 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
             return CommandResult::error(
                     "TimeFrame '" + time_key_str + "' does not exist (mode=use_existing)");
         }
-        if (num_samples > 0 && static_cast<std::size_t>(existing_tf->getTotalFrameCount()) < num_samples) {
+        if (num_samples > 0 && std::cmp_less(existing_tf->getTotalFrameCount(), num_samples)) {
             return CommandResult::error(
                     "TimeFrame '" + time_key_str + "' has " + std::to_string(existing_tf->getTotalFrameCount()) + " frames but data requires " + std::to_string(num_samples) + " (mode=use_existing)");
         }
@@ -122,10 +124,13 @@ CommandResult SynthesizeData::execute(CommandContext const & ctx) {
                 "Unknown time_frame_mode: '" + mode + "'. Valid modes: create_new, use_existing, overwrite");
     }
 
-    ctx.data_manager->setData(
+    static_cast<void>(ctx.data_manager->writeData(
             _params.output_key,
             std::move(*result),
-            time_key);
+            time_key,
+            ContainerWriteOptions{
+                    .mode = ContainerWriteMode::WholesaleReplacement,
+                    .anchor_state = AnchorState::GeneratorAnchor}));
 
     return CommandResult::ok({_params.output_key});
 }

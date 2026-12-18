@@ -16,6 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "AnalogTimeSeries/storage/MmapAnalogConfig.hpp"
 #include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
@@ -35,6 +36,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -50,7 +52,7 @@ namespace {
 
 std::shared_ptr<TimeFrame> makeIdentityTimeFrame(int count) {
     std::vector<int> times(static_cast<std::size_t>(count));
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
     return std::make_shared<TimeFrame>(std::move(times));
 }
 
@@ -60,76 +62,77 @@ std::shared_ptr<TimeFrame> makeIdentityTimeFrame(int count) {
 // Phase 0: Monotonic version() Counter & Cache Coherence
 // =============================================================================
 
-TEST_CASE("CoW Phase 0: DigitalEventSeries version() increments on real mutations and ignores no-ops",
+TEST_CASE("CoW Phase 0: DigitalEventSeries version() starts at 1, increments on real mutations, and ignores no-ops",
           "[cow][phase0][DigitalEventSeries]") {
     auto tf = makeIdentityTimeFrame(10000);
+    CHECK(tf->version() == 1U);
     EntityRegistry registry;
 
     auto source = std::make_shared<DigitalEventSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("ver_events", &registry);
-    CHECK(source->version() == 0);
+    CHECK(source->version() == 1U);
 
     // No-op clear on empty series
     source->clear();
-    CHECK(source->version() == 0);
+    CHECK(source->version() == 1U);
 
     // Real addEvent increments
     source->addEvent(TimeFrameIndex{1000});
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
     source->addEvent(TimeFrameIndex{2000});
-    CHECK(source->version() == 2);
+    CHECK(source->version() == 3U);
 
     // Duplicate addEvent is a no-op
     source->addEvent(TimeFrameIndex{1000});
-    CHECK(source->version() == 2);
+    CHECK(source->version() == 3U);
 
     // Missing removeEvent is a no-op
     CHECK_FALSE(source->removeEvent(TimeFrameIndex{9999}));
-    CHECK(source->version() == 2);
+    CHECK(source->version() == 3U);
 
     // Real removeEvent increments
     CHECK(source->removeEvent(TimeFrameIndex{1000}));
-    CHECK(source->version() == 3);
+    CHECK(source->version() == 4U);
 
     // No-op deleteByEntityIds / moveByEntityIds
     auto target = std::make_shared<DigitalEventSeries>();
     target->setTimeFrame(tf);
     target->setIdentityContext("ver_events_target", &registry);
     CHECK(source->deleteByEntityIds({EntityId{99999}}, NotifyObservers::No) == 0);
-    CHECK(source->version() == 3);
+    CHECK(source->version() == 4U);
     CHECK(source->moveByEntityIds(*target, {EntityId{99999}}, NotifyObservers::No) == 0);
-    CHECK(source->version() == 3);
-    CHECK(target->version() == 0);
+    CHECK(source->version() == 4U);
+    CHECK(target->version() == 1U);
 
     // copyByEntityIds increments only target
     EntityId const id_2000 = source->getStoredEntityId(0);
     CHECK(source->copyByEntityIds(*target, {id_2000}, NotifyObservers::No) == 1);
-    CHECK(source->version() == 3);
-    CHECK(target->version() == 1);
+    CHECK(source->version() == 4U);
+    CHECK(target->version() == 2U);
 
     // moveByEntityIds increments both source and target
     auto target2 = std::make_shared<DigitalEventSeries>();
     target2->setTimeFrame(tf);
     target2->setIdentityContext("ver_events_target2", &registry);
     CHECK(source->moveByEntityIds(*target2, {id_2000}, NotifyObservers::No) == 1);
-    CHECK(source->version() == 4);
-    CHECK(target2->version() == 1);
+    CHECK(source->version() == 5U);
+    CHECK(target2->version() == 2U);
 
     // rebuildAllEntityIds increments iff non-empty
     source->rebuildAllEntityIds();// empty -> no-op
-    CHECK(source->version() == 4);
+    CHECK(source->version() == 5U);
     target2->rebuildAllEntityIds();// 1 event -> increments
-    CHECK(target2->version() == 2);
+    CHECK(target2->version() == 3U);
 
     // clear() on non-empty increments; second clear() is a no-op
     target2->clear();
-    CHECK(target2->version() == 3);
+    CHECK(target2->version() == 4U);
     target2->clear();
-    CHECK(target2->version() == 3);
+    CHECK(target2->version() == 4U);
 }
 
-TEST_CASE("CoW Phase 0: DigitalIntervalSeries version() increments on real mutations and ignores no-ops",
+TEST_CASE("CoW Phase 0: DigitalIntervalSeries version() starts at 1, increments on real mutations, and ignores no-ops",
           "[cow][phase0][DigitalIntervalSeries]") {
     auto tf = makeIdentityTimeFrame(10000);
     EntityRegistry registry;
@@ -137,54 +140,67 @@ TEST_CASE("CoW Phase 0: DigitalIntervalSeries version() increments on real mutat
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     source->setIdentityContext("ver_intervals", &registry);
-    CHECK(source->version() == 0);
+    CHECK(source->version() == 1U);
 
     source->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{500}});
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
 
     // Contained interval in Disjoint layout is a no-op
     source->addEvent(TimeFrameInterval{TimeFrameIndex{200}, TimeFrameIndex{300}});
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
 
     // Missing removeInterval / removeIntervals are no-ops
     CHECK_FALSE(source->removeInterval(TimeFrameInterval{TimeFrameIndex{900}, TimeFrameIndex{950}}));
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
     CHECK(source->removeIntervals({TimeFrameInterval{TimeFrameIndex{900}, TimeFrameIndex{950}}}) == 0);
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
 
     // setEventAtTime(t, false) outside existing intervals is a no-op
     source->setEventAtTime(TimeFrameIndex{999}, false);
-    CHECK(source->version() == 1);
+    CHECK(source->version() == 2U);
 
     // Split via setEventAtTime(t, false) increments
     source->setEventAtTime(TimeFrameIndex{300}, false);
-    CHECK(source->version() == 2);
+    CHECK(source->version() == 3U);
 
     // rebuildAllEntityIds increments when non-empty
     source->rebuildAllEntityIds();
-    CHECK(source->version() == 3);
+    CHECK(source->version() == 4U);
 
     // Real removeInterval increments
     CHECK(source->removeInterval(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{299}}));
-    CHECK(source->version() == 4);
+    CHECK(source->version() == 5U);
 }
 
-TEST_CASE("CoW Phase 0: AnalogTimeSeries freshly constructed series start at version() == 0",
+TEST_CASE("CoW Phase 0: AnalogTimeSeries and RaggedAnalogTimeSeries start at version() == 1",
           "[cow][phase0][AnalogTimeSeries]") {
     AnalogTimeSeries const empty_ats;
-    CHECK(empty_ats.version() == 0);
+    CHECK(empty_ats.version() == 1U);
 
-    std::vector<float> vals{1.0f, 2.0f, 3.0f};
+    std::vector<float> const vals{1.0f, 2.0f, 3.0f};
     AnalogTimeSeries const dense_ats(vals, 3);
-    CHECK(dense_ats.version() == 0);
+    CHECK(dense_ats.version() == 1U);
 
-    std::vector<TimeFrameIndex> times{TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}};
+    std::vector<TimeFrameIndex> const times{TimeFrameIndex{10}, TimeFrameIndex{20}, TimeFrameIndex{30}};
     AnalogTimeSeries const sparse_ats(vals, times);
-    CHECK(sparse_ats.version() == 0);
+    CHECK(sparse_ats.version() == 1U);
 
     std::map<int, float> const m{{0, 1.0f}, {5, 2.0f}};
     AnalogTimeSeries const map_ats(m);
-    CHECK(map_ats.version() == 0);
+    CHECK(map_ats.version() == 1U);
+
+    RaggedAnalogTimeSeries ragged_ats;
+    CHECK(ragged_ats.version() == 1U);
+    ragged_ats.clearAll(NotifyObservers::No);// empty -> no-op
+    CHECK(ragged_ats.version() == 1U);
+    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{}, NotifyObservers::No);// empty -> no-op
+    CHECK(ragged_ats.version() == 1U);
+    ragged_ats.appendAtTime(TimeFrameIndex{10}, std::vector<float>{1.0f, 2.0f}, NotifyObservers::No);
+    CHECK(ragged_ats.version() == 2U);
+    CHECK_FALSE(ragged_ats.clearAtTime(TimeFrameIndex{99}, NotifyObservers::No));
+    CHECK(ragged_ats.version() == 2U);
+    CHECK(ragged_ats.clearAtTime(TimeFrameIndex{10}, NotifyObservers::No));
+    CHECK(ragged_ats.version() == 3U);
 }
 
 // =============================================================================
@@ -202,7 +218,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view is unaffected by deletes before,
 
     // Use timestamps 1000..9000 so EntityIds (1..9) never accidentally equal timestamps.
     for (int i = 1; i <= 9; ++i) {
-        source->addEvent(TimeFrameIndex{i * 1000});
+        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
     }
     REQUIRE(source->size() == 9);
 
@@ -248,7 +264,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view survives source inserts forcing 
     source->setIdentityContext("cow_events_realloc", &registry);
 
     for (int i = 0; i < 1000; ++i) {
-        source->addEvent(TimeFrameIndex{i * 10});
+        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
     }
 
     auto view = DigitalEventSeries::createView(source, TimeFrameIndex{2000}, TimeFrameIndex{6000});
@@ -258,7 +274,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries view survives source inserts forcing 
 
     // Insert 5,000 new events to force multiple vector reallocations in source
     for (int i = 1000; i < 6000; ++i) {
-        source->addEvent(TimeFrameIndex{i * 10});
+        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
     }
     REQUIRE(source->size() == 6000);
 
@@ -279,7 +295,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries nested view-of-a-view survives clear 
     root->setTimeFrame(tf);
     root->setIdentityContext("cow_events_nested", &registry);
     for (int i = 1; i <= 10; ++i) {
-        root->addEvent(TimeFrameIndex{i * 100});
+        root->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 100)});
     }
 
     std::shared_ptr<DigitalEventSeries> view2;
@@ -316,7 +332,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries sparse EntityId view survives deleteB
     target->setIdentityContext("cow_events_target", &registry);
 
     for (int i = 1; i <= 6; ++i) {
-        source->addEvent(TimeFrameIndex{i * 500});
+        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 500)});
     }
 
     EntityId const id_1000 = source->view()[1].id();
@@ -374,7 +390,7 @@ TEST_CASE("CoW Phase 1: DigitalEventStorageWrapper copy, burst-once detach, no-o
     OwningDigitalEventStorage init;
     init.reserve(256);
     for (int i = 0; i < 100; ++i) {
-        init.addEvent(TimeFrameIndex{i * 10}, EntityId{static_cast<std::uint64_t>(i + 1)});
+        init.addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)}, EntityId{static_cast<std::uint64_t>(i + 1)});
     }
     DigitalEventStorageWrapper owner{std::move(init)};
     TimeFrameIndex const * const initial_ptr = owner.tryGetCache().events_ptr;
@@ -406,7 +422,7 @@ TEST_CASE("CoW Phase 1: DigitalEventStorageWrapper copy, burst-once detach, no-o
 
         // Next 49 edits must stay in place on the detached buffer
         for (int i = 1; i < 50; ++i) {
-            REQUIRE(owner.removeEvent(TimeFrameIndex{i * 10}));
+            REQUIRE(owner.removeEvent(TimeFrameIndex{static_cast<int64_t>(i) * 10}));
             CHECK(owner.tryGetCache().events_ptr == detached_ptr);
         }
         CHECK(view.size() == 100);
@@ -474,7 +490,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
     auto source = std::make_shared<DigitalEventSeries>();
     source->setTimeFrame(tf);
     for (int i = 0; i < 500; ++i) {
-        source->addEvent(TimeFrameIndex{i * 10});
+        source->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
     }
 
     // Create 50 views on main thread
@@ -483,7 +499,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
     std::int64_t expected_sum = 0;
     for (int t = 0; t < 50; ++t) {
         auto v = DigitalEventSeries::createView(
-                source, TimeFrameIndex{t * 100}, TimeFrameIndex{t * 100 + 90});
+                source, TimeFrameIndex{static_cast<int64_t>(t * 100)}, TimeFrameIndex{t * 100 + 90});
         for (auto const & ev: v->view()) {
             expected_sum += ev.time().getValue();
         }
@@ -512,7 +528,7 @@ TEST_CASE("CoW Phase 1: DigitalEventSeries worker-thread snapshot handoff is rac
 
     start.store(true, std::memory_order_release);
     for (int i = 0; i < 200; ++i) {
-        source->removeEvent(TimeFrameIndex{i * 10});
+        source->removeEvent(TimeFrameIndex{static_cast<int64_t>(i * 10)});
         source->addEvent(TimeFrameIndex{20000 + i * 10});
     }
     source->clear();
@@ -644,7 +660,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries nested view-of-a-view and sparse E
     source->setTimeFrame(tf);
     source->setIdentityContext("cow_iv_nested", &registry);
     for (int i = 1; i <= 20; ++i) {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{i * 100}, TimeFrameIndex{i * 100 + 50}});
+        source->addEvent(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 100)}, TimeFrameIndex{i * 100 + 50}});
     }
     REQUIRE(source->size() == 20);
 
@@ -699,7 +715,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
     owner.reserve(256);
     for (int i = 0; i < 100; ++i) {
         REQUIRE(owner.addInterval(
-                TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}},
+                TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i) * 20}, TimeFrameIndex{static_cast<int64_t>(i) * 20 + 10}},
                 EntityId{static_cast<std::uint64_t>(i + 1)}));
     }
     TimeFrameInterval const * const initial_ptr = owner.tryGetCache().intervals_ptr;
@@ -718,7 +734,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
     }
 
     SECTION("Copied wrapper detaches independently without mutating copy") {
-        DigitalIntervalStorageWrapper copy = owner;
+        DigitalIntervalStorageWrapper const copy = owner;
         CHECK(owner.isStorageShared());
         CHECK(copy.isStorageShared());
         CHECK(copy.tryGetCache().intervals_ptr == initial_ptr);
@@ -744,7 +760,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
 
         for (int i = 1; i < 50; ++i) {
             REQUIRE(owner.removeInterval(
-                    TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}}));
+                    TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i) * 20}, TimeFrameIndex{static_cast<int64_t>(i) * 20 + 10}}));
             CHECK(owner.tryGetCache().intervals_ptr == detached_ptr);
         }
         CHECK(view.size() == 100);
@@ -756,7 +772,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalStorageWrapper CoW invariants",
             auto shared = owner.getSharedOwningStorage();
             ViewDigitalIntervalStorage view{shared};
             view.filterByOverlappingRange(TimeFrameIndex{0}, TimeFrameIndex{500});
-            REQUIRE(view.size() > 0);
+            REQUIRE(!view.empty());
         }
         REQUIRE(owner.addInterval(
                 TimeFrameInterval{TimeFrameIndex{5000}, TimeFrameIndex{5010}},
@@ -858,7 +874,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
     auto source = std::make_shared<DigitalIntervalSeries>();
     source->setTimeFrame(tf);
     for (int i = 0; i < 400; ++i) {
-        source->addEvent(TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}});
+        source->addEvent(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 20)}, TimeFrameIndex{i * 20 + 10}});
     }
 
     // Create 40 snapshot views on main thread
@@ -867,7 +883,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
     std::int64_t expected_sum = 0;
     for (int t = 0; t < 40; ++t) {
         auto v = DigitalIntervalSeries::createView(
-                source, TimeFrameIndex{t * 200}, TimeFrameIndex{t * 200 + 190});
+                source, TimeFrameIndex{static_cast<int64_t>(t * 200)}, TimeFrameIndex{t * 200 + 190});
         for (auto const & iv: v->view()) {
             expected_sum += iv.interval.start.getValue() + iv.interval.end.getValue();
         }
@@ -896,7 +912,7 @@ TEST_CASE("CoW Phase 2: DigitalIntervalSeries worker-thread snapshot handoff is 
 
     start.store(true, std::memory_order_release);
     for (int i = 0; i < 100; ++i) {
-        source->removeInterval(TimeFrameInterval{TimeFrameIndex{i * 20}, TimeFrameIndex{i * 20 + 10}});
+        source->removeInterval(TimeFrameInterval{TimeFrameIndex{static_cast<int64_t>(i * 20)}, TimeFrameIndex{i * 20 + 10}});
         source->setEventAtTime(TimeFrameIndex{(i + 150) * 20 + 5}, false);
     }
     source->addEvent(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{10000}});// Giant merge!
@@ -1324,7 +1340,7 @@ TEST_CASE("CoW Phase 3b: TimeFrameIndex TensorData upsertRows keeps TensorColumn
     // Upsert overwrites frame 10 AND appends 20 new frames (replaces _storage in place!)
     std::vector<std::pair<int, std::vector<float>>> frame_rows;
     frame_rows.emplace_back(10, std::vector<float>{0.0f, -999.0f, 0.0f, 0.0f});
-    for (int f = static_cast<int>(kRows); f < static_cast<int>(kRows + 20); ++f) {
+    for (int f = static_cast<int>(kRows); std::cmp_less(f, kRows + 20); ++f) {
         frame_rows.emplace_back(f, std::vector<float>{1.0f, 777.0f, 2.0f, 3.0f});
     }
     tensor->upsertRows(frame_rows, tf);
@@ -1449,25 +1465,28 @@ TEST_CASE("CoW Phase 3b: TensorData insertRow, DenseTensorStorage, version(), po
         CHECK(tensor->asArmadilloMatrix().colptr(1) == initial_ptr);
     }
 
-    SECTION("version() starts at 0 and increments monotonically on mutations") {
+    SECTION("version() starts at 1 and increments monotonically on mutations") {
         auto tensor = std::make_shared<TensorData>(TensorData::createOrdinal2D(flat, kRows, kCols));
-        CHECK(tensor->version() == 0);
+        CHECK(tensor->version() == 1U);
 
         std::vector<float> const valid_row{1.0f, 2.0f, 3.0f, 4.0f};
         std::vector<float> const bad_row{1.0f};
         CHECK_THROWS_AS(tensor->setRow(0, bad_row), std::invalid_argument);
-        CHECK(tensor->version() == 0);
+        CHECK(tensor->version() == 1U);
 
         tensor->setRow(0, valid_row);
-        CHECK(tensor->version() == 1);
+        CHECK(tensor->version() == 2U);
         tensor->appendRow(valid_row);
-        CHECK(tensor->version() == 2);
+        CHECK(tensor->version() == 3U);
         tensor->insertRow(0, valid_row);
-        CHECK(tensor->version() == 3);
+        CHECK(tensor->version() == 4U);
 
         auto tf = makeIdentityTimeFrame(256);
         tensor->upsertRows({{0, valid_row}}, tf);
-        CHECK(tensor->version() == 4);
+        CHECK(tensor->version() == 5U);
+
+        tensor->setColumnNames({"c0", "c1", "c2", "c3"});
+        CHECK(tensor->version() == 6U);
     }
 
     SECTION("Worker-thread snapshot handoff of column views while main thread mutates TensorData") {
@@ -1527,7 +1546,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignment_points snapshot stays in sync whe
     spikes->setTimeFrame(tf);
     spikes->setIdentityContext("probe_spikes", &registry);
     for (int i = 1; i <= 10; ++i) {
-        spikes->addEvent(TimeFrameIndex{i * 1000});
+        spikes->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
     }
 
     // Channel 1 analog waveform
@@ -1577,7 +1596,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
     all_events->setTimeFrame(tf);
     all_events->setIdentityContext("all_align_events", &registry);
     for (int i = 1; i <= 100; ++i) {
-        all_events->addEvent(TimeFrameIndex{i * 1000});
+        all_events->addEvent(TimeFrameIndex{static_cast<int64_t>(i * 1000)});
     }
     REQUIRE(all_events->size() == 100);
 
@@ -1612,7 +1631,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
 
         // Delete events in root BEFORE subset (1000..10000), INSIDE subset (41000, 45000), and AFTER (95000)
         for (int i = 1; i <= 10; ++i) {
-            REQUIRE(all_events->removeEvent(TimeFrameIndex{i * 1000}));
+            REQUIRE(all_events->removeEvent(TimeFrameIndex{static_cast<int64_t>(i) * 1000}));
         }
         REQUIRE(all_events->deleteByEntityIds({expected_ids[0], expected_ids[4]}, NotifyObservers::No) == 2);
         REQUIRE(all_events->removeEvent(TimeFrameIndex{95000}));
@@ -1646,6 +1665,7 @@ TEST_CASE("CoW Phase 5: GatherResult with view-backed alignment subset survives 
         REQUIRE(subset_10->size() == 10);
 
         std::vector<TimeFrameInterval> win_vec;
+        win_vec.reserve(expected_times.size());
         for (auto const t: expected_times) {
             win_vec.push_back(TimeFrameInterval{
                     TimeFrameIndex{t.getValue() - 50}, TimeFrameIndex{t.getValue() + 50}});

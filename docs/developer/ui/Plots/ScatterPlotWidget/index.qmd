@@ -127,15 +127,16 @@ The Scatter Plot Widget pairs two numeric data sources — one for the X-axis an
 | Source Type | Row Index Type | How Values Are Read |
 |-------------|---------------|---------------------|
 | `AnalogTimeSeries` | Always `TimeFrameIndex` | Direct value at each time frame index |
-| `TensorData` column | `TimeFrameIndex` or `Interval` (via `RowDescriptor`) | `getColumn(name)` or `getColumn(index)` |
+| `TensorData` column | `TimeFrameIndex`, `Interval`, `Ordinal`, or `EntityId` (via `RowDescriptor`) | `getColumn(name)` or `getColumn(index)` |
 
 ### Row Type Compatibility
 
 The fundamental constraint is that both the X and Y sources must share a common row type so each scatter point maps to a single observation. For `AnalogTimeSeries`, the row type is always `TimeFrameIndex`. For `TensorData`, the row type is determined by its `RowDescriptor`:
 
 - **`RowType::TimeFrameIndex`** — directly compatible with `AnalogTimeSeries`; rows map 1:1 via shared `TimeFrameIndex` values
-- **`RowType::Interval`** — each row corresponds to a `TimeFrameInterval`; to pair with `AnalogTimeSeries`, the analog signal must be aggregated (e.g., mean, median) over each interval
+- **`RowType::Interval`** — each row corresponds to a `TimeFrameInterval`; paired positionally with another interval tensor
 - **`RowType::Ordinal`** — rows have no temporal meaning; can only be paired with another ordinal tensor of the same row count
+- **`RowType::EntityId`** (`ScatterSourceRowType::TensorEntityId`) — paired with another `RowType::EntityId` tensor by **matching non-zero `EntityId`** ($O(N)$ zero-hash fast path when both columns share `entityIdsPtr()`, or $O(N)$ hash join when NaN dropping/filtering produced differing row counts). Each point retains its real foreign-key `EntityId` in `ScatterPointData::entity_ids` (supporting multi-whisker same-frame features and `ContainerEntity` spike-unit cohorts for grouping, group coloring, feature coloring, and click-to-navigate), while `SceneBuilder::addIndexedGlyphs` + `SceneHitTester::queryPointIndex` keep 0-based `RenderableGlyphBatch::point_indices` decoupled from `RenderableGlyphBatch::entity_ids`.
 
 This validation is implemented by `checkSourceCompatibility()` in `Core/SourceCompatibility.hpp`.
 The function resolves each source's row type via `resolveSourceRowType()` (which queries the

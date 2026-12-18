@@ -2,12 +2,14 @@
 #define TIMEFRAME_HPP
 
 #include "ClockTicks.hpp"
+#include "Entity/ContainerIdentity.hpp"
 #include "TimeFrameIndex.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 class TimeFrame {
@@ -31,10 +33,49 @@ public:
 
     [[nodiscard]] int checkFrameInbounds(int frame_id) const;
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter for this clock.
+     *
+     * @note Starts at 1 on newly constructed TimeFrames (`0` is reserved for invalid/uninitialized
+     *       version slots).
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    /**
+     * @brief Return the `TimeFrameEntity` ID assigned to this clock (`EntityId{0}` if unbound).
+     */
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    /**
+     * @brief Access the embedded `ContainerIdentity` for this clock.
+     */
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    /**
+     * @brief Bind this TimeFrame to a `TimeFrameEntity` slot in `EntityRegistry`.
+     */
+    void bindContainerIdentity(std::weak_ptr<EntityRegistry> registry,
+                               EntityId clock_id,
+                               std::uint32_t synced_version = 0U,
+                               ContainerIdentity::SyncVersionFn sync_fn = nullptr) noexcept {
+        if (!clock_id.isValid() || registry.expired()) {
+            _identity.unbindPreservingVersion();
+            return;
+        }
+        _identity.registry = std::move(registry);
+        _identity.stack_registry_token.reset();
+        _identity.container_id = clock_id;
+        if (synced_version > 0U) {
+            _identity.edit_version = synced_version;
+        }
+        _identity.sync_version_fn = sync_fn;
+    }
+
 protected:
 private:
     std::vector<ClockTicks> _times;
     int _total_frame_count{0};
+    ContainerIdentity _identity{};
 };
 
 //TimeFrameIndex and TimeFrame struct

@@ -6,6 +6,7 @@
 #include "Commands/register_core_commands.hpp"
 #include "CoreUtilities/NeuralyzerVersion.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DataSynthesizer/register_datasynthesizer_commands.hpp"
 #include "DeepLearning/register_deeplearning_commands.hpp"
 #include "JsonPipeline/JsonPipelineRunner.hpp"

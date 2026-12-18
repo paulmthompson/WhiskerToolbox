@@ -16,12 +16,19 @@
 
 #include "EntityId.hpp"// EntityId definition
 
+#include <array>
 #include <compare>
 #include <cstdint>
 #include <functional>// std::hash
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>// std::forward
+
+/**
+ * @brief Unique identifier for user-defined or statistical groups of entities.
+ */
+using GroupId = std::uint64_t;
 
 /**
  * @brief Pair of session EntityId and monotonic 32-bit edit_version for provenance DAG edges
@@ -57,6 +64,39 @@ struct std::hash<VersionedEntityId> {
         return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6U) + (h1 >> 2U));
     }
 };
+
+/**
+ * @brief Materialization / lifecycle state of a ContainerEntity or TimeFrameEntity in EntityRegistry.
+ */
+enum class AnchorState : std::uint8_t {
+    LiveInMemory = 0,    ///< Materialized derived container (or live detached DataObject)
+    PinnedByConsumer = 1,///< Retained in memory as an active consumer checkpoint
+    DiskBackedAnchor = 2,///< Root container backed by a reproducible file on disk
+    GeneratorAnchor = 3, ///< Root container synthesized deterministically from parameters
+    EvictedEphemeral = 4,///< Unloaded intermediate container whose provenance recipe remains in DAG
+    InMemoryRoot = 5     ///< Root container created purely in RAM with no disk/generator recipe
+};
+
+/**
+ * @brief Convert an AnchorState enumerator to its canonical string name.
+ */
+[[nodiscard]] constexpr std::string_view anchorStateToString(AnchorState state) noexcept {
+    switch (state) {
+        case AnchorState::LiveInMemory:
+            return "LiveInMemory";
+        case AnchorState::PinnedByConsumer:
+            return "PinnedByConsumer";
+        case AnchorState::DiskBackedAnchor:
+            return "DiskBackedAnchor";
+        case AnchorState::GeneratorAnchor:
+            return "GeneratorAnchor";
+        case AnchorState::EvictedEphemeral:
+            return "EvictedEphemeral";
+        case AnchorState::InMemoryRoot:
+            return "InMemoryRoot";
+    }
+    return "UnknownAnchorState";
+}
 
 /**
  * @brief Kinds of entities that can be identified by an EntityId.
@@ -95,6 +135,34 @@ enum class EntityKind : std::uint8_t {
             return "TimeFrameEntity";
     }
     return "UnknownEntityKind";
+}
+
+/**
+ * @brief Canonical array of all `EntityKind` enumerators.
+ */
+inline constexpr std::array<EntityKind, 8> kAllEntityKinds{
+        EntityKind::PointEntity,
+        EntityKind::LineEntity,
+        EntityKind::EventEntity,
+        EntityKind::IntervalEntity,
+        EntityKind::MaskEntity,
+        EntityKind::TimeEntity,
+        EntityKind::ContainerEntity,
+        EntityKind::TimeFrameEntity};
+
+/**
+ * @brief Parse a canonical `EntityKind` string name back into an `EntityKind` enumerator.
+ *
+ * Derived directly from `entityKindToString()` so there is a single authoritative string table.
+ */
+[[nodiscard]] constexpr std::optional<EntityKind> entityKindFromString(
+        std::string_view str) noexcept {
+    for (EntityKind const kind: kAllEntityKinds) {
+        if (entityKindToString(kind) == str) {
+            return kind;
+        }
+    }
+    return std::nullopt;
 }
 
 /**
@@ -194,5 +262,24 @@ struct DataEntry {
           entity_id(id) {}
 };
 
+
+/**
+ * @brief Outcome of a single-lock hosted container registration probe in `EntityRegistry`.
+ */
+enum class HostedRegistrationOutcome : std::uint8_t {
+    RegisteredFresh = 0, ///< Registered new (or promoted pre-registered/preview) container in 1 lock
+    ClockNotFound = 1,   ///< `time_key` did not resolve to a hosted `TimeFrameEntity`
+    ExistingHostedKey = 2///< `data_key` already maps to a live hosted `ContainerEntity` (Mode 2/3 path)
+};
+
+/**
+ * @brief Result returned by `EntityRegistry::tryRegisterFreshHostedContainer()`.
+ */
+struct HostedRegistrationResult {
+    HostedRegistrationOutcome outcome{HostedRegistrationOutcome::ClockNotFound};
+    EntityId clock_id{0};
+    EntityId container_id{0};
+    std::uint32_t synced_version{0};
+};
 
 #endif// ENTITYTYPES_HPP

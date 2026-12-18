@@ -1,5 +1,6 @@
 
 #include "Media/Media_Data.hpp"
+#include "Entity/EntityRegistry.hpp"
 #ifdef ENABLE_OPENCV
 #include "OpenCVImageProcessor.hpp"
 #endif
@@ -18,12 +19,32 @@ MediaData::MediaData() {
 
     // Default to OpenCV processor
     setImageProcessor("opencv");
+    _identity.edit_version = 1U;
 #endif
 }
 
 MediaData::~MediaData() = default;
 
+void MediaData::bindContainerIdentity(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId container_id,
+        std::uint32_t synced_version) noexcept {
+    bindContainerIdentityToRegistry(_identity, registry, container_id, false, synced_version);
+}
+
+EntityId MediaData::bindDetachedPreview(
+        std::shared_ptr<EntityRegistry> const & registry,
+        EntityId clock_entity_id) {
+    EntityId const clock_id = clock_entity_id.isValid()
+                                      ? clock_entity_id
+                                      : (_time_frame ? _time_frame->containerId() : EntityId{0});
+    return registerDetachedPreviewContainer(_identity, registry, dmDataType(), clock_id);
+}
+
 void MediaData::setFormat(DisplayFormat const format) {
+    if (_format != format) {
+        _identity.bumpVersion();
+    }
     _format = format;
     switch (_format) {
         case DisplayFormat::Gray:
@@ -40,17 +61,24 @@ void MediaData::setFormat(DisplayFormat const format) {
 }
 
 void MediaData::updateHeight(int const height) {
+    if (_height != height) {
+        _identity.bumpVersion();
+    }
     _height = height;
     _resizeDataStorage();
 }
 
 void MediaData::updateWidth(int const width) {
+    if (_width != width) {
+        _identity.bumpVersion();
+    }
     _width = width;
     _resizeDataStorage();
 }
 
 void MediaData::LoadMedia(std::string const & name) {
     doLoadMedia(name);
+    _identity.bumpVersion();
 }
 
 void MediaData::LoadFrame(int const frame_id) {
@@ -158,6 +186,7 @@ void MediaData::setRawData(MediaStorage::ImageData8 data) {
     }
     // Invalidate processed data since raw data changed
     _last_processed_frame = -1;
+    _identity.bumpVersion();
 }
 
 void MediaData::setRawData(MediaStorage::ImageData32 data) {
@@ -170,6 +199,7 @@ void MediaData::setRawData(MediaStorage::ImageData32 data) {
     }
     // Invalidate processed data since raw data changed
     _last_processed_frame = -1;
+    _identity.bumpVersion();
 }
 
 
@@ -179,6 +209,7 @@ bool MediaData::setImageProcessor(std::string const & processor_name) {
     if (new_processor) {
         _image_processor = std::move(new_processor);
         _processor_name = processor_name;
+        _identity.bumpVersion();
         // Reprocess data with new processor
         if (_last_loaded_frame != -1) {
             _processData();
@@ -196,14 +227,16 @@ std::string MediaData::getImageProcessorName() const {
 void MediaData::addProcessingStep(std::string const & key, std::function<void(void *)> processor) {
     if (_image_processor) {
         _image_processor->addProcessingStep(key, std::move(processor));
+        _identity.bumpVersion();
         _processData();
         notifyObservers();
     }
 }
 
 void MediaData::removeProcessingStep(std::string const & key) {
-    if (_image_processor) {
+    if (_image_processor && _image_processor->hasProcessingStep(key)) {
         _image_processor->removeProcessingStep(key);
+        _identity.bumpVersion();
         _processData();
         notifyObservers();
     }
@@ -211,7 +244,11 @@ void MediaData::removeProcessingStep(std::string const & key) {
 
 void MediaData::clearProcessingSteps() {
     if (_image_processor) {
+        bool const had_steps = _image_processor->getProcessingStepCount() > 0;
         _image_processor->clearProcessingSteps();
+        if (had_steps) {
+            _identity.bumpVersion();
+        }
         _processData();
         notifyObservers();
     }
@@ -228,6 +265,7 @@ size_t MediaData::getProcessingStepCount() const {
 void MediaData::setBitDepth(BitDepth depth) {
     if (_bit_depth != depth) {
         _bit_depth = depth;
+        _identity.bumpVersion();
         _resizeDataStorage();
         // Invalidate processed data since bit depth changed
         _last_processed_frame = -1;
@@ -246,16 +284,16 @@ void MediaData::_processData() {
     _last_processed_frame = _last_loaded_frame;
 }
 
-void MediaData::_convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) const {
+void MediaData::_convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) {
     target.resize(source.size());
     for (size_t i = 0; i < source.size(); ++i) {
         // Clamp to [0, 255] range and convert to uint8_t
-        float clamped = std::max(0.0f, std::min(255.0f, source[i]));
+        float const clamped = std::max(0.0f, std::min(255.0f, source[i]));
         target[i] = static_cast<uint8_t>(clamped);
     }
 }
 
-void MediaData::_convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) const {
+void MediaData::_convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) {
     target.resize(source.size());
     for (size_t i = 0; i < source.size(); ++i) {
         target[i] = static_cast<float>(source[i]);

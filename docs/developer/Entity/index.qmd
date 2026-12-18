@@ -13,7 +13,8 @@ The Entity library provides core functionality for entity identification, regist
 graph TB
     subgraph Entity["Entity Library"]
         ET["EntityTypes.hpp<br/>(EntityId, EntityKind, etc.)"]
-        ER["EntityRegistry<br/>(ID allocation)"]
+        CI["ContainerIdentity.hpp<br/>(embedded DataObject/TimeFrame ID)"]
+        ER["EntityRegistry<br/>(flat arena & catalog)"]
         EGM["EntityGroupManager<br/>(grouping)"]
         
         subgraph Lineage["Lineage Subsystem"]
@@ -24,6 +25,8 @@ graph TB
         end
     end
     
+    ET --> CI
+    CI --> ER
     ET --> ER
     ET --> EGM
     LT --> LReg
@@ -75,6 +78,7 @@ Thread-safe flat-arena registry (`src/Entity/EntityRegistry.hpp`) storing every 
 
 - **Zero-allocation `std::string_view` & `EntityId`-addressed overloads:** `ensureId` and all batch `ensureIds*` methods accept either a `std::string_view` key (interned via heterogeneous transparent hashing) or an `EntityId owner_container_id` (`ContainerEntity` / `TimeFrameEntity`) directly.
 - **Zero-string `getSlot(EntityId)` lookup:** Returns the 24-byte `EntitySlot` by value without materializing an `EntityDescriptor` `std::string`.
+- **Authoritative Container/Clock Naming, Key History, & Catalog Observers:** `EntityRegistry` is the single source of truth for container and clock aliases (`renameContainer(id, new_key)` returning `bool` with live collision rejection, `containerName(id)`, `findContainerByKey(key)` / `findTimeFrameByKey(key)`, `historicalContainersForKey(key)` / `historicalTimeFramesForKey(key)`, and narrow `m_containers`-only `liveContainers(filter_type)` / `liveTimeFrames()`). Container/clock catalog mutations notify `catalogObservers()` **outside** `m_mutex` (which `DataManager` forwards to UI observers), while element-level operations never fire catalog observers.
 - **Single-lock batch registration & fresh contiguous `[base_id, base_id + N)` fast path:** `ensureIds()`, `ensureIdsGroupedByTime()`, `ensureIdsAtTime()`, and `ensureSequentialIds()` acquire `m_mutex` **once** per bulk call (`mutexLockCount()` tracks acquisitions via relaxed atomic). Whenever the target container has `live_element_count == 0` (newly created or fully cleared) and input tuples are strictly increasing/unique, `EntityRegistry` resizes `m_slots` once (`[base_id, base_id + N)`) and pre-reserves `m_tuple_buckets` in a single pass with zero per-element hash-lookup probes.
 
 ``` cpp
@@ -104,8 +108,10 @@ auto const desc = registry.get(id);
 EntityId const owner = registry.ownerContainer(id);          // mask_container
 std::uint32_t const ver = registry.editVersion(id);          // 1
 
-// O(1) container rename updates 1 ContainerMeta entry without touching element slots
-registry.rebindContainerKey(mask_container, "whisker_masks");
+// Authoritative O(1) container rename with collision rejection, key-history tracking, & catalog notification
+bool const ok = registry.renameContainer(mask_container, "whisker_masks");
+auto const history = registry.historicalContainersForKey("masks"); // {mask_container}
+auto const live_masks = registry.liveContainers(DM_DataType::Mask); // {mask_container}
 
 // Atomic element ownership + local_index rebind and non-resurrecting tombstoning
 registry.rebindOwnerAndIndex(id, "other_masks", TimeFrameIndex{10}, 2);
@@ -650,6 +656,7 @@ auto ids = resolver.resolveToSource("derived", TimeFrameIndex(10));
 
 ## See Also
 
+-   [ContainerIdentity](ContainerIdentity.qmd) - Intrinsic container/clock identity, weak `EntityRegistry` lifecycle, & detached preview reuse
 -   [Entity & Lineage v2 Roadmap](entity_lineage_v2_roadmap.md) - Two-track Relational Container-ECS & Provenance DAG architecture
 -   [`ShadowOracle` v2 Roadmap](shadow_oracle_v2_roadmap.md) - Declarative `IdentityContract` buckets, `ParameterSchema` synthesis, & metamorphic lineage testing
 -   [Entity Invariant Checker](../DataManager/Entity/EntityInvariantChecker.qmd) - `validateEntityInvariants()` & baseline `ShadowOracle` v1 harness

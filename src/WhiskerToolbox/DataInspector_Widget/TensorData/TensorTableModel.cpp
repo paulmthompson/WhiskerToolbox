@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 // =============================================================================
 // Construction
@@ -177,7 +178,7 @@ QVariant TensorTableModel::headerData(int section, Qt::Orientation orientation, 
         // If the column dimension has named columns and it's the last axis, use them
         if (dims.hasColumnNames() &&
             static_cast<std::size_t>(_col_dim) == dims.ndim() - 1 &&
-            section < static_cast<int>(dims.columnNames().size())) {
+            std::cmp_less(section, dims.columnNames().size())) {
             return QString::fromStdString(dims.columnNames()[static_cast<std::size_t>(section)]);
         }
         // Otherwise: axis_name[index]
@@ -201,6 +202,10 @@ QVariant TensorTableModel::headerData(int section, Qt::Orientation orientation, 
             if (auto const * interval = std::get_if<TimeFrameInterval>(&label)) {
                 return QString::number(interval->start.getValue()) + "-" +
                        QString::number(interval->end.getValue());
+            }
+            // Foreign-key EntityId rows — show "#id"
+            if (auto const * eid = std::get_if<EntityId>(&label)) {
+                return QStringLiteral("#") + QString::number(eid->id);
             }
         }
         // For non-primary axes, just show the index

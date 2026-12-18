@@ -55,7 +55,7 @@ struct TwoClockHandles {
  * - `DigitalEvent`: `"ev_a"`, `"ev_b"`
  * - `DigitalInterval`: `"iv_dis_a"`, `"iv_dis_b"` (`Disjoint`), `"iv_ovl_a"`, `"iv_ovl_b"` (`Overlapping`)
  * - `Analog`: `"ana_dense"`, `"ana_sparse"`
- * - `Tensor`: `"ten_ord"`, `"ten_iv"`, `"ten_time"`, `"ten_lazy"`
+ * - `Tensor`: `"ten_ord"`, `"ten_iv"`, `"ten_time"`, `"ten_eid"`, `"ten_lazy"`
  */
 void seedWorkspaceFamily(
         DataManager & dm,

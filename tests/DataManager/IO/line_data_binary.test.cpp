@@ -4,6 +4,7 @@
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/formats/CapnProto/linedata/Line_Data_Binary.hpp"
 #include "Lines/Line_Data.hpp"
 #include "TimeFrame/TimeFrame.hpp"

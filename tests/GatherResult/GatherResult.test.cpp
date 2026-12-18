@@ -12,6 +12,7 @@
 
 #include "fixtures/GatherAlignmentFixtures.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -37,7 +38,7 @@ namespace {
 std::shared_ptr<TimeFrame> createIdentityTimeFrameForMax(int64_t max_time) {
     auto const size = static_cast<int>(std::max<int64_t>(max_time + 10'000, 10'000));
     std::vector<int> times(static_cast<std::size_t>(size));
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
     return std::make_shared<TimeFrame>(times);
 }
 
@@ -46,7 +47,7 @@ std::shared_ptr<TimeFrame> createIdentityTimeFrameForMax(int64_t max_time) {
  */
 std::shared_ptr<DigitalEventSeries> createEventSeries(std::vector<int64_t> const & times) {
     auto series = std::make_shared<DigitalEventSeries>();
-    auto const max_time = times.empty() ? int64_t{0} : *std::max_element(times.begin(), times.end());
+    auto const max_time = times.empty() ? int64_t{0} : *std::ranges::max_element(times);
     series->setTimeFrame(createIdentityTimeFrameForMax(max_time));
     for (auto t: times) {
         series->addEvent(TimeFrameIndex(t));
@@ -1045,7 +1046,7 @@ TEST_CASE("GatherResult reorder preserves alignment times",
     // Create events at 10, 20, 30 with a simple 0-39 TimeFrame (step=1)
     auto events = createEventSeries({10, 20, 30});
     std::vector<int> times(40);
-    std::iota(times.begin(), times.end(), 0);
+    std::ranges::iota(times, 0);
     auto tf = std::make_shared<TimeFrame>(times);
     events->setTimeFrame(tf);
 
@@ -1092,4 +1093,33 @@ TEST_CASE("GatherResult reorder preserves alignment times",
         CHECK(reordered.alignmentTimeAt(1) == align_1);
         CHECK(reordered.alignmentTimeAt(2) == align_2);
     }
+}
+
+TEST_CASE("GatherResult::isStale() tracks 1-based unified version() on source and windows",
+          "[GatherResult][version]") {
+    auto tf = createIdentityTimeFrameForMax(100);
+    auto events = std::make_shared<DigitalEventSeries>();
+    events->setTimeFrame(tf);
+    CHECK(events->version() == 1U);
+
+    events->addEvent(TimeFrameIndex{10});
+    CHECK(events->version() == 2U);
+
+    auto windows = createIntervalSeries({{0, 20}, {25, 50}});
+    windows->setTimeFrame(tf);
+    CHECK(windows->version() == 1U);
+
+    auto gathered = gather(events, windows);
+    REQUIRE(gathered.size() == 2);
+    CHECK_FALSE(gathered.isStale());
+
+    // No-op duplicate event does not mark gathered result stale
+    events->addEvent(TimeFrameIndex{10});
+    CHECK(events->version() == 2U);
+    CHECK_FALSE(gathered.isStale());
+
+    // Real mutation increments DigitalEventSeries::version() and marks GatherResult stale
+    events->addEvent(TimeFrameIndex{30});
+    CHECK(events->version() == 3U);
+    CHECK(gathered.isStale());
 }

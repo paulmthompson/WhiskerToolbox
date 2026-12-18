@@ -70,6 +70,7 @@ std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
     for (std::size_t label = 0; label < class_groups.size(); ++label) {
         auto entity_ids = groups.getEntitiesInGroup(class_groups[label]);
         for (auto eid: entity_ids) {
+            if (!registry.isAlive(eid)) continue;
             auto desc = registry.get(eid);
             if (!desc) continue;
             if (desc->data_key != match_key) continue;
@@ -205,6 +206,53 @@ AssembledLabels assembleLabelsFromDataEntityGroups(
     return labelsFromTimeLabelMap(
             time_to_label, std::move(class_names),
             config.class_groups.size(), row_times);
+}
+
+AssembledLabels assembleLabelsFromDataEntityGroups(
+        EntityGroupManager const & groups,
+        EntityRegistry const & registry,
+        std::span<EntityId const> row_entity_ids,
+        LabelFromDataEntityGroups const & config) {
+    if (row_entity_ids.empty()) {
+        throw std::invalid_argument(
+                "row_entity_ids must not be empty for label assembly");
+    }
+    if (config.class_groups.empty()) {
+        throw std::invalid_argument(
+                "class_groups must not be empty for label assembly");
+    }
+
+    AssembledLabels result;
+    result.num_classes = config.class_groups.size();
+    result.class_names = buildClassNames(groups, config.class_groups);
+    result.labels.set_size(row_entity_ids.size());
+    result.unlabeled_count = 0;
+
+    for (std::size_t i = 0; i < row_entity_ids.size(); ++i) {
+        EntityId const eid = row_entity_ids[i];
+        bool matched = false;
+
+        if (registry.isAlive(eid)) {
+            auto const desc = registry.get(eid);
+            if (desc.has_value() &&
+                (config.data_key.empty() || desc->data_key == config.data_key)) {
+                for (std::size_t label = 0; label < config.class_groups.size(); ++label) {
+                    if (groups.isEntityInGroup(config.class_groups[label], eid)) {
+                        result.labels(i) = label;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!matched) {
+            result.labels(i) = result.num_classes;
+            ++result.unlabeled_count;
+        }
+    }
+
+    return result;
 }
 
 // ============================================================================

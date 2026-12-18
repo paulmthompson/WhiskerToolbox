@@ -2,6 +2,8 @@
 #define NEURALYZER_MEDIA_DATA_HPP
 
 #include "CoreGeometry/ImageSize.hpp"
+#include "DataTypeEnum/DM_DataType.hpp"
+#include "Entity/ContainerIdentity.hpp"
 #include "ImageProcessor.hpp"
 #include "MediaStorage.hpp"
 #include "Observer/Observer_Data.hpp"
@@ -37,7 +39,12 @@ public:
     virtual MediaType getMediaType() const = 0;
 
     [[nodiscard]] std::string getFilename() const { return _filename; }
-    void setFilename(std::string const & filename) { _filename = filename; }
+    void setFilename(std::string const & filename) {
+        if (_filename != filename) {
+            _filename = filename;
+            _identity.bumpVersion();
+        }
+    }
 
     enum DisplayFormat {
         Gray,
@@ -57,7 +64,12 @@ public:
     void updateWidth(int width);
 
     [[nodiscard]] int getTotalFrameCount() const { return _totalFrameCount; }
-    void setTotalFrameCount(int total_frame_count) { _totalFrameCount = total_frame_count; }
+    void setTotalFrameCount(int total_frame_count) {
+        if (_totalFrameCount != total_frame_count) {
+            _totalFrameCount = total_frame_count;
+            _identity.bumpVersion();
+        }
+    }
 
     // ========== Bit Depth Management ==========
 
@@ -242,6 +254,30 @@ public:
 
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter incremented on media/processor mutations.
+     *
+     * @note Starts at 1 on newly constructed MediaData (`0` is reserved for invalid/uninitialized
+     *       version slots). Lazy frame decoding (`LoadFrame` / `getRawData*`) does not advance version().
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    [[nodiscard]] DM_DataType dmDataType() const {
+        return (getMediaType() == MediaType::Images) ? DM_DataType::Images : DM_DataType::Video;
+    }
+
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
 protected:
     virtual void doLoadMedia(std::string const & name) {
         static_cast<void>(name);
@@ -276,12 +312,13 @@ private:
     int _last_processed_frame = -1;
 
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+    ContainerIdentity _identity{};
 
     void _processData();
 
     // Helper methods for data conversion
-    void _convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target) const;
-    void _convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target) const;
+    static void _convertTo8Bit(MediaStorage::ImageData32 const & source, MediaStorage::ImageData8 & target);
+    static void _convertTo32Bit(MediaStorage::ImageData8 const & source, MediaStorage::ImageData32 & target);
 
     // Helper to resize data storage based on current format and bit depth
     void _resizeDataStorage();

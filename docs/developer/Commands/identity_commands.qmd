@@ -1,0 +1,112 @@
+---
+title: "Identity & Ownership Commands"
+description: "Undoable container alias, clock rebinding, container deletion, and EntityId/GroupId transfer & deletion commands"
+---
+
+## Overview
+
+The six commands in `src/Commands/Identity/` provide reversible, schema-introspectable operations over container aliases, `TimeFrame` clock bindings, container liveness, and element-level `EntityId` / `GroupId` ownership transfers and deletions.
+
+All six commands resolve string aliases at execution boundaries via `DataManager::resolveDataKey` / `DataManager::resolveTimeKey` and operate directly on `EntityRegistry` and `EntityId`-addressed `DataManager` primitives without string-key pass-through bloat.
+
+**Source files:**
+
+- `src/Commands/Identity/RenameData.hpp` / `.cpp`
+- `src/Commands/Identity/RenameTimeFrame.hpp` / `.cpp`
+- `src/Commands/Identity/SetTimeFrame.hpp` / `.cpp`
+- `src/Commands/Identity/DeleteData.hpp` / `.cpp`
+- `src/Commands/Identity/MoveByEntityIds.hpp` / `.cpp`
+- `src/Commands/Identity/DeleteByEntityIds.hpp` / `.cpp`
+- `src/Commands/Identity/IdentityCommands.test.cpp`
+- `tests/Entity/oracle_v2/IdentitySnapshot.test.cpp` (`[step2_3][fuzz]`)
+
+---
+
+## Contract Summary (`ShadowOracle` v2)
+
+| Command | `execute()` Contract | `undo()` Contract | Complexity |
+| :--- | :--- | :--- | :--- |
+| `RenameData` | `Bucket 0 IdentityInvariant` (`forContainerRename`) | `Bucket 0 IdentityInvariant` (`forContainerRename`) | $O(1)$ |
+| `RenameTimeFrame` | `Bucket 0 IdentityInvariant` (`forClockRename`) | `Bucket 0 IdentityInvariant` (`forClockRename`) | $O(1)$ |
+| `SetTimeFrame` | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | `Bucket 1 InPlaceValueMutation` (`forClockRebind`) | $O(1)$ |
+| `DeleteData` | `Bucket 3 MonotonicTombstone` (`allow_primary_container_removal`) | `Bucket 2 PureMint` (`ContainerWriteMode::NewContainer`) | $O(N)$ |
+| `MoveByEntityIds` | `Bucket 4 PartitionTransfer` (`forTransfer`) | `Bucket 4 PartitionTransfer` (`forTransfer`) | $O(N + K)$ |
+| `DeleteByEntityIds` | `Bucket 3 MonotonicTombstone` (`forTarget`) | `Bucket 2 PureMint` (`forTarget`) | $O(N + K)$ |
+
+---
+
+## Commands
+
+### `RenameData`
+
+Updates `ContainerMeta::current_key_id` in `EntityRegistry` in $O(1)$ (`EntityRegistry::renameContainer`) without touching owned element slots, rehashing the reverse tuple table, or bumping `edit_version`. Rejects collisions with existing live container aliases and restores `old_key` on `undo()`.
+
+```cpp
+struct RenameDataParams {
+    std::string old_key;
+    std::string new_key;
+};
+```
+
+### `RenameTimeFrame`
+
+Updates a hosted `TimeFrameEntity` clock's active alias in `EntityRegistry` in $O(1)$. Because hosted containers store `clock_entity_id` (`EntityId`) and `TimeEntity` slots point to the `TimeFrameEntity`'s `ContainerMeta`, every associated container's `DataManager::getTimeKey(...)` and `EntityDescriptor::data_key` reflects the new clock name immediately in $O(1)$.
+
+```cpp
+struct RenameTimeFrameParams {
+    std::string old_time_key;
+    std::string new_time_key;
+};
+```
+
+### `SetTimeFrame`
+
+Rebinds a hosted container to a target `TimeFrame` clock (`DataManager::setTimeKey(EntityId, EntityId)`). When the target `TimeFrameEntity` differs from the container's current clock, `DataManager::setTimeKey` updates `ContainerMeta::clock_entity_id`, increments the container's `edit_version` (`version()`), and notifies observers; rebinding to the same clock is an idempotent no-op. `undo()` restores the prior `TimeFrameEntity`.
+
+```cpp
+struct SetTimeFrameParams {
+    std::string data_key;
+    std::string time_key;
+};
+```
+
+### `DeleteData`
+
+Deletes a hosted container from `DataManager` (`DataManager::deleteData(EntityId)`), batch-tombstoning its `ContainerEntity` and all owned discrete elements in `EntityRegistry` while retaining the `DataTypeVariant` `shared_ptr`, `TimeFrameEntity` clock ID, and `AnchorState` inside the command object.
+
+To obey `TombstoneLedger` non-resurrection (`Law A1`), `undo()` restores the retained payload via `DataManager::writeData(..., ContainerWriteMode::NewContainer)`, minting a fresh `ContainerEntity` and overwriting `_entity_ids` in place with fresh contiguous `EntityId`s (zero payload deep-copy, zero resurrected `EntityId`s).
+
+```cpp
+struct DeleteDataParams {
+    std::string data_key;
+};
+```
+
+### `MoveByEntityIds`
+
+Moves discrete elements addressed by `entity_ids` and/or `group_id` (`EntityGroupManager`) between same-type containers (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`) while preserving element `EntityId`s and `EntityGroupManager` memberships:
+
+- **Same-clock default (`convert_clock = false`):** Rejects moves when source and destination containers are bound to different `TimeFrameEntity` clocks.
+- **Cross-clock conversion (`convert_clock = true`):** Converts source timestamps via `convert_time_index(src_t, src_tf, dst_tf)` and records exact pre-conversion source timestamps per moved `EntityId`. On `undo()`, moved entities return to their **exact** original sub-frame timestamps in the source container (avoiding lossy round-trip quantization). For `DigitalEventSeries`, any event whose converted destination timestamp collides with an already-occupied or batch-claimed timestamp remains intact in the source container.
+
+```cpp
+struct MoveByEntityIdsParams {
+    std::string source_key;
+    std::string destination_key;
+    std::optional<std::vector<std::uint64_t>> entity_ids;
+    std::optional<std::uint64_t> group_id;
+    bool convert_clock = false;
+};
+```
+
+### `DeleteByEntityIds`
+
+Deletes discrete elements addressed by `entity_ids` and/or `group_id` from any of the five discrete container types (`PointData`, `LineData`, `MaskData`, `DigitalEventSeries`, `DigitalIntervalSeries`). `execute()` snapshots the removed `(time, payload)` / `interval` entries before batch-tombstoning their `EntityId`s; `undo()` re-inserts the saved entries under fresh `EntityId`s (`Bucket 2 PureMint`).
+
+```cpp
+struct DeleteByEntityIdsParams {
+    std::string data_key;
+    std::optional<std::vector<std::uint64_t>> entity_ids;
+    std::optional<std::uint64_t> group_id;
+};
+```

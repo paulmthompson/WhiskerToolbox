@@ -1,12 +1,14 @@
 #ifndef RAGGED_ANALOG_TIME_SERIES_HPP
 #define RAGGED_ANALOG_TIME_SERIES_HPP
 
+#include "Entity/ContainerIdentity.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TypeTraits/DataTypeTraits.hpp"
 #include "storage/RaggedAnalogStorage.hpp"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -573,6 +575,26 @@ public:
         return _cached_storage;
     }
 
+    /**
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
+     *
+     * @note Starts at 1 on newly constructed series (`0` is reserved for invalid/uninitialized
+     *       version slots). Unchanged by no-op mutations.
+     */
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
 private:
     /**
      * @brief Convert time index from source timeframe to this data's timeframe
@@ -604,6 +626,9 @@ private:
 
     /// Associated time frame (optional)
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
+
+    /// Intrinsic container identity & 1-based mutation revision counter
+    ContainerIdentity _identity{};
 };
 
 /**

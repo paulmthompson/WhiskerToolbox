@@ -144,69 +144,17 @@ std::shared_ptr<TensorData> buildOutputTensor(
         arma::mat const & reduced,
         TensorData const & input,
         std::vector<std::size_t> const & valid_row_indices,
-        std::size_t n_dims,
+        std::size_t /*n_dims*/,
         std::vector<std::string> const & col_names) {
 
     // reduced is (n_dims × N) in mlpack convention; transpose to (N × n_dims).
     arma::fmat output_fmat = arma::conv_to<arma::fmat>::from(reduced.t());
-    auto const num_rows = static_cast<std::size_t>(output_fmat.n_rows);
-    auto const n_cols = static_cast<std::size_t>(output_fmat.n_cols);
-
-    // Convert to row-major flat data for TensorData factory methods.
-    std::vector<float> flat_data(output_fmat.n_elem);
-    for (arma::uword r = 0; r < output_fmat.n_rows; ++r) {
-        for (arma::uword c = 0; c < output_fmat.n_cols; ++c) {
-            flat_data[r * n_cols + c] = output_fmat(r, c);
-        }
-    }
-
-    auto const & row_desc = input.rows();
-
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex: {
-            auto all_row_times = extractRowTimes(input);
-            auto filtered_times = filterRowTimes(all_row_times, valid_row_indices);
-
-            auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(
-                    std::move(filtered_times));
-
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2D(
-                            flat_data,
-                            num_rows,
-                            n_dims,
-                            time_storage,
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Interval: {
-            auto const & all_intervals = row_desc.intervals();
-            std::vector<TimeFrameInterval> filtered_intervals;
-            filtered_intervals.reserve(valid_row_indices.size());
-            for (auto idx: valid_row_indices) {
-                filtered_intervals.push_back(all_intervals[idx]);
-            }
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervals(
-                            flat_data,
-                            num_rows,
-                            n_dims,
-                            std::move(filtered_intervals),
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Ordinal:
-            return std::make_shared<TensorData>(
-                    TensorData::createOrdinal2D(
-                            flat_data,
-                            num_rows,
-                            n_dims,
-                            col_names));
-    }
-
-    return nullptr;
+    return std::make_shared<TensorData>(
+            TensorData::create2D(
+                    std::move(output_fmat),
+                    input.rows().filterRows(valid_row_indices),
+                    col_names,
+                    input.getTimeFrame()));
 }
 
 }// anonymous namespace
@@ -241,10 +189,19 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
                                    tensor_validation.message);
     }
 
-    // Label assembly requires time-indexed rows for alignment.
-    if (feature_tensor->rows().type() != RowType::TimeFrameIndex) {
+    bool const is_time_rows =
+            (feature_tensor->rows().type() == RowType::TimeFrameIndex);
+    bool const is_entity_id_rows =
+            (feature_tensor->rows().type() == RowType::EntityId);
+
+    // Label assembly requires either TimeFrameIndex rows (for temporal label alignment)
+    // or EntityId rows paired with LabelFromDataEntityGroups.
+    if (!is_time_rows &&
+        !(is_entity_id_rows &&
+          std::holds_alternative<LabelFromDataEntityGroups>(config.label_config))) {
         return makeFailure(SupervisedDimReductionStage::ValidatingFeatures,
                            "Feature tensor must have RowType::TimeFrameIndex rows "
+                           "(or RowType::EntityId rows with LabelFromDataEntityGroups) "
                            "for supervised dimensionality reduction");
     }
 
@@ -262,8 +219,9 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
                                    toString(*task_type) + ")");
     }
 
-    // Extract all row times for label alignment.
-    auto all_row_times = extractRowTimes(*feature_tensor);
+    // Extract all row times for label alignment when time-indexed.
+    std::vector<TimeFrameIndex> const all_row_times =
+            is_time_rows ? extractRowTimes(*feature_tensor) : std::vector<TimeFrameIndex>{};
 
     // ========================================================================
     // Stage 2: Convert features
@@ -292,15 +250,26 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
                   converted.matrix.n_rows, converted.matrix.n_cols,
                   converted.rows_dropped, !converted.zscore_means.empty());
 
-    // valid_row_times corresponds 1:1 with columns of converted.matrix.
-    auto valid_row_times = filterRowTimes(all_row_times, converted.valid_row_indices);
+    // valid_row_times corresponds 1:1 with columns of converted.matrix when time-indexed.
+    std::vector<TimeFrameIndex> const valid_row_times =
+            is_time_rows
+                    ? filterRowTimes(all_row_times, converted.valid_row_indices)
+                    : std::vector<TimeFrameIndex>{};
+    std::vector<EntityId> valid_row_entity_ids;
+    if (is_entity_id_rows) {
+        auto const all_ids = feature_tensor->rows().entityIds();
+        valid_row_entity_ids.reserve(converted.valid_row_indices.size());
+        for (std::size_t const idx: converted.valid_row_indices) {
+            valid_row_entity_ids.push_back(all_ids[idx]);
+        }
+    }
 
     // ========================================================================
     // Stage 3: Assemble labels
     // ========================================================================
     reportProgress(progress, SupervisedDimReductionStage::AssemblingLabels,
                    "Assembling labels for " +
-                           std::to_string(valid_row_times.size()) + " observations");
+                           std::to_string(converted.valid_row_indices.size()) + " observations");
 
     AssembledLabels labels;
     try {
@@ -340,6 +309,10 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
                         if (!groups || !reg) {
                             throw std::runtime_error(
                                     "EntityGroupManager or EntityRegistry not available");
+                        }
+                        if (is_entity_id_rows) {
+                            return assembleLabelsFromDataEntityGroups(
+                                    *groups, *reg, valid_row_entity_ids, label_cfg);
                         }
                         return assembleLabelsFromDataEntityGroups(
                                 *groups, *reg, valid_row_times, label_cfg);
@@ -418,10 +391,14 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
         train_features = converted.matrix.cols(col_uword);
 
         train_labels.set_size(labeled_cols.size());
-        train_row_times.reserve(labeled_cols.size());
+        if (is_time_rows) {
+            train_row_times.reserve(labeled_cols.size());
+        }
         for (std::size_t i = 0; i < labeled_cols.size(); ++i) {
             train_labels[i] = labels.labels[labeled_cols[i]];
-            train_row_times.push_back(valid_row_times[labeled_cols[i]]);
+            if (is_time_rows) {
+                train_row_times.push_back(valid_row_times[labeled_cols[i]]);
+            }
         }
     } else {
         // All rows are labeled — use the full converted matrix.
@@ -440,6 +417,10 @@ SupervisedDimReductionPipelineResult runSupervisedDimReductionPipeline(
     std::size_t rows_excluded_by_training_region = 0;
 
     if (!config.training_interval_key.empty()) {
+        if (!is_time_rows) {
+            return makeFailure(SupervisedDimReductionStage::FilteringTrainingRegion,
+                               "Training interval filtering requires RowType::TimeFrameIndex rows");
+        }
         reportProgress(progress, SupervisedDimReductionStage::FilteringTrainingRegion,
                        "Filtering training rows to region '" +
                                config.training_interval_key + "'");

@@ -37,28 +37,28 @@ struct ScatterAxisSource;
  * category so the compatibility function can reason about mixed pairings.
  */
 enum class ScatterSourceRowType {
-    AnalogTimeSeries,       ///< Source is an AnalogTimeSeries (always TimeFrameIndex)
-    TensorTimeFrameIndex,   ///< Source is a TensorData with RowType::TimeFrameIndex
-    TensorInterval,         ///< Source is a TensorData with RowType::Interval
-    TensorOrdinal,          ///< Source is a TensorData with RowType::Ordinal
-    Unknown                 ///< Key not found or data type not supported
+    AnalogTimeSeries,    ///< Source is an AnalogTimeSeries (always TimeFrameIndex)
+    TensorTimeFrameIndex,///< Source is a TensorData with RowType::TimeFrameIndex
+    TensorInterval,      ///< Source is a TensorData with RowType::Interval
+    TensorOrdinal,       ///< Source is a TensorData with RowType::Ordinal
+    TensorEntityId,      ///< Source is a TensorData with RowType::EntityId
+    Unknown              ///< Key not found or data type not supported
 };
 
 /**
  * @brief Result of a source compatibility check
  */
 struct SourceCompatibilityResult {
-    bool compatible = false;                ///< Whether the two sources can be paired
+    bool compatible = false;///< Whether the two sources can be paired
     ScatterSourceRowType x_row_type = ScatterSourceRowType::Unknown;
     ScatterSourceRowType y_row_type = ScatterSourceRowType::Unknown;
-    std::string warning_message;            ///< Human-readable reason when incompatible
+    std::string warning_message;///< Human-readable reason when incompatible
 
     /**
      * @brief true when both sources were found in the DataManager
      */
     [[nodiscard]] bool bothSourcesResolved() const {
-        return x_row_type != ScatterSourceRowType::Unknown
-            && y_row_type != ScatterSourceRowType::Unknown;
+        return x_row_type != ScatterSourceRowType::Unknown && y_row_type != ScatterSourceRowType::Unknown;
     }
 };
 
@@ -75,8 +75,8 @@ struct SourceCompatibilityResult {
  * @return The resolved row type
  */
 [[nodiscard]] ScatterSourceRowType resolveSourceRowType(
-    DataManager & dm,
-    ScatterAxisSource const & source);
+        DataManager & dm,
+        ScatterAxisSource const & source);
 
 /**
  * @brief Check whether two scatter axis sources are row-type compatible
@@ -92,8 +92,8 @@ struct SourceCompatibilityResult {
  * @return A SourceCompatibilityResult with compatibility flag and diagnostic
  */
 [[nodiscard]] SourceCompatibilityResult checkSourceCompatibility(
-    DataManager & dm,
-    ScatterAxisSource const & x_source,
-    ScatterAxisSource const & y_source);
+        DataManager & dm,
+        ScatterAxisSource const & x_source,
+        ScatterAxisSource const & y_source);
 
-#endif  // SCATTER_SOURCE_COMPATIBILITY_HPP
+#endif// SCATTER_SOURCE_COMPATIBILITY_HPP

@@ -17,6 +17,7 @@
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/formats/Binary/analogtimeseries/Analog_Time_Series_Binary.hpp"
 #include "Tensors/TensorData.hpp"
 #include "Tensors/storage/ArmadilloTensorStorage.hpp"

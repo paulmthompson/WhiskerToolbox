@@ -1,0 +1,305 @@
+/**
+ * @file CowViewIsolationVerifier.test.cpp
+ * @brief Unit, synthetic shared-buffer corruption, multi-clock TimeEntity, and 1,000-seed fuzz tests for Step S2.2
+ *
+ * Verifies Phase S2 Step S2.2 of the ShadowOracle v2 roadmap:
+ * 1. Law A3 (Frozen Copy-on-Write View Isolation): live pinned CoW views across DigitalEventSeries,
+ *    DigitalIntervalSeries (Disjoint & Overlapping), AnalogTimeSeries, TensorColumnAnalogStorage,
+ *    nested views-of-views, and shallow-copied TensorData stay bit-for-bit invariant across
+ *    arbitrary parent mutations — while a 1-ULP or sign-bit (`+0.0f` -> `-0.0f`) shared-buffer
+ *    leak immediately fails Law A3 with the exact pinned/current step indices.
+ * 2. Multi-Clock TimeEntity Invariants: cross-clock namespace isolation, idempotent single/range
+ *    registration under Bucket 2 PureMint, tombstone awareness in DataManager::resolveTimeEntity /
+ *    getTimeIndicesInGroup(Converted), mixed-kind group invariance across container deletes/moves,
+ *    and IdentityContractVerifier rejection of corrupted TimeEntity slots.
+ * 3. End-to-End 1,000-Seed Fuzz Gate: 52,000 randomized operations + tens of thousands of Law A3
+ *    CoW view checks + 4,000 multi-clock TimeEntity audits complete in < 1.5 s under ASan.
+ */
+
+#include "oracle_v2/CowViewIsolationVerifier.hpp"
+
+#include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/storage/TensorColumnAnalogStorage.hpp"
+#include "Commands/MutationGuard.hpp"
+#include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
+#include "DigitalTimeSeries/Digital_Event_Series.hpp"
+#include "DigitalTimeSeries/Digital_Interval_Series.hpp"
+#include "Entity/EntityGroupManager.hpp"
+#include "Entity/EntityRegistry.hpp"
+#include "Observer/Observer_Data.hpp"
+#include "Points/Point_Data.hpp"
+#include "Tensors/TensorData.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
+#include "TimeFrame/TimeFrameIndex.hpp"
+#include "TimeFrame/TimeIndexStorage.hpp"
+#include "TimeFrame/interval_data.hpp"
+#include "oracle_v2/IdentityContractVerifier.hpp"
+#include "oracle_v2/IdentitySnapshot.hpp"
+#include "oracle_v2/MethodTableFuzzer.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <bit>
+#include <cstdint>
+#include <memory>
+#include <random>
+#include <unordered_set>
+#include <vector>
+
+using Catch::Matchers::ContainsSubstring;
+using Neuralyzer::Entity::IdentityContract;
+using Neuralyzer::Entity::OracleV2::captureIdentitySnapshot;
+using Neuralyzer::Entity::OracleV2::ContractTargetScope;
+using Neuralyzer::Entity::OracleV2::createSeededMethodFuzzSession;
+using Neuralyzer::Entity::OracleV2::FrozenCowViewPool;
+using Neuralyzer::Entity::OracleV2::IdentitySnapshot;
+using Neuralyzer::Entity::OracleV2::MethodFuzzConfig;
+using Neuralyzer::Entity::OracleV2::MethodFuzzSession;
+using Neuralyzer::Entity::OracleV2::MultiClockTimeEntityTracker;
+using Neuralyzer::Entity::OracleV2::RegistrySlotSnapshot;
+using Neuralyzer::Entity::OracleV2::runMethodTableFuzzSuite;
+using Neuralyzer::Entity::OracleV2::TombstoneLedger;
+using Neuralyzer::Entity::OracleV2::verifyContractTransition;
+
+TEST_CASE("ShadowOracle v2 [Step S2.2] - FrozenCowViewPool verifies CoW detach and catches 1-ULP or sign-bit shared-buffer leaks",
+          "[entity][oracle_v2][cow][law_a3][step_s2_2]") {
+    commands::CommandGuard const guard;
+    MethodFuzzSession session = createSeededMethodFuzzSession(0xC0FF'EE22ULL);
+    DataManager & dm = *session.dm;
+
+    SECTION("Pinned CoW views stay bit-for-bit invariant across parent mutations and ring-buffer eviction") {
+        FrozenCowViewPool pool(4U);
+
+        auto ev = dm.getData<DigitalEventSeries>("ev_a");
+        auto iv_dis = dm.getData<DigitalIntervalSeries>("iv_dis_a");
+        auto iv_ovl = dm.getData<DigitalIntervalSeries>("iv_ovl_a");
+        auto ten_ord = dm.getData<TensorData>("ten_ord");
+        REQUIRE(ev != nullptr);
+        REQUIRE(iv_dis != nullptr);
+        REQUIRE(iv_ovl != nullptr);
+        REQUIRE(ten_ord != nullptr);
+
+        // Pin 4 views across events, disjoint intervals, overlapping intervals, and TensorColumn slice
+        pool.pinEventView(
+                DigitalEventSeries::createFullView(ev),
+                "ev_a",
+                "DigitalEventSeries::createFullView",
+                1U);
+        pool.pinIntervalView(
+                DigitalIntervalSeries::createFullView(iv_dis),
+                "iv_dis_a",
+                "DigitalIntervalSeries::createFullView(disjoint)",
+                2U);
+        pool.pinIntervalView(
+                DigitalIntervalSeries::createFullView(iv_ovl),
+                "iv_ovl_a",
+                "DigitalIntervalSeries::createFullView(overlapping)",
+                3U);
+
+        std::shared_ptr<AnalogTimeSeries> sliced_col;
+        {
+            auto ts = TimeIndexStorageFactory::createDenseFromZero(ten_ord->numRows());
+            auto col0 = AnalogTimeSeries::createFromStorage(
+                    AnalogDataStorageWrapper(TensorColumnAnalogStorage(ten_ord, 0U)),
+                    std::move(ts));
+            col0->setTimeFrame(session.primary_clock);
+            sliced_col = AnalogTimeSeries::createView(col0, TimeFrameIndex{0}, TimeFrameIndex{2});
+        }
+        pool.pinAnalogView(sliced_col, "ten_ord", "TensorColumnAnalogStorage::createView", 4U);
+        REQUIRE(pool.size() == 4U);
+
+        // Hammer every owning parent with destructive & reallocating mutations
+        ev->addEvent(TimeFrameIndex{2});
+        ev->clear();
+        ev->addEvent(TimeFrameIndex{29});
+
+        iv_dis->addEvent(TimeFrameInterval{TimeFrameIndex{0}, TimeFrameIndex{30}});// Coalesce all
+        iv_dis->setEventAtTime(TimeFrameIndex{15}, false);                         // Split
+
+        iv_ovl->addEvent(TimeFrameInterval{TimeFrameIndex{1}, TimeFrameIndex{20}});
+        if (iv_ovl->size() > 0U) {
+            (void) iv_ovl->removeInterval(iv_ovl->getStoredInterval(0U));
+        }
+
+        std::array<float, 2> const row_a{999.0f, -999.0f};
+        ten_ord->setRow(0U, row_a);
+        for (int r = 0; r < 16; ++r) {
+            std::array<float, 2> const appended{static_cast<float>(r), -1.0f};
+            ten_ord->appendRow(appended);
+        }
+        ten_ord->setData({42.0f, 43.0f, 44.0f, 45.0f}, {2U, 2U});
+
+        REQUIRE_FALSE(pool.verifyAllPinnedViews(10U).has_value());
+
+        // Pin a 5th view to verify bounded ring-buffer eviction
+        pool.pinTensorSnapshot(
+                std::make_shared<TensorData>(*ten_ord),
+                "ten_ord",
+                "TensorData::shallowCopy",
+                11U);
+        CHECK(pool.size() == 4U);
+        CHECK(pool.totalPinnedCount() == 5U);
+        std::array<float, 2> const row_b{-123.0f, -456.0f};
+        ten_ord->setRow(0U, row_b);
+        REQUIRE_FALSE(pool.verifyAllPinnedViews(12U).has_value());
+    }
+
+    SECTION("Synthetic 1-ULP and +0.0f -> -0.0f shared-buffer leaks immediately trip Law A3 with step diagnostics") {
+        auto tensor = std::make_shared<TensorData>(
+                TensorData::createOrdinal2D({0.0f, 10.0f, 20.0f, 30.0f}, 2U, 2U, {"c0", "c1"}));
+        auto ts = TimeIndexStorageFactory::createDenseFromZero(2U);
+        auto col_view = AnalogTimeSeries::createFromStorage(
+                AnalogDataStorageWrapper(TensorColumnAnalogStorage(tensor, 0U)),
+                std::move(ts));
+        col_view->setTimeFrame(session.primary_clock);
+
+        FrozenCowViewPool pool(4U);
+        pool.pinAnalogView(col_view, "synthetic_tensor", "TensorColumnAnalogStorage", /*step=*/4U);
+        pool.pinTensorSnapshot(
+                std::make_shared<TensorData>(*tensor),
+                "synthetic_tensor",
+                "TensorData::shallowCopy",
+                /*step=*/5U);
+        REQUIRE_FALSE(pool.verifyAllPinnedViews(6U).has_value());
+
+        // Simulate a broken CoW implementation that mutates shared storage in place without detaching:
+        // Flip +0.0f -> -0.0f (equal under float `==`, different IEEE-754 sign bit!)
+        auto * raw_shared_buf = const_cast<float *>(tensor->flatData().data());
+        float const orig_val = raw_shared_buf[0];
+        raw_shared_buf[0] = -0.0f;
+
+        auto const sign_flip_err = pool.verifyAllPinnedViews(/*current_step=*/19U);
+        REQUIRE(sign_flip_err.has_value());
+        std::string const sign_flip_msg = sign_flip_err.value_or(std::string{});
+        CHECK_THAT(sign_flip_msg, ContainsSubstring("Law A3"));
+        CHECK_THAT(sign_flip_msg, ContainsSubstring("step 19"));
+        CHECK_THAT(sign_flip_msg, ContainsSubstring("pinned at step 4"));
+        CHECK_THAT(sign_flip_msg, ContainsSubstring("synthetic_tensor"));
+
+        // Restore +0.0f -> passes again, then flip 1 ULP on cell[1]
+        raw_shared_buf[0] = orig_val;
+        REQUIRE_FALSE(pool.verifyAllPinnedViews(20U).has_value());
+
+        auto const bits = std::bit_cast<std::uint32_t>(raw_shared_buf[1]);
+        raw_shared_buf[1] = std::bit_cast<float>(bits ^ 1U);
+        auto const ulp_err = pool.verifyAllPinnedViews(/*current_step=*/21U);
+        REQUIRE(ulp_err.has_value());
+        CHECK_THAT(ulp_err.value_or(std::string{}), ContainsSubstring("step 21"));
+    }
+}
+
+TEST_CASE("ShadowOracle v2 [Step S2.2] - Multi-clock TimeEntity namespace isolation, mixed-group conversion, and tombstone safety",
+          "[entity][oracle_v2][time_entity][multi_clock][step_s2_2]") {
+    commands::CommandGuard const guard;
+    MethodFuzzSession session = createSeededMethodFuzzSession(0x5220'71AEULL);
+    std::mt19937_64 rng(0x5220'71AEULL);// NOLINT(cert-msc51-cpp)
+
+    MultiClockTimeEntityTracker tracker;
+    tracker.seedSessionTimeEntities(session, rng);
+    REQUIRE_FALSE(tracker.verifyInvariants(session).has_value());
+
+    DataManager & dm = *session.dm;
+
+    // 1. Same frame index across "time", "fast_clk", and PointData("pts_a") never collides
+    EntityId const t_primary_3 =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("time"), TimeFrameIndex{3});
+    EntityId const t_secondary_3 =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("fast_clk"), TimeFrameIndex{3});
+    REQUIRE(t_primary_3 != t_secondary_3);
+
+    auto pts_a = dm.getData<PointData>("pts_a");
+    REQUIRE(pts_a != nullptr);
+    EntityId const pt_at_3 =
+            pts_a->addAtTime(TimeFrameIndex{3}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    CHECK(pt_at_3 != t_primary_3);
+    CHECK(pt_at_3 != t_secondary_3);
+    CHECK_FALSE(Neuralyzer::Entity::resolveTimeEntity(dm, pt_at_3).has_value());
+
+    session.current_snapshot = captureIdentitySnapshot(dm);
+    (void) session.ledger.recordSnapshot(session.current_snapshot);
+
+    // 2. Clock PureMint contract passes on both fresh and idempotent ensureTimeEntityIds()
+    for (int i = 0; i < 6; ++i) {
+        ContractTargetScope const clk_scope = tracker.executeRandomClockMintStep(session, rng);
+        IdentitySnapshot const after = captureIdentitySnapshot(dm);
+        auto const ver = verifyContractTransition(
+                IdentityContract::PureMint,
+                clk_scope,
+                session.current_snapshot,
+                after,
+                session.ledger);
+        INFO(ver.formatReport());
+        REQUIRE(ver.ok());
+        session.current_snapshot = after;
+    }
+
+    // 3. Clearing / deleting discrete entities co-resident in mixed groups leaves multi-clock TimeEntities intact
+    std::unordered_set<EntityId> const all_pts_ids(
+            session.current_snapshot.containers_by_key.at("pts_a").sorted_unique_ids.begin(),
+            session.current_snapshot.containers_by_key.at("pts_a").sorted_unique_ids.end());
+    (void) pts_a->clearByEntityIds(all_pts_ids, NotifyObservers::No);
+    dm.getData<DigitalEventSeries>("ev_a")->clear();
+    session.current_snapshot = captureIdentitySnapshot(dm);
+    (void) session.ledger.recordSnapshot(session.current_snapshot);
+    REQUIRE_FALSE(tracker.verifyInvariants(session).has_value());
+
+    // 4. Tombstoning a TimeEntity removes it from resolveTimeEntity() & getTimeIndicesInGroup(Converted)
+    //    and is caught by MultiClockTimeEntityTracker::verifyInvariants()
+    EntityId const victim_time_id =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("time"), TimeFrameIndex{0});
+    REQUIRE(Neuralyzer::Entity::resolveTimeEntity(dm, victim_time_id).has_value());
+    dm.getEntityRegistry()->markDeleted(victim_time_id);
+    CHECK_FALSE(Neuralyzer::Entity::resolveTimeEntity(dm, victim_time_id).has_value());
+
+    session.current_snapshot = captureIdentitySnapshot(dm);
+    auto const tomb_err = tracker.verifyInvariants(session);
+    REQUIRE(tomb_err.has_value());
+    CHECK_THAT(tomb_err.value_or(std::string{}), ContainsSubstring("unexpectedly tombstoned"));
+
+    // 5. IdentityContractVerifier rejects corrupted live TimeEntity with non-zero local_index or unregistered clock
+    IdentitySnapshot const clean_before = session.current_snapshot;
+    IdentitySnapshot bad_after = clean_before;
+    EntityId const live_secondary =
+            Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("fast_clk"), TimeFrameIndex{3});
+    REQUIRE(live_secondary.id < bad_after.registry_slots_by_id.size());
+    bad_after.registry_slots_by_id[live_secondary.id].local_index = 2;
+
+    TombstoneLedger ledger_copy = session.ledger;
+    auto const bad_local_idx_report = verifyContractTransition(
+            IdentityContract::IdentityInvariant,
+            ContractTargetScope::readOnly("corrupt_time_entity_local_index"),
+            clean_before,
+            bad_after,
+            ledger_copy);
+    CHECK_FALSE(bad_local_idx_report.ok());
+    CHECK_THAT(bad_local_idx_report.formatReport(), ContainsSubstring("non-zero local_index"));
+}
+
+TEST_CASE("ShadowOracle v2 [Step S2.2] - 1000-seed fuzzer enforces Law A3 CoW view isolation and multi-clock TimeEntity invariants under 1.5s budget",
+          "[entity][oracle_v2][cow][time_entity][fuzz][step_s2_2]") {
+    MethodFuzzConfig const config{
+            .start_seed = 1001ULL,
+            .num_seeds = 1000U,
+            .steps_per_seed = 52U,
+            .live_invariant_stride = 52U,
+            .enable_cow_view_pool = true,
+            .max_pinned_cow_views = 8U,
+            .cow_pin_stride = 4U,
+            .enable_multi_clock_time_entities = true,
+            .multi_clock_audit_stride = 26U};
+
+    auto const report = runMethodTableFuzzSuite(config);
+    INFO(report.formatFailure());
+    REQUIRE(report.ok);
+    REQUIRE(report.seeds_completed == 1000U);
+    REQUIRE(report.total_operations_executed == 52'000U);
+    CHECK(report.cow_views_pinned > 4'000U);
+    CHECK(report.cow_view_verifications_run > 20'000U);
+    CHECK(report.multi_clock_audits_run == 2'000U);
+
+    INFO("Elapsed wall-clock time for 52,000 operations + Law A3 CoW pool + multi-clock audits: "
+         << report.elapsed_ms << " ms");
+    CHECK(report.elapsed_ms < 1500.0);
+}

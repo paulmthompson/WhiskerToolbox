@@ -44,10 +44,10 @@ std::vector<float> extractTensorColumn(
         FeatureColorSourceDescriptor const & descriptor) {
 
     if (descriptor.tensor_column_name.has_value()) {
-        return tensor.getColumn(descriptor.tensor_column_name.value()); // NOLINT(bugprone-unchecked-optional-access)
+        return tensor.getColumn(descriptor.tensor_column_name.value());// NOLINT(bugprone-unchecked-optional-access)
     }
     assert(descriptor.tensor_column_index.has_value());
-    return tensor.getColumn(descriptor.tensor_column_index.value()); // NOLINT(bugprone-unchecked-optional-access)
+    return tensor.getColumn(descriptor.tensor_column_index.value());// NOLINT(bugprone-unchecked-optional-access)
 }
 
 /**
@@ -76,6 +76,50 @@ std::vector<std::optional<float>> resolveFromTensorTFI(
     for (std::size_t i = 0; i < point_times.size(); ++i) {
         auto const it = tfi_to_row.find(point_times[i].getValue());
         if (it != tfi_to_row.end() && it->second < column_data.size()) {
+            result[i] = column_data[it->second];
+        }
+    }
+    return result;
+}
+
+/**
+ * @brief TensorData EntityId join matching each scatter point's EntityId to a tensor row
+ */
+std::vector<std::optional<float>> resolveFromTensorEntityId(
+        std::shared_ptr<TensorData> const & tensor,
+        FeatureColorSourceDescriptor const & descriptor,
+        std::span<EntityId const> point_entity_ids) {
+
+    auto const tensor_ids = tensor->rows().entityIds();
+    auto const column_data = extractTensorColumn(*tensor, descriptor);
+    std::vector<std::optional<float>> result(point_entity_ids.size());
+
+    // O(N) positional fast path when both spans represent the exact same EntityId sequence
+    if (point_entity_ids.size() == tensor_ids.size() &&
+        std::ranges::equal(point_entity_ids, tensor_ids)) {
+        std::size_t const n = std::min(point_entity_ids.size(), column_data.size());
+        for (std::size_t i = 0; i < n; ++i) {
+            if (point_entity_ids[i].isValid()) {
+                result[i] = column_data[i];
+            }
+        }
+        return result;
+    }
+
+    std::unordered_map<EntityId, std::size_t> eid_to_row;
+    eid_to_row.reserve(tensor_ids.size());
+    for (std::size_t r = 0; r < tensor_ids.size(); ++r) {
+        if (tensor_ids[r].isValid()) {
+            eid_to_row.try_emplace(tensor_ids[r], r);
+        }
+    }
+
+    for (std::size_t i = 0; i < point_entity_ids.size(); ++i) {
+        if (!point_entity_ids[i].isValid()) {
+            continue;
+        }
+        auto const it = eid_to_row.find(point_entity_ids[i]);
+        if (it != eid_to_row.end() && it->second < column_data.size()) {
             result[i] = column_data[it->second];
         }
     }
@@ -127,7 +171,8 @@ std::vector<std::optional<float>> resolveFeatureColors(
         DataManager & dm,
         FeatureColorSourceDescriptor const & descriptor,
         std::span<TimeFrameIndex const> point_times,
-        std::shared_ptr<TimeFrame> const & point_time_frame) {
+        std::shared_ptr<TimeFrame> const & point_time_frame,
+        std::span<EntityId const> point_entity_ids) {
 
     assert(!descriptor.data_key.empty() && "resolveFeatureColors: data_key must not be empty");
 
@@ -146,7 +191,10 @@ std::vector<std::optional<float>> resolveFeatureColors(
         if (row_type == RowType::TimeFrameIndex) {
             return resolveFromTensorTFI(tensor, descriptor, point_times);
         }
-        // Interval and Ordinal both use positional join
+        if (row_type == RowType::EntityId && point_entity_ids.size() == point_times.size()) {
+            return resolveFromTensorEntityId(tensor, descriptor, point_entity_ids);
+        }
+        // Interval and Ordinal (or EntityId without point_entity_ids) use positional join
         return resolveFromTensorOrdinal(tensor, descriptor, point_times);
     }
 

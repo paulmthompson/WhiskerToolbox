@@ -7,6 +7,7 @@
 
 #include "CoreUtilities/NeuralyzerVersion.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Points/Point_Data.hpp"
 

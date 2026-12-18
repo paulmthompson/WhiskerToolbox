@@ -1,8 +1,8 @@
 #ifndef COREPLOTTING_MAPPERS_MAPPERCONCEPTS_HPP
 #define COREPLOTTING_MAPPERS_MAPPERCONCEPTS_HPP
 
-#include "MappedElement.hpp"
 #include "Entity/EntityTypes.hpp"
+#include "MappedElement.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 
 #include <glm/glm.hpp>
@@ -27,6 +27,17 @@ template<typename T>
 concept MappedElementLike = requires(T const & elem) {
     { elem.x } -> std::convertible_to<float>;
     { elem.y } -> std::convertible_to<float>;
+    { elem.entity_id } -> std::convertible_to<EntityId>;
+};
+
+/**
+ * @brief Concept for point-cloud elements carrying both a 0-based point_index and an optional EntityId
+ */
+template<typename T>
+concept IndexedMappedElementLike = requires(T const & elem) {
+    { elem.x } -> std::convertible_to<float>;
+    { elem.y } -> std::convertible_to<float>;
+    { elem.point_index } -> std::convertible_to<std::size_t>;
     { elem.entity_id } -> std::convertible_to<EntityId>;
 };
 
@@ -66,9 +77,17 @@ concept MappedVertexLike = requires(T const & elem) {
  * The range must yield types with (x, y, entity_id).
  */
 template<typename R>
-concept MappedElementRange = 
-    std::ranges::input_range<R> &&
-    MappedElementLike<std::ranges::range_value_t<R>>;
+concept MappedElementRange =
+        std::ranges::input_range<R> &&
+        MappedElementLike<std::ranges::range_value_t<R>>;
+
+/**
+ * @brief Concept for ranges that yield indexed point-cloud elements
+ */
+template<typename R>
+concept IndexedMappedElementRange =
+        std::ranges::input_range<R> &&
+        IndexedMappedElementLike<std::ranges::range_value_t<R>>;
 
 /**
  * @brief Concept for ranges that yield rectangles
@@ -76,9 +95,9 @@ concept MappedElementRange =
  * Used by SceneBuilder::addRectangles to accept any range of mapped bounds.
  */
 template<typename R>
-concept MappedRectRange = 
-    std::ranges::input_range<R> &&
-    MappedRectLike<std::ranges::range_value_t<R>>;
+concept MappedRectRange =
+        std::ranges::input_range<R> &&
+        MappedRectLike<std::ranges::range_value_t<R>>;
 
 /**
  * @brief Concept for ranges that yield vertices
@@ -86,9 +105,9 @@ concept MappedRectRange =
  * Used for polyline geometry where vertices form a connected line.
  */
 template<typename R>
-concept MappedVertexRange = 
-    std::ranges::input_range<R> &&
-    MappedVertexLike<std::ranges::range_value_t<R>>;
+concept MappedVertexRange =
+        std::ranges::input_range<R> &&
+        MappedVertexLike<std::ranges::range_value_t<R>>;
 
 // ============================================================================
 // Line View Concepts (for multi-line data)
@@ -117,9 +136,9 @@ concept MappedLineViewLike = requires(T const & view) {
  * Each element in the range represents one complete polyline.
  */
 template<typename R>
-concept MappedLineRange = 
-    std::ranges::input_range<R> &&
-    MappedLineViewLike<std::ranges::range_value_t<R>>;
+concept MappedLineRange =
+        std::ranges::input_range<R> &&
+        MappedLineViewLike<std::ranges::range_value_t<R>>;
 
 // ============================================================================
 // Helper Concepts for Data Source Detection
@@ -152,12 +171,12 @@ concept IsSpatialData = requires(T const & obj) {
  */
 template<typename T>
 concept TimeIndexedRange = std::ranges::input_range<T> &&
-    requires(std::ranges::range_value_t<T> elem) {
-        // Must have some form of time indexing
-        requires requires { elem.event_time; } ||
-                 requires { elem.interval; } ||
-                 requires { std::get<0>(elem); };
-    };
+                           requires(std::ranges::range_value_t<T> elem) {
+                               // Must have some form of time indexing
+                               requires requires { elem.event_time; } ||
+                                                requires { elem.interval; } ||
+                                                requires { std::get<0>(elem); };
+                           };
 
 // ============================================================================
 // Utility Type Traits
@@ -190,6 +209,6 @@ inline constexpr bool is_vertex_range_v = MappedVertexRange<R>;
 template<typename R>
 inline constexpr bool is_line_range_v = MappedLineRange<R>;
 
-} // namespace CorePlotting
+}// namespace CorePlotting
 
-#endif // COREPLOTTING_MAPPERS_MAPPERCONCEPTS_HPP
+#endif// COREPLOTTING_MAPPERS_MAPPERCONCEPTS_HPP

@@ -93,7 +93,7 @@ SceneBuilder & SceneBuilder::buildSpatialIndex(BoundingBox const & bounds) {
 
             if (!batch.entity_ids.empty()) {
                 // Find line index for this vertex
-                int vertex_index = static_cast<int>(i / 2);
+                int const vertex_index = static_cast<int>(i / 2);
                 std::size_t line_index = 0;
                 int accumulated_vertices = 0;
 
@@ -124,10 +124,18 @@ SceneBuilder & SceneBuilder::buildSpatialIndex(BoundingBox const & bounds) {
             // Transform to world space
             glm::vec4 const world_pos = M * glm::vec4(pos.x, pos.y, 0.0f, 1.0f);
 
-            // Get EntityId for this glyph
-            EntityId entity_id = (i < batch.entity_ids.size()) ? batch.entity_ids[i] : EntityId(0);
+            if (i < batch.point_indices.size()) {
+                if (!_scene.point_spatial_index) {
+                    _scene.point_spatial_index = std::make_unique<QuadTree<std::size_t>>(bounds);
+                }
+                _scene.point_spatial_index->insert(world_pos.x, world_pos.y, batch.point_indices[i]);
+            }
 
-            _scene.spatial_index->insert(world_pos.x, world_pos.y, entity_id);
+            // Get EntityId for this glyph (skip unmapped EntityId{0} on indexed point batches)
+            EntityId const entity_id = (i < batch.entity_ids.size()) ? batch.entity_ids[i] : EntityId(0);
+            if (batch.point_indices.empty() || entity_id.isValid()) {
+                _scene.spatial_index->insert(world_pos.x, world_pos.y, entity_id);
+            }
         }
     }
 
@@ -146,7 +154,7 @@ SceneBuilder & SceneBuilder::buildSpatialIndex(BoundingBox const & bounds) {
             glm::vec4 const world_pos = M * glm::vec4(center_x, center_y, 0.0f, 1.0f);
 
             // Get EntityId for this rectangle
-            EntityId entity_id = (i < batch.entity_ids.size()) ? batch.entity_ids[i] : EntityId(0);
+            EntityId const entity_id = (i < batch.entity_ids.size()) ? batch.entity_ids[i] : EntityId(0);
 
             _scene.spatial_index->insert(world_pos.x, world_pos.y, entity_id);
         }
@@ -160,25 +168,33 @@ void SceneBuilder::buildSpatialIndexFromPending() {
         throw std::runtime_error("SceneBuilder: Cannot build spatial index - bounds not set");
     }
 
-    _scene.spatial_index = std::make_unique<QuadTree<EntityId>>(_bounds.value());
-
-    // Insert all pending positions
-    for (auto const & insert: _pending_spatial_inserts) {
-        _scene.spatial_index->insert(insert.x, insert.y, insert.entity_id);
+    if (!_pending_spatial_inserts.empty()) {
+        _scene.spatial_index = std::make_unique<QuadTree<EntityId>>(_bounds.value());
+        for (auto const & insert: _pending_spatial_inserts) {
+            _scene.spatial_index->insert(insert.x, insert.y, insert.entity_id);
+        }
+        assert(_scene.spatial_index->size() == _pending_spatial_inserts.size() &&
+               "SceneBuilder: Not all points inserted into spatial index - check bounds vs coordinates");
     }
 
-    // Verify all points were inserted - if this fails, points are outside bounds
-    assert(_scene.spatial_index->size() == _pending_spatial_inserts.size() &&
-           "SceneBuilder: Not all points inserted into spatial index - check bounds vs coordinates");
+    if (!_pending_point_spatial_inserts.empty()) {
+        _scene.point_spatial_index = std::make_unique<QuadTree<std::size_t>>(_bounds.value());
+        for (auto const & insert: _pending_point_spatial_inserts) {
+            _scene.point_spatial_index->insert(insert.x, insert.y, insert.point_index);
+        }
+        assert(_scene.point_spatial_index->size() == _pending_point_spatial_inserts.size() &&
+               "SceneBuilder: Not all point indices inserted into point_spatial_index - check bounds vs coordinates");
+    }
 }
 
 RenderableScene SceneBuilder::build() {
-    // Automatically build spatial index if we have pending discrete elements
-    if (_has_discrete_elements && !_pending_spatial_inserts.empty()) {
+    // Automatically build spatial index if we have pending discrete elements or point indices
+    if (_has_discrete_elements &&
+        (!_pending_spatial_inserts.empty() || !_pending_point_spatial_inserts.empty())) {
         buildSpatialIndexFromPending();
     }
 
-    // Diagnostic: if we have discrete elements, we MUST have a spatial index
+    // Diagnostic: if we have pending discrete EntityId elements, we MUST have a spatial index
     assert((!_has_discrete_elements || _pending_spatial_inserts.empty() || _scene.spatial_index != nullptr) &&
            "SceneBuilder::build(): discrete elements added but spatial index is null");
 
@@ -209,6 +225,7 @@ void SceneBuilder::reset() {
     _has_discrete_elements = false;
     _bounds.reset();
     _pending_spatial_inserts.clear();
+    _pending_point_spatial_inserts.clear();
     _rectangle_batch_key_map.clear();
     _glyph_batch_key_map.clear();
     _entity_to_series_key.clear();

@@ -61,6 +61,7 @@
  */
 
 #include "DigitalTimeSeries/IntervalWithId.hpp"// IntervalWithId struct for element access
+#include "Entity/ContainerIdentity.hpp"        // ContainerIdentity
 #include "Entity/EntityTypes.hpp"              // EntityId
 #include "Observer/Observer_Data.hpp"          // ObserverData base class
 #include "TimeFrame/TimeFrame.hpp"             // TimeFrame and TimeFrameIndex
@@ -73,6 +74,8 @@
 #include <memory>       // std::shared_ptr
 #include <optional>     // std::optional
 #include <ranges>       // std::ranges::views
+#include <string>       // std::string
+#include <string_view>  // std::string_view
 #include <unordered_set>// std::unordered_set
 #include <utility>      // std::pair
 #include <vector>       // std::vector
@@ -340,7 +343,7 @@ public:
             changed = _setEventAtTimeInternal(TimeFrameIndex(times[i]), events[i]) || changed;
         }
         if (changed) {
-            ++_version;
+            _identity.bumpVersion();
         }
         _cacheOptimizationPointers();
         notifyObservers();
@@ -366,6 +369,20 @@ public:
     std::size_t copyByEntityIds(DigitalIntervalSeries & target,
                                 std::unordered_set<EntityId> const & entity_ids,
                                 NotifyObservers notify);
+
+    /**
+     * @brief Delete intervals matching specific EntityIds from this series
+     *
+     * Removes matching intervals in O(N), tombstones their EntityIds in a single batch,
+     * compacts surviving same-start ordinals (for Overlapping layouts), bumps version(),
+     * and notifies observers when requested.
+     *
+     * @param entity_ids Set of EntityIds to delete
+     * @param notify If Yes, observers are notified after a non-empty deletion
+     * @return Number of intervals actually deleted
+     */
+    std::size_t deleteByEntityIds(std::unordered_set<EntityId> const & entity_ids,
+                                  NotifyObservers notify = NotifyObservers::Yes);
 
     // NOTE: moveByEntityIds is intentionally NOT implemented for DigitalIntervalSeries.
     //
@@ -461,10 +478,38 @@ public:
     [[nodiscard]] std::shared_ptr<TimeFrame> getTimeFrame() const { return _time_frame; }
 
     // ===== Identity =====
-    void setIdentityContext(std::string const & data_key, EntityRegistry * registry) {
-        _identity_data_key = data_key;
-        _identity_registry = registry;
-    }
+    void setIdentityContext(std::string const & data_key, EntityRegistry * registry);
+
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
+            std::string_view data_key,
+            std::string_view time_key,
+            std::shared_ptr<EntityRegistry> const & registry,
+            AnchorState anchor_state,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx);
+
+    void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
+                                 EntityId container_id,
+                                 std::uint32_t synced_version,
+                                 std::vector<EntityId> assigned_ids);
+
+    EntityId bindAndRebuildEntityIds(std::string_view data_key,
+                                     std::shared_ptr<EntityRegistry> const & registry,
+                                     EntityId clock_entity_id);
+
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
     void rebuildAllEntityIds();
 
     // ========== Entity Lookup Methods ==========
@@ -652,20 +697,21 @@ public:
     [[nodiscard]] DigitalIntervalStorageCache getStorageCache() const { return _storage.tryGetCache(); }
 
     /**
-     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
-     * @note Starts at 0. Unchanged by no-op mutations (e.g., removing a non-existent interval or
-     *       adding an interval already contained in an existing disjoint interval). Views do not
-     *       inherit a live version link; compare against a cached version to detect staleness in O(1).
+     * @note Starts at 1 (`0` is reserved for invalid/uninitialized version slots). Unchanged by
+     *       no-op mutations (e.g., removing a non-existent interval or adding an interval already
+     *       contained in an existing disjoint interval). Views do not inherit a live version link;
+     *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
 
 private:
     DigitalIntervalStorageWrapper _storage;
     DigitalIntervalStorageCache _cached_storage;// Fast-path cache
     std::shared_ptr<TimeFrame> _time_frame{nullptr};
     IntervalLayout _layout{IntervalLayout::Disjoint};
-    uint64_t _version{0};
+    ContainerIdentity _identity{};
 
     // Cache management
     void _cacheOptimizationPointers();
@@ -768,9 +814,6 @@ private:
 
         return result;
     }
-    // Identity
-    std::string _identity_data_key;
-    EntityRegistry * _identity_registry{nullptr};
 
     /**
      * @brief Get time values from TimeFrameIndex range

@@ -69,7 +69,7 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoadFormat load_fmt;
+    CSVTensorLoadFormat const load_fmt;
 
     auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
@@ -110,7 +110,7 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     // Create a 2x3 tensor with Interval rows
     std::vector<float> data = {10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f};
     auto tf = std::make_shared<TimeFrame>(std::vector<int>{0, 100, 200, 300, 400});
-    std::vector<TimeFrameInterval> intervals = {
+    std::vector<TimeFrameInterval> const intervals = {
             {TimeFrameIndex{100}, TimeFrameIndex{200}},
             {TimeFrameIndex{300}, TimeFrameIndex{400}}};
 
@@ -126,7 +126,7 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoadFormat load_fmt;
+    CSVTensorLoadFormat const load_fmt;
 
     auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
@@ -181,7 +181,7 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoadFormat load_fmt;
+    CSVTensorLoadFormat const load_fmt;
 
     auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
@@ -228,7 +228,7 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
     REQUIRE(std::filesystem::exists(csv_path));
 
     // Load
-    CSVTensorLoadFormat load_fmt;
+    CSVTensorLoadFormat const load_fmt;
 
     auto loaded = load(csv_path.string(), load_fmt);
     REQUIRE(loaded);
@@ -289,4 +289,28 @@ TEST_CASE_METHOD(TensorCSVTestFixture,
             CHECK_THAT(row_data[c], WithinAbs(data[r * 2 + c], 1e-4));
         }
     }
+}
+
+TEST_CASE_METHOD(TensorCSVTestFixture,
+                 "TensorData CSV round-trip preserves RowType::EntityId foreign-key rows",
+                 "[tensor][csv][roundtrip][EntityId]") {
+    std::vector<float> const data = {1.25f, 2.5f, 3.75f, 5.0f, 6.25f, 7.5f};
+    std::vector<EntityId> const ids = {EntityId{42}, EntityId{108}, EntityId{9001}};
+
+    auto const original = TensorData::createFromEntityIds(
+            data, 3, 2, ids, nullptr, {"pc1", "pc2"});
+
+    auto const csv_path = test_dir / "tensor_entity_ids.csv";
+    CSVTensorSaveFormat save_fmt;
+    save_fmt.precision = 6;
+    REQUIRE(save(csv_path.string(), &original, save_fmt));
+
+    auto const loaded = load(csv_path.string(), CSVTensorLoadFormat{});
+    REQUIRE(loaded != nullptr);
+    REQUIRE(loaded->rowType() == RowType::EntityId);
+    REQUIRE(loaded->numRows() == 3);
+    REQUIRE(loaded->numColumns() == 2);
+    CHECK(loaded->rows().entityIds()[0] == EntityId{42});
+    CHECK(loaded->rows().entityIds()[1] == EntityId{108});
+    CHECK(loaded->rows().entityIds()[2] == EntityId{9001});
 }

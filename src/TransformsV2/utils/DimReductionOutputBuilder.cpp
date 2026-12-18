@@ -11,7 +11,6 @@
 
 #include "Tensors/RowDescriptor.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TimeFrame/TimeIndexStorage.hpp"
 
 #include <cmath>
 #include <limits>
@@ -58,19 +57,6 @@ std::vector<float> buildPropagateFlat(
     return flat;
 }
 
-/// Filter TimeFrameIndex values to only those at valid_indices
-std::vector<TimeFrameIndex> filterRowTimes(
-        RowDescriptor const & row_desc,
-        std::vector<std::size_t> const & valid_indices) {
-    auto const & ts = row_desc.timeStorage();
-    std::vector<TimeFrameIndex> filtered;
-    filtered.reserve(valid_indices.size());
-    for (auto idx: valid_indices) {
-        filtered.push_back(ts.getTimeFrameIndexAt(idx));
-    }
-    return filtered;
-}
-
 }// namespace
 
 std::shared_ptr<TensorData> buildDimReductionOutput(
@@ -85,88 +71,38 @@ std::shared_ptr<TensorData> buildDimReductionOutput(
     std::size_t const total_rows = input.numRows();
     bool const is_propagate = (policy == NaNPolicy::Propagate);
 
-    // Determine output dimensions and flat data
-    std::size_t out_rows = 0;
-    std::vector<float> flat_data;
-
     if (is_propagate) {
-        out_rows = total_rows;
-        flat_data = buildPropagateFlat(reduced, total_rows, n_components, valid_indices);
-    } else {
-        // Drop mode
-        out_rows = valid_indices.size();
-        flat_data = toRowMajorFlat(reduced);
+        auto flat_data = buildPropagateFlat(reduced, total_rows, n_components, valid_indices);
+        return std::make_shared<TensorData>(
+                TensorData::create2D(
+                        flat_data,
+                        total_rows,
+                        n_components,
+                        row_desc,
+                        col_names,
+                        input.getTimeFrame()));
     }
 
-    // Build output TensorData preserving RowDescriptor
-    switch (row_desc.type()) {
-        case RowType::TimeFrameIndex: {
-            if (is_propagate) {
-                // Keep original time storage — same row count
-                return std::make_shared<TensorData>(
-                        TensorData::createTimeSeries2D(
-                                flat_data,
-                                out_rows,
-                                n_components,
-                                row_desc.timeStoragePtr(),
-                                row_desc.timeFrame(),
-                                col_names));
-            }
-            // Drop: build filtered time storage
-            auto filtered_times = filterRowTimes(row_desc, valid_indices);
-            auto time_storage = TimeIndexStorageFactory::createFromTimeIndices(
-                    std::move(filtered_times));
-            return std::make_shared<TensorData>(
-                    TensorData::createTimeSeries2D(
-                            flat_data,
-                            out_rows,
-                            n_components,
-                            time_storage,
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Interval: {
-            if (is_propagate) {
-                // Keep original intervals — same row count
-                return std::make_shared<TensorData>(
-                        TensorData::createFromIntervals(
-                                flat_data,
-                                out_rows,
-                                n_components,
-                                std::vector<TimeFrameInterval>(
-                                        row_desc.intervals().begin(),
-                                        row_desc.intervals().end()),
-                                row_desc.timeFrame(),
-                                col_names));
-            }
-            // Drop: filter intervals
-            auto const & all_intervals = row_desc.intervals();
-            std::vector<TimeFrameInterval> filtered_intervals;
-            filtered_intervals.reserve(valid_indices.size());
-            for (auto idx: valid_indices) {
-                filtered_intervals.push_back(all_intervals[idx]);
-            }
-            return std::make_shared<TensorData>(
-                    TensorData::createFromIntervals(
-                            flat_data,
-                            out_rows,
-                            n_components,
-                            std::move(filtered_intervals),
-                            row_desc.timeFrame(),
-                            col_names));
-        }
-
-        case RowType::Ordinal:
-            return std::make_shared<TensorData>(
-                    TensorData::createOrdinal2D(
-                            flat_data,
-                            out_rows,
-                            n_components,
-                            col_names));
+    // Drop mode: move transposed matrix directly into ArmadilloTensorStorage
+    // and filter RowDescriptor (O(1) zero-copy when valid_indices is identity).
+    arma::fmat output_fmat = arma::conv_to<arma::fmat>::from(reduced.t());
+    if (output_fmat.n_rows == 0 || output_fmat.n_cols == 0) {
+        auto flat_data = toRowMajorFlat(reduced);
+        return std::make_shared<TensorData>(
+                TensorData::create2D(
+                        flat_data,
+                        valid_indices.size(),
+                        n_components,
+                        row_desc.filterRows(valid_indices),
+                        col_names,
+                        input.getTimeFrame()));
     }
-
-    return nullptr;
+    return std::make_shared<TensorData>(
+            TensorData::create2D(
+                    std::move(output_fmat),
+                    row_desc.filterRows(valid_indices),
+                    col_names,
+                    input.getTimeFrame()));
 }
 
 }// namespace Neuralyzer::Transforms::V2

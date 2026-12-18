@@ -620,6 +620,7 @@ TEST_CASE("Data Transform: Line Alignment - FWHM profile extents calculation - D
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Media/Media_Data.hpp"

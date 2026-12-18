@@ -22,6 +22,7 @@
 #include "fixtures/scenarios/digital/binary_interval_loading_scenarios.hpp"
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "TimeFrame/interval_data.hpp"
 

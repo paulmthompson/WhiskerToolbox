@@ -4,6 +4,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "IO/formats/OpenCV/maskdata/Mask_Data_Image.hpp"
 #include "Masks/Mask_Data.hpp"

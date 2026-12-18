@@ -750,6 +750,8 @@ CorePlotting::FeatureColor::PlotSourceRowType inferScatterSourceRowType(
                 return CorePlotting::FeatureColor::PlotSourceRowType::TensorInterval;
             case RowType::Ordinal:
                 return CorePlotting::FeatureColor::PlotSourceRowType::TensorOrdinal;
+            case RowType::EntityId:
+                return CorePlotting::FeatureColor::PlotSourceRowType::TensorEntityId;
         }
     }
     return CorePlotting::FeatureColor::PlotSourceRowType::Unknown;

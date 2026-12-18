@@ -4,10 +4,10 @@
 #include "ui_ClusteringPanel.h"
 
 #include "DataManager/DataManager.hpp"
-#include "Tensors/TensorData.hpp"
 #include "MLCore/models/MLModelParameters.hpp"
 #include "MLCore/models/MLModelRegistry.hpp"
 #include "MLCore/models/MLTaskType.hpp"
+#include "Tensors/TensorData.hpp"
 
 #include <QTimer>
 #include <QVariant>
@@ -69,7 +69,7 @@ std::string ClusteringPanel::selectedTensorKey() const {
     if (idx < 0) {
         return {};
     }
-    QVariant data = ui->tensorComboBox->itemData(idx);
+    QVariant const data = ui->tensorComboBox->itemData(idx);
     if (data.isValid()) {
         return data.toString().toStdString();
     }
@@ -152,7 +152,7 @@ void ClusteringPanel::refreshTensorList() {
     QString current_selection;
     int const cur_idx = ui->tensorComboBox->currentIndex();
     if (cur_idx >= 0) {
-        QVariant data = ui->tensorComboBox->itemData(cur_idx);
+        QVariant const data = ui->tensorComboBox->itemData(cur_idx);
         if (data.isValid()) {
             current_selection = data.toString();
         } else {
@@ -167,15 +167,15 @@ void ClusteringPanel::refreshTensorList() {
     ui->tensorComboBox->addItem(QString{});
 
     auto tensor_keys = _data_manager->getKeys<TensorData>();
-    std::sort(tensor_keys.begin(), tensor_keys.end());
+    std::ranges::sort(tensor_keys);
 
     for (auto const & key: tensor_keys) {
         auto tensor = _data_manager->getData<TensorData>(key);
         if (tensor) {
-            QString display = QStringLiteral("%1 (%2×%3)")
-                                      .arg(QString::fromStdString(key))
-                                      .arg(tensor->numRows())
-                                      .arg(tensor->numColumns());
+            QString const display = QStringLiteral("%1 (%2×%3)")
+                                            .arg(QString::fromStdString(key))
+                                            .arg(tensor->numRows())
+                                            .arg(tensor->numColumns());
             ui->tensorComboBox->addItem(display, QString::fromStdString(key));
         } else {
             ui->tensorComboBox->addItem(QString::fromStdString(key),
@@ -210,7 +210,7 @@ void ClusteringPanel::refreshTensorList() {
 void ClusteringPanel::_onTensorComboChanged(int index) {
     QString key_str;
     if (index >= 0) {
-        QVariant data = ui->tensorComboBox->itemData(index);
+        QVariant const data = ui->tensorComboBox->itemData(index);
         if (data.isValid()) {
             key_str = data.toString();
         } else {
@@ -218,7 +218,7 @@ void ClusteringPanel::_onTensorComboChanged(int index) {
         }
     }
 
-    std::string key = key_str.toStdString();
+    std::string const key = key_str.toStdString();
 
     if (_state) {
         _state->setClusteringTensorKey(key);
@@ -342,7 +342,7 @@ void ClusteringPanel::_setupConnections() {
         connect(_state.get(), &MLCoreWidgetState::clusteringTensorKeyChanged,
                 this, [this](QString const & key) {
                     for (int i = 0; i < ui->tensorComboBox->count(); ++i) {
-                        QVariant data = ui->tensorComboBox->itemData(i);
+                        QVariant const data = ui->tensorComboBox->itemData(i);
                         if (data.isValid() && data.toString() == key) {
                             ui->tensorComboBox->blockSignals(true);
                             ui->tensorComboBox->setCurrentIndex(i);
@@ -392,7 +392,7 @@ void ClusteringPanel::_populateAlgorithms() {
 }
 
 void ClusteringPanel::_updateTensorInfo() {
-    std::string key = selectedTensorKey();
+    std::string const key = selectedTensorKey();
 
     if (key.empty() || !_data_manager) {
         ui->tensorInfoLabel->setText(QStringLiteral("No tensor selected"));
@@ -412,18 +412,9 @@ void ClusteringPanel::_updateTensorInfo() {
     }
 
     // --- Row type ---
-    QString row_type_str;
-    switch (tensor->rowType()) {
-        case RowType::TimeFrameIndex:
-            row_type_str = QStringLiteral("TimeFrameIndex");
-            break;
-        case RowType::Interval:
-            row_type_str = QStringLiteral("Interval");
-            break;
-        case RowType::Ordinal:
-            row_type_str = QStringLiteral("Ordinal");
-            break;
-    }
+    auto const rt_sv = rowTypeToString(tensor->rowType());
+    QString const row_type_str =
+            QString::fromUtf8(rt_sv.data(), static_cast<qsizetype>(rt_sv.size()));
 
     // Shape info
     QString info = QStringLiteral("<b>Shape:</b> %1 rows × %2 columns<br>"
@@ -433,8 +424,9 @@ void ClusteringPanel::_updateTensorInfo() {
                            .arg(row_type_str);
 
     // Time frame info (if temporal)
-    if (tensor->rowType() != RowType::Ordinal) {
-        TimeKey time_key = _data_manager->getTimeKey(key);
+    if (tensor->rowType() == RowType::TimeFrameIndex ||
+        tensor->rowType() == RowType::Interval) {
+        TimeKey const time_key = _data_manager->getTimeKey(key);
         if (!time_key.empty()) {
             auto time_frame = _data_manager->getTime(time_key);
             QString tf_info = QStringLiteral("<br><b>Time frame:</b> %1")
@@ -463,7 +455,7 @@ void ClusteringPanel::_updateTensorInfo() {
         if (col_list.size() <= max_display_cols) {
             col_text = QStringLiteral("<b>Columns:</b> %1").arg(col_list.join(", "));
         } else {
-            QStringList truncated = col_list.mid(0, max_display_cols);
+            QStringList const truncated = col_list.mid(0, max_display_cols);
             col_text = QStringLiteral("<b>Columns:</b> %1, ... (+%2 more)")
                                .arg(truncated.join(", "))
                                .arg(col_list.size() - max_display_cols);
@@ -492,7 +484,7 @@ void ClusteringPanel::_switchParameterPage(std::string const & model_name) {
     ui->parameterStack->setCurrentIndex(page);
 }
 
-int ClusteringPanel::_pageIndexForModel(std::string const & name) const {
+int ClusteringPanel::_pageIndexForModel(std::string const & name) {
     if (name == "K-Means") {
         return kPageKMeans;
     }
@@ -512,7 +504,8 @@ void ClusteringPanel::_registerDataManagerObserver() {
 
     _dm_observer_id = _data_manager->addObserver([this]() {
         QTimer::singleShot(0, this, &ClusteringPanel::refreshTensorList);
-    }, "ClusteringPanel");
+    },
+                                                 "ClusteringPanel");
 }
 
 void ClusteringPanel::_restoreFromState() {

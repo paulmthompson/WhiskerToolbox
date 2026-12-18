@@ -491,6 +491,7 @@ TEST_CASE("Group Transform Edge Cases", "[transforms][digital_interval_group][ed
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
 

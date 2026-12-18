@@ -1,0 +1,50 @@
+---
+title: "EntityId-Primary DataManager, IPayloadProvider & Container Write Modes"
+---
+
+## Overview
+
+`src/DataManager/IPayloadProvider.hpp` and `src/DataManager/DataManager.hpp` decouple container naming and provenance identity from materialized payload residency:
+
+- **`EntityRegistry`** is the single source of truth for container and clock identity (`ContainerEntity`, `TimeFrameEntity`), user-facing string names (`containerName`, `findContainerByKey`, `findTimeFrameByKey`, `renameContainer`), historical key collisions (`historicalContainersForKey`), temporal clock links (`ContainerMeta::clock_entity_id`), and root reproducibility anchors (`AnchorState`).
+- **`DataManager`** stores live materialized payloads and clocks exclusively by integer `EntityId` (`_data_by_id` and `_times_by_id` — zero duplicate string keys stored in `DataManager`), while delegating string-key resolution to `EntityRegistry` so renaming a container or clock in `EntityRegistry` updates every `DataManager` lookup in $O(1)$ with zero drift.
+- **`IPayloadProvider`** exposes a minimal read-only interface (`getPayload(VersionedEntityId)`, `getLatestPayload(EntityId)`, `getClock(EntityId)`, `getClock(VersionedEntityId)`) implemented by both `DataManager` and lightweight thread-local `OverlayPayloadProvider` instances.
+
+## `IPayloadProvider` & `OverlayPayloadProvider`
+
+`IPayloadProvider` allows downstream DAG replay and `ShadowDagEvaluator` workers to resolve inputs by `VersionedEntityId` without cloning `DataManager`, acquiring `EntityRegistry` mutex locks, or firing UI observer callbacks:
+
+- **`getPayload({id, version})`**:
+  - When `version == 0`, returns the latest materialized `DataTypeVariant` for `id` (if hosted).
+  - When `version > 0`, returns the payload **if and only if** revision `version` of `id` is currently materialized; if `id` has been mutated in place past `version` (or deleted/evicted), `DataManager::getPayload` returns `std::nullopt`.
+- **`OverlayPayloadProvider`**:
+  - Wraps an optional read-only base `IPayloadProvider const *` (such as `DataManager`) with a thread-local `std::unordered_map<VersionedEntityId, DataTypeVariant>` and `std::unordered_map<EntityId, std::shared_ptr<TimeFrame>>`.
+  - Can hold multiple historical or Monte Carlo-perturbed revisions (`(C, v=1)` and `(C, v=2)`) simultaneously while falling back to the base provider for unperturbed upstream inputs and clocks.
+
+## `AnchorState` & Reproducibility Guardrails
+
+Each `ContainerMeta` entry in `EntityRegistry` tracks an `AnchorState` (`src/Entity/EntityTypes.hpp`):
+
+| `AnchorState` | Meaning | Typical Origin |
+| :--- | :--- | :--- |
+| `InMemoryRoot` | Created directly in RAM with no upstream file, generator seed, or DAG recipe | Interactive painting, Python/test `setData`, unbacked `writeData` |
+| `DiskBackedAnchor` | Reproducible by reloading a recorded file source | `LoadData` command, `DataManager` JSON configuration loaders |
+| `GeneratorAnchor` | Reproducible from deterministic `DataSynthesizer` parameters | `SynthesizeData` command |
+| `LiveInMemory` | Derived or revised in-memory payload | Mode 2 in-place revision of an anchored container |
+| `PinnedByConsumer` | Materialized intermediate pinned by an active widget consumer | Interactive slider/plot caching |
+| `EvictedEphemeral` | Payload evicted from RAM while `ContainerMeta` provenance remains in `EntityRegistry` | Transient pipeline intermediates |
+
+## Three Explicit Container Write Modes
+
+`DataManager::writeData(key, data, time_key, options)` and `DataManager::reviseDataInPlace(target, data, options)` enforce three distinct container lifecycle modes (`ContainerWriteMode`):
+
+1. **Mode 1 — `ContainerWriteMode::NewContainer`:**
+   - Requires an unpopulated `key` (returns `ContainerWriteStatus::KeyAlreadyExists` without mutating existing state on collision).
+   - Registers a fresh `ContainerEntity(v=1)` (or promotes a pre-bound `bindDetachedPreview` container in place without reallocating its `ContainerEntity` slot) and bulk-assigns contiguous element `EntityId`s under **1 `EntityRegistry` mutex lock**.
+2. **Mode 2 — `ContainerWriteMode::InPlaceRevision`:**
+   - Refuses destructive overwrite of an unbacked `AnchorState::InMemoryRoot` container (`ContainerWriteStatus::ProtectedInMemoryRoot`) unless `options.allow_destructive_in_memory_root_overwrite == true` (when explicitly opted in, the new revision remains `AnchorState::InMemoryRoot`; revising a `DiskBackedAnchor` or `GeneratorAnchor` transitions its RAM state to `LiveInMemory`).
+   - Preserves the target `ContainerEntity` ID, increments `version()` (`v -> v + 1`), and carries forward surviving discrete element `EntityId`s (preserving `EntityGroupManager` weak-handle memberships while tombstoning only dropped elements in `EntityRegistry`):
+     - **1:1 `Affine1To1` / `(time, local_index)` carry-forward** when `surviving_source_indices` is omitted;
+     - **Filtered `BitmaskSurvivor1To1` carry-forward** when `surviving_source_indices` specifies strictly increasing surviving source indices `[0, N_old)`, rebinding shifted sibling `(time, local_index)` tuples conflict-free in two passes inside `EntityRegistry::applyContainerRevision`.
+3. **Mode 3 — `ContainerWriteMode::WholesaleReplacement` (default for legacy `setData`):**
+   - Tombstones the previous `ContainerEntity` and all of its owned discrete element `EntityId`s in `EntityRegistry` (so weak handles in `EntityGroupManager` / `SelectionContext` resolve `isAlive() == false` in $O(1)$), appends the new `ContainerEntity` to `EntityRegistry::historicalContainersForKey(key)`, and registers fresh element `EntityId`s.

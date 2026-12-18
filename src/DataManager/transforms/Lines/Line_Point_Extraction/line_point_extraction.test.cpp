@@ -1,26 +1,26 @@
 #include "catch2/catch_test_macros.hpp"
-#include "catch2/matchers/catch_matchers_vector.hpp"
 #include "catch2/matchers/catch_matchers_floating_point.hpp"
+#include "catch2/matchers/catch_matchers_vector.hpp"
 
 #include "Lines/Line_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "transforms/Lines/Line_Point_Extraction/line_point_extraction.hpp"
-#include "transforms/data_transforms.hpp" // For ProgressCallback
+#include "transforms/data_transforms.hpp"// For ProgressCallback
 
 #include "fixtures/scenarios/line/point_extraction_scenarios.hpp"
 
-#include <vector>
-#include <memory>
-#include <functional>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
+#include <memory>
+#include <vector>
 
 TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][line_point_extraction]") {
     std::shared_ptr<PointData> result_points;
     LinePointExtractionParameters params;
-    volatile int progress_val = -1; // Volatile to prevent optimization issues in test
-    volatile int call_count = 0;    // Volatile for the same reason
+    int volatile progress_val = -1;// Volatile to prevent optimization issues in test
+    int volatile call_count = 0;   // Volatile for the same reason
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
@@ -28,14 +28,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
     SECTION("Direct method - middle position") {
         auto line_data = point_extraction_scenarios::diagonal_4_points();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(100));
         REQUIRE(points.size() == 1);
         // At 50% position, should be between points 1 and 2 (indices 1 and 2)
@@ -47,19 +47,19 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
         result_points = extract_line_point(line_data.get(), params, cb);
         REQUIRE(result_points != nullptr);
         REQUIRE(progress_val == 100);
-        REQUIRE(call_count == 2); // 0 at start, 100 when finished
+        REQUIRE(call_count == 2);// 0 at start, 100 when finished
     }
 
     SECTION("Direct method - start position") {
         auto line_data = point_extraction_scenarios::diagonal_at_time_200();
-        
+
         params.position = 0.0f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(200));
         REQUIRE(points.size() == 1);
         // At 0% position, should be at the first point
@@ -69,14 +69,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
     SECTION("Direct method - end position") {
         auto line_data = point_extraction_scenarios::diagonal_at_time_300();
-        
+
         params.position = 1.0f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(300));
         REQUIRE(points.size() == 1);
         // At 100% position, should be at the last point
@@ -86,14 +86,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
     SECTION("Parametric method - middle position") {
         auto line_data = point_extraction_scenarios::diagonal_at_time_400();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Parametric;
         params.polynomial_order = 3;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(400));
         REQUIRE(points.size() == 1);
         // Parametric method should give a smooth interpolation
@@ -103,20 +103,20 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
     SECTION("Multiple time points") {
         auto line_data = point_extraction_scenarios::multiple_timesteps();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         // Check first time point
         auto const & points1 = result_points->getAtTime(TimeFrameIndex(500));
         REQUIRE(points1.size() == 1);
         REQUIRE_THAT(points1[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
         REQUIRE_THAT(points1[0].y, Catch::Matchers::WithinAbs(2.0f, 0.001f));
-        
+
         // Check second time point
         auto const & points2 = result_points->getAtTime(TimeFrameIndex(600));
         REQUIRE(points2.size() == 1);
@@ -126,7 +126,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
     SECTION("Progress callback detailed check") {
         auto line_data = point_extraction_scenarios::diagonal_at_time_700();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
@@ -142,7 +142,7 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 
         result_points = extract_line_point(line_data.get(), params, detailed_cb);
         REQUIRE(progress_val == 100);
-        REQUIRE(call_count == 2); // 0 at start, 100 when finished
+        REQUIRE(call_count == 2);// 0 at start, 100 when finished
 
         // Check progress sequence
         std::vector<int> expected_progress_sequence = {0, 100};
@@ -153,8 +153,8 @@ TEST_CASE("Data Transform: Extract Point from Line - Happy Path", "[transforms][
 TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[transforms][line_point_extraction]") {
     std::shared_ptr<PointData> result_points;
     LinePointExtractionParameters params;
-    volatile int progress_val = -1;
-    volatile int call_count = 0;
+    int volatile progress_val = -1;
+    int volatile call_count = 0;
     ProgressCallback cb = [&](int p) {
         progress_val = p;
         call_count = call_count + 1;
@@ -174,13 +174,13 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         result_points = extract_line_point(nullptr, params, cb);
         REQUIRE(result_points != nullptr);
         REQUIRE(result_points->getTimesWithData().empty());
-        REQUIRE(progress_val == 100); // Should still call progress callback
-        REQUIRE(call_count == 1); // Only one call when line_data is null
+        REQUIRE(progress_val == 100);// Should still call progress callback
+        REQUIRE(call_count == 1);    // Only one call when line_data is null
     }
 
     SECTION("Empty LineData (no lines)") {
         auto line_data = point_extraction_scenarios::empty();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
@@ -195,14 +195,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
         REQUIRE(result_points != nullptr);
         REQUIRE(result_points->getTimesWithData().empty());
         REQUIRE(progress_val == 100);
-        REQUIRE(call_count == 1); // Only one call when no times with data
+        REQUIRE(call_count == 1);// Only one call when no times with data
     }
 
     SECTION("Empty line at time") {
         auto line_data = LineDataBuilder()
-            .withCoords(100, {}, {})
-            .build();
-        
+                                 .withCoords(100, {}, {})
+                                 .build();
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
@@ -214,14 +214,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
 
     SECTION("Single point line") {
         auto line_data = point_extraction_scenarios::single_point();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(200));
         REQUIRE(points.size() == 1);
         // Single point should return the point regardless of position
@@ -231,14 +231,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
 
     SECTION("Position out of bounds") {
         auto line_data = point_extraction_scenarios::three_point_diagonal_at_300();
-        
-        params.position = 1.5f; // Out of bounds
+
+        params.position = 1.5f;// Out of bounds
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(300));
         REQUIRE(points.size() == 1);
         // Should clamp to the end of the line
@@ -248,14 +248,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
 
     SECTION("Negative position") {
         auto line_data = point_extraction_scenarios::three_point_diagonal_at_400();
-        
-        params.position = -0.5f; // Negative
+
+        params.position = -0.5f;// Negative
         params.method = PointExtractionMethod::Direct;
         params.use_interpolation = true;
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(400));
         REQUIRE(points.size() == 1);
         // Should clamp to the start of the line
@@ -265,14 +265,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
 
     SECTION("Parametric method with insufficient points") {
         auto line_data = point_extraction_scenarios::two_point_line();
-        
+
         params.position = 0.5f;
         params.method = PointExtractionMethod::Parametric;
-        params.polynomial_order = 3; // Need 4 points for order 3
+        params.polynomial_order = 3;// Need 4 points for order 3
 
         result_points = extract_line_point(line_data.get(), params);
         REQUIRE(result_points != nullptr);
-        
+
         auto const & points = result_points->getAtTime(TimeFrameIndex(500));
         REQUIRE(points.size() == 1);
         // Should fall back to direct method
@@ -282,25 +282,14 @@ TEST_CASE("Data Transform: Extract Point from Line - Error and Edge Cases", "[tr
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
 
 TEST_CASE("Data Transform: Extract Point from Line - JSON pipeline", "[transforms][line_point_extraction][json]") {
-    const nlohmann::json json_config = {
-        {"steps", {{
-            {"step_id", "extract_point_step_1"},
-            {"transform_name", "Extract Point from Line"},
-            {"input_key", "TestLine.line1"},
-            {"output_key", "ExtractedPoints"},
-            {"parameters", {
-                {"position", 0.5},
-                {"method", "Direct"},
-                {"polynomial_order", 3},
-                {"use_interpolation", true}
-            }}
-        }}}
-    };
+    nlohmann::json const json_config = {
+            {"steps", {{{"step_id", "extract_point_step_1"}, {"transform_name", "Extract Point from Line"}, {"input_key", "TestLine.line1"}, {"output_key", "ExtractedPoints"}, {"parameters", {{"position", 0.5}, {"method", "Direct"}, {"polynomial_order", 3}, {"use_interpolation", true}}}}}}};
 
     DataManager dm;
     TransformRegistry registry;
@@ -310,10 +299,10 @@ TEST_CASE("Data Transform: Extract Point from Line - JSON pipeline", "[transform
 
     // Create test line data using builder
     auto line_data = LineDataBuilder()
-        .withCoords(100, 
-            {0.0f, 1.0f, 2.0f, 3.0f},
-            {0.0f, 1.0f, 2.0f, 3.0f})
-        .build();
+                             .withCoords(100,
+                                         {0.0f, 1.0f, 2.0f, 3.0f},
+                                         {0.0f, 1.0f, 2.0f, 3.0f})
+                             .build();
     line_data->setTimeFrame(time_frame);
     dm.setData("TestLine.line1", line_data, TimeKey("default"));
 
@@ -336,24 +325,23 @@ TEST_CASE("Data Transform: Extract Point from Line - JSON pipeline", "[transform
 #include "transforms/TransformRegistry.hpp"
 
 TEST_CASE("Data Transform: Extract Point from Line - Parameter Factory", "[transforms][line_point_extraction][factory]") {
-    auto& factory = ParameterFactory::getInstance();
+    auto & factory = ParameterFactory::getInstance();
     factory.initializeDefaultSetters();
 
     auto params_base = std::make_unique<LinePointExtractionParameters>();
     REQUIRE(params_base != nullptr);
 
-    const nlohmann::json params_json = {
-        {"position", 0.75},
-        {"method", "Parametric"},
-        {"polynomial_order", 5},
-        {"use_interpolation", false}
-    };
+    nlohmann::json const params_json = {
+            {"position", 0.75},
+            {"method", "Parametric"},
+            {"polynomial_order", 5},
+            {"use_interpolation", false}};
 
-    for (auto const& [key, val] : params_json.items()) {
+    for (auto const & [key, val]: params_json.items()) {
         factory.setParameter("Extract Point from Line", params_base.get(), key, val, nullptr);
     }
 
-    auto* params = dynamic_cast<LinePointExtractionParameters*>(params_base.get());
+    auto * params = dynamic_cast<LinePointExtractionParameters *>(params_base.get());
     REQUIRE(params != nullptr);
 
     REQUIRE(params->position == 0.75f);
@@ -369,51 +357,51 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
     // Create a TimeFrame for our data
     auto time_frame = std::make_shared<TimeFrame>();
     dm.setTime(TimeKey("default"), time_frame);
-    
+
     // Create test line data using builder
     auto test_line = LineDataBuilder()
-        .withCoords(100, 
-            {0.0f, 1.0f, 2.0f, 3.0f},
-            {0.0f, 1.0f, 2.0f, 3.0f})
-        .build();
+                             .withCoords(100,
+                                         {0.0f, 1.0f, 2.0f, 3.0f},
+                                         {0.0f, 1.0f, 2.0f, 3.0f})
+                             .build();
     test_line->setTimeFrame(time_frame);
-    
+
     // Store the line data in DataManager with a known key
     dm.setData("test_line", test_line, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Point Extraction Pipeline\",\n"
-        "            \"description\": \"Test point extraction from line data\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Extract Point from Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"extracted_points\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 0.5,\n"
-        "                    \"method\": \"Direct\",\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"use_interpolation\": true\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Point Extraction Pipeline\",\n"
+            "            \"description\": \"Test point extraction from line data\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Extract Point from Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"extracted_points\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 0.5,\n"
+            "                    \"method\": \"Direct\",\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"use_interpolation\": true\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "line_point_extraction_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -421,49 +409,49 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(&dm, json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_points = dm.getData<PointData>("extracted_points");
     REQUIRE(result_points != nullptr);
-    
+
     // Verify the point extraction results
     auto const & points = result_points->getAtTime(TimeFrameIndex(100));
     REQUIRE(points.size() == 1);
     REQUIRE_THAT(points[0].x, Catch::Matchers::WithinAbs(1.5f, 0.001f));
     REQUIRE_THAT(points[0].y, Catch::Matchers::WithinAbs(1.5f, 0.001f));
-    
+
     // Test another pipeline with different parameters (parametric method)
-    const char* json_config_parametric = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Point Extraction with Parametric Method\",\n"
-        "            \"description\": \"Test point extraction with parametric interpolation\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Extract Point from Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"extracted_points_parametric\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 0.25,\n"
-        "                    \"method\": \"Parametric\",\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"use_interpolation\": true\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_parametric =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Point Extraction with Parametric Method\",\n"
+            "            \"description\": \"Test point extraction with parametric interpolation\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Extract Point from Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"extracted_points_parametric\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 0.25,\n"
+            "                    \"method\": \"Parametric\",\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"use_interpolation\": true\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_parametric = test_dir / "pipeline_config_parametric.json";
     {
         std::ofstream json_file(json_filepath_parametric);
@@ -471,49 +459,49 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
         json_file << json_config_parametric;
         json_file.close();
     }
-    
+
     // Execute the parametric pipeline
     auto data_info_list_parametric = load_data_from_json_config(&dm, json_filepath_parametric.string());
-    
+
     // Verify the parametric results
     auto result_points_parametric = dm.getData<PointData>("extracted_points_parametric");
     REQUIRE(result_points_parametric != nullptr);
-    
+
     auto const & points_parametric = result_points_parametric->getAtTime(TimeFrameIndex(100));
     REQUIRE(points_parametric.size() == 1);
     // At 25% position, should be between points 0 and 1
     REQUIRE_THAT(points_parametric[0].x, Catch::Matchers::WithinAbs(0.75f, 0.1f));
     REQUIRE_THAT(points_parametric[0].y, Catch::Matchers::WithinAbs(0.75f, 0.1f));
-    
+
     // Test multiple time points
-    const char* json_config_multiple = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Line Point Extraction Multiple Times\",\n"
-        "            \"description\": \"Test point extraction with multiple time points\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Extract Point from Line\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"test_line\",\n"
-        "                \"output_key\": \"extracted_points_multiple\",\n"
-        "                \"parameters\": {\n"
-        "                    \"position\": 1.0,\n"
-        "                    \"method\": \"Direct\",\n"
-        "                    \"polynomial_order\": 3,\n"
-        "                    \"use_interpolation\": true\n"
-        "                }\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config_multiple =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Line Point Extraction Multiple Times\",\n"
+            "            \"description\": \"Test point extraction with multiple time points\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Extract Point from Line\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"test_line\",\n"
+            "                \"output_key\": \"extracted_points_multiple\",\n"
+            "                \"parameters\": {\n"
+            "                    \"position\": 1.0,\n"
+            "                    \"method\": \"Direct\",\n"
+            "                    \"polynomial_order\": 3,\n"
+            "                    \"use_interpolation\": true\n"
+            "                }\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path json_filepath_multiple = test_dir / "pipeline_config_multiple.json";
     {
         std::ofstream json_file(json_filepath_multiple);
@@ -521,24 +509,24 @@ TEST_CASE("Data Transform: Extract Point from Line - load_data_from_json_config"
         json_file << json_config_multiple;
         json_file.close();
     }
-    
+
     // Execute the multiple time points pipeline
     auto data_info_list_multiple = load_data_from_json_config(&dm, json_filepath_multiple.string());
-    
+
     // Verify the multiple time points results
     auto result_points_multiple = dm.getData<PointData>("extracted_points_multiple");
     REQUIRE(result_points_multiple != nullptr);
-    
+
     auto const & points_multiple = result_points_multiple->getAtTime(TimeFrameIndex(100));
     REQUIRE(points_multiple.size() == 1);
     // At 100% position, should be at the last point
     REQUIRE_THAT(points_multiple[0].x, Catch::Matchers::WithinAbs(3.0f, 0.001f));
     REQUIRE_THAT(points_multiple[0].y, Catch::Matchers::WithinAbs(3.0f, 0.001f));
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

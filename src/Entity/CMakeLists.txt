@@ -1,8 +1,12 @@
 # Entity Static Library
 # This library provides entity management, registration, and lineage tracking functionality
 
+find_package(reflectcpp CONFIG REQUIRED)
+
 add_library(Entity STATIC
     # Core types
+    EntityId.hpp
+    ContainerIdentity.hpp
     EntityTypes.hpp
     EntityRegistry.hpp
     EntityRegistry.cpp
@@ -32,6 +36,10 @@ target_link_libraries(Entity PUBLIC
     WhiskerToolbox::TimeFrame
     WhiskerToolbox::ObserverData
     DataTypeEnum
+)
+
+target_link_libraries(Entity PRIVATE
+    reflectcpp::reflectcpp
 )
 
 set_target_compiler_warnings(Entity)

@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "IO/formats/Binary/BinaryFormatLoader.hpp"
 #include "IO/formats/Binary/digitaltimeseries/Digital_Event_Series_Binary.hpp"

@@ -14,6 +14,12 @@
 #include "DataObjects/Lines/ClearLineDataAtTime.hpp"
 #include "IO/LoadData.hpp"
 #include "IO/SaveData.hpp"
+#include "Identity/DeleteByEntityIds.hpp"
+#include "Identity/DeleteData.hpp"
+#include "Identity/MoveByEntityIds.hpp"
+#include "Identity/RenameData.hpp"
+#include "Identity/RenameTimeFrame.hpp"
+#include "Identity/SetTimeFrame.hpp"
 
 #include "AdvanceFrame.hpp"
 #include "CopyByTimeRange.hpp"
@@ -147,6 +153,66 @@ void register_core_commands() {
              .supports_undo = false,
              .supported_data_types = {}},
             annotateUpsampleTimeFrameSchema);
+
+    registerTypedCommand<RenameData, RenameDataParams>(
+            reg,
+            "RenameData",
+            {.name = "RenameData",
+             .description = "Rename a hosted container alias in O(1) while preserving ContainerEntity and element EntityIds",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+            annotateRenameDataSchema);
+
+    registerTypedCommand<RenameTimeFrame, RenameTimeFrameParams>(
+            reg,
+            "RenameTimeFrame",
+            {.name = "RenameTimeFrame",
+             .description = "Rename a hosted TimeFrame clock alias in O(1) while preserving TimeFrameEntity and TimeEntity ownership",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"TimeFrame"}},
+            annotateRenameTimeFrameSchema);
+
+    registerTypedCommand<SetTimeFrame, SetTimeFrameParams>(
+            reg,
+            "SetTimeFrame",
+            {.name = "SetTimeFrame",
+             .description = "Rebind a hosted container to a target TimeFrame clock, bumping its container version",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+            annotateSetTimeFrameSchema);
+
+    registerTypedCommand<DeleteData, DeleteDataParams>(
+            reg,
+            "DeleteData",
+            {.name = "DeleteData",
+             .description = "Delete a hosted container and tombstone its owned entities with full undo restoration",
+             .category = "identity",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "AnalogTimeSeries", "RaggedAnalogTimeSeries", "DigitalEventSeries", "DigitalIntervalSeries", "TensorData", "MediaData"}},
+            annotateDeleteDataSchema);
+
+    registerTypedCommand<MoveByEntityIds, MoveByEntityIdsParams>(
+            reg,
+            "MoveByEntityIds",
+            {.name = "MoveByEntityIds",
+             .description = "Move discrete entities by explicit EntityIds and/or GroupId between same-type containers",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries"}},
+            annotateMoveByEntityIdsSchema);
+
+    registerTypedCommand<DeleteByEntityIds, DeleteByEntityIdsParams>(
+            reg,
+            "DeleteByEntityIds",
+            {.name = "DeleteByEntityIds",
+             .description = "Delete discrete entities by explicit EntityIds and/or GroupId with undo restoration",
+             .category = "data_mutation",
+             .supports_undo = true,
+             .supported_data_types = {"PointData", "LineData", "MaskData", "DigitalEventSeries", "DigitalIntervalSeries"}},
+            annotateDeleteByEntityIdsSchema);
 }
 
 }// namespace commands

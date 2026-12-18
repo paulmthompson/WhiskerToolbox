@@ -40,6 +40,18 @@ static_assert(!isContainerLevelEntityKind(EntityKind::TimeEntity));
 static_assert(isContainerLevelEntityKind(EntityKind::ContainerEntity));
 static_assert(isContainerLevelEntityKind(EntityKind::TimeFrameEntity));
 
+consteval bool verifyEntityKindStringRoundTrip() {
+    for (EntityKind const kind: kAllEntityKinds) {
+        auto const parsed = entityKindFromString(entityKindToString(kind));
+        if (!parsed.has_value() || *parsed != kind) {
+            return false;
+        }
+    }
+    return !entityKindFromString("").has_value() &&
+           !entityKindFromString("UnknownEntityKind").has_value();
+}
+static_assert(verifyEntityKindStringRoundTrip());
+
 TEST_CASE("EntityTypes - EntityKind enum values and helpers", "[entitytypes][enum]") {
     REQUIRE(static_cast<std::uint8_t>(EntityKind::PointEntity) == 0);
     REQUIRE(static_cast<std::uint8_t>(EntityKind::LineEntity) == 1);
@@ -58,6 +70,11 @@ TEST_CASE("EntityTypes - EntityKind enum values and helpers", "[entitytypes][enu
     REQUIRE(entityKindToString(EntityKind::TimeEntity) == "TimeEntity");
     REQUIRE(entityKindToString(EntityKind::ContainerEntity) == "ContainerEntity");
     REQUIRE(entityKindToString(EntityKind::TimeFrameEntity) == "TimeFrameEntity");
+
+    for (EntityKind const kind: kAllEntityKinds) {
+        REQUIRE(entityKindFromString(entityKindToString(kind)) == kind);
+    }
+    REQUIRE_FALSE(entityKindFromString("UnknownEntityKind").has_value());
 }
 
 TEST_CASE("EntityTypes - EntityDescriptor construction and access", "[entitytypes][descriptor]") {

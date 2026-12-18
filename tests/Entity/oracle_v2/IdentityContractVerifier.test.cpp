@@ -10,6 +10,7 @@
 #include "CoreGeometry/masks.hpp"
 #include "CoreGeometry/points.hpp"
 #include "DataManager.hpp"
+#include "DataManager/Entity/TimeEntityGroupQueries.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
 #include "Entity/EntityGroupManager.hpp"
@@ -102,7 +103,7 @@ struct MultiContainerFixture {
                 Line2D{std::vector<float>{0.0f, 1.0f}, std::vector<float>{1.0f, 2.0f}},
                 NotifyObservers::No);
 
-        (void) dm.ensureTimeEntityId(TimeKey("cam"), TimeFrameIndex{15});
+        (void) Neuralyzer::Entity::ensureTimeEntityId(dm, TimeKey("cam"), TimeFrameIndex{15});
 
         gid = dm.getEntityGroupManager()->createGroup("tracked_entities");
         dm.getEntityGroupManager()->addEntitiesToGroup(
@@ -171,6 +172,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 0 (IdentityInvariant) accepts qu
         pts_copy.current_key = "pts_renamed";
         renamed.containers_by_key.erase("pts");
         renamed.containers_by_key.emplace("pts_renamed", pts_copy);
+        renamed.setRegistrySlotOwnerKey(pts_copy.container_id, "pts_renamed");
         renamed.setRegistrySlotOwnerKey(fix.p0, "pts_renamed");
         renamed.setRegistrySlotOwnerKey(fix.p1, "pts_renamed");
 
@@ -203,6 +205,10 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 0 (IdentityInvariant) accepts qu
         clock_copy.time_key = "camera_0";
         clock_renamed.clocks_by_key.erase("cam");
         clock_renamed.clocks_by_key.emplace("camera_0", clock_copy);
+        clock_renamed.setRegistrySlotOwnerKey(clock_copy.clock_entity_id, "camera_0");
+        for (auto const & te: clock_copy.registered_time_entities) {
+            clock_renamed.setRegistrySlotOwnerKey(te.id, "camera_0");
+        }
         for (auto & [_, c]: clock_renamed.containers_by_key) {
             if (c.time_key == "cam") {
                 c.time_key = "camera_0";
@@ -267,6 +273,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
 
         ContractTargetScope scope = ContractTargetScope::forTarget("pts", "PointData::getMutableData");
         scope.check_registry_local_index = true;
+        scope.require_version_increment = true;
         auto const report = verifyLiveContractTransition(
                 fix.dm,
                 IdentityContract::InPlaceValueMutation,
@@ -295,6 +302,9 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
         CHECK_FALSE(r1.ok());
         CHECK(reportContains(r1, "altered EntityId"));
 
+        IdentitySnapshot stale_ver = after;
+        stale_ver.containers_by_key.at("pts").container_version =
+                before.containers_by_key.at("pts").container_version;
         TombstoneLedger l2;
         ContractTargetScope ver_scope = ContractTargetScope::forTarget("pts");
         ver_scope.require_version_increment = true;
@@ -302,7 +312,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 1 (InPlaceValueMutation) preserv
                 IdentityContract::InPlaceValueMutation,
                 ver_scope,
                 before,
-                after,
+                stale_ver,
                 l2);
         CHECK_FALSE(r2.ok());
         CHECK(reportContains(r2, "container_version"));
@@ -469,7 +479,11 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 3 (MonotonicTombstone) catches m
 
         // Valid whole-container DeleteData("pts") with group cascade on deleted p0
         IdentitySnapshot whole_del = after;
+        EntityId const pts_cid = whole_del.containers_by_key.at("pts").container_id;
         whole_del.containers_by_key.erase("pts");
+        if (pts_cid.isValid()) {
+            whole_del.registry_slots_by_id.at(pts_cid.id).alive = false;
+        }
         whole_del.registry_slots_by_id.at(fix.p0.id).alive = false;
         whole_del.registry_slots_by_id.at(fix.p1.id).alive = false;
         auto & grp_members = whole_del.groups_by_id.at(fix.gid).sorted_member_ids;
@@ -519,7 +533,11 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 3 (MonotonicTombstone) catches m
 
         // 3. Whole container vanished without allow_primary_container_removal
         IdentitySnapshot unauth_drop = before;
+        EntityId const unauth_pts_cid = unauth_drop.containers_by_key.at("pts").container_id;
         unauth_drop.containers_by_key.erase("pts");
+        if (unauth_pts_cid.isValid()) {
+            unauth_drop.registry_slots_by_id.at(unauth_pts_cid.id).alive = false;
+        }
         unauth_drop.registry_slots_by_id.at(fix.p0.id).alive = false;
         unauth_drop.registry_slots_by_id.at(fix.p1.id).alive = false;
         unauth_drop.rebuildDerivedIndexes();
@@ -704,9 +722,11 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 
     }
 
     SECTION("Bucket 6: valid out-of-place derived container and upstream-mutation detection") {
-        EntityId const d0{before.max_allocated_entity_id.id + 1U};
+        EntityId const c_derived{before.max_allocated_entity_id.id + 1U};
+        EntityId const d0{before.max_allocated_entity_id.id + 2U};
         IdentitySnapshot derived = before;
         ContainerIdentitySnapshot out_c;
+        out_c.container_id = c_derived;
         out_c.current_key = "derived_masks";
         out_c.data_type = DM_DataType::Mask;
         out_c.time_key = "cam";
@@ -714,6 +734,7 @@ TEST_CASE("ShadowOracle v2 [Step S1.2] - Bucket 5 (CoalesceOrBranch) & Bucket 6 
         out_c.elements = {
                 ElementIdentityRecord{.id = d0, .time_value = 5, .end_time_value = 5, .local_index = 0}};
         derived.containers_by_key.emplace("derived_masks", std::move(out_c));
+        registerSyntheticSlot(derived, c_derived, EntityKind::ContainerEntity, "derived_masks", 0, 0, true);
         registerSyntheticSlot(derived, d0, EntityKind::MaskEntity, "derived_masks", 5, 0, true);
         derived.rebuildDerivedIndexes();
 

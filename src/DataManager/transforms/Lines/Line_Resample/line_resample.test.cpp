@@ -158,6 +158,7 @@ TEST_CASE("Data Transform: Line Resample - Error and Edge Cases", "[transforms][
 }
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
@@ -178,14 +179,14 @@ TEST_CASE("Data Transform: Line Resample - JSON pipeline", "[transforms][line_re
 
     // Create test line data using builder
     auto line_data = LineDataBuilder()
-        .withCoords(100, 
-            {10.0f, 20.0f, 30.0f, 40.0f, 50.0f},
-            {10.0f, 20.0f, 30.0f, 40.0f, 50.0f})
-        .withCoords(200,
-            {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f},
-            {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f})
-        .withImageSize(1000, 1000)
-        .build();
+                             .withCoords(100,
+                                         {10.0f, 20.0f, 30.0f, 40.0f, 50.0f},
+                                         {10.0f, 20.0f, 30.0f, 40.0f, 50.0f})
+                             .withCoords(200,
+                                         {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f},
+                                         {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f})
+                             .withImageSize(1000, 1000)
+                             .build();
     line_data->setTimeFrame(time_frame);
     dm.setData("TestLines.channel1", line_data, TimeKey("default"));
 
@@ -258,14 +259,14 @@ TEST_CASE("Data Transform: Line Resample - load_data_from_json_config", "[transf
 
     // Create test line data using builder
     auto test_lines = LineDataBuilder()
-        .withCoords(100, 
-            {10.0f, 20.0f, 30.0f, 40.0f, 50.0f},
-            {10.0f, 20.0f, 30.0f, 40.0f, 50.0f})
-        .withCoords(200,
-            {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f},
-            {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f})
-        .withImageSize(1000, 1000)
-        .build();
+                              .withCoords(100,
+                                          {10.0f, 20.0f, 30.0f, 40.0f, 50.0f},
+                                          {10.0f, 20.0f, 30.0f, 40.0f, 50.0f})
+                              .withCoords(200,
+                                          {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f},
+                                          {100.0f, 110.0f, 120.0f, 130.0f, 140.0f, 150.0f})
+                              .withImageSize(1000, 1000)
+                              .build();
     test_lines->setTimeFrame(time_frame);
 
     // Store the line data in DataManager with a known key

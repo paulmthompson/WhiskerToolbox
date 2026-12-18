@@ -31,6 +31,7 @@
 #include "storage/LazyColumnTensorStorage.hpp"
 #include "storage/TensorStorageWrapper.hpp"
 
+#include "Entity/ContainerIdentity.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/TimeFrameIndex.hpp"
 #include "TimeFrame/interval_data.hpp"
@@ -91,6 +92,8 @@ public:
         static constexpr DM_DataType dm_data_type = DM_DataType::Tensor;
         static constexpr bool is_ragged = false;
         static constexpr bool is_temporal = true;
+        /// Must stay false: RowType::EntityId rows hold non-owning foreign-key EntityIds
+        /// (never registered, rebound, or tombstoned by TensorData).
         static constexpr bool has_entity_ids = false;
         static constexpr bool is_spatial = false;
     };
@@ -261,6 +264,106 @@ public:
             std::vector<TimeFrameInterval> intervals,
             std::shared_ptr<TimeFrame> time_frame,
             std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor with non-owning foreign-key EntityId rows (shared storage)
+     *
+     * Each row references a foreign-key `EntityId` (discrete element or `ContainerEntity`)
+     * without transferring ownership. Uses ArmadilloTensorStorage.
+     *
+     * @param data Flat row-major data (size must == num_rows * num_cols)
+     * @param num_rows Number of rows
+     * @param num_cols Number of columns
+     * @param entity_ids Shared immutable vector of EntityIds (size must == num_rows)
+     * @param time_frame Optional TimeFrame metadata (may be nullptr)
+     * @param column_names Optional column labels
+     *
+     * @pre entity_ids != nullptr && entity_ids->size() == num_rows (enforcement: exception)
+     * @pre data.size() == num_rows * num_cols (enforcement: exception)
+     */
+    [[nodiscard]] static TensorData createFromEntityIds(
+            std::vector<float> const & data,
+            std::size_t num_rows,
+            std::size_t num_cols,
+            std::shared_ptr<std::vector<EntityId> const> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr,
+            std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor with non-owning foreign-key EntityId rows (owned vector)
+     */
+    [[nodiscard]] static TensorData createFromEntityIds(
+            std::vector<float> const & data,
+            std::size_t num_rows,
+            std::size_t num_cols,
+            std::vector<EntityId> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr,
+            std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor with non-owning foreign-key EntityId rows from an Armadillo matrix (zero-copy)
+     */
+    [[nodiscard]] static TensorData createFromEntityIds(
+            arma::fmat matrix,
+            std::shared_ptr<std::vector<EntityId> const> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr,
+            std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor with non-owning foreign-key EntityId rows from an Armadillo matrix
+     */
+    [[nodiscard]] static TensorData createFromEntityIds(
+            arma::fmat matrix,
+            std::vector<EntityId> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr,
+            std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor with non-owning foreign-key EntityId rows from a custom storage backend
+     */
+    [[nodiscard]] static TensorData createFromEntityIdsFromStorage(
+            TensorStorageWrapper storage,
+            std::shared_ptr<std::vector<EntityId> const> entity_ids,
+            std::shared_ptr<TimeFrame> time_frame = nullptr,
+            std::vector<std::string> column_names = {});
+
+    /**
+     * @brief Create a 2D tensor preserving an arbitrary RowDescriptor (`TimeFrameIndex`, `Interval`, `Ordinal`, `EntityId`)
+     *
+     * Eliminates per-transform `switch (row_desc.type())` boilerplate while preserving
+     * O(1) zero-copy `timeStoragePtr()` and `entityIdsPtr()` sharing.
+     *
+     * @pre rows.count() == num_rows (enforcement: exception)
+     */
+    [[nodiscard]] static TensorData create2D(
+            std::vector<float> const & data,
+            std::size_t num_rows,
+            std::size_t num_cols,
+            RowDescriptor rows,
+            std::vector<std::string> column_names = {},
+            std::shared_ptr<TimeFrame> fallback_time_frame = nullptr);
+
+    /**
+     * @brief Create a 2D tensor from an Armadillo matrix preserving an arbitrary RowDescriptor (zero-copy)
+     *
+     * @pre rows.count() == matrix.n_rows (enforcement: exception)
+     */
+    [[nodiscard]] static TensorData create2D(
+            arma::fmat matrix,
+            RowDescriptor rows,
+            std::vector<std::string> column_names = {},
+            std::shared_ptr<TimeFrame> fallback_time_frame = nullptr);
+
+    /**
+     * @brief Create a 2D tensor from a custom storage backend preserving an arbitrary RowDescriptor
+     *
+     * @pre storage.shape().size() == 2 && rows.count() == storage.shape()[0] (enforcement: exception)
+     */
+    [[nodiscard]] static TensorData create2DFromStorage(
+            TensorStorageWrapper storage,
+            RowDescriptor rows,
+            std::vector<std::string> column_names = {},
+            std::shared_ptr<TimeFrame> fallback_time_frame = nullptr);
 
     /**
      * @brief Create an N-dimensional tensor from flat data and axis descriptors
@@ -640,6 +743,18 @@ public:
     void appendRow(std::span<float const> row_data, TimeFrameInterval interval);
 
     /**
+     * @brief Append a row with an associated foreign-key EntityId
+     *
+     * Convenience overload for tensors with EntityId row semantics (Copy-on-Write).
+     *
+     * @param row_data Values for the new row
+     * @param entity_id Non-owning foreign-key EntityId for the new row
+     * @throws std::logic_error if rowType() != RowType::EntityId, or storage is unsupported
+     * @throws std::invalid_argument if row_data.size() != numColumns()
+     */
+    void appendRow(std::span<float const> row_data, EntityId entity_id);
+
+    /**
      * @brief Insert a row at a specific position
      *
      * Same storage and row-type constraints as appendRow(). Existing rows
@@ -668,6 +783,21 @@ public:
      */
     void insertRow(std::size_t index, std::span<float const> row_data,
                    TimeFrameInterval interval);
+
+    /**
+     * @brief Insert a row with an associated foreign-key EntityId
+     *
+     * Convenience overload for tensors with EntityId row semantics (Copy-on-Write).
+     *
+     * @param index Position to insert before
+     * @param row_data Values for the new row
+     * @param entity_id Non-owning foreign-key EntityId for the new row
+     * @throws std::logic_error if rowType() != RowType::EntityId, or storage is unsupported
+     * @throws std::out_of_range if index > numRows()
+     * @throws std::invalid_argument if row_data.size() != numColumns()
+     */
+    void insertRow(std::size_t index, std::span<float const> row_data,
+                   EntityId entity_id);
 
     /**
      * @brief Overwrite an existing row's data in-place
@@ -739,14 +869,40 @@ public:
     [[nodiscard]] bool isStorageShared() const noexcept { return _storage.isShared(); }
 
     /**
-     * @brief Monotonically increasing mutation version counter
+     * @brief Monotonically increasing 1-based mutation version counter
      *
      * Increments on every data/structure mutation (`setData`, `appendColumn`, `removeColumn`,
-     * `appendRow`, `insertRow`, `setRow`, `upsertRows`). Starts at 0 for newly constructed
-     * tensors. Consumers holding views or derived caches can compare `cached_version != version()`
-     * in O(1) to detect whether a refresh is needed.
+     * `appendRow`, `insertRow`, `setRow`, `upsertRows`, `setColumnNames`). Starts at 1 for newly
+     * constructed tensors (`0` is reserved for invalid/uninitialized version slots). Consumers
+     * holding views or derived caches can compare `cached_version != version()` in O(1) to detect
+     * whether a refresh is needed.
      */
-    [[nodiscard]] std::uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
+
+    /**
+     * @brief Return the `ContainerEntity` ID assigned to this tensor (`EntityId{0}` if unbound).
+     */
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    /**
+     * @brief Access the embedded `ContainerIdentity` for this tensor.
+     */
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
+
+    /**
+     * @brief Bind this tensor to a `ContainerEntity` slot in `EntityRegistry`.
+     */
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    /**
+     * @brief Allocate or reuse a single unbound preview `ContainerEntity` (`key == ""`)
+     *        for interactive widget previews, automatically cleaned up on destruction if unsaved.
+     */
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
 
     // ========== TimeFrame ==========
 
@@ -789,7 +945,7 @@ private:
     RowDescriptor _rows;                   ///< Row type (time/interval/ordinal)
     TensorStorageWrapper _storage;         ///< Type-erased storage backend
     std::shared_ptr<TimeFrame> _time_frame;///< Absolute time reference (nullable)
-    std::uint64_t _version{0};             ///< Monotonic mutation version counter
+    ContainerIdentity _identity{};         ///< Intrinsic container identity & 1-based revision counter
 };
 
 

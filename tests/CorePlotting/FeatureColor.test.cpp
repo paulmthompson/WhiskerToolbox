@@ -20,7 +20,9 @@
 #include "FeatureColor/PlotSourceRowType.hpp"
 #include "FeatureColor/ResolveFeatureColors.hpp"
 
+#include "Interaction/SceneHitTester.hpp"
 #include "SceneGraph/RenderablePrimitives.hpp"
+#include "SceneGraph/SceneBuilder.hpp"
 
 #include "DataManager/DataManager.hpp"
 
@@ -54,14 +56,14 @@ std::shared_ptr<AnalogTimeSeries> createTestATS(std::size_t count) {
     times.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         data.push_back(static_cast<float>(i) * 10.0f);
-        times.push_back(TimeFrameIndex(static_cast<int64_t>(i)));
+        times.emplace_back(static_cast<int64_t>(i));
     }
     return std::make_shared<AnalogTimeSeries>(std::move(data), std::move(times));
 }
 
 std::shared_ptr<TensorData> createTestTensorTFI(
         std::size_t row_count,
-        std::vector<std::string> column_names,
+        std::vector<std::string> const & column_names,
         std::vector<std::vector<float>> column_data) {
 
     auto const num_cols = column_names.size();
@@ -86,7 +88,7 @@ std::shared_ptr<TensorData> createTestTensorTFI(
 
 std::shared_ptr<TensorData> createTestTensorOrdinal(
         std::size_t row_count,
-        std::vector<std::string> column_names,
+        std::vector<std::string> const & column_names,
         std::vector<std::vector<float>> column_data) {
 
     auto const num_cols = column_names.size();
@@ -118,7 +120,10 @@ CorePlotting::RenderableScene createTestScene(std::size_t point_count) {
     for (std::size_t i = 0; i < point_count; ++i) {
         batch.positions.emplace_back(static_cast<float>(i), 0.0f);
         batch.colors.emplace_back(1.0f, 1.0f, 1.0f, 1.0f);// White default
-        batch.entity_ids.push_back(EntityId{static_cast<uint64_t>(i)});
+        // Use high-numbered real EntityIds (`>= 500000`) so any regression that casts
+        // `entity_ids[i].id` to a 0-based scatter index will fail immediately!
+        batch.entity_ids.emplace_back(500000ULL + static_cast<uint64_t>(i));
+        batch.point_indices.push_back(i);
     }
 
     scene.glyph_batches.push_back(std::move(batch));
@@ -386,7 +391,7 @@ TEST_CASE("applyFeatureColorsToScene skips skip_indices", "[FeatureColor]") {
     cm.vmin = 0.0f;
     cm.vmax = 1.0f;
 
-    std::unordered_set<std::size_t> skip = {1};
+    std::unordered_set<std::size_t> const skip = {1};
     applyFeatureColorsToScene(scene, resolved, cm, 3, skip);
 
     auto const & colors = scene.glyph_batches[0].colors;
@@ -571,4 +576,87 @@ TEST_CASE("checkFeatureColorCompatibility valid DIS", "[FeatureColor]") {
     auto result = checkFeatureColorCompatibility(dm, desc,
                                                  PlotSourceRowType::AnalogTimeSeries, 100);
     REQUIRE(result.compatible);
+}
+
+// =============================================================================
+// Step 2.4c: Decoupled glyph point_indices, queryPointIndex, & EntityId color join
+// =============================================================================
+
+TEST_CASE("SceneBuilder::addIndexedGlyphs decouples point_indices from EntityId spatial index",
+          "[FeatureColor][SceneBuilder][EntityId]") {
+    BoundingBox const bounds{-1.0f, -1.0f, 20.0f, 20.0f};
+
+    // 1. Unmapped scatter points (`EntityId{0}`) populate point_spatial_index only — never spatial_index!
+    std::vector<CorePlotting::IndexedMappedElement> const unmapped = {
+            {2.0f, 3.0f, 0U, EntityId{0}},
+            {10.0f, 12.0f, 1U, EntityId{0}}};
+    auto const unmapped_scene = CorePlotting::SceneBuilder{}
+                                        .setBounds(bounds)
+                                        .addIndexedGlyphs("scatter_points", unmapped)
+                                        .build();
+
+    REQUIRE(unmapped_scene.point_spatial_index != nullptr);
+    CHECK(unmapped_scene.spatial_index == nullptr);
+
+    CorePlotting::SceneHitTester tester;
+    CorePlotting::HitTestConfig cfg;
+    cfg.point_tolerance = 0.5f;
+    tester.setConfig(cfg);
+
+    CHECK(tester.queryPointIndex(2.1f, 3.1f, unmapped_scene) == 0U);
+    CHECK(tester.queryPointIndex(10.0f, 12.0f, unmapped_scene) == 1U);
+    CHECK_FALSE(tester.queryPointIndex(15.0f, 15.0f, unmapped_scene).has_value());
+    CHECK_FALSE(tester.queryQuadTree(2.0f, 3.0f, unmapped_scene).hasHit());
+
+    // 2. Mapped foreign-key EntityId scatter points populate BOTH point_spatial_index and spatial_index,
+    //    and highlight overlays (`index_in_point_quadtree = false`) do not duplicate QuadTree entries.
+    std::vector<CorePlotting::IndexedMappedElement> const mapped = {
+            {1.0f, 2.0f, 0U, EntityId{9001}},
+            {8.0f, 9.0f, 1U, EntityId{9002}}};
+    std::vector<CorePlotting::IndexedMappedElement> const highlight = {mapped[1]};
+
+    auto mapped_scene = CorePlotting::SceneBuilder{}
+                                .setBounds(bounds)
+                                .addIndexedGlyphs("scatter_points", mapped)
+                                .addIndexedGlyphs("scatter_highlight", highlight, {}, /*index_in_point_quadtree=*/false)
+                                .build();
+
+    REQUIRE(mapped_scene.point_spatial_index != nullptr);
+    REQUIRE(mapped_scene.spatial_index != nullptr);
+    CHECK(mapped_scene.point_spatial_index->size() == 2U);
+    CHECK(mapped_scene.spatial_index->size() == 2U);
+    CHECK(tester.queryPointIndex(8.1f, 9.0f, mapped_scene) == 1U);
+    auto const entity_hit = tester.queryQuadTree(8.1f, 9.0f, mapped_scene);
+    REQUIRE(entity_hit.hasHit());
+    CHECK(entity_hit.entity_id == EntityId{9002});
+}
+
+TEST_CASE("resolveFeatureColors joins RowType::EntityId color tensor by matching EntityId",
+          "[FeatureColor][EntityId]") {
+    DataManager dm;
+    auto color_tensor = std::make_shared<TensorData>(TensorData::createFromEntityIds(
+            {10.0f, 20.0f, 30.0f, 40.0f},
+            4U,
+            1U,
+            std::vector<EntityId>{EntityId{101}, EntityId{202}, EntityId{303}, EntityId{404}},
+            nullptr,
+            {"curvature"}));
+    dm.setData<TensorData>("whisker_curv", color_tensor, TimeKey("time"));
+
+    FeatureColorSourceDescriptor desc;
+    desc.data_key = "whisker_curv";
+    desc.tensor_column_name = "curvature";
+
+    // Scatter points have dropped EntityId{202}, reordered {404, 101}, and include an unmatched {999}
+    std::vector<TimeFrameIndex> const point_times{
+            TimeFrameIndex{0}, TimeFrameIndex{1}, TimeFrameIndex{2}};
+    std::vector<EntityId> const point_eids{EntityId{404}, EntityId{101}, EntityId{999}};
+
+    auto const resolved = resolveFeatureColors(dm, desc, point_times, dm.getTime(), point_eids);
+    REQUIRE(resolved.size() == 3U);
+    REQUIRE(resolved[0].has_value());
+    CHECK_THAT(static_cast<double>(*resolved[0]), WithinAbs(40.0, 1e-5));
+    REQUIRE(resolved[1].has_value());
+    CHECK_THAT(static_cast<double>(*resolved[1]), WithinAbs(10.0, 1e-5));
+    CHECK_FALSE(resolved[2].has_value());
 }

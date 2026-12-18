@@ -82,7 +82,7 @@ struct ContainerIdentitySnapshot {
     std::string time_key;
     bool is_owning{true};
     std::size_t element_count{0};
-    std::uint64_t container_version{0};
+    std::uint32_t container_version{1};
     std::uint64_t merkle_hash{0};
 
     /// Elements in container iteration order (populated for entity-bearing containers).
@@ -124,6 +124,7 @@ struct RegistrySlotSnapshot {
     std::int32_t owner_key_index{-1};
     std::int64_t time_value{0};
     std::int32_t local_index{0};
+    std::uint32_t edit_version{1};
 
     [[nodiscard]] bool operator==(RegistrySlotSnapshot const &) const noexcept = default;
 };
@@ -188,8 +189,8 @@ struct ContainerSnapshotDelta {
     bool version_incremented{false};
     std::size_t count_before{0};
     std::size_t count_after{0};
-    std::uint64_t version_before{0};
-    std::uint64_t version_after{0};
+    std::uint32_t version_before{1};
+    std::uint32_t version_after{1};
 
     std::vector<EntityId> gained_ids;
     std::vector<EntityId> lost_ids;

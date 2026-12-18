@@ -5,6 +5,7 @@
 #include "oracle_v2/IdentitySnapshot.hpp"
 
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
+#include "AnalogTimeSeries/RaggedAnalogTimeSeries.hpp"
 #include "DataManager.hpp"
 #include "DigitalTimeSeries/Digital_Event_Series.hpp"
 #include "DigitalTimeSeries/Digital_Interval_Series.hpp"
@@ -12,6 +13,7 @@
 #include "Entity/EntityTypes.hpp"
 #include "Lines/Line_Data.hpp"
 #include "Masks/Mask_Data.hpp"
+#include "Media/Media_Data.hpp"
 #include "Points/Point_Data.hpp"
 #include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
@@ -83,7 +85,10 @@ void finalizeSortedIds(ContainerIdentitySnapshot & snap) {
 
 template<typename RaggedT>
 void populateRaggedSnapshot(RaggedT const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = series.isStorageContiguous() && !series.isLazy();
+    snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     PerTimeOrdinalTracker ordinals;
 
     auto const & cache = series.getStorageCache();
@@ -118,8 +123,10 @@ void populateRaggedSnapshot(RaggedT const & series, ContainerIdentitySnapshot & 
 }
 
 void populateEventSnapshot(DigitalEventSeries const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = !series.isView() && !series.isLazy() && !series.storesRelativeTimes();
     snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     snap.element_count = series.size();
     snap.elements.reserve(series.size());
 
@@ -150,8 +157,10 @@ void populateEventSnapshot(DigitalEventSeries const & series, ContainerIdentityS
 }
 
 void populateIntervalSnapshot(DigitalIntervalSeries const & series, ContainerIdentitySnapshot & snap) {
+    snap.container_id = series.containerId();
     snap.is_owning = !series.isView() && !series.isLazy();
     snap.container_version = series.version();
+    snap.merkle_hash = series.containerIdentity().merkle_hash;
     snap.element_count = series.size();
     snap.elements.reserve(series.size());
 
@@ -310,6 +319,7 @@ bool IdentitySnapshot::operator==(IdentitySnapshot const & other) const noexcept
             a.kind != b.kind ||
             a.time_value != b.time_value ||
             a.local_index != b.local_index ||
+            a.edit_version != b.edit_version ||
             registryOwnerKey(id) != other.registryOwnerKey(id)) {
             return false;
         }
@@ -437,15 +447,16 @@ void captureIdentitySnapshotInto(
     for (TimeKey const & tk: tf_keys) {
         auto const tf = dm.getTime(tk);
         ClockIdentitySnapshot & clock_snap = snap.clocks_by_key[tk.str()];
-        clock_snap.clock_entity_id = EntityId{0};
+        clock_snap.clock_entity_id = tf ? tf->containerId() : EntityId{0};
         clock_snap.time_key = tk.str();
         clock_snap.frame_count = tf ? static_cast<std::size_t>(tf->getTotalFrameCount()) : 0U;
-        clock_snap.edit_version = 1;
+        clock_snap.edit_version = tf ? tf->version() : 1U;
         clock_snap.registered_time_entities.clear();
     }
 
     // 2. Capture all hosted DataObjects (reusing existing map nodes & element vector capacities)
-    auto const all_keys = dm.getAllKeys();
+    auto all_keys = dm.getAllKeys();
+    std::ranges::sort(all_keys);
     {
         std::size_t ki = 0;
         for (auto it = snap.containers_by_key.begin(); it != snap.containers_by_key.end();) {
@@ -470,7 +481,7 @@ void captureIdentitySnapshotInto(
         c_snap.time_key = dm.getTimeKey(key).str();
         c_snap.is_owning = true;
         c_snap.element_count = 0;
-        c_snap.container_version = 0;
+        c_snap.container_version = 1U;
         c_snap.merkle_hash = 0;
         c_snap.has_duplicate_entity_ids = false;
         c_snap.elements.clear();
@@ -504,19 +515,38 @@ void captureIdentitySnapshotInto(
                 break;
             case DM_DataType::Analog:
                 if (auto const analog = dm.getData<AnalogTimeSeries>(key)) {
+                    c_snap.container_id = analog->containerId();
                     c_snap.element_count = analog->getNumSamples();
                     c_snap.container_version = analog->version();
+                    c_snap.merkle_hash = analog->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::Tensor:
                 if (auto const tensor = dm.getData<TensorData>(key)) {
+                    c_snap.container_id = tensor->containerId();
                     c_snap.element_count = tensor->numRows();
                     c_snap.container_version = tensor->version();
+                    c_snap.merkle_hash = tensor->containerIdentity().merkle_hash;
                 }
                 break;
             case DM_DataType::Video:
             case DM_DataType::Images:
+                if (auto const media = dm.getData<MediaData>(key)) {
+                    c_snap.container_id = media->containerId();
+                    c_snap.element_count =
+                            static_cast<std::size_t>(std::max(0, media->getTotalFrameCount()));
+                    c_snap.container_version = media->version();
+                    c_snap.merkle_hash = media->containerIdentity().merkle_hash;
+                }
+                break;
             case DM_DataType::RaggedAnalog:
+                if (auto const ragged_analog = dm.getData<RaggedAnalogTimeSeries>(key)) {
+                    c_snap.container_id = ragged_analog->containerId();
+                    c_snap.element_count = ragged_analog->getTotalValueCount();
+                    c_snap.container_version = ragged_analog->version();
+                    c_snap.merkle_hash = ragged_analog->containerIdentity().merkle_hash;
+                }
+                break;
             case DM_DataType::Time:
             case DM_DataType::Unknown:
                 break;
@@ -551,7 +581,7 @@ void captureIdentitySnapshotInto(
             GroupIdentitySnapshot & g_snap = snap.groups_by_id[desc.id];
             g_snap.group_id = desc.id;
             g_snap.name = desc.name;
-            g_snap.edit_version = 1;
+            g_snap.edit_version = desc.edit_version;
             g_snap.sorted_member_ids = gm->getEntitiesInGroup(desc.id);
             std::ranges::sort(g_snap.sorted_member_ids);
         }
@@ -616,7 +646,8 @@ void captureIdentitySnapshotInto(
                             .kind = slot_opt->kind,
                             .owner_key_index = key_idx,
                             .time_value = slot_opt->time_value,
-                            .local_index = slot_opt->local_index});
+                            .local_index = slot_opt->local_index,
+                            .edit_version = slot_opt->edit_version});
 
                     snap.max_allocated_entity_id = id;
                     if (alive) {
@@ -632,7 +663,7 @@ void captureIdentitySnapshotInto(
                                                 .time_value = slot_opt->time_value,
                                                 .end_time_value = slot_opt->time_value,
                                                 .local_index = slot_opt->local_index,
-                                                .edit_version = 1});
+                                                .edit_version = slot_opt->edit_version});
                             }
                         }
                     } else {
@@ -642,6 +673,20 @@ void captureIdentitySnapshotInto(
 
                 if (snap.max_allocated_entity_id == EntityId{0}) {
                     snap.registry_slots_by_id.clear();
+                } else {
+                    for (auto & [_, c_snap]: snap.containers_by_key) {
+                        if (!c_snap.is_owning) {
+                            continue;
+                        }
+                        for (ElementIdentityRecord & rec: c_snap.elements) {
+                            if (rec.id.id > 0U && rec.id.id < snap.registry_slots_by_id.size()) {
+                                RegistrySlotSnapshot const & slot = snap.registry_slots_by_id[rec.id.id];
+                                if (slot.registered) {
+                                    rec.edit_version = slot.edit_version;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 for (auto & [_, clock_snap]: snap.clocks_by_key) {

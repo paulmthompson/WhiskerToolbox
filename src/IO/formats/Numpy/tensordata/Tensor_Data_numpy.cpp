@@ -19,6 +19,7 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -82,12 +83,25 @@ std::shared_ptr<TensorData> load(std::string const & filepath,
             return std::make_shared<TensorData>(std::move(tensor));
         }
 
+        if (rows_npy.shape.size() == 2 && rows_npy.shape[1] == 1) {
+            // EntityId: Nx1 array of uint64/int64 EntityIds
+            std::vector<EntityId> entity_ids;
+            entity_ids.reserve(num_rows);
+            for (std::size_t r = 0; r < num_rows && r < rows_npy.data.size(); ++r) {
+                entity_ids.emplace_back(static_cast<std::uint64_t>(rows_npy.data[r]));
+            }
+            auto tensor = TensorData::createFromEntityIds(
+                    npy_data.data, num_rows, num_cols,
+                    std::move(entity_ids), nullptr, {});
+            return std::make_shared<TensorData>(std::move(tensor));
+        }
+
         // 1D array: TimeFrameIndex values
         if (rows_npy.shape.size() == 1) {
             // Check if it's just sequential 0..N-1 (ordinal)
             bool is_ordinal = true;
             for (std::size_t i = 0; i < num_rows && i < rows_npy.data.size(); ++i) {
-                if (rows_npy.data[i] != static_cast<int64_t>(i)) {
+                if (std::cmp_not_equal(rows_npy.data[i], i)) {
                     is_ordinal = false;
                     break;
                 }
@@ -216,6 +230,20 @@ bool save(std::string const & filepath,
                 npy::npy_data<int64_t> rows_out;
                 rows_out.data = std::move(row_labels);
                 rows_out.shape = {static_cast<unsigned long>(num_rows), 2UL};
+                rows_out.fortran_order = false;
+                npy::write_npy(sidecar.string(), rows_out);
+                break;
+            }
+            case RowType::EntityId: {
+                // 2D int64 array (N, 1) storing raw 64-bit EntityIds
+                auto const entity_ids = rows.entityIds();
+                std::vector<int64_t> row_labels(num_rows);
+                for (std::size_t i = 0; i < num_rows; ++i) {
+                    row_labels[i] = static_cast<int64_t>(entity_ids[i].id);
+                }
+                npy::npy_data<int64_t> rows_out;
+                rows_out.data = std::move(row_labels);
+                rows_out.shape = {static_cast<unsigned long>(num_rows), 1UL};
                 rows_out.fortran_order = false;
                 npy::write_npy(sidecar.string(), rows_out);
                 break;

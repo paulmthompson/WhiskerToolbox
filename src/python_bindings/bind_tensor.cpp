@@ -65,6 +65,9 @@ void init_tensor(py::module_ & m) {
             // --- Factory methods ---
             .def_static("createOrdinal2D", &TensorData::createOrdinal2D, py::arg("data"), py::arg("rows"), py::arg("cols"), py::arg("column_names") = std::vector<std::string>{}, "Create a 2-D tensor from flat float data with ordinal row indices")
 
+            .def_static("createFromEntityIds", [](std::vector<float> const & data, std::size_t rows, std::size_t cols, std::vector<EntityId> entity_ids, std::shared_ptr<TimeFrame> time_frame, std::vector<std::string> column_names) -> TensorData { return TensorData::createFromEntityIds(
+                                                                                                                                                                                                                                                               data, rows, cols, std::move(entity_ids), std::move(time_frame), std::move(column_names)); }, py::arg("data"), py::arg("rows"), py::arg("cols"), py::arg("entity_ids"), py::arg("time_frame") = nullptr, py::arg("column_names") = std::vector<std::string>{}, "Create a 2-D tensor from flat float data with non-owning foreign-key EntityId rows")
+
             .def_static("fromNumpy2D", [](py::array_t<float, py::array::c_style | py::array::forcecast> const & arr, std::vector<std::string> column_names) -> std::shared_ptr<TensorData> {
                 auto buf = arr.request();
                 if (buf.ndim != 2) {
@@ -82,14 +85,13 @@ void init_tensor(py::module_ & m) {
             .def("setTimeFrame", &TensorData::setTimeFrame, py::arg("time_frame"))
             .def("getTimeFrame", &TensorData::getTimeFrame)
 
-            // --- Row-to-TimeFrameIndex mapping ---
-            .def("rowType", [](TensorData const & self) -> std::string {
-                switch (self.rows().type()) {
-                    case RowType::TimeFrameIndex: return "TimeFrameIndex";
-                    case RowType::Interval: return "Interval";
-                    case RowType::Ordinal: return "Ordinal";
-                }
-                return "Unknown"; }, "Row type: 'TimeFrameIndex', 'Interval', or 'Ordinal'")
+            // --- Row-to-TimeFrameIndex / EntityId mapping ---
+            .def("rowType", [](TensorData const & self) -> std::string { return std::string(rowTypeToString(self.rows().type())); }, "Row type: 'TimeFrameIndex', 'Interval', 'Ordinal', or 'EntityId'")
+
+            .def("rowEntityIds", [](TensorData const & self) -> std::vector<EntityId> {
+                auto const & rd = self.rows();
+                auto const ids = rd.entityIds();
+                return std::vector<EntityId>(ids.begin(), ids.end()); }, "Get foreign-key EntityId for every row (only for EntityId-typed rows)")
 
             .def("rowTimeIndices", [](TensorData const & self) -> std::vector<TimeFrameIndex> {
                 auto const & rd = self.rows();

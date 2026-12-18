@@ -140,7 +140,7 @@ struct TensorMethodCatalog {
 
         return MethodInvocationOutcome{
                 .effective_contract = IdentityContract::InPlaceValueMutation,
-                .scope = makeTargetScope(key),
+                .scope = makeTargetScope(key, /*require_ver_inc=*/true),
                 .type_name = kType,
                 .method_name = "setColumnNames"};
     }
@@ -180,7 +180,9 @@ struct TensorMethodCatalog {
         std::string target_key = key;
         TensorData * target = &primary;
         if (target_key == "ten_lazy" || target->rowType() == RowType::TimeFrameIndex) {
-            target_key = ((rng() & 1ULL) != 0ULL) ? "ten_ord" : "ten_iv";
+            static constexpr std::array<char const *, 3> kMutableRowKeys = {
+                    "ten_ord", "ten_iv", "ten_eid"};
+            target_key = kMutableRowKeys[TestStochastic::randomIndex(rng, kMutableRowKeys.size())];
             target = session.dm->getData<TensorData>(target_key).get();
         }
 
@@ -204,6 +206,19 @@ struct TensorMethodCatalog {
                 std::size_t const pos =
                         TestStochastic::randomIndex(rng, target->numRows() + 1U);
                 target->insertRow(pos, row_vals, iv);
+            }
+        } else if (target->rowType() == RowType::EntityId) {
+            // Pick a live foreign-key EntityId (or synthetic foreign-key handle) without minting
+            auto const & live_ids = session.current_snapshot.sorted_owning_container_live_ids;
+            EntityId const fk_id = !live_ids.empty()
+                                           ? live_ids[TestStochastic::randomIndex(rng, live_ids.size())]
+                                           : EntityId{1ULL + (rng() % 32ULL)};
+            if ((rng() & 1ULL) != 0ULL) {
+                target->appendRow(row_vals, fk_id);
+            } else {
+                std::size_t const pos =
+                        TestStochastic::randomIndex(rng, target->numRows() + 1U);
+                target->insertRow(pos, row_vals, fk_id);
             }
         } else {
             if ((rng() & 1ULL) != 0ULL) {

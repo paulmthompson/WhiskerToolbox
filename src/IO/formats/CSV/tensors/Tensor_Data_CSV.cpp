@@ -24,11 +24,21 @@ namespace {
 /**
  * @brief Detect the row type from the first data cell
  *
- * - Contains '-' and both parts are integers → Interval
+ * - Starts with '#' followed by an unsigned integer → EntityId
+ * - Contains '-' at pos > 0 and both parts are integers → Interval
  * - Plain integer → TimeFrameIndex
  * - Otherwise → Ordinal
  */
 RowType detectRowType(std::string const & first_cell) {
+    if (first_cell.size() > 1 && first_cell.front() == '#') {
+        try {
+            static_cast<void>(std::stoull(first_cell.substr(1)));
+            return RowType::EntityId;
+        } catch (...) {
+            return RowType::Ordinal;
+        }
+    }
+
     if (first_cell.find('-') != std::string::npos) {
         auto const pos = first_cell.find('-');
         // Check it's not just a negative number (dash at position 0)
@@ -44,6 +54,13 @@ RowType detectRowType(std::string const & first_cell) {
     } catch (...) {
         return RowType::Ordinal;
     }
+}
+
+EntityId parseEntityId(std::string const & cell) {
+    if (!cell.empty() && cell.front() == '#') {
+        return EntityId{std::stoull(cell.substr(1))};
+    }
+    return EntityId{std::stoull(cell)};
 }
 
 /**
@@ -169,6 +186,18 @@ std::shared_ptr<TensorData> load(std::string const & filepath,
                     flat_data, num_rows, num_cols, column_names);
             return std::make_shared<TensorData>(std::move(tensor));
         }
+        case RowType::EntityId: {
+            std::vector<EntityId> entity_ids;
+            entity_ids.reserve(num_rows);
+            for (auto const & label: row_labels) {
+                entity_ids.push_back(parseEntityId(label));
+            }
+            auto tensor = TensorData::createFromEntityIds(
+                    flat_data, num_rows, num_cols,
+                    std::move(entity_ids), nullptr,
+                    column_names);
+            return std::make_shared<TensorData>(std::move(tensor));
+        }
     }
 
     // Unreachable, but satisfy compiler
@@ -221,6 +250,8 @@ bool save(std::string const & filepath,
                 out << tfi->getValue();
             } else if (auto const * interval = std::get_if<TimeFrameInterval>(&label)) {
                 out << interval->start.getValue() << "-" << interval->end.getValue();
+            } else if (auto const * eid = std::get_if<EntityId>(&label)) {
+                out << "#" << eid->id;
             } else {
                 out << r;
             }

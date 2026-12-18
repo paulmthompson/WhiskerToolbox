@@ -235,10 +235,11 @@ TEST_CASE("MaskCentroidOperation - Execute operation",
 // ============================================================================
 
 #include "DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
+#include "TimeFrame/TimeFrame.hpp"
 #include "transforms/TransformPipeline.hpp"
 #include "transforms/TransformRegistry.hpp"
-#include "TimeFrame/TimeFrame.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -250,39 +251,39 @@ TEST_CASE("Data Transform: Mask Centroid - JSON pipeline",
     auto dm = std::make_unique<DataManager>();
     auto time_frame = std::make_shared<TimeFrame>();
     dm->setTime(TimeKey("default"), time_frame);
-    
+
     // Add test data from scenario
     auto mask_data = mask_scenarios::json_pipeline_basic_centroid();
     dm->setData("json_pipeline_basic", mask_data, TimeKey("default"));
-    
+
     // Create JSON configuration for transformation pipeline using unified format
-    const char* json_config = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Mask Centroid Pipeline\",\n"
-        "            \"description\": \"Test mask centroid calculation on mask data\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Mask Centroid\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"json_pipeline_basic\",\n"
-        "                \"output_key\": \"mask_centroids\",\n"
-        "                \"parameters\": {}\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+    char const * json_config =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Mask Centroid Pipeline\",\n"
+            "            \"description\": \"Test mask centroid calculation on mask data\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Mask Centroid\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"json_pipeline_basic\",\n"
+            "                \"output_key\": \"mask_centroids\",\n"
+            "                \"parameters\": {}\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     // Create temporary directory and write JSON config to file
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_centroid_pipeline_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath = test_dir / "pipeline_config.json";
     {
         std::ofstream json_file(json_filepath);
@@ -290,52 +291,52 @@ TEST_CASE("Data Transform: Mask Centroid - JSON pipeline",
         json_file << json_config;
         json_file.close();
     }
-    
+
     // Execute the transformation pipeline using load_data_from_json_config
     auto data_info_list = load_data_from_json_config(dm.get(), json_filepath.string());
-    
+
     // Verify the transformation was executed and results are available
     auto result_centroids = dm->getData<PointData>("mask_centroids");
     REQUIRE(result_centroids != nullptr);
-    
+
     // Verify the centroid calculation results
     auto const & times = result_centroids->getTimesWithData();
-    REQUIRE(times.size() == 3); // Three timestamps
-    
+    REQUIRE(times.size() == 3);// Three timestamps
+
     // Check timestamp 100: Triangle centroid should be (1,1)
     auto const & points100 = result_centroids->getAtTime(TimeFrameIndex(100));
     REQUIRE(points100.size() == 1);
     REQUIRE_THAT(points100[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points100[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
-    
+
     // Check timestamp 200: Square centroid should be (2,2)
     auto const & points200 = result_centroids->getAtTime(TimeFrameIndex(200));
     REQUIRE(points200.size() == 1);
     REQUIRE_THAT(points200[0].x, Catch::Matchers::WithinAbs(2.0f, 0.001f));
     REQUIRE_THAT(points200[0].y, Catch::Matchers::WithinAbs(2.0f, 0.001f));
-    
+
     // Check timestamp 300: Two centroids from two masks
     auto const & points300_view = result_centroids->getAtTime(TimeFrameIndex(300));
     std::vector<Point2D<float>> points300(points300_view.begin(), points300_view.end());
     REQUIRE(points300.size() == 2);
-    
+
     // Sort points by x coordinate for consistent testing
     auto sorted_points = points300;
     std::sort(sorted_points.begin(), sorted_points.end(),
               [](auto const & a, auto const & b) { return a.x < b.x; });
-    
+
     // First centroid: (0+2+0+2)/4 = 1, (0+0+2+2)/4 = 1
     REQUIRE_THAT(sorted_points[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(sorted_points[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
-    
+
     // Second centroid: (5+7+5+7)/4 = 6, (5+5+7+7)/4 = 6
     REQUIRE_THAT(sorted_points[1].x, Catch::Matchers::WithinAbs(6.0f, 0.001f));
     REQUIRE_THAT(sorted_points[1].y, Catch::Matchers::WithinAbs(6.0f, 0.001f));
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }
@@ -346,37 +347,37 @@ TEST_CASE("Data Transform: Mask Centroid - Complex JSON pipeline",
     auto dm = std::make_unique<DataManager>();
     auto time_frame = std::make_shared<TimeFrame>();
     dm->setTime(TimeKey("default"), time_frame);
-    
+
     // Add test data from scenario
     auto mask_data = mask_scenarios::json_pipeline_basic_centroid();
     dm->setData("json_pipeline_basic", mask_data, TimeKey("default"));
-    
-    const char* json_config_complex = 
-        "[\n"
-        "{\n"
-        "    \"transformations\": {\n"
-        "        \"metadata\": {\n"
-        "            \"name\": \"Complex Mask Centroid Pipeline\",\n"
-        "            \"description\": \"Test mask centroid calculation with complex masks\",\n"
-        "            \"version\": \"1.0\"\n"
-        "        },\n"
-        "        \"steps\": [\n"
-        "            {\n"
-        "                \"step_id\": \"1\",\n"
-        "                \"transform_name\": \"Calculate Mask Centroid\",\n"
-        "                \"phase\": \"analysis\",\n"
-        "                \"input_key\": \"json_pipeline_basic\",\n"
-        "                \"output_key\": \"complex_centroids\",\n"
-        "                \"parameters\": {}\n"
-        "            }\n"
-        "        ]\n"
-        "    }\n"
-        "}\n"
-        "]";
-    
+
+    char const * json_config_complex =
+            "[\n"
+            "{\n"
+            "    \"transformations\": {\n"
+            "        \"metadata\": {\n"
+            "            \"name\": \"Complex Mask Centroid Pipeline\",\n"
+            "            \"description\": \"Test mask centroid calculation with complex masks\",\n"
+            "            \"version\": \"1.0\"\n"
+            "        },\n"
+            "        \"steps\": [\n"
+            "            {\n"
+            "                \"step_id\": \"1\",\n"
+            "                \"transform_name\": \"Calculate Mask Centroid\",\n"
+            "                \"phase\": \"analysis\",\n"
+            "                \"input_key\": \"json_pipeline_basic\",\n"
+            "                \"output_key\": \"complex_centroids\",\n"
+            "                \"parameters\": {}\n"
+            "            }\n"
+            "        ]\n"
+            "    }\n"
+            "}\n"
+            "]";
+
     std::filesystem::path test_dir = std::filesystem::temp_directory_path() / "mask_centroid_complex_test";
     std::filesystem::create_directories(test_dir);
-    
+
     std::filesystem::path json_filepath_complex = test_dir / "pipeline_config_complex.json";
     {
         std::ofstream json_file(json_filepath_complex);
@@ -384,27 +385,27 @@ TEST_CASE("Data Transform: Mask Centroid - Complex JSON pipeline",
         json_file << json_config_complex;
         json_file.close();
     }
-    
+
     // Execute the complex pipeline
     auto data_info_list_complex = load_data_from_json_config(dm.get(), json_filepath_complex.string());
-    
+
     // Verify the complex results (should be identical to the first test since same input)
     auto result_centroids_complex = dm->getData<PointData>("complex_centroids");
     REQUIRE(result_centroids_complex != nullptr);
-    
+
     auto const & times_complex = result_centroids_complex->getTimesWithData();
     REQUIRE(times_complex.size() == 3);
-    
+
     // Verify one specific result to ensure the pipeline worked
     auto const & points100_complex = result_centroids_complex->getAtTime(TimeFrameIndex(100));
     REQUIRE(points100_complex.size() == 1);
     REQUIRE_THAT(points100_complex[0].x, Catch::Matchers::WithinAbs(1.0f, 0.001f));
     REQUIRE_THAT(points100_complex[0].y, Catch::Matchers::WithinAbs(1.0f, 0.001f));
-    
+
     // Cleanup
     try {
         std::filesystem::remove_all(test_dir);
-    } catch (const std::exception& e) {
+    } catch (std::exception const & e) {
         std::cerr << "Warning: Cleanup failed: " << e.what() << std::endl;
     }
 }

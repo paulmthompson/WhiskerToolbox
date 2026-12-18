@@ -11,6 +11,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -70,7 +71,8 @@ struct RenderableGlyphBatch {
 
     // Per-Glyph Attributes
     std::vector<glm::vec4> colors;
-    std::vector<EntityId> entity_ids;
+    std::vector<EntityId> entity_ids;      ///< Real EntityId handles (`EntityId{0}` when point has no direct entity)
+    std::vector<std::size_t> point_indices;///< Optional 0-based source point indices (parallel to `positions`; empty when unindexed)
 
     // Global Attributes
     enum class GlyphType {
@@ -149,10 +151,14 @@ struct RenderableScene {
      */
     ClockTicks time_axis_origin_master_absolute{0};
 
-    // Spatial index for hit testing
+    // Spatial index for hit testing discrete EntityId elements
     // Built alongside geometry to ensure synchronization
     // Uses same world-space coordinates as Model matrices
     std::unique_ptr<QuadTree<EntityId>> spatial_index;
+
+    // Optional spatial index for 0-based point-array indices (e.g., scatter point clouds),
+    // decoupled from EntityId so raw point indices are never stuffed into `spatial_index`.
+    std::unique_ptr<QuadTree<std::size_t>> point_spatial_index;
 
     // Mapping from EntityId to series_key for hit test result enrichment
     // Populated by SceneBuilder::addGlyphs/addRectangles during scene construction

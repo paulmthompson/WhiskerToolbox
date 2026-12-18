@@ -136,6 +136,73 @@ inline void annotateChangeImageSizeSchema(ParameterSchema & schema) {
     orig_h.is_advanced = true;
 }
 
+inline void annotateRenameDataSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "old_key").tooltip =
+            "Existing DataManager key of the container to rename";
+    requireField(schema, "new_key").tooltip =
+            "New logical alias for the container (must not collide with an existing key)";
+}
+
+inline void annotateRenameTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "old_time_key").tooltip =
+            "Existing TimeFrame clock key in DataManager to rename";
+    requireField(schema, "new_time_key").tooltip =
+            "New logical alias for the TimeFrame clock (must not collide with an existing clock key)";
+}
+
+inline void annotateSetTimeFrameSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "DataManager key of the container whose TimeFrame clock should be rebound";
+    requireField(schema, "time_key").tooltip =
+            "Target TimeFrame clock key in DataManager";
+}
+
+inline void annotateDeleteDataSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "DataManager key of the hosted container to delete";
+}
+
+inline void annotateMoveByEntityIdsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "source_key").tooltip =
+            "Data key of the source discrete container to move entities from";
+    requireField(schema, "destination_key").tooltip =
+            "Data key of the destination discrete container to move entities to";
+
+    auto & entity_ids = requireField(schema, "entity_ids");
+    entity_ids.tooltip = "Optional explicit list of EntityIds to move";
+
+    auto & group_id = requireField(schema, "group_id");
+    group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be moved";
+
+    auto & convert_clock = requireField(schema, "convert_clock");
+    convert_clock.tooltip =
+            "Convert timestamps when source and destination containers belong to different TimeFrames";
+    convert_clock.is_advanced = true;
+}
+
+inline void annotateDeleteByEntityIdsSchema(ParameterSchema & schema) {
+    using parameter_schema::detail::requireField;
+
+    requireField(schema, "data_key").tooltip =
+            "Data key of the discrete container to delete entities from";
+
+    auto & entity_ids = requireField(schema, "entity_ids");
+    entity_ids.tooltip = "Optional explicit list of EntityIds to delete";
+
+    auto & group_id = requireField(schema, "group_id");
+    group_id.tooltip = "Optional EntityGroupManager GroupId whose members should be deleted";
+}
+
 }// namespace commands
 
 #endif// COMMAND_UI_HINTS_HPP

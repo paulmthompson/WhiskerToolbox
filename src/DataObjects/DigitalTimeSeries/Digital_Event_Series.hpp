@@ -60,6 +60,7 @@
  */
 
 #include "DigitalTimeSeries/EventWithId.hpp"
+#include "Entity/ContainerIdentity.hpp"
 #include "Entity/EntityTypes.hpp"
 #include "Observer/Observer_Data.hpp"
 #include "TimeFrame/ClockTicks.hpp"
@@ -72,6 +73,9 @@
 #include <memory>
 #include <ranges>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -302,6 +306,25 @@ public:
                                 NotifyObservers notify);
 
     /**
+     * @brief Move events with specific EntityIds to another DigitalEventSeries at explicit target timestamps
+     *
+     * Supports cross-clock transfers (with converted destination timestamps) and exact-timestamp
+     * undo restoration while preserving EntityIds. If a mapped target timestamp is already occupied
+     * in @p target (or claimed by an earlier event in the same batch), that colliding event stays
+     * intact in this series.
+     *
+     * @param target The target series to move events to
+     * @param target_times_by_id Map from EntityId to destination TimeFrameIndex in @p target
+     * @param notify If Yes, both source and target notify observers after the operation
+     * @return The number of events actually moved
+     * @throws std::runtime_error if either source or target storage is View, Lazy, or Relative
+     */
+    std::size_t moveByEntityIdsAtTimes(
+            DigitalEventSeries & target,
+            std::unordered_map<EntityId, TimeFrameIndex> const & target_times_by_id,
+            NotifyObservers notify);
+
+    /**
      * @brief Copy events with specific EntityIds to another DigitalEventSeries
      * 
      * Copies all events matching the given EntityIds to the target series.
@@ -435,22 +458,72 @@ public:
     /**
      * @brief Set the identity context for automatic EntityId assignment
      * 
-     * When set, new events added via addEvent() will automatically be assigned
-     * unique EntityIds from the registry.
+     * Registers (or binds to) the `ContainerEntity` for @p data_key in @p registry so
+     * events added via `addEvent()` automatically receive owned `EventEntity` IDs.
      * 
-     * @param data_key The key identifying this data in the registry
-     * @param registry Pointer to the EntityRegistry (must outlive this series)
+     * @param data_key The key identifying this container in the registry
+     * @param registry Pointer to the EntityRegistry (`nullptr` unbinds)
      */
-    void setIdentityContext(std::string const & data_key, EntityRegistry * registry) {
-        _identity_data_key = data_key;
-        _identity_registry = registry;
-    }
+    void setIdentityContext(std::string const & data_key, EntityRegistry * registry);
+
+    /**
+     * @brief Bind directly to a `ContainerEntity` slot in `EntityRegistry`.
+     */
+    void bindContainerIdentity(std::shared_ptr<EntityRegistry> const & registry,
+                               EntityId container_id,
+                               std::uint32_t synced_version = 0U) noexcept;
+
+    /**
+     * @brief Single-lock hosted registration probe + batch `EventEntity` assignment.
+     */
+    [[nodiscard]] HostedRegistrationResult tryBindAndRegisterHosted(
+            std::string_view data_key,
+            std::string_view time_key,
+            std::shared_ptr<EntityRegistry> const & registry,
+            AnchorState anchor_state,
+            bool (*is_clock_hosted)(void const *, EntityId) noexcept,
+            bool (*is_container_hosted)(void const *, EntityId) noexcept,
+            void const * host_ctx);
+
+    /**
+     * @brief Assign Mode 2 (`InPlaceRevision`) `EventEntity` IDs and bind to @p container_id.
+     */
+    void assignRevisionEntityIds(std::shared_ptr<EntityRegistry> const & registry,
+                                 EntityId container_id,
+                                 std::uint32_t synced_version,
+                                 std::vector<EntityId> assigned_ids);
+
+    /**
+     * @brief Atomically register this container and batch-assign all owned `EventEntity` IDs
+     *        under a single `EntityRegistry` mutex lock (`DataManager::setData` fast path).
+     */
+    EntityId bindAndRebuildEntityIds(std::string_view data_key,
+                                     std::shared_ptr<EntityRegistry> const & registry,
+                                     EntityId clock_entity_id);
+
+    /**
+     * @brief Allocate or reuse a single unbound preview `ContainerEntity` (`key == ""`)
+     *        for interactive widget previews, automatically cleaned up on destruction if unsaved.
+     */
+    [[nodiscard]] EntityId bindDetachedPreview(
+            std::shared_ptr<EntityRegistry> const & registry,
+            EntityId clock_entity_id = EntityId{0});
+
+    /**
+     * @brief Return the `ContainerEntity` ID assigned to this series (`EntityId{0}` if unbound).
+     */
+    [[nodiscard]] EntityId containerId() const noexcept { return _identity.container_id; }
+
+    /**
+     * @brief Access the embedded `ContainerIdentity` for this series.
+     */
+    [[nodiscard]] ContainerIdentity const & containerIdentity() const noexcept { return _identity; }
 
     /**
      * @brief Rebuild all EntityIds for existing events
      * 
      * Assigns new unique EntityIds to all events using the current identity context.
-     * Requires setIdentityContext() to have been called first.
+     * Requires setIdentityContext() or bindContainerIdentity() to have been called first.
      */
     void rebuildAllEntityIds();
 
@@ -477,13 +550,14 @@ public:
     [[nodiscard]] DigitalEventStorageType getStorageType() const { return _storage.getStorageType(); }
 
     /**
-     * @brief Monotonically increasing revision counter incremented on every mutation of this series.
+     * @brief Monotonically increasing 1-based revision counter incremented on every mutation of this series.
      *
-     * @note Starts at 0. Unchanged by no-op mutations (e.g., adding a duplicate event, removing a
-     *       non-existent event, or deleting/moving zero matching EntityIds). Views do not inherit a
-     *       live version link; compare against a cached version to detect staleness in O(1).
+     * @note Starts at 1 (`0` is reserved for invalid/uninitialized version slots). Unchanged by
+     *       no-op mutations (e.g., adding a duplicate event, removing a non-existent event, or
+     *       deleting/moving zero matching EntityIds). Views do not inherit a live version link;
+     *       compare against a cached version to detect staleness in O(1).
      */
-    [[nodiscard]] uint64_t version() const noexcept { return _version; }
+    [[nodiscard]] std::uint32_t version() const noexcept { return _identity.edit_version; }
 
     // ========== View and Lazy Factory Methods ==========
 
@@ -618,12 +692,8 @@ private:
     void _cacheOptimizationPointers();
     void _assertCacheCoherent() const;
 
-    // Monotonic mutation counter
-    uint64_t _version{0};
-
-    // Identity
-    std::string _identity_data_key;
-    EntityRegistry * _identity_registry{nullptr};
+    // Intrinsic container identity & 1-based mutation counter
+    ContainerIdentity _identity{};
 };
 
 // =============================================================================

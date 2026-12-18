@@ -8,6 +8,7 @@
 #include "PythonRuntimeService.hpp"
 
 #include "DataManager/DataManager.hpp"
+#include "DataManager/IO/JsonConfigLoading.hpp"
 #include "IO/core/LoaderRegistry.hpp"
 #include "JsonPythonEnvironment.hpp"
 
