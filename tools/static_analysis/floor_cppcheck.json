@@ -1,0 +1,15 @@
+{
+  "analyze": [
+    "--analyzers", "cppcheck",
+    "--disable", "cppcheck-duplInheritedMember",
+    "--disable", "cppcheck-selfInitialization",
+    "--disable", "cppcheck-identicalInnerCondition",
+    "--disable", "cppcheck-identicalConditionAfterEarlyExit",
+    "--disable", "cppcheck-uninitMemberVar",
+    "--analyzer-config", "cppcheck:cc-verbatim-args-file=tools/static_analysis/cppcheckargs.txt",
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ],
+  "parse": [
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ]
+}

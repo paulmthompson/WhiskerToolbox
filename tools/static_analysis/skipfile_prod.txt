@@ -1,0 +1,6 @@
+-*/_autogen/*
+-*/cmake_pch*
+-*.test.cpp
+-*.test.hpp
++*/src/*
+-*

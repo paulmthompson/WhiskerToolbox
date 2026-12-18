@@ -1,0 +1,11 @@
+{
+  "analyze": [
+    "--analyzers", "clangsa",
+    "--enable", "sensitive",
+    "--analyzer-config", "clangsa:cc-verbatim-args-file=tools/static_analysis/saargs.txt",
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ],
+  "parse": [
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ]
+}
