@@ -46,6 +46,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 using namespace Neuralyzer::TensorBuilders;
 
@@ -248,8 +249,10 @@ bool TensorDesigner::fromJson(std::string const & json) {
     }
 
     _row_type = fromTensorDesignRowType(spec->row_type);
-    _row_source_key = _row_type == DesignerRowType::TimeFrame ? spec->row_time_key
-                                                              : spec->row_source_key;
+    std::string const target_row_source_key =
+            _row_type == DesignerRowType::TimeFrame ? spec->row_time_key
+                                                    : spec->row_source_key;
+    _row_source_key = target_row_source_key;
     if (!spec->tensor_key.empty()) {
         _tensor_key = spec->tensor_key;
     }
@@ -276,11 +279,20 @@ bool TensorDesigner::fromJson(std::string const & json) {
             break;
     }
 
+    bool matched_row_source = false;
     for (int i = 0; i < _row_source_combo->count(); ++i) {
-        if (_row_source_combo->itemData(i).toString().toStdString() == _row_source_key) {
-            _row_source_combo->setCurrentIndex(i);
+        if (_row_source_combo->itemData(i).toString().toStdString() == target_row_source_key) {
+            if (_row_source_combo->currentIndex() != i) {
+                _row_source_combo->setCurrentIndex(i);
+            } else {
+                _onRowSourceKeyChanged(i);
+            }
+            matched_row_source = true;
             break;
         }
+    }
+    if (!matched_row_source) {
+        _row_source_key = target_row_source_key;
     }
 
     _refreshColumnList();
@@ -636,7 +648,7 @@ void TensorDesigner::_onRemoveColumnClicked() {
     }
 
     int const row = _column_list->row(item);
-    if (row >= 0 && row < static_cast<int>(_column_recipes.size())) {
+    if (row >= 0 && std::cmp_less(row, _column_recipes.size())) {
         _column_recipes.erase(_column_recipes.begin() + row);
         _refreshColumnList();
         _updateStatus(QStringLiteral("Column removed: %1 columns remaining")
@@ -651,7 +663,7 @@ void TensorDesigner::_onEditColumnClicked() {
     }
 
     int const row = _column_list->row(item);
-    if (row < 0 || row >= static_cast<int>(_column_recipes.size())) {
+    if (row < 0 || std::cmp_greater_equal(row, _column_recipes.size())) {
         return;
     }
 
@@ -1012,7 +1024,7 @@ void TensorDesigner::_buildTensor() {
     auto const tensor_key = _tensor_key;
     auto tensor_ptr = std::make_shared<TensorData>(std::move(built.value()));
     auto dm = _data_manager;
-    auto const& time_key = output_time_key.value();
+    auto const & time_key = output_time_key.value();
 
     // Defer registration so DataManager observer callbacks (feature table refresh,
     // inspector deletion checks) do not run while this click handler is unwinding.
@@ -1069,7 +1081,7 @@ void TensorDesigner::_onDialogAcceptedAdd() {
 
 void TensorDesigner::_onDialogAcceptedEdit(int row) {
     if (!_active_dialog) return;
-    if (row < 0 || row >= static_cast<int>(_column_recipes.size())) return;
+    if (row < 0 || std::cmp_greater_equal(row, _column_recipes.size())) return;
 
     auto recipes = _active_dialog->getRecipes();
     if (recipes.empty()) return;
