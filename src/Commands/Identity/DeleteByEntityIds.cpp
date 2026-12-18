@@ -18,6 +18,8 @@
 
 #include <rfl/json.hpp>
 
+#include <optional>
+#include <string>
 #include <type_traits>
 #include <unordered_set>
 
@@ -207,11 +209,11 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
         return CommandResult::error("Target container variant not found during undo");
     }
 
-    CommandResult const res = std::visit(
-            [&](auto & ptr) -> CommandResult {
+    auto const error_msg = std::visit(
+            [&](auto & ptr) -> std::optional<std::string> {
                 using DataT = std::decay_t<decltype(*ptr)>;
                 if (!ptr) {
-                    return CommandResult::error("Container pointer is null during undo");
+                    return std::string("Container pointer is null during undo");
                 }
 
                 if constexpr (std::is_same_v<DataT, PointData>) {
@@ -222,7 +224,7 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                         }
                         ptr->notifyObservers();
                     }
-                    return CommandResult::ok({_params.data_key});
+                    return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, LineData>) {
                     auto const * saved = std::get_if<SavedLines>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
@@ -231,7 +233,7 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                         }
                         ptr->notifyObservers();
                     }
-                    return CommandResult::ok({_params.data_key});
+                    return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, MaskData>) {
                     auto const * saved = std::get_if<SavedMasks>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
@@ -240,7 +242,7 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                         }
                         ptr->notifyObservers();
                     }
-                    return CommandResult::ok({_params.data_key});
+                    return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalEventSeries>) {
                     auto const * saved = std::get_if<SavedEvents>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
@@ -248,7 +250,7 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                             ptr->addEvent(t);
                         }
                     }
-                    return CommandResult::ok({_params.data_key});
+                    return std::nullopt;
                 } else if constexpr (std::is_same_v<DataT, DigitalIntervalSeries>) {
                     auto const * saved = std::get_if<SavedIntervals>(&_saved_elements);
                     if (saved != nullptr && !saved->empty()) {
@@ -256,18 +258,20 @@ CommandResult DeleteByEntityIds::undo(CommandContext const & ctx) {
                             ptr->addEvent(iv);
                         }
                     }
-                    return CommandResult::ok({_params.data_key});
+                    return std::nullopt;
                 } else {
-                    return CommandResult::error("Data type does not support DeleteByEntityIds");
+                    return std::string("Data type does not support DeleteByEntityIds");
                 }
             },
             *var_opt);
 
-    if (res.success) {
-        _saved_elements = std::monostate{};
-        _executed = false;
+    if (error_msg.has_value()) {
+        return CommandResult::error(*error_msg);
     }
-    return res;
+
+    _saved_elements = std::monostate{};
+    _executed = false;
+    return CommandResult::ok({_params.data_key});
 }
 
 }// namespace commands

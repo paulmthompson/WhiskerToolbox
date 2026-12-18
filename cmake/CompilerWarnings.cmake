@@ -101,6 +101,8 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=implicit-int-float-conversion
             # Wave 5d: implicit float-to-double promotion (Buckets 4A–4D complete; disabled on tests/ targets due to Catch2 WithinAbs)
             -Werror=double-promotion
+            # ISO C++20/23 conformance: out-of-order designated initializers (already a hard error on GCC/MSVC)
+            -Werror=reorder-init-list
         )
     else()
         set(CLANG_WARNING_FLOOR "")

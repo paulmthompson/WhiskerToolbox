@@ -1036,8 +1036,8 @@ EntityId EntityRegistry::findId(
         return EntityId{0};
     }
     return findTupleUnlocked(CompactTupleKey{
-            .owner_meta_idx = meta_idx,
             .time_value = time.getValue(),
+            .owner_meta_idx = meta_idx,
             .local_index = static_cast<std::int32_t>(local_index),
             .kind = kind});
 }
@@ -1063,8 +1063,8 @@ EntityId EntityRegistry::findId(
         return EntityId{0};
     }
     return findTupleUnlocked(CompactTupleKey{
-            .owner_meta_idx = meta_it->second,
             .time_value = time.getValue(),
+            .owner_meta_idx = meta_it->second,
             .local_index = static_cast<std::int32_t>(local_index),
             .kind = kind});
 }
