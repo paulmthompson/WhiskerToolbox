@@ -581,7 +581,7 @@ void captureIdentitySnapshotInto(
             GroupIdentitySnapshot & g_snap = snap.groups_by_id[desc.id];
             g_snap.group_id = desc.id;
             g_snap.name = desc.name;
-            g_snap.edit_version = 1;
+            g_snap.edit_version = desc.edit_version;
             g_snap.sorted_member_ids = gm->getEntitiesInGroup(desc.id);
             std::ranges::sort(g_snap.sorted_member_ids);
         }

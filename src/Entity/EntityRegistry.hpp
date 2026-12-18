@@ -306,6 +306,29 @@ public:
     [[nodiscard]] std::optional<EntityDescriptor> get(EntityId id) const;
 
     /**
+     * @brief Read-only lookup of a live element or `TimeEntity` by `(owner_container_id, kind, time, local_index)`.
+     *
+     * Never allocates or mints new `EntityId`s (returns `EntityId{0}` if @p owner_container_id is
+     * invalid/tombstoned or no live slot matches the tuple).
+     * @note Thread-safe
+     */
+    [[nodiscard]] EntityId findId(EntityId owner_container_id,
+                                  EntityKind kind,
+                                  TimeFrameIndex const & time,
+                                  int local_index = 0) const;
+
+    /**
+     * @brief Read-only lookup of a live element or `TimeEntity` by `(key, kind, time, local_index)`.
+     *
+     * Never allocates or mints new `EntityId`s (returns `EntityId{0}` if no live slot matches).
+     * @note Thread-safe
+     */
+    [[nodiscard]] EntityId findId(std::string_view key,
+                                  EntityKind kind,
+                                  TimeFrameIndex const & time,
+                                  int local_index = 0) const;
+
+    /**
      * @brief Lookup the raw 24-byte `EntitySlot` for @p id in O(1) with zero `std::string` allocation.
      * @note Thread-safe
      */

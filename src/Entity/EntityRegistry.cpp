@@ -1018,6 +1018,57 @@ std::optional<EntityDescriptor> EntityRegistry::get(EntityId id) const {
             .local_index = slot.local_index};
 }
 
+EntityId EntityRegistry::findId(
+        EntityId owner_container_id,
+        EntityKind kind,
+        TimeFrameIndex const & time,
+        int local_index) const {
+    if (local_index < 0 || !owner_container_id.isValid() || isContainerLevelEntityKind(kind)) {
+        return EntityId{0};
+    }
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+    if (owner_container_id.id >= m_slots.size() || !m_slots[owner_container_id.id].isAlive()) {
+        return EntityId{0};
+    }
+    std::uint32_t const meta_idx = resolveOwnerMetaForContainerUnlocked(owner_container_id);
+    if (meta_idx == 0U) {
+        return EntityId{0};
+    }
+    return findTupleUnlocked(CompactTupleKey{
+            .owner_meta_idx = meta_idx,
+            .time_value = time.getValue(),
+            .local_index = static_cast<std::int32_t>(local_index),
+            .kind = kind});
+}
+
+EntityId EntityRegistry::findId(
+        std::string_view key,
+        EntityKind kind,
+        TimeFrameIndex const & time,
+        int local_index) const {
+    if (local_index < 0 || key.empty() || isContainerLevelEntityKind(kind)) {
+        return EntityId{0};
+    }
+    std::scoped_lock const lock(m_mutex);
+    recordLockAcquiredUnlocked();
+    auto const key_id_opt = findKeyIdUnlocked(key);
+    if (!key_id_opt.has_value()) {
+        return EntityId{0};
+    }
+    bool const is_clock = (kind == EntityKind::TimeEntity);
+    auto const & alias_map = is_clock ? m_clock_key_to_meta : m_data_key_to_meta;
+    auto const meta_it = alias_map.find(*key_id_opt);
+    if (meta_it == alias_map.end()) {
+        return EntityId{0};
+    }
+    return findTupleUnlocked(CompactTupleKey{
+            .owner_meta_idx = meta_it->second,
+            .time_value = time.getValue(),
+            .local_index = static_cast<std::int32_t>(local_index),
+            .kind = kind});
+}
+
 std::optional<EntitySlot> EntityRegistry::getSlot(EntityId id) const {
     std::scoped_lock const lock(m_mutex);
     recordLockAcquiredUnlocked();

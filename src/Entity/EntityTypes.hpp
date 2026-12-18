@@ -16,9 +16,11 @@
 
 #include "EntityId.hpp"// EntityId definition
 
+#include <array>
 #include <compare>
 #include <cstdint>
 #include <functional>// std::hash
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>// std::forward
@@ -133,6 +135,34 @@ enum class EntityKind : std::uint8_t {
             return "TimeFrameEntity";
     }
     return "UnknownEntityKind";
+}
+
+/**
+ * @brief Canonical array of all `EntityKind` enumerators.
+ */
+inline constexpr std::array<EntityKind, 8> kAllEntityKinds{
+        EntityKind::PointEntity,
+        EntityKind::LineEntity,
+        EntityKind::EventEntity,
+        EntityKind::IntervalEntity,
+        EntityKind::MaskEntity,
+        EntityKind::TimeEntity,
+        EntityKind::ContainerEntity,
+        EntityKind::TimeFrameEntity};
+
+/**
+ * @brief Parse a canonical `EntityKind` string name back into an `EntityKind` enumerator.
+ *
+ * Derived directly from `entityKindToString()` so there is a single authoritative string table.
+ */
+[[nodiscard]] constexpr std::optional<EntityKind> entityKindFromString(
+        std::string_view str) noexcept {
+    for (EntityKind const kind: kAllEntityKinds) {
+        if (entityKindToString(kind) == str) {
+            return kind;
+        }
+    }
+    return std::nullopt;
 }
 
 /**

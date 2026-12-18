@@ -1874,3 +1874,89 @@ TEST_CASE("Entity Track A [Step 2.3] - Randomized ShadowOracle v2 identity comma
         CHECK(restored_elements_by_type == initial_elements_by_type);
     }
 }
+
+TEST_CASE("Entity Track A [Step 2.4a] - DataManager cross-session logical group round-trip preserves entity invariants",
+          "[entity][oracle_v2][step2_4a]") {
+    commands::CommandGuard const guard;
+
+    DataManager dm1;
+    REQUIRE(dm1.setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
+
+    auto pts1 = std::make_shared<PointData>();
+    (void) pts1->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    (void) pts1->addAtTime(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    (void) pts1->addAtTime(TimeFrameIndex{3}, Point2D<float>{5.0f, 6.0f}, NotifyObservers::No);
+    dm1.setData("whisker_pts", pts1, TimeKey("cam_clk"));
+
+    auto u1 = std::make_shared<DigitalEventSeries>();
+    u1->addEvent(TimeFrameIndex{1});
+    auto u2 = std::make_shared<DigitalEventSeries>();
+    u2->addEvent(TimeFrameIndex{2});
+    dm1.setData("unit_1", u1, TimeKey("cam_clk"));
+    dm1.setData("unit_2", u2, TimeKey("cam_clk"));
+
+    auto * gm1 = dm1.getEntityGroupManager();
+    auto * reg1 = dm1.getEntityRegistry();
+    REQUIRE(gm1 != nullptr);
+    REQUIRE(reg1 != nullptr);
+
+    ConditionFactorId const fid1 = gm1->createConditionFactor("Choice");
+    GroupId const left1 = gm1->createFactorLevelGroup(fid1, "Lick_Left");
+    GroupId const right1 = gm1->createFactorLevelGroup(fid1, "Lick_Right");
+    EntityId const t_e1 = Neuralyzer::Entity::ensureTimeEntityId(dm1, TimeKey("cam_clk"), TimeFrameIndex{1});
+    EntityId const t_e2 = Neuralyzer::Entity::ensureTimeEntityId(dm1, TimeKey("cam_clk"), TimeFrameIndex{2});
+    REQUIRE(gm1->addEntityToGroup(left1, t_e1));
+    REQUIRE(gm1->addEntityToGroup(right1, t_e2));
+    // Reassigning t_e1 to Lick_Right bumps both group edit_versions in IdentitySnapshot
+    REQUIRE(gm1->addEntityToGroup(right1, t_e1));
+
+    GroupId const cohort1 = gm1->createContainerCohort("Probe_Units", DM_DataType::DigitalEvent);
+    (void) gm1->addEntitiesToGroup(
+            cohort1,
+            std::vector<EntityId>{dm1.resolveDataKey("unit_1"), dm1.resolveDataKey("unit_2")});
+
+    GroupId const pts_group1 = gm1->createGroup("Tagged_Points");
+    std::vector<EntityId> s1_pt_ids;
+    for (auto const e: dm1.getData<PointData>("whisker_pts")->elementsView()) {
+        s1_pt_ids.push_back(e.id());
+    }
+    REQUIRE(s1_pt_ids.size() == 3U);
+    (void) gm1->addEntitiesToGroup(pts_group1, std::vector<EntityId>{s1_pt_ids[1], s1_pt_ids[2]});
+
+    IdentitySnapshot const snap1 = captureIdentitySnapshot(dm1);
+    CHECK(snap1.groups_by_id.at(left1).edit_version == gm1->groupEditVersion(left1));
+    CHECK(snap1.groups_by_id.at(right1).edit_version == gm1->groupEditVersion(right1));
+    CHECK(snap1.groups_by_id.at(left1).edit_version > 1U);
+
+    std::string const saved_groups_json = gm1->exportGroupsToJson(*reg1);
+
+    // Session 2: register containers in different order (and with only 2 of the 3 points on disk)
+    DataManager dm2;
+    REQUIRE(dm2.setTime(TimeKey("cam_clk"), std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30})));
+    auto u2_s2 = std::make_shared<DigitalEventSeries>();
+    u2_s2->addEvent(TimeFrameIndex{2});
+    auto u1_s2 = std::make_shared<DigitalEventSeries>();
+    u1_s2->addEvent(TimeFrameIndex{1});
+    dm2.setData("unit_2", u2_s2, TimeKey("cam_clk"));
+    dm2.setData("unit_1", u1_s2, TimeKey("cam_clk"));
+
+    auto pts2 = std::make_shared<PointData>();
+    (void) pts2->addAtTime(TimeFrameIndex{1}, Point2D<float>{1.0f, 2.0f}, NotifyObservers::No);
+    (void) pts2->addAtTime(TimeFrameIndex{1}, Point2D<float>{3.0f, 4.0f}, NotifyObservers::No);
+    // Note: TimeFrameIndex{3} point intentionally absent on disk in Session 2!
+    dm2.setData("whisker_pts", pts2, TimeKey("cam_clk"));
+
+    GroupImportResult const imp = dm2.getEntityGroupManager()->importGroupsFromJson(
+            *dm2.getEntityRegistry(), saved_groups_json, /*clear_existing=*/true);
+    INFO(imp.error_message);
+    REQUIRE(imp.success);
+    CHECK(imp.members_resolved == 5U);
+    CHECK(imp.members_unresolved == 1U);
+
+    // Critically: missing element at TimeFrameIndex{3} must NEVER create an orphan slot in EntityRegistry!
+    auto const inv = Neuralyzer::Entity::validateEntityInvariants(dm2);
+    if (!inv.ok()) {
+        UNSCOPED_INFO(inv.violations.front());
+    }
+    REQUIRE(inv.ok());
+}
