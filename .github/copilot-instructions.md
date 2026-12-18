@@ -93,8 +93,10 @@ TransformsV2 must also use `--whole-archive` or the transforms won't be register
 
 Do not attempt to manually text-search and replace code to fix standard C++ linting or formatting issues. Instead, utilize the sophisticated tooling available in this environment:
 
-- **clang-tidy**: If you detect a bug, anti-pattern, or modernization opportunity, run the auto-fixer rather than trying to fix it manually:
-  `run-clang-tidy -fix` (or your project's specific wrapper)
+- **Static Analysis Passing Floor (`run_floor.sh`)**: Enforces the repo's zero-defect floor across `clang-tidy` (`floor_clang_tidy.json`), `clangsa` (`floor_clangsa.json`), `cppcheck` (`floor_cppcheck.json`), and `clazy` (`floor_clazy.py`), plus `warning_audit.py` for compiler warnings. Always set `BUILD_DIR` to the detected preset build directory if not `out/build/Clang/Release`:
+  `BUILD_DIR=out/build/Clang/Release ./tools/static_analysis/run_floor.sh all --diff HEAD`
+- **clang-tidy**: Root `.clang-tidy` is the **aspirational IDE check set** (a strict superset of `floor_clang_tidy.json`). For targeted auto-fixes on a specific check, pass `-checks='-*,<check>'` explicitly rather than running blind `run-clang-tidy -fix` against all aspirational checks:
+  `run-clang-tidy -fix -checks='-*,<specific-check>' -p <preset-build-dir> path/to/file.cpp`
 - **clang-format**: After generating or heavily modifying C++ code, always format the file:
   `clang-format -i path/to/file.cpp`
 - **IWYU (Include What You Use)**: Ensures files directly include all headers they use.
@@ -199,12 +201,11 @@ When adding a new feature or creating new files, you must complete the following
 
 1. **Doxygen Headers:** Every new C++ file (`.hpp`/`.cpp`) must have an `@file` Doxygen tag at the top with a brief description of the file's contents.
 2. **Auto-Formatting:** After modifying or adding files, ALWAYS run `clang-format -i` exclusively on the files you touched (do not format the entire repository).
-3. **Linting (clang-tidy):** **Do not skip this step.** Run clang-tidy on every C++ file (`.hpp`/`.cpp`) file you touched and apply auto-fixes. Use the exact command:
+3. **Static Analysis Floor (clang-tidy, clangsa, cppcheck, clazy):** **Do not skip this step.** Run the passing floor on all modified production C++ files under `src/`, passing `BUILD_DIR` matching the detected CMake preset build directory (e.g., `out/build/Clang/Release` or `out/build/Clang/TimeTrace`):
    ```bash
-   run-clang-tidy -fix -p out/build/Clang/Release path/to/file1.cpp path/to/file2.cpp > tidy_log.txt 2>&1
-   grep -c "error:\|warning:" tidy_log.txt || echo "Clean"
+   BUILD_DIR=<preset-build-dir> ./tools/static_analysis/run_floor.sh all --diff HEAD > floor_log.txt 2>&1
    ```
-   Report the warning/error count from the grep output. If auto-fixes were applied, re-run the build to confirm nothing broke. Redirect output to `tidy_log.txt` to avoid context bloat; use `grep -E "error:|warning:" tidy_log.txt` to inspect failures.
+   Confirm the command exits 0 (0 defects across `clang-tidy`, `clangsa`, `cppcheck`, and `clazy`). Do **not** run bare `run-clang-tidy -fix` against the full aspirational `.clang-tidy` config; if you want to auto-fix a specific check, pass `-checks='-*,<check>'` explicitly and re-run the build to confirm nothing broke. Redirect output to `floor_log.txt` to avoid context bloat.
 4. **Developer Documentation:** Always create or modify the corresponding developer documentation entry.
    - For a source file `src/Path/To/File.cpp`, create/edit `docs/developer/Path/To/File.qmd`.
    - You MUST add any newly created `.qmd` files to the navigation structure in `docs/_quarto.yml`.
