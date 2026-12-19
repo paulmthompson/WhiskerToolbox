@@ -214,6 +214,7 @@ void auditContainerIdentity(
 
 void auditCommonElementInvariants(
         std::string const & key,
+        std::optional<DataKeyId> expected_key_id,
         EntityId expected_owner_container_id,
         ObservedElement const & elem,
         EntityRegistry const & registry,
@@ -255,8 +256,8 @@ void auditCommonElementInvariants(
         }
     }
 
-    auto const desc_opt = registry.get(elem.id);
-    if (options.check_registered_nonzero && !desc_opt.has_value()) {
+    auto const rec_opt = registry.getHistorical(elem.id);
+    if (options.check_registered_nonzero && !rec_opt.has_value()) {
         std::ostringstream oss;
         oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
             << "] holds unregistered EntityId " << elem.id.id;
@@ -264,55 +265,59 @@ void auditCommonElementInvariants(
         return;
     }
 
-    if (!desc_opt.has_value()) {
+    if (!rec_opt.has_value()) {
         return;
     }
 
     if (options.check_registry_liveness_and_owner) {
-        if (!registry.isAlive(elem.id)) {
+        if (!rec_opt->is_alive) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
                 << "] holds tombstoned EntityId " << elem.id.id << " (isAlive() == false)";
             recordViolation(report, oss.str());
         }
-        if (desc_opt->data_key != key) {
+        if (!expected_key_id.has_value() || rec_opt->current_owner_key_id != *expected_key_id) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
-                << "] holds EntityId " << elem.id.id << " whose descriptor data_key='"
-                << desc_opt->data_key << "'";
+                << "] holds EntityId " << elem.id.id << " whose owner key='"
+                << registry.keyName(rec_opt->current_owner_key_id) << "'";
             recordViolation(report, oss.str());
         }
         if (expected_owner_container_id.isValid() &&
-            registry.ownerContainer(elem.id) != expected_owner_container_id) {
+            rec_opt->owner_container_id != expected_owner_container_id) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
                 << "] holds EntityId " << elem.id.id << " whose ownerContainer()="
-                << registry.ownerContainer(elem.id).id
+                << rec_opt->owner_container_id.id
                 << " != containerId()=" << expected_owner_container_id.id;
             recordViolation(report, oss.str());
         }
-        if (desc_opt->kind != elem.expected_kind) {
+        if (rec_opt->kind != elem.expected_kind) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
                 << "] holds EntityId " << elem.id.id << " with mismatched EntityKind";
             recordViolation(report, oss.str());
         }
-        if (desc_opt->time_value != elem.time.getValue()) {
+        if (!rec_opt->storage_frame_index.has_value() ||
+            *rec_opt->storage_frame_index != elem.time) {
             std::ostringstream oss;
             oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
                 << "] holds EntityId " << elem.id.id << " at time=" << elem.time.getValue()
-                << " while descriptor time_value=" << desc_opt->time_value;
+                << " while registry storage_frame_index="
+                << (rec_opt->storage_frame_index.has_value()
+                            ? rec_opt->storage_frame_index->getValue()
+                            : -1);
             recordViolation(report, oss.str());
         }
     }
 
     if (options.check_local_index_coherence &&
-        desc_opt->local_index != elem.expected_local_index) {
+        rec_opt->local_index != elem.expected_local_index) {
         std::ostringstream oss;
         oss << "Container '" << key << "' [flat_idx=" << elem.flat_index
             << ", t=" << elem.time.getValue() << "] holds EntityId " << elem.id.id
             << " at local_index=" << elem.expected_local_index
-            << " while descriptor local_index=" << desc_opt->local_index;
+            << " while registry local_index=" << rec_opt->local_index;
         recordViolation(report, oss.str());
     }
 }
@@ -331,6 +336,7 @@ void auditRaggedContainer(
     }
 
     ++report.owning_containers_checked;
+    std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
     std::unordered_set<EntityId> container_seen_ids;
     std::unordered_map<std::int64_t, int> per_time_ordinal;
 
@@ -342,6 +348,7 @@ void auditRaggedContainer(
 
         auditCommonElementInvariants(
                 key,
+                expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,
@@ -387,6 +394,7 @@ void auditEventContainer(
     }
 
     ++report.owning_containers_checked;
+    std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
     std::unordered_set<EntityId> container_seen_ids;
     std::unordered_map<std::int64_t, int> per_time_ordinal;
 
@@ -402,6 +410,7 @@ void auditEventContainer(
 
         auditCommonElementInvariants(
                 key,
+                expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,
@@ -429,6 +438,7 @@ void auditIntervalContainer(
     }
 
     ++report.owning_containers_checked;
+    std::optional<DataKeyId> const expected_key_id = registry.findInternedKeyId(key);
     std::unordered_set<EntityId> container_seen_ids;
     std::unordered_map<std::int64_t, int> per_time_ordinal;
 
@@ -439,6 +449,7 @@ void auditIntervalContainer(
 
         auditCommonElementInvariants(
                 key,
+                expected_key_id,
                 container.containerId(),
                 ObservedElement{
                         .id = id,

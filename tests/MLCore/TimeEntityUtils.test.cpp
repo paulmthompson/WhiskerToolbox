@@ -173,12 +173,12 @@ TEST_CASE("registerTimeEntities - descriptors are correct",
     auto ids = MLCore::registerTimeEntities(*dm, "camera", frames);
     REQUIRE(ids.size() == 1);
 
-    auto desc = dm->getEntityRegistry()->get(ids[0]);
-    REQUIRE(desc.has_value());
-    REQUIRE(desc->data_key == "camera");
-    REQUIRE(desc->kind == EntityKind::TimeEntity);
-    REQUIRE(desc->time_value == 42);
-    REQUIRE(desc->local_index == 0);
+    auto const loc = dm->getEntityRegistry()->findLiveStorageLocation(ids[0]);
+    REQUIRE(loc.has_value());
+    REQUIRE(loc->owner_key_id == dm->getEntityRegistry()->findInternedKeyId("camera"));
+    REQUIRE(loc->kind == EntityKind::TimeEntity);
+    REQUIRE(loc->storage_frame_index == TimeFrameIndex{42});
+    REQUIRE(loc->local_index == 0);
 }
 
 // ============================================================================

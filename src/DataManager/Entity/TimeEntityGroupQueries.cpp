@@ -108,11 +108,11 @@ std::vector<EntityId> ensureTimeEntityIds(
 
 std::optional<std::pair<TimeKey, TimeFrameIndex>>
 resolveTimeEntity(EntityRegistry const & registry, EntityId id) {
-    auto const desc = registry.getLive(id);
-    if (!desc.has_value() || desc->kind != EntityKind::TimeEntity) {
+    auto const loc = registry.findLiveStorageLocation(id);
+    if (!loc.has_value() || loc->kind != EntityKind::TimeEntity) {
         return std::nullopt;
     }
-    return std::make_pair(TimeKey(desc->data_key), TimeFrameIndex(desc->time_value));
+    return std::make_pair(TimeKey(registry.keyName(loc->owner_key_id)), loc->storage_frame_index);
 }
 
 std::optional<std::pair<TimeKey, TimeFrameIndex>>
@@ -154,7 +154,12 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroup(
         GroupId group_id,
         TimeKey const & time_key) {
     EntityId const target_clock_id = registry.findTimeFrameByKey(time_key.str());
+    std::optional<DataKeyId> const target_key_id = registry.findInternedKeyId(time_key.str());
     std::vector<TimeFrameIndex> result;
+    if (!target_clock_id.isValid() && !target_key_id.has_value()) {
+        return result;
+    }
+
     auto const entities = groups.getEntitiesInGroup(group_id);
     result.reserve(entities.size());
 
@@ -167,11 +172,8 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroup(
             if (loc->owner_container_id != target_clock_id) {
                 continue;
             }
-        } else {
-            auto const desc = registry.getLive(entity_id);
-            if (!desc.has_value() || desc->data_key != time_key.str()) {
-                continue;
-            }
+        } else if (!target_key_id.has_value() || loc->owner_key_id != *target_key_id) {
+            continue;
         }
         result.push_back(loc->storage_frame_index);
     }
@@ -209,7 +211,8 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroupConverted(
         return result;
     }
     auto const * target_tf = target_tf_ptr.get();
-    std::string const target_name = registry.containerName(target_clock_id);
+    DataKeyId const target_key_id =
+            registry.findLiveOwnerKeyId(target_clock_id).value_or(DataKeyId{0});
 
     auto const entities = groups.getEntitiesInGroup(group_id);
     result.reserve(entities.size());
@@ -223,15 +226,11 @@ std::vector<TimeFrameIndex> getTimeIndicesInGroupConverted(
         TimeFrameIndex const source_idx = loc->storage_frame_index;
         EntityId source_clock_id = loc->owner_container_id;
         if (!source_clock_id.isValid()) {
-            auto const desc = registry.getLive(entity_id);
-            if (!desc.has_value()) {
-                continue;
-            }
-            if (!target_name.empty() && desc->data_key == target_name) {
+            if (target_key_id != 0U && loc->owner_key_id == target_key_id) {
                 result.push_back(source_idx);
                 continue;
             }
-            source_clock_id = registry.findTimeFrameByKey(desc->data_key);
+            source_clock_id = registry.findTimeFrameByKeyId(loc->owner_key_id);
         }
 
         if (!source_clock_id.isValid()) {

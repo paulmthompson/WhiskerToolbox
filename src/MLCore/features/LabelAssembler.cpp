@@ -55,7 +55,7 @@ std::vector<std::string> buildClassNames(
  * @param groups Entity group manager
  * @param registry Entity registry for descriptor lookup
  * @param class_groups Ordered vector of group IDs (index = class label)
- * @param match_key Key to match against EntityDescriptor::data_key
+ * @param match_key Logical owner key to match (zero-allocation interned `DataKeyId` comparison)
  * @param require_kind If set, only entities of this kind are included
  * @return Map from time_value → class label
  */
@@ -70,6 +70,10 @@ std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
             (require_kind == EntityKind::TimeEntity)
                     ? registry.findTimeFrameByKey(match_key)
                     : registry.findContainerByKey(match_key);
+    std::optional<DataKeyId> const match_key_id = registry.findInternedKeyId(match_key);
+    if (!match_container_id.isValid() && !match_key_id.has_value()) {
+        return time_to_label;
+    }
 
     for (std::size_t label = 0; label < class_groups.size(); ++label) {
         auto entity_ids = groups.getEntitiesInGroup(class_groups[label]);
@@ -84,9 +88,8 @@ std::unordered_map<std::int64_t, std::size_t> buildTimeLabelMap(
 
             if (match_container_id.isValid() && loc->owner_container_id.isValid()) {
                 if (loc->owner_container_id != match_container_id) continue;
-            } else {
-                auto const desc = registry.getLive(eid);
-                if (!desc.has_value() || desc->data_key != match_key) continue;
+            } else if (!match_key_id.has_value() || loc->owner_key_id != *match_key_id) {
+                continue;
             }
 
             // First assignment wins — lower class index has priority
@@ -237,16 +240,20 @@ AssembledLabels assembleLabelsFromDataEntityGroups(
     result.labels.set_size(row_entity_ids.size());
     result.unlabeled_count = 0;
 
+    bool const filter_by_key = !config.data_key.empty();
+    std::optional<DataKeyId> const required_key_id =
+            filter_by_key ? registry.findInternedKeyId(config.data_key) : std::nullopt;
+
     for (std::size_t i = 0; i < row_entity_ids.size(); ++i) {
         EntityId const eid = row_entity_ids[i];
         bool matched = false;
 
         bool key_ok = false;
-        if (config.data_key.empty()) {
+        if (!filter_by_key) {
             key_ok = registry.getSlotIfAlive(eid).has_value();
-        } else {
-            auto const desc = registry.getLive(eid);
-            key_ok = desc.has_value() && desc->data_key == config.data_key;
+        } else if (required_key_id.has_value()) {
+            auto const owner_key_id = registry.findLiveOwnerKeyId(eid);
+            key_ok = owner_key_id.has_value() && *owner_key_id == *required_key_id;
         }
 
         if (key_ok) {

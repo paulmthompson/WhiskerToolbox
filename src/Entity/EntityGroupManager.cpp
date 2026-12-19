@@ -693,26 +693,22 @@ std::string EntityGroupManager::exportGroupsToJson(EntityRegistry const & regist
                 .cohort_data_type = grec.cohort_data_type,
                 .members = {}};
 
-        std::vector<EntityId> sorted_members;
-        sorted_members.reserve(grec.entities.size());
-        for (EntityId const eid: grec.entities) {
-            if (registry.isAlive(eid)) {
-                sorted_members.push_back(eid);
-            }
-        }
+        std::vector<EntityId> sorted_members(grec.entities.begin(), grec.entities.end());
         std::ranges::sort(sorted_members);
 
         g_entry.members.reserve(sorted_members.size());
         for (EntityId const eid: sorted_members) {
-            auto const desc = registry.getLive(eid);
-            if (!desc.has_value() || desc->data_key.empty()) {
+            auto const rec = registry.getHistorical(eid);
+            if (!rec.has_value() || !rec->is_alive || rec->current_owner_key_id == 0U) {
                 continue;
             }
             g_entry.members.push_back(SerializedMemberEntry{
-                    .owner_key = desc->data_key,
-                    .kind = std::string(entityKindToString(desc->kind)),
-                    .time_value = desc->time_value,
-                    .local_index = desc->local_index});
+                    .owner_key = registry.keyName(rec->current_owner_key_id),
+                    .kind = std::string(entityKindToString(rec->kind)),
+                    .time_value = rec->storage_frame_index.has_value()
+                                          ? rec->storage_frame_index->getValue()
+                                          : 0,
+                    .local_index = rec->local_index});
         }
 
         doc.groups.push_back(std::move(g_entry));

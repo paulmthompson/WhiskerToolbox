@@ -25,7 +25,7 @@ TEST_CASE("TimeEntity - different TimeKeys produce different IDs for same index"
 
     TimeFrameIndex const idx(100);
     EntityId id_camera = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
-    EntityId id_ephys  = registry.ensureId("ephys",  EntityKind::TimeEntity, idx, 0);
+    EntityId id_ephys = registry.ensureId("ephys", EntityKind::TimeEntity, idx, 0);
 
     REQUIRE(id_camera != id_ephys);
 }
@@ -42,27 +42,27 @@ TEST_CASE("TimeEntity - different indices produce different IDs for same TimeKey
     REQUIRE(id1 != id3);
 }
 
-TEST_CASE("TimeEntity - descriptor fields are correct", "[entity][time]") {
+TEST_CASE("TimeEntity - storage location fields are correct", "[entity][time]") {
     EntityRegistry registry;
 
     TimeFrameIndex const idx(750);
     EntityId id = registry.ensureId("camera", EntityKind::TimeEntity, idx, 0);
 
-    auto desc = registry.get(id);
-    REQUIRE(desc.has_value());
-    REQUIRE(desc->data_key == "camera");
-    REQUIRE(desc->kind == EntityKind::TimeEntity);
-    REQUIRE(desc->time_value == 750);
-    REQUIRE(desc->local_index == 0);
+    auto const loc = registry.findLiveStorageLocation(id);
+    REQUIRE(loc.has_value());
+    REQUIRE(loc->owner_key_id == registry.findInternedKeyId("camera"));
+    REQUIRE(loc->kind == EntityKind::TimeEntity);
+    REQUIRE(loc->storage_frame_index == TimeFrameIndex{750});
+    REQUIRE(loc->local_index == 0);
 }
 
 TEST_CASE("TimeEntity - does not collide with other EntityKinds at same key/time", "[entity][time]") {
     EntityRegistry registry;
 
     TimeFrameIndex const idx(200);
-    EntityId time_id  = registry.ensureId("data1", EntityKind::TimeEntity,  idx, 0);
+    EntityId time_id = registry.ensureId("data1", EntityKind::TimeEntity, idx, 0);
     EntityId point_id = registry.ensureId("data1", EntityKind::PointEntity, idx, 0);
-    EntityId line_id  = registry.ensureId("data1", EntityKind::LineEntity,  idx, 0);
+    EntityId line_id = registry.ensureId("data1", EntityKind::LineEntity, idx, 0);
 
     REQUIRE(time_id != point_id);
     REQUIRE(time_id != line_id);
@@ -73,11 +73,12 @@ TEST_CASE("TimeEntity - clear removes time entities", "[entity][time]") {
     EntityRegistry registry;
 
     EntityId id = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(42), 0);
-    REQUIRE(registry.get(id).has_value());
+    REQUIRE(registry.findLiveStorageLocation(id).has_value());
 
     registry.clear();
 
-    REQUIRE_FALSE(registry.get(id).has_value());
+    REQUIRE_FALSE(registry.findLiveStorageLocation(id).has_value());
+    REQUIRE_FALSE(registry.getHistorical(id).has_value());
 
     // New ID should start from 1 again
     EntityId new_id = registry.ensureId("camera", EntityKind::TimeEntity, TimeFrameIndex(42), 0);

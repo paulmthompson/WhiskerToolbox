@@ -628,10 +628,8 @@ void captureIdentitySnapshotInto(
                     }
 
                     if (key_idx == -2) {
-                        auto const desc_opt = reg->get(id);
-                        key_idx = desc_opt.has_value()
-                                          ? snap.internRegistryKey(desc_opt->data_key)
-                                          : snap.internRegistryKey(std::string_view{});
+                        std::string const owner_name = reg->containerName(id);
+                        key_idx = snap.internRegistryKey(owner_name);
                         if (meta_idx < stack_meta_to_key.size()) {
                             stack_meta_to_key[meta_idx] = key_idx;
                         } else {

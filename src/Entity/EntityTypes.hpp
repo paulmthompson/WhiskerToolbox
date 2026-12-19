@@ -7,8 +7,6 @@
  * - EntityId: Opaque identifier for discrete elements, frames, containers, and clocks
  * - VersionedEntityId: Pair of EntityId and 32-bit edit_version for provenance DAG edges
  * - EntityKind: Classification of entity types (elements, TimeEntity, ContainerEntity, TimeFrameEntity)
- * - EntityDescriptor: Full metadata for an entity
- * - EntityTupleKey: Composite key for entity registry lookups
  * - DataEntry: Template wrapper pairing data with EntityId
  */
 #ifndef ENTITYTYPES_HPP
@@ -21,7 +19,6 @@
 #include <cstdint>
 #include <functional>// std::hash
 #include <optional>
-#include <string>
 #include <string_view>
 #include <utility>// std::forward
 
@@ -204,46 +201,6 @@ inline constexpr std::array<EntityKind, 8> kAllEntityKinds{
     }
     return false;
 }
-
-/**
- * @brief Descriptor for a discrete entity, sufficient to regenerate or reason about its origin.
- */
-struct EntityDescriptor {
-    std::string data_key;   ///< DataManager key for the owning data object or TimeFrame
-    EntityKind kind;        ///< Kind of entity
-    std::int64_t time_value;///< TimeFrameIndex value (interval start_time for IntervalEntity; 0 for containers/clocks)
-    int local_index;        ///< True 0-based ordinal at time_value across all discrete element kinds
-};
-
-// Internal key used by EntityRegistry maps
-struct EntityTupleKey {
-    std::string data_key;
-    EntityKind kind;
-    std::int64_t time_value;// store as primitive for hashing
-    int local_index;
-
-    bool operator==(EntityTupleKey const & other) const {
-        return kind == other.kind &&
-               local_index == other.local_index &&
-               time_value == other.time_value &&
-               data_key == other.data_key;
-    }
-};
-
-struct EntityTupleKeyHash {
-    std::size_t operator()(EntityTupleKey const & k) const noexcept {
-        std::size_t h1 = std::hash<std::string>{}(k.data_key);
-        std::size_t h2 = std::hash<std::uint8_t>{}(static_cast<std::uint8_t>(k.kind));
-        std::size_t h3 = std::hash<std::int64_t>{}(k.time_value);
-        std::size_t h4 = std::hash<int>{}(k.local_index);
-        // Combine hashes
-        std::size_t seed = h1;
-        seed ^= h2 + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
-        seed ^= h3 + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
-        seed ^= h4 + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
-        return seed;
-    }
-};
 
 /**
  * @brief DataEntry

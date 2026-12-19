@@ -2003,7 +2003,7 @@ TEST_CASE("resolveEntityClockTicks and misuse-resistant EntityRegistry lookups e
 
     // Tombstoned element returns nullopt on all live APIs, while explicit getHistorical retains origin
     REQUIRE(hosted_pts->clearByEntityIds({pt_frame2_id}, NotifyObservers::No) == 1);
-    CHECK_FALSE(reg->getLive(pt_frame2_id).has_value());
+    CHECK_FALSE(reg->findLiveOwnerKeyId(pt_frame2_id).has_value());
     CHECK_FALSE(reg->getSlotIfAlive(pt_frame2_id).has_value());
     CHECK_FALSE(reg->findLiveStorageLocation(pt_frame2_id).has_value());
     CHECK_FALSE(dm.resolveEntityClockTicks(pt_frame2_id).has_value());

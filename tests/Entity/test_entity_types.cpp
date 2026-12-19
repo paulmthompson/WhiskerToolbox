@@ -1,6 +1,6 @@
 /**
  * @file test_entity_types.cpp
- * @brief Unit tests for EntityId, VersionedEntityId, EntityKind, and EntityDescriptor types.
+ * @brief Unit tests for EntityId, VersionedEntityId, and EntityKind types.
  */
 
 #include <catch2/catch_test_macros.hpp>
@@ -75,63 +75,6 @@ TEST_CASE("EntityTypes - EntityKind enum values and helpers", "[entitytypes][enu
         REQUIRE(entityKindFromString(entityKindToString(kind)) == kind);
     }
     REQUIRE_FALSE(entityKindFromString("UnknownEntityKind").has_value());
-}
-
-TEST_CASE("EntityTypes - EntityDescriptor construction and access", "[entitytypes][descriptor]") {
-    EntityDescriptor desc{};
-    desc.data_key = "test_data";
-    desc.kind = EntityKind::PointEntity;
-    desc.time_value = 12345;
-    desc.local_index = 7;
-
-    REQUIRE(desc.data_key == "test_data");
-    REQUIRE(desc.kind == EntityKind::PointEntity);
-    REQUIRE(desc.time_value == 12345);
-    REQUIRE(desc.local_index == 7);
-}
-
-TEST_CASE("EntityTypes - EntityDescriptor with different kinds", "[entitytypes][descriptor]") {
-    SECTION("Line entity") {
-        EntityDescriptor const line_desc{.data_key = "line_data", .kind = EntityKind::LineEntity, .time_value = 5000, .local_index = 3};
-        REQUIRE(line_desc.data_key == "line_data");
-        REQUIRE(line_desc.kind == EntityKind::LineEntity);
-        REQUIRE(line_desc.time_value == 5000);
-        REQUIRE(line_desc.local_index == 3);
-    }
-
-    SECTION("Event entity") {
-        EntityDescriptor const event_desc{.data_key = "event_data", .kind = EntityKind::EventEntity, .time_value = 999, .local_index = 0};
-        REQUIRE(event_desc.data_key == "event_data");
-        REQUIRE(event_desc.kind == EntityKind::EventEntity);
-        REQUIRE(event_desc.time_value == 999);
-        REQUIRE(event_desc.local_index == 0);
-    }
-
-    SECTION("Interval entity") {
-        EntityDescriptor const interval_desc{.data_key = "interval_data", .kind = EntityKind::IntervalEntity, .time_value = 2500, .local_index = 15};
-        REQUIRE(interval_desc.data_key == "interval_data");
-        REQUIRE(interval_desc.kind == EntityKind::IntervalEntity);
-        REQUIRE(interval_desc.time_value == 2500);
-        REQUIRE(interval_desc.local_index == 15);
-    }
-
-    SECTION("Container and TimeFrame entities") {
-        EntityDescriptor const container_desc{.data_key = "camera", .kind = EntityKind::ContainerEntity, .time_value = 0, .local_index = 0};
-        EntityDescriptor const clock_desc{.data_key = "camera", .kind = EntityKind::TimeFrameEntity, .time_value = 0, .local_index = 0};
-        REQUIRE(container_desc.kind == EntityKind::ContainerEntity);
-        REQUIRE(clock_desc.kind == EntityKind::TimeFrameEntity);
-
-        EntityTupleKey const k_container{.data_key = "camera", .kind = EntityKind::ContainerEntity, .time_value = 0, .local_index = 0};
-        EntityTupleKey const k_clock{.data_key = "camera", .kind = EntityKind::TimeFrameEntity, .time_value = 0, .local_index = 0};
-        EntityTupleKey const k_time{.data_key = "camera", .kind = EntityKind::TimeEntity, .time_value = 0, .local_index = 0};
-        REQUIRE_FALSE(k_container == k_clock);
-        REQUIRE_FALSE(k_container == k_time);
-        REQUIRE_FALSE(k_clock == k_time);
-
-        EntityTupleKeyHash const hasher{};
-        REQUIRE(hasher(k_container) != hasher(k_clock));
-        REQUIRE(hasher(k_container) != hasher(k_time));
-    }
 }
 
 TEST_CASE("EntityTypes - EntityId strong type, ordering, and hashing", "[entitytypes][entityid]") {

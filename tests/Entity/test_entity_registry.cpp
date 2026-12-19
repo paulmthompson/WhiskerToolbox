@@ -70,14 +70,13 @@ TEST_CASE("EntityRegistry - Entity lookup", "[entityregistry][lookup]") {
     TimeFrameIndex const time_index(750);
     EntityId const id = registry.ensureId("lookup_data", EntityKind::EventEntity, time_index, 3);
 
-    auto descriptor_opt = registry.get(id);
-    REQUIRE(descriptor_opt.has_value());
-
-    auto descriptor = descriptor_opt.value();
-    REQUIRE(descriptor.data_key == "lookup_data");
-    REQUIRE(descriptor.kind == EntityKind::EventEntity);
-    REQUIRE(descriptor.time_value == 750);
-    REQUIRE(descriptor.local_index == 3);
+    auto const loc_opt = registry.findLiveStorageLocation(id);
+    REQUIRE(loc_opt.has_value());
+    REQUIRE(loc_opt->owner_key_id == registry.findInternedKeyId("lookup_data"));
+    REQUIRE(registry.keyName(loc_opt->owner_key_id) == "lookup_data");
+    REQUIRE(loc_opt->kind == EntityKind::EventEntity);
+    REQUIRE(loc_opt->storage_frame_index == TimeFrameIndex{750});
+    REQUIRE(loc_opt->local_index == 3);
 }
 
 TEST_CASE("EntityRegistry - rebindKey updates tuple lookup", "[entityregistry][rebind]") {
@@ -88,10 +87,10 @@ TEST_CASE("EntityRegistry - rebindKey updates tuple lookup", "[entityregistry][r
 
     registry.rebindKey(id, TimeFrameIndex{100}, 250);
 
-    auto desc = registry.get(id);
-    REQUIRE(desc.has_value());
-    REQUIRE(desc->time_value == 100);
-    REQUIRE(desc->local_index == 250);
+    auto const loc = registry.findLiveStorageLocation(id);
+    REQUIRE(loc.has_value());
+    REQUIRE(loc->storage_frame_index == TimeFrameIndex{100});
+    REQUIRE(loc->local_index == 250);
 
     EntityId const same_id = registry.ensureId("interval_data", EntityKind::IntervalEntity, start, 250);
     REQUIRE(same_id == id);
@@ -101,8 +100,8 @@ TEST_CASE("EntityRegistry - Lookup non-existent entity", "[entityregistry][looku
     EntityRegistry const registry;
 
     // Try to lookup an ID that was never created
-    auto descriptor_opt = registry.get(EntityId(9999));
-    REQUIRE_FALSE(descriptor_opt.has_value());
+    REQUIRE_FALSE(registry.findLiveStorageLocation(EntityId(9999)).has_value());
+    REQUIRE_FALSE(registry.getHistorical(EntityId(9999)).has_value());
 }
 
 TEST_CASE("EntityRegistry - Clear functionality", "[entityregistry][clear]") {
@@ -113,15 +112,17 @@ TEST_CASE("EntityRegistry - Clear functionality", "[entityregistry][clear]") {
     EntityId const id2 = registry.ensureId("clear_test2", EntityKind::PointEntity, time_index, 1);
 
     // Verify entities exist
-    REQUIRE(registry.get(id1).has_value());
-    REQUIRE(registry.get(id2).has_value());
+    REQUIRE(registry.findLiveStorageLocation(id1).has_value());
+    REQUIRE(registry.findLiveStorageLocation(id2).has_value());
 
     // Clear the registry
     registry.clear();
 
     // Verify entities no longer exist
-    REQUIRE_FALSE(registry.get(id1).has_value());
-    REQUIRE_FALSE(registry.get(id2).has_value());
+    REQUIRE_FALSE(registry.findLiveStorageLocation(id1).has_value());
+    REQUIRE_FALSE(registry.getHistorical(id1).has_value());
+    REQUIRE_FALSE(registry.findLiveStorageLocation(id2).has_value());
+    REQUIRE_FALSE(registry.getHistorical(id2).has_value());
 
     // Verify new IDs start from 1 again (0 is reserved as sentinel value)
     EntityId new_id = registry.ensureId("new_data", EntityKind::PointEntity, time_index, 0);
@@ -149,16 +150,16 @@ TEST_CASE("EntityRegistry - Multiple entities with different time indices", "[en
         }
     }
 
-    // Verify all entities can be looked up correctly
+    // Verify all entities can be looked up correctly with zero allocations
+    auto const multi_key_id = registry.findInternedKeyId("multi_data");
+    REQUIRE(multi_key_id.has_value());
     for (size_t i = 0; i < ids.size(); ++i) {
-        auto descriptor_opt = registry.get(ids[i]);
-        REQUIRE(descriptor_opt.has_value());
-
-        auto descriptor = descriptor_opt.value();
-        REQUIRE(descriptor.data_key == "multi_data");
-        REQUIRE(descriptor.kind == EntityKind::PointEntity);
-        REQUIRE(descriptor.time_value == times[i].getValue());
-        REQUIRE(std::cmp_equal(descriptor.local_index, i));
+        auto const loc_opt = registry.findLiveStorageLocation(ids[i]);
+        REQUIRE(loc_opt.has_value());
+        REQUIRE(loc_opt->owner_key_id == *multi_key_id);
+        REQUIRE(loc_opt->kind == EntityKind::PointEntity);
+        REQUIRE(loc_opt->storage_frame_index == times[i]);
+        REQUIRE(std::cmp_equal(loc_opt->local_index, i));
     }
 }
 
@@ -186,9 +187,9 @@ TEST_CASE("EntityRegistry - Large scale operations", "[entityregistry][scale]") 
 
     // Verify all can be looked up
     for (int i = 0; i < num_entities; ++i) {
-        auto descriptor_opt = registry.get(ids[static_cast<std::size_t>(i)]);
-        REQUIRE(descriptor_opt.has_value());
-        REQUIRE(descriptor_opt->data_key == "scale_data_" + std::to_string(i));
+        auto const loc_opt = registry.findLiveStorageLocation(ids[static_cast<std::size_t>(i)]);
+        REQUIRE(loc_opt.has_value());
+        REQUIRE(registry.keyName(loc_opt->owner_key_id) == "scale_data_" + std::to_string(i));
     }
 }
 
@@ -196,7 +197,8 @@ TEST_CASE("EntityRegistry v2 - Tombstone non-resurrection, sentinel handling, an
           "[entityregistry][v2][tombstone]") {
     EntityRegistry registry;
 
-    REQUIRE_FALSE(registry.get(EntityId{0}).has_value());
+    REQUIRE_FALSE(registry.findLiveStorageLocation(EntityId{0}).has_value());
+    REQUIRE_FALSE(registry.getHistorical(EntityId{0}).has_value());
     REQUIRE_FALSE(registry.isAlive(EntityId{0}));
     REQUIRE(registry.editVersion(EntityId{0}) == 0U);
     REQUIRE_FALSE(registry.versionedId(EntityId{0}).isValid());
@@ -209,14 +211,16 @@ TEST_CASE("EntityRegistry v2 - Tombstone non-resurrection, sentinel handling, an
 
     registry.markDeleted(first);
     REQUIRE_FALSE(registry.isAlive(first));
+    REQUIRE_FALSE(registry.findLiveStorageLocation(first).has_value());
 
-    // Historical descriptor remains inspectable after tombstoning
-    auto const hist_opt = registry.get(first);
+    // Zero-allocation historical record remains inspectable after tombstoning
+    auto const hist_opt = registry.getHistorical(first);
     REQUIRE(hist_opt.has_value());
-    EntityDescriptor const & hist = hist_opt.value();
-    CHECK(hist.data_key == "pts");
+    HistoricalEntityRecord const & hist = hist_opt.value();
+    CHECK_FALSE(hist.is_alive);
+    CHECK(hist.current_owner_key_id == registry.findInternedKeyId("pts"));
     CHECK(hist.kind == EntityKind::PointEntity);
-    CHECK(hist.time_value == 42);
+    CHECK(hist.storage_frame_index == TimeFrameIndex{42});
     CHECK(hist.local_index == 0);
 
     // Re-creating at the identical tuple mints a fresh ID and never resurrects `first`
@@ -252,8 +256,10 @@ TEST_CASE("EntityRegistry v2 - ContainerMeta catalog, clock namespace isolation,
     REQUIRE(cam_clock != cam_masks);
     CHECK(registry.findTimeFrameByKey("camera") == cam_clock);
     CHECK(registry.findContainerByKey("camera") == cam_masks);
-    CHECK(registry.get(cam_clock).value().kind == EntityKind::TimeFrameEntity);
-    CHECK(registry.get(cam_masks).value().kind == EntityKind::ContainerEntity);
+    CHECK(registry.getSlotIfAlive(cam_clock).value().kind == EntityKind::TimeFrameEntity);
+    CHECK(registry.getSlotIfAlive(cam_masks).value().kind == EntityKind::ContainerEntity);
+    CHECK_FALSE(registry.findLiveStorageLocation(cam_clock).has_value());
+    CHECK_FALSE(registry.findLiveStorageLocation(cam_masks).has_value());
 
     auto const masks_meta_opt = registry.containerMeta(cam_masks);
     REQUIRE(masks_meta_opt.has_value());
@@ -279,21 +285,22 @@ TEST_CASE("EntityRegistry v2 - ContainerMeta catalog, clock namespace isolation,
     EntityId const detached_a = registry.registerContainer("", DM_DataType::Tensor);
     EntityId const detached_b = registry.registerContainer("", DM_DataType::Tensor);
     CHECK(detached_a != detached_b);
-    CHECK(registry.get(detached_a).value().data_key.empty());
+    CHECK(registry.findLiveOwnerKeyId(detached_a) == DataKeyId{0});
+    CHECK(registry.containerName(detached_a).empty());
 
     registry.rebindContainerKey(detached_a, "psth_1");
     CHECK(registry.findContainerByKey("psth_1") == detached_a);
-    CHECK(registry.get(detached_a).value().data_key == "psth_1");
+    CHECK(registry.containerName(detached_a) == "psth_1");
     CHECK(registry.editVersion(detached_a) == 1U);// Promote/rename does NOT advance edit_version
 
-    // O(1) rename of a container updates all owned element descriptors without touching element slots
+    // O(1) rename of a container updates all owned element owner_key_id without touching element slots
     registry.rebindContainerKey(cam_masks, "whisker_masks_renamed");
     CHECK(registry.findContainerByKey("camera") == EntityId{0});
     CHECK(registry.findContainerByKey("whisker_masks_renamed") == cam_masks);
     CHECK(registry.findTimeFrameByKey("camera") == cam_clock);// Clock named "camera" untouched!
-    CHECK(registry.get(m0).value().data_key == "whisker_masks_renamed");
-    CHECK(registry.get(m1).value().data_key == "whisker_masks_renamed");
-    CHECK(registry.get(t10).value().data_key == "camera");
+    CHECK(registry.containerName(m0) == "whisker_masks_renamed");
+    CHECK(registry.containerName(m1) == "whisker_masks_renamed");
+    CHECK(registry.containerName(t10) == "camera");
     CHECK(registry.editVersion(cam_masks) == 1U);
     CHECK(registry.editVersion(m0) == 1U);
 
@@ -321,16 +328,16 @@ TEST_CASE("EntityRegistry v2 - rebindOwnerAndIndex and edit_version tracking",
     // Move src_moving onto occupied frame 50 in "dst" at local_index = 1 (string overload)
     registry.rebindOwnerAndIndex(src_moving, "dst", TimeFrameIndex{50}, 1);
     CHECK(registry.ownerContainer(src_moving) == dst_c);
-    CHECK(registry.get(src_moving).value().data_key == "dst");
-    CHECK(registry.get(src_moving).value().local_index == 1);
+    CHECK(registry.containerName(src_moving) == "dst");
+    CHECK(registry.findLiveStorageLocation(src_moving).value().local_index == 1);
     CHECK(registry.ensureId("dst", EntityKind::PointEntity, TimeFrameIndex{50}, 0) == dst_existing);
     CHECK(registry.ensureId("dst", EntityKind::PointEntity, TimeFrameIndex{50}, 1) == src_moving);
 
     // Move back to src_c via ContainerEntity overload
     registry.rebindOwnerAndIndex(src_moving, src_c, TimeFrameIndex{50}, 0);
     CHECK(registry.ownerContainer(src_moving) == src_c);
-    CHECK(registry.get(src_moving).value().data_key == "src");
-    CHECK(registry.get(src_moving).value().local_index == 0);
+    CHECK(registry.containerName(src_moving) == "src");
+    CHECK(registry.findLiveStorageLocation(src_moving).value().local_index == 0);
 
     // editVersion / bumpVersion / bumpVersions
     CHECK(registry.editVersion(dst_existing) == 1U);
@@ -365,14 +372,15 @@ TEST_CASE("EntityRegistry v2 - 200k-entity memory footprint stays within ~8 MB a
 
     CHECK(registry.slotCount() == static_cast<std::size_t>(kNumEntities + 1));
 
-    // Verify O(1) descriptor and idempotent tuple lookup at boundaries
+    // Verify O(1) zero-allocation storage location and idempotent tuple lookup at boundaries
     EntityId const last_id{static_cast<std::uint64_t>(kNumEntities + 1)};
-    auto const last_desc_opt = registry.get(last_id);
-    REQUIRE(last_desc_opt.has_value());
-    EntityDescriptor const & last_desc = last_desc_opt.value();
-    CHECK(last_desc.data_key == "whisker_masks_left_camera");
-    CHECK(last_desc.time_value == kNumEntities - 1);
-    CHECK(last_desc.local_index == 0);
+    auto const last_loc_opt = registry.findLiveStorageLocation(last_id);
+    REQUIRE(last_loc_opt.has_value());
+    ClockScopedStorageLocation const & last_loc = last_loc_opt.value();
+    CHECK(last_loc.owner_container_id == mask_container);
+    CHECK(last_loc.owner_key_id == registry.findInternedKeyId("whisker_masks_left_camera"));
+    CHECK(last_loc.storage_frame_index == TimeFrameIndex{kNumEntities - 1});
+    CHECK(last_loc.local_index == 0);
     CHECK(registry.ownerContainer(last_id) == mask_container);
     CHECK(registry.ensureId(
                   "whisker_masks_left_camera",

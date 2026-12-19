@@ -183,18 +183,18 @@ TEST_CASE("RenameTimeFrame renames clock alias in O(1) updating containers and T
     CHECK(dm->resolveTimeKey(TimeKey("highspeed_cam")) == clock_id);
     CHECK(dm->getTimeKey("cam_pts") == TimeKey("highspeed_cam"));
 
-    auto const desc = dm->getEntityRegistry()->get(time_eid);
-    REQUIRE(desc.has_value());
-    CHECK(desc->data_key == "highspeed_cam");// NOLINT(bugprone-unchecked-optional-access)
+    auto const loc = dm->getEntityRegistry()->findLiveStorageLocation(time_eid);
+    REQUIRE(loc.has_value());
+    CHECK(dm->getEntityRegistry()->containerName(time_eid) == "highspeed_cam");
     requireWorkspaceInvariants(*dm);
 
     REQUIRE(cmd.undo(ctx).success);
     CHECK_FALSE(dm->hasTime(TimeKey("highspeed_cam")));
     CHECK(dm->resolveTimeKey(TimeKey("cam_30hz")) == clock_id);
     CHECK(dm->getTimeKey("cam_pts") == TimeKey("cam_30hz"));
-    auto const restored_desc = dm->getEntityRegistry()->get(time_eid);
-    REQUIRE(restored_desc.has_value());
-    CHECK(restored_desc->data_key == "cam_30hz");// NOLINT(bugprone-unchecked-optional-access)
+    auto const restored_loc = dm->getEntityRegistry()->findLiveStorageLocation(time_eid);
+    REQUIRE(restored_loc.has_value());
+    CHECK(dm->getEntityRegistry()->containerName(time_eid) == "cam_30hz");
     requireWorkspaceInvariants(*dm);
 }
 

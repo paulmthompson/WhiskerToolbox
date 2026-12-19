@@ -1721,22 +1721,24 @@ TEST_CASE("CoW Phase 5: EntityRegistry rebindDataKey and markDeleted integrate w
     // Move id_2000 from spikes_all to spikes_cluster_b
     REQUIRE(source->moveByEntityIds(*cluster_b, {id_2000}, NotifyObservers::No) == 1);
     CHECK(registry.isAlive(id_2000));
-    auto const moved_desc = registry.get(id_2000);
-    REQUIRE(moved_desc.has_value());
-    CHECK(moved_desc->data_key == "spikes_cluster_b");
+    auto const moved_loc = registry.findLiveStorageLocation(id_2000);
+    REQUIRE(moved_loc.has_value());
+    CHECK(moved_loc->owner_key_id == registry.findInternedKeyId("spikes_cluster_b"));
     // Re-ensuring on new key returns same id; old key gets a fresh id
     CHECK(registry.ensureId("spikes_cluster_b", EntityKind::EventEntity, TimeFrameIndex{2000},
-                            moved_desc->local_index) == id_2000);
+                            moved_loc->local_index) == id_2000);
     CHECK(registry.ensureId("spikes_all", EntityKind::EventEntity, TimeFrameIndex{2000},
-                            moved_desc->local_index) != id_2000);
+                            moved_loc->local_index) != id_2000);
 
-    // Delete id_1000 from spikes_all -> tombstoned, historical descriptor preserved, no resurrection
+    // Delete id_1000 from spikes_all -> tombstoned, zero-alloc historical record preserved, no resurrection
     REQUIRE(source->deleteByEntityIds({id_1000}, NotifyObservers::No) == 1);
     CHECK_FALSE(registry.isAlive(id_1000));
-    auto const deleted_desc = registry.get(id_1000);
-    REQUIRE(deleted_desc.has_value());
-    CHECK(deleted_desc->data_key == "spikes_all");
-    CHECK(deleted_desc->time_value == 1000);
+    CHECK_FALSE(registry.findLiveStorageLocation(id_1000).has_value());
+    auto const deleted_hist = registry.getHistorical(id_1000);
+    REQUIRE(deleted_hist.has_value());
+    CHECK_FALSE(deleted_hist->is_alive);
+    CHECK(deleted_hist->current_owner_key_id == registry.findInternedKeyId("spikes_all"));
+    CHECK(deleted_hist->storage_frame_index == TimeFrameIndex{1000});
 
     // Adding a new event at t=1000 allocates a fresh EntityId rather than resurrecting id_1000
     source->addEvent(TimeFrameIndex{1000});
@@ -1888,7 +1890,7 @@ TEST_CASE("CoW Phase 5: GatherResult alignmentEntityIdAt, reorder(), isStale(), 
     CHECK_FALSE(registry.isAlive(real_ids[0]));
     CHECK_FALSE(registry.isAlive(real_ids[3]));
     CHECK(registry.isAlive(real_ids[1]));
-    CHECK(registry.get(real_ids[1])->data_key == "probe_cluster_b");
+    CHECK(registry.findLiveOwnerKeyId(real_ids[1]) == registry.findInternedKeyId("probe_cluster_b"));
 
     // Interval-only gather (no companion alignment_points) falls back to window EntityId
     auto iv_gathered = gather(ch1, windows);

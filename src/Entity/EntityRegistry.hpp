@@ -26,6 +26,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -66,28 +67,34 @@ struct RevisionApplyResult {
 struct ClockScopedStorageLocation {
     EntityId owner_container_id{0};///< Owning `ContainerEntity` (or `TimeFrameEntity` for `TimeEntity`)
     EntityId clock_entity_id{0};   ///< `TimeFrameEntity` clock defining `storage_frame_index`
+    DataKeyId owner_key_id{0};     ///< Current interned logical alias ID of owner (`0` if detached/unnamed)
     EntityKind kind{EntityKind::PointEntity};
     TimeFrameIndex storage_frame_index{0};
     std::int32_t local_index{0};
     std::uint32_t edit_version{1};
 };
+static_assert(std::is_trivially_copyable_v<ClockScopedStorageLocation>,
+              "ClockScopedStorageLocation must remain trivially copyable with zero heap allocations");
 
 /**
- * @brief Complete historical audit record for an allocated `EntityId` (live or tombstoned).
+ * @brief Complete zero-allocation historical audit record for an allocated `EntityId` (live or tombstoned).
  *
  * Explicitly carries `is_alive` and hides `storage_frame_index` behind `std::optional`
- * (`std::nullopt` for `ContainerEntity` and `TimeFrameEntity`).
+ * (`std::nullopt` for `ContainerEntity` and `TimeFrameEntity`). Use `EntityRegistry::keyName()`
+ * only when formatting human-readable diagnostics or serializing JSON.
  */
 struct HistoricalEntityRecord {
     EntityId owner_container_id{0};
     EntityId clock_entity_id{0};
-    std::string current_owner_key;///< Current logical alias of owner/self ("" if detached)
+    DataKeyId current_owner_key_id{0};///< Current interned logical alias ID of owner/self (`0` if detached)
     EntityKind kind{EntityKind::PointEntity};
     bool is_alive{false};
     std::optional<TimeFrameIndex> storage_frame_index{};
     std::int32_t local_index{0};
     std::uint32_t edit_version{1};
 };
+static_assert(std::is_trivially_copyable_v<HistoricalEntityRecord>,
+              "HistoricalEntityRecord must remain trivially copyable with zero heap allocations");
 
 /**
  * @brief Session catalog entry for a DataObject (`ContainerEntity`) or TimeFrame (`TimeFrameEntity`).
@@ -332,17 +339,7 @@ public:
                                              std::uint32_t initial_version = 1U);
 
     /**
-     * @brief Lookup descriptor ONLY if @p id is currently alive (`isAlive(id) == true`).
-     *
-     * Returns `std::nullopt` for unknown or tombstoned IDs. Prefer `findLiveStorageLocation()`,
-     * `getSlotIfAlive()`, or `IPayloadProvider::resolveEntityClockTicks()` when no `std::string`
-     * key copy is needed.
-     * @note Thread-safe (1 mutex acquisition)
-     */
-    [[nodiscard]] std::optional<EntityDescriptor> getLive(EntityId id) const;
-
-    /**
-     * @brief Lookup the raw 24-byte `EntitySlot` ONLY if @p id is currently alive (`0` string allocs).
+     * @brief Lookup the raw 24-byte `EntitySlot` ONLY if @p id is currently alive (`0` allocations).
      *
      * Returns `std::nullopt` if @p id is unknown or tombstoned.
      * @note Thread-safe (1 mutex acquisition)
@@ -351,7 +348,7 @@ public:
 
     /**
      * @brief Lookup clock-paired internal storage coordinates for a live temporal entity
-     *        (`Point`, `Line`, `Mask`, `Event`, `Interval`, or `TimeEntity`) with zero string allocs.
+     *        (`Point`, `Line`, `Mask`, `Event`, `Interval`, or `TimeEntity`) with zero allocations.
      *
      * Returns `std::nullopt` if @p id is unknown, tombstoned, or a `ContainerEntity` / `TimeFrameEntity`
      * (so container/clock slots can never masquerade as `TimeFrameIndex{0}`).
@@ -361,7 +358,7 @@ public:
     findLiveStorageLocation(EntityId id) const;
 
     /**
-     * @brief Explicitly tombstone-inclusive historical audit lookup for @p id.
+     * @brief Explicitly tombstone-inclusive zero-allocation historical audit lookup for @p id.
      *
      * Surfaces `bool is_alive` and sets `storage_frame_index` to `std::nullopt` on
      * `ContainerEntity` / `TimeFrameEntity` slots. Reserved for provenance, `undo()`,
@@ -369,17 +366,6 @@ public:
      * @note Thread-safe (1 mutex acquisition)
      */
     [[nodiscard]] std::optional<HistoricalEntityRecord> getHistorical(EntityId id) const;
-
-    /**
-     * @brief Legacy tombstone-inclusive descriptor lookup for @p id in O(1).
-     *
-     * @note Returns a descriptor even after `markDeleted(id)`. In live production paths,
-     *       use `getLive()`, `getSlotIfAlive()`, `findLiveStorageLocation()`, or
-     *       `IPayloadProvider::resolveEntityClockTicks()` so tombstoned entities and
-     *       container slots (`time_value == 0`) cannot be misread as live timestamps.
-     * @note Thread-safe
-     */
-    [[nodiscard]] std::optional<EntityDescriptor> get(EntityId id) const;
 
     /**
      * @brief Read-only lookup of a live element or `TimeEntity` by `(owner_container_id, kind, time, local_index)`.
@@ -431,6 +417,27 @@ public:
     [[nodiscard]] std::string containerName(EntityId id) const;
 
     /**
+     * @brief Non-mutating zero-allocation lookup of an already-interned key string (`0` for `""`,
+     *        `std::nullopt` if @p key has never been interned in this registry).
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<DataKeyId> findInternedKeyId(std::string_view key) const;
+
+    /**
+     * @brief Return the current interned `DataKeyId` for a live `EntityId`'s owner (or self for
+     *        containers/clocks), or `std::nullopt` if @p id is unknown or tombstoned (`0` allocations).
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::optional<DataKeyId> findLiveOwnerKeyId(EntityId id) const;
+
+    /**
+     * @brief Return the string corresponding to @p key_id (or `""` if out of range / `0`).
+     *        Intended only for JSON serialization and human-readable diagnostic messages.
+     * @note Thread-safe
+     */
+    [[nodiscard]] std::string keyName(DataKeyId key_id) const;
+
+    /**
      * @brief Resolve the live `ContainerEntity` currently bound to @p data_key, or `EntityId{0}` if none.
      * @note Thread-safe
      */
@@ -441,6 +448,12 @@ public:
      * @note Thread-safe
      */
     [[nodiscard]] EntityId findTimeFrameByKey(std::string_view time_key) const;
+
+    /**
+     * @brief Resolve the live `TimeFrameEntity` currently bound to interned @p key_id (`0` allocations).
+     * @note Thread-safe
+     */
+    [[nodiscard]] EntityId findTimeFrameByKeyId(DataKeyId key_id) const;
 
     /**
      * @brief Return all `ContainerEntity` IDs that have ever been bound to @p data_key in this session,

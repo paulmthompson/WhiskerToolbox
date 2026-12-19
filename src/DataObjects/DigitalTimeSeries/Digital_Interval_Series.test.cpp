@@ -51,12 +51,12 @@ TEST_CASE("DigitalIntervalSeries - interval entity identity uses start and end",
         REQUIRE(series.getIntervalByEntityId(original_id)->end == ClockTicks(200));
     }
 
-    SECTION("registry descriptor stores 0-based ordinal at start time in local_index") {
-        auto desc = registry.get(original_id);
-        REQUIRE(desc.has_value());
-        REQUIRE(desc->kind == EntityKind::IntervalEntity);
-        REQUIRE(desc->time_value == 100);
-        REQUIRE(desc->local_index == 0);
+    SECTION("registry storage location stores 0-based ordinal at start time in local_index") {
+        auto const loc = registry.findLiveStorageLocation(original_id);
+        REQUIRE(loc.has_value());
+        REQUIRE(loc->kind == EntityKind::IntervalEntity);
+        REQUIRE(loc->storage_frame_index == TimeFrameIndex{100});
+        REQUIRE(loc->local_index == 0);
     }
 }
 
@@ -81,10 +81,10 @@ TEST_CASE("DigitalIntervalSeries - extend preserves EntityId",
     REQUIRE(series.view()[0].value().start == ClockTicks(100));
     REQUIRE(series.view()[0].value().end == ClockTicks(250));
 
-    auto desc = registry.get(original_id);
-    REQUIRE(desc.has_value());
-    REQUIRE(desc->time_value == 100);
-    REQUIRE(desc->local_index == 0);
+    auto const loc = registry.findLiveStorageLocation(original_id);
+    REQUIRE(loc.has_value());
+    REQUIRE(loc->storage_frame_index == TimeFrameIndex{100});
+    REQUIRE(loc->local_index == 0);
 
     auto interval = series.getIntervalByEntityId(original_id);
     REQUIRE(interval.has_value());
@@ -109,19 +109,19 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         EntityId const id = series.getStoredEntityId(0);
         REQUIRE(id.isValid());
 
-        auto const desc_opt = registry.get(id);
-        REQUIRE(desc_opt.has_value());
-        EntityDescriptor const & desc = desc_opt.value();
-        CHECK(desc.kind == EntityKind::IntervalEntity);
-        CHECK(desc.time_value == kStart);
-        CHECK(desc.local_index == 0);
+        auto const loc_opt = registry.findLiveStorageLocation(id);
+        REQUIRE(loc_opt.has_value());
+        ClockScopedStorageLocation const & loc = loc_opt.value();
+        CHECK(loc.kind == EntityKind::IntervalEntity);
+        CHECK(loc.storage_frame_index == TimeFrameIndex{kStart});
+        CHECK(loc.local_index == 0);
 
         // Extending past 9e9 preserves EntityId and never overflows 32-bit local_index
         series.addEvent(TimeFrameInterval{TimeFrameIndex{kStart}, TimeFrameIndex{kExtendedEnd}});
         REQUIRE(series.size() == 1);
         CHECK(series.getStoredEntityId(0) == id);
         CHECK(series.getStoredInterval(0).end == TimeFrameIndex{kExtendedEnd});
-        CHECK(registry.get(id).value().local_index == 0);
+        CHECK(registry.findLiveStorageLocation(id).value().local_index == 0);
     }
 
     SECTION("Negative relative interval bounds") {
@@ -138,15 +138,15 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         REQUIRE(id_cross.isValid());
         REQUIRE(id_neg != id_cross);
 
-        auto const desc_neg_opt = registry.get(id_neg);
-        REQUIRE(desc_neg_opt.has_value());
-        CHECK(desc_neg_opt.value().time_value == -500);
-        CHECK(desc_neg_opt.value().local_index == 0);
+        auto const loc_neg_opt = registry.findLiveStorageLocation(id_neg);
+        REQUIRE(loc_neg_opt.has_value());
+        CHECK(loc_neg_opt->storage_frame_index == TimeFrameIndex{-500});
+        CHECK(loc_neg_opt->local_index == 0);
 
-        auto const desc_cross_opt = registry.get(id_cross);
-        REQUIRE(desc_cross_opt.has_value());
-        CHECK(desc_cross_opt.value().time_value == -50);
-        CHECK(desc_cross_opt.value().local_index == 0);
+        auto const loc_cross_opt = registry.findLiveStorageLocation(id_cross);
+        REQUIRE(loc_cross_opt.has_value());
+        CHECK(loc_cross_opt->storage_frame_index == TimeFrameIndex{-50});
+        CHECK(loc_cross_opt->local_index == 0);
     }
 
     SECTION("Overlapping intervals sharing identical start_time maintain 0-based ordinals") {
@@ -157,24 +157,24 @@ TEST_CASE("DigitalIntervalSeries - 0-based IntervalEntity local_index supports 6
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{400}});
         EntityId const id_400 = series->getStoredEntityId(0);
         REQUIRE(id_400.isValid());
-        CHECK(registry.get(id_400).value().local_index == 0);
+        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 0);
 
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{200}});
         REQUIRE(series->size() == 2);
         EntityId const id_200 = series->getStoredEntityId(0);
         CHECK(series->getStoredEntityId(1) == id_400);
         REQUIRE(id_200 != id_400);
-        CHECK(registry.get(id_200).value().local_index == 0);
-        CHECK(registry.get(id_400).value().local_index == 1);
+        CHECK(registry.findLiveStorageLocation(id_200).value().local_index == 0);
+        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 1);
 
         series->addEvent(TimeFrameInterval{TimeFrameIndex{100}, TimeFrameIndex{300}});
         REQUIRE(series->size() == 3);
         EntityId const id_300 = series->getStoredEntityId(1);
         CHECK(series->getStoredEntityId(0) == id_200);
         CHECK(series->getStoredEntityId(2) == id_400);
-        CHECK(registry.get(id_200).value().local_index == 0);
-        CHECK(registry.get(id_300).value().local_index == 1);
-        CHECK(registry.get(id_400).value().local_index == 2);
+        CHECK(registry.findLiveStorageLocation(id_200).value().local_index == 0);
+        CHECK(registry.findLiveStorageLocation(id_300).value().local_index == 1);
+        CHECK(registry.findLiveStorageLocation(id_400).value().local_index == 2);
 
         // rebuildAllEntityIds is 100% idempotent over all three same-start overlapping intervals
         series->rebuildAllEntityIds();

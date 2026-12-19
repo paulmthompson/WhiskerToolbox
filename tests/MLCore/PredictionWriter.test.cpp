@@ -352,21 +352,21 @@ TEST_CASE("writeTimePredictionsToGroups: entities are valid TimeEntities", "[Pre
     auto entities_a = groups->getEntitiesInGroup(group_ids[0]);
     REQUIRE(entities_a.size() == 1);
 
-    auto desc = registry->get(entities_a[0]);
-    REQUIRE(desc.has_value());
-    CHECK(desc->kind == EntityKind::TimeEntity);
-    CHECK(desc->data_key == "cam");
-    CHECK(desc->time_value == 5);
+    auto const loc_a = registry->findLiveStorageLocation(entities_a[0]);
+    REQUIRE(loc_a.has_value());
+    CHECK(loc_a->kind == EntityKind::TimeEntity);
+    CHECK(loc_a->owner_key_id == registry->findInternedKeyId("cam"));
+    CHECK(loc_a->storage_frame_index == TimeFrameIndex{5});
 
     // Verify entity in group B is the TimeEntity for time 7
     auto entities_b = groups->getEntitiesInGroup(group_ids[1]);
     REQUIRE(entities_b.size() == 1);
 
-    auto desc_b = registry->get(entities_b[0]);
-    REQUIRE(desc_b.has_value());
-    CHECK(desc_b->kind == EntityKind::TimeEntity);
-    CHECK(desc_b->data_key == "cam");
-    CHECK(desc_b->time_value == 7);
+    auto const loc_b = registry->findLiveStorageLocation(entities_b[0]);
+    REQUIRE(loc_b.has_value());
+    CHECK(loc_b->kind == EntityKind::TimeEntity);
+    CHECK(loc_b->owner_key_id == registry->findInternedKeyId("cam"));
+    CHECK(loc_b->storage_frame_index == TimeFrameIndex{7});
 }
 
 TEST_CASE("writeTimePredictionsToGroups: idempotent entity registration", "[PredictionWriter]") {

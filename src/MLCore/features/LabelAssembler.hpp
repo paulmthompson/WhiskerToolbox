@@ -82,7 +82,7 @@ struct LabelFromTimeEntityGroups {
  *   each row's foreign-key `EntityId` is matched directly against `class_groups` (handling both
  *   multi-entity-per-frame discrete features like multi-whisker `LineEntity` rows and
  *   `ContainerEntity` cohort tables like population spike-unit summaries). When `data_key` is
- *   non-empty on `RowType::EntityId` rows, only live entities whose `EntityDescriptor::data_key`
+ *   non-empty on `RowType::EntityId` rows, only live entities whose owning/self logical key
  *   matches `data_key` are labeled; when `data_key` is empty, any live entity in `class_groups`
  *   is eligible.
  */
@@ -184,8 +184,8 @@ struct AssembledLabels {
 /**
  * @brief Assemble multi-class labels from TimeEntity groups
  *
- * Retrieves entities from each group, looks up their EntityDescriptor in the
- * registry, and builds a mapping from TimeFrameIndex value → class label.
+ * Retrieves entities from each group, resolves their live `ClockScopedStorageLocation` in the
+ * registry, and builds a mapping from `TimeFrameIndex` value → class label.
  * Only entities matching the configured time_key and EntityKind::TimeEntity
  * are considered.
  *
