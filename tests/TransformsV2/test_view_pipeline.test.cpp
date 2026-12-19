@@ -362,8 +362,8 @@ TEST_CASE("TransformsV2 - RaggedTimeSeries range constructor", "[transforms][v2]
 
         // Create a view that transforms masks (e.g., scale by 2)
         auto transformed_view = source_data->elements() | std::views::transform([](auto const & elem) {
-                                    TimeFrameIndex time = elem.first;
-                                    Mask2D const & mask = elem.second.data;
+                                    TimeFrameIndex const time = elem.time();
+                                    Mask2D const & mask = elem.data();
 
                                     // Create a transformed mask (scale coordinates by 2)
                                     std::vector<Point2D<uint32_t>> scaled_points;

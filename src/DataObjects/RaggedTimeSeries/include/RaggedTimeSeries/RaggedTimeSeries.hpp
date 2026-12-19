@@ -48,7 +48,7 @@ class RaggedTimeSeriesView;
  * EntityId for tracking and manipulation.
  *
  * This base class manages:
- * - Time series storage as a map from TimeFrameIndex to vectors of DataEntry<TData>
+ * - Structure-of-Arrays (SoA) time series storage (`_times`, `_data`, `_entity_ids`)
  * - Image size metadata
  * - TimeFrame association
  * - Identity context (data key and EntityRegistry) for automatic EntityId management
@@ -73,9 +73,11 @@ public:
      * @see TimeSeriesConcepts.hpp for concept definitions
      */
     struct RaggedElement {
-        TimeFrameIndex _time;
-        TData const * _data_ptr;
-        EntityId _entity_id;
+        TimeFrameIndex _time{0};
+        TData const * _data_ptr{nullptr};
+        EntityId _entity_id{0};
+
+        RaggedElement() = default;
 
         RaggedElement(TimeFrameIndex t, TData const & data, EntityId eid)
             : _time(t),
@@ -116,6 +118,8 @@ public:
          */
         [[nodiscard]] constexpr EntityId entity_id() const noexcept { return _entity_id; }
     };
+    static_assert(std::is_trivially_copyable_v<RaggedElement>,
+                  "RaggedElement must remain a zero-copy trivially copyable handle");
 
     // ========== Constructors ==========
     RaggedTimeSeries() = default;
@@ -1651,15 +1655,6 @@ public:
     }
 
     /**
-     * @brief Get data entries with their associated times as a zero-copy range within a TimeFrameInterval
-     *
-     * Returns a filtered view of time-data entries pairs for times within the specified interval [start, end] (inclusive).
-     * This method provides zero-copy access to the underlying DataEntry<TData> data structure.
-     *
-     * @param interval The TimeFrameInterval specifying the range [start, end] (inclusive)
-     * @return A zero-copy view of time-data entries pairs for times within the specified interval
-     */
-    /**
      * @brief Get a filtered view of elements within a TimeFrameInterval
      *
      * Returns a filtered view of (Time, EntityId, TData const&) tuples for times 
@@ -1712,58 +1707,39 @@ public:
     // ========== Ranges & Views ==========
 
     /**
-     * @brief A flattened view of (Time, DataEntry) pairs.
-     * 
-     * This creates a zero-overhead 1D view of all entities across all times.
-     * Crucially, it preserves the TimeFrameIndex for each entity.
-     * 
-     * Returns `std::pair<TimeFrameIndex, DataEntry<TData>>` for backward compatibility
-     * with existing code that uses `.first`, `.second`, and structured bindings.
-     * 
-     * Usage: `for(auto [time, entry] : ts.elements()) { ... }`
-     * 
-     * @see elementsView() for concept-compliant iteration with RaggedElement
-     */
-    [[nodiscard]] auto elements() const {
-        // Use flattened iteration over all storage indices
-        return std::views::iota(size_t{0}, _storage.size()) | std::views::transform([this](size_t idx) {
-                   return std::make_pair(
-                           _storage.getTime(idx),
-                           DataEntry<TData>{_storage.getEntityId(idx), _storage.getData(idx)});
-               });
-    }
-
-    /**
-     * @brief A flattened view of RaggedElement objects (concept-compliant).
-     * 
-     * This creates a zero-overhead 1D view of all entities across all times.
-     * Each element satisfies the TimeSeriesElement and EntityElement concepts,
-     * enabling use with generic time series algorithms.
-     * 
-     * Use this method when you need concept-compliant elements for generic algorithms.
-     * Use elements() when you need backward-compatible pair iteration.
-     * 
-     * Usage: 
+     * @brief Zero-copy flattened range view of `RaggedElement` handles (`time()`, `data()`, `id()`).
+     *
+     * Iterates all stored entries in temporal storage order without copying `TData` payloads
+     * (`Line2D`, `Mask2D`, `Point2D<float>`). Each yielded `RaggedElement` is a 24-byte
+     * trivially copyable handle satisfying `TimeSeriesElement` and `EntityElement`.
+     *
+     * Usage:
      * ```cpp
-     * for (auto elem : ts.elementsView()) {
-     *     auto t = elem.time();      // TimeFrameIndex
-     *     auto id = elem.id();       // EntityId
-     *     auto& data = elem.data();  // TData const&
+     * for (auto const elem : ts.elements()) {
+     *     TimeFrameIndex const t = elem.time();
+     *     EntityId const id = elem.id();
+     *     TData const & data = elem.data();
      * }
      * ```
-     * 
-     * @return A lazy range view of RaggedElement objects
-     * @see RaggedElement
-     * @see TimeSeriesConcepts.hpp for concept definitions
+     *
+     * @perf_role RaggedTimeSeries::flat_iteration
+     * @perf_time N
+     * @perf_alloc zero
      */
-    [[nodiscard]] auto elementsView() const {
-        // Use flattened iteration over all storage indices
+    [[nodiscard]] auto elements() const {
         return std::views::iota(size_t{0}, _storage.size()) | std::views::transform([this](size_t idx) {
                    return RaggedElement{
                            _storage.getTime(idx),
                            _storage.getData(idx),
                            _storage.getEntityId(idx)};
                });
+    }
+
+    /**
+     * @brief Concept-compliant alias for `elements()` yielding zero-copy `RaggedElement` handles.
+     */
+    [[nodiscard]] auto elementsView() const {
+        return elements();
     }
 
     /**
@@ -1810,8 +1786,10 @@ public:
      *         // ...
      *     }
      * } else {
-     *     // Slow path: use elements() view
-     *     for (auto [time, entry] : ts.elements()) {
+     *     // Generic path: zero-copy elements() view
+     *     for (auto const elem : ts.elements()) {
+     *         auto time = elem.time();
+     *         auto const & data = elem.data();
      *         // ...
      *     }
      * }

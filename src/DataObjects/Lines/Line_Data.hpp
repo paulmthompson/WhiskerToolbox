@@ -18,12 +18,6 @@
 #include <ranges>
 #include <vector>
 
-
-/**
- * @brief Structure holding a Line2D and its associated EntityId
- */
-using LineEntry = DataEntry<Line2D>;
-
 /*
  * @brief LineData
  *

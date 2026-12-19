@@ -18,20 +18,21 @@ namespace Neuralyzer::Transforms::V2 {
  * @brief Type trait to extract the time from a range element
  * 
  * Works with:
- * - pair<TimeFrameIndex, T> (from elements())
+ * - RaggedElement / TimeSeriesElement (via .time())
+ * - pair<TimeFrameIndex, T> (e.g. RaggedAnalogTimeSeries::elements())
  * - tuple<TimeFrameIndex, EntityId, T> (from flattened_data())
  */
 template<typename T>
 struct TimeExtractor {
     static TimeFrameIndex get(T const & elem) {
-        if constexpr (requires { elem.first; }) {
-            // pair-like (from elements())
+        if constexpr (requires { elem.time(); }) {
+            return elem.time();
+        } else if constexpr (requires { elem.first; }) {
             return elem.first;
         } else if constexpr (requires { std::get<0>(elem); }) {
-            // tuple-like (from flattened_data())
             return std::get<0>(elem);
         } else {
-            static_assert(sizeof(T) == 0, "Element must be pair or tuple with TimeFrameIndex as first element");
+            static_assert(sizeof(T) == 0, "Element must expose .time(), .first, or std::get<0>()");
         }
     }
 };
@@ -40,23 +41,23 @@ struct TimeExtractor {
  * @brief Type trait to extract the data from a range element
  * 
  * Works with:
- * - pair<TimeFrameIndex, DataEntry<T>> -> returns DataEntry<T>::data
- * - tuple<TimeFrameIndex, EntityId, cref<T>> -> returns T
+ * - RaggedElement (from RaggedTimeSeries::elements()) -> returns TData const &
+ * - ValueElement (via .value())
+ * - pair<TimeFrameIndex, T> -> returns T const &
+ * - tuple<TimeFrameIndex, EntityId, cref<T>> -> returns T const &
  */
 template<typename T>
 struct DataExtractor {
     static auto const & get(T const & elem) {
-        if constexpr (requires { elem.second.data; }) {
-            // pair with DataEntry (from elements())
-            return elem.second.data;
+        if constexpr (requires { elem.data(); }) {
+            return elem.data();
+        } else if constexpr (requires { elem.value(); }) {
+            return elem.value();
         } else if constexpr (requires { elem.second; }) {
-            // pair with raw data
             return elem.second;
         } else if constexpr (requires { std::get<2>(elem).get(); }) {
-            // tuple with cref (from flattened_data())
             return std::get<2>(elem).get();
         } else if constexpr (requires { std::get<1>(elem); }) {
-            // tuple with 2 elements
             return std::get<1>(elem);
         } else {
             static_assert(sizeof(T) == 0, "Cannot extract data from element type");

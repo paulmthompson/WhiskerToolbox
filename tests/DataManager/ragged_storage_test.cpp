@@ -867,14 +867,14 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
         std::vector<std::tuple<TimeFrameIndex, EntityId, Point2D<float>>> transformed_source;
         for (size_t i = 0; i < original.getTotalEntryCount(); ++i) {
             auto data = original.getDataByEntityId(original.getEntityIdsAtTime(original.getTimesWithData().front()).begin()[i]);
-            // Use elements() which returns (time, DataEntry) pairs
+            (void) data;
         }
 
-        // Instead, directly iterate using the storage
+        // Instead, directly iterate using zero-copy elements()
         auto view_elements = original.elements();
-        for (auto const & [time, entry]: view_elements) {
-            auto const & pt = entry.data;
-            transformed_source.emplace_back(time, entry.entity_id, Point2D<float>{pt.x * 3.0f, pt.y * 3.0f});
+        for (auto const elem: view_elements) {
+            auto const & pt = elem.data();
+            transformed_source.emplace_back(elem.time(), elem.id(), Point2D<float>{pt.x * 3.0f, pt.y * 3.0f});
         }
 
         // Create lazy view over the transformed source
@@ -906,11 +906,11 @@ TEST_CASE("RaggedTimeSeries transform round-trip", "[RaggedTimeSeries][lazy]") {
     }
 
     SECTION("Cache optimization works after materialization") {
-        // Create a vector with transformed data using elements()
+        // Create a vector with transformed data using zero-copy elements()
         std::vector<std::tuple<TimeFrameIndex, EntityId, Point2D<float>>> transformed_source;
-        for (auto const & [time, entry]: original.elements()) {
-            auto const & pt = entry.data;
-            transformed_source.emplace_back(time, entry.entity_id, Point2D<float>{pt.x * 2.0f, pt.y * 2.0f});
+        for (auto const elem: original.elements()) {
+            auto const & pt = elem.data();
+            transformed_source.emplace_back(elem.time(), elem.id(), Point2D<float>{pt.x * 2.0f, pt.y * 2.0f});
         }
 
         auto scale_view = transformed_source | std::views::all;

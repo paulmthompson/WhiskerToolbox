@@ -87,9 +87,9 @@ TEST_CASE("TransformsV2 - Empty mask data via scenario",
 
     // Empty MaskData should produce empty result
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
 
     REQUIRE(result->getNumTimePoints() == 0);
@@ -104,9 +104,9 @@ TEST_CASE("TransformsV2 - Single mask at one timestamp via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
@@ -125,9 +125,9 @@ TEST_CASE("TransformsV2 - Multiple masks at one timestamp via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
@@ -148,9 +148,9 @@ TEST_CASE("TransformsV2 - Masks across multiple timestamps via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
@@ -177,9 +177,9 @@ TEST_CASE("TransformsV2 - Empty mask (zero pixels) via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
@@ -198,9 +198,9 @@ TEST_CASE("TransformsV2 - Large mask count via scenario",
     auto transform_fn = registry.getTransformFunction<Mask2D, float, MaskAreaParams>("CalculateMaskArea", params);
 
     auto result = std::make_shared<RaggedAnalogTimeSeries>();
-    for (auto const & [time, entry]: mask_data->elements()) {
-        float area = transform_fn(entry.data);
-        result->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data->elements()) {
+        float const area = transform_fn(elem.data());
+        result->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
     result->setTimeFrame(mask_data->getTimeFrame());
 
@@ -504,9 +504,9 @@ TEST_CASE("TransformsV2 - MaskData to RaggedAnalogTimeSeries Manual", "[transfor
     MaskAreaParams params;
 
     // Process using the container's view interface
-    for (auto [time, entry]: mask_data.elements()) {
-        float area = calculateMaskArea(entry.data, params);
-        result_data->appendAtTime(time, {area}, NotifyObservers::No);
+    for (auto const elem: mask_data.elements()) {
+        float const area = calculateMaskArea(elem.data(), params);
+        result_data->appendAtTime(elem.time(), {area}, NotifyObservers::No);
     }
 
     // Verify results
@@ -563,9 +563,8 @@ TEST_CASE("TransformsV2 - Registry Materialize Container", "[transforms][v2][int
     // Create a transformed view (lazy evaluation)
     auto transformed_view = std::ranges::views::transform(
             mask_data.elements(),
-            [transform_fn](auto const & time_entry_pair) {
-                auto const & [time, entry] = time_entry_pair;
-                return std::pair{time, transform_fn(entry.data)};
+            [transform_fn](auto const & elem) {
+                return std::pair{elem.time(), transform_fn(elem.data())};
             });
 
     // Construct from the view (single-pass, efficient)
@@ -615,10 +614,10 @@ TEST_CASE("TransformsV2 - Range Views Work", "[transforms][v2][ranges]") {
 
     // Test that we can iterate
     int count = 0;
-    for (auto [time, entry]: mask_data.elements()) {
+    for (auto const elem: mask_data.elements()) {
         // Mask at time t*10 should have t+1 pixels
-        int expected_pixels = count + 1;
-        REQUIRE(entry.data.size() == static_cast<size_t>(expected_pixels));
+        int const expected_pixels = count + 1;
+        REQUIRE(elem.data().size() == static_cast<size_t>(expected_pixels));
         ++count;
     }
 
@@ -697,9 +696,8 @@ TEST_CASE("TransformsV2 - Chained Transform: Mask Area + Sum Reduction", "[trans
 
     auto mask_to_ragged_view = std::ranges::views::transform(
             mask_data.elements(),
-            [mask_area_fn](auto const & time_entry_pair) {
-                auto const & [time, entry] = time_entry_pair;
-                return std::pair{time, mask_area_fn(entry.data)};
+            [mask_area_fn](auto const & elem) {
+                return std::pair{elem.time(), mask_area_fn(elem.data())};
             });
 
     RaggedAnalogTimeSeries ragged_result(mask_to_ragged_view);

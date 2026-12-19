@@ -195,13 +195,12 @@ TEST_CASE("PointParticleFilter: Multiple groups tracked independently", "[PointP
     // Out-of-order appends group same-frame entries contiguously, so index order is not stable.
     std::size_t group1_count = 0;
     std::size_t group2_count = 0;
-    for (auto const & [time, entry]: point_data->elements()) {
-        static_cast<void>(time);
-        if (entry.data.x < 100.0f) {
-            group_manager->addEntityToGroup(group1, entry.entity_id);
+    for (auto const elem: point_data->elements()) {
+        if (elem.data().x < 100.0f) {
+            group_manager->addEntityToGroup(group1, elem.id());
             ++group1_count;
         } else {
-            group_manager->addEntityToGroup(group2, entry.entity_id);
+            group_manager->addEntityToGroup(group2, elem.id());
             ++group2_count;
         }
     }

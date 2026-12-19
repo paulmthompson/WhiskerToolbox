@@ -20,9 +20,6 @@
 #include <unordered_set>
 #include <vector>
 
-using MaskEntry = DataEntry<Mask2D>;
-
-
 /**
  * @brief The MaskData class
  *

@@ -1,43 +1,61 @@
 #ifndef NEURALYZER_V2_DETAIL_EXTRACT_ELEMENT_HPP
 #define NEURALYZER_V2_DETAIL_EXTRACT_ELEMENT_HPP
 
+#include "TimeFrame/TimeFrameIndex.hpp"
+
+#include <tuple>
 #include <type_traits>
 
 namespace Neuralyzer::Transforms::V2 {
 
 // ============================================================================
-// Helper to Extract Element Data from Various Iterator Types
+// Helpers to Extract Time and Payload Data from Container / View Elements
 // ============================================================================
 
 /**
- * @brief Extract the actual data element from a container's iterator value
- * 
- * Different containers have different iterator structures:
- * - RaggedTimeSeries elements(): std::pair<TimeFrameIndex, DataEntry<T>>
- * - AnalogTimeSeries getAllSamples(): TimeValuePoint (has .value() method)
- * - Some containers: direct value (float, etc.)
- * 
- * This helper uses compile-time checks to extract the correct data.
+ * @brief Extract the `TimeFrameIndex` from a container or lazy-view element.
+ *
+ * Supports:
+ * - Concept-compliant elements (`RaggedElement`, `FlatElement`, `TimeValuePoint`, etc. via `.time()`)
+ * - Pair-like elements (`std::pair<TimeFrameIndex, T>` via `.first`)
+ * - Tuple-like elements (`std::tuple<TimeFrameIndex, ...>` via `std::get<0>()`)
+ */
+template<typename IterValue>
+[[nodiscard]] TimeFrameIndex extractTime(IterValue const & iter_value) {
+    if constexpr (requires { iter_value.time(); }) {
+        return iter_value.time();
+    } else if constexpr (requires { iter_value.first; }) {
+        return iter_value.first;
+    } else if constexpr (requires { std::get<0>(iter_value); }) {
+        return std::get<0>(iter_value);
+    } else {
+        static_assert(sizeof(IterValue) == 0,
+                      "Cannot extract TimeFrameIndex from iterator element");
+    }
+}
+
+/**
+ * @brief Extract the payload data reference/value from a container or lazy-view element.
+ *
+ * Supports:
+ * - `RaggedTimeSeries::elements()` (`RaggedElement::data()` returning `TData const &`)
+ * - `ValueElement` types (`TimeValuePoint::value()`, `FlatElement::value()`)
+ * - `std::pair<TimeFrameIndex, std::reference_wrapper<T const>>` / `std::pair<TimeFrameIndex, T>`
+ * - Direct element values
  */
 template<typename IterValue, typename ElementType>
 decltype(auto) extractElement(IterValue const & iter_value) {
-    // Check if it's a pair (time, something)
-    if constexpr (requires { iter_value.second; }) {
-        // Case 1: pair.second is std::reference_wrapper<DataEntry<T>>
-        if constexpr (requires { iter_value.second.get().data; }) {
-            return iter_value.second.get().data;
-        }
-        // Case 2: pair.second has .data member directly (DataEntry or similar)
-        else if constexpr (requires { iter_value.second.data; }) {
-            return iter_value.second.data;
-        }
-        // Case 3: pair.second is the element itself
-        else {
+    if constexpr (requires { iter_value.data(); }) {
+        return iter_value.data();
+    } else if constexpr (requires { iter_value.value(); }) {
+        return iter_value.value();
+    } else if constexpr (requires { iter_value.second; }) {
+        if constexpr (requires { iter_value.second.get(); }) {
+            return iter_value.second.get();
+        } else {
             return iter_value.second;
         }
-    }
-    // Not a pair - assume it's the element itself
-    else {
+    } else {
         return iter_value;
     }
 }

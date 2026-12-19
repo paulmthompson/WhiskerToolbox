@@ -7,7 +7,6 @@
  * - EntityId: Opaque identifier for discrete elements, frames, containers, and clocks
  * - VersionedEntityId: Pair of EntityId and 32-bit edit_version for provenance DAG edges
  * - EntityKind: Classification of entity types (elements, TimeEntity, ContainerEntity, TimeFrameEntity)
- * - DataEntry: Template wrapper pairing data with EntityId
  */
 #ifndef ENTITYTYPES_HPP
 #define ENTITYTYPES_HPP
@@ -20,7 +19,6 @@
 #include <functional>// std::hash
 #include <optional>
 #include <string_view>
-#include <utility>// std::forward
 
 /**
  * @brief Unique identifier for user-defined or statistical groups of entities.
@@ -201,24 +199,6 @@ inline constexpr std::array<EntityKind, 8> kAllEntityKinds{
     }
     return false;
 }
-
-/**
- * @brief DataEntry
- * 
- * DataEntry is a struct that holds a data object and its associated EntityId.
- * It is used to store data objects in a data manager.
- */
-template<typename TData>
-struct DataEntry {
-    TData data;
-    EntityId entity_id;
-
-    template<typename... TDataArgs>
-    DataEntry(EntityId id, TDataArgs &&... args)
-        : data(std::forward<TDataArgs>(args)...),
-          entity_id(id) {}
-};
-
 
 /**
  * @brief Outcome of a single-lock hosted container registration probe in `EntityRegistry`.

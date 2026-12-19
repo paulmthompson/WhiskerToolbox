@@ -385,7 +385,7 @@ private:
         PipelineOutputBuilder<OutputContainer, OutputElement> builder(input.getTimeFrame());
 
         for (auto const & elem: input.elements()) {
-            auto time = elem.first;
+            auto const time = extractTime(elem);
 
             // Extract data using generic helper
             InputElement const & data = extractElement<decltype(elem), InputElement>(elem);
@@ -489,7 +489,7 @@ private:
 
         // Iterate input elements using the view
         for (auto const & elem: input.elements()) {
-            auto time = elem.first;
+            auto const time = extractTime(elem);
 
             if (!first_element && time != current_time) {
                 process_buffer(current_time);
@@ -792,40 +792,12 @@ public:
 
         // Return a lazy view that applies the composed function to each element
         return std::forward<View>(view) | std::views::transform([composed_fn](auto const & elem) {
-                   // Extract time
-                   auto time = elem.first;
-
-                   // Extract data element (second part of pair)
-                   auto const & raw_data = std::get<1>(elem);
-
-                   // Generic unwrapping helper
-                   // Handles:
-                   // 1. Direct match (T -> T)
-                   // 2. DataEntry wrapper (DataEntry<T> -> T)
-                   // 3. Tuple (for multi-input) - passed as is
-                   auto const & get_input_ref = [](auto const & val) -> InputElement const & {
-                       if constexpr (std::is_convertible_v<decltype(val), InputElement const &>) {
-                           return val;
-                       } else if constexpr (requires { val.data; }) {
-                           // Try unwrapping .data (e.g. DataEntry<T>)
-                           if constexpr (std::is_convertible_v<decltype(val.data), InputElement const &>) {
-                               return val.data;
-                           } else {
-                               static_assert(
-                                       std::is_convertible_v<decltype(val.data), InputElement const &>,
-                                       "TransformPipeline: DataEntry::data type is not convertible to InputElement");
-                               return static_cast<InputElement const &>(val.data);
-                           }
-                       } else {
-                           static_assert(
-                                   std::is_convertible_v<decltype(val), InputElement const &>,
-                                   "TransformPipeline: view element type is not convertible to InputElement");
-                           return static_cast<InputElement const &>(val);
-                       }
-                   };
+                   auto const time = extractTime(elem);
+                   InputElement const & input_ref =
+                           extractElement<decltype(elem), InputElement>(elem);
 
                    // Apply composed transform chain (Head + Tail)
-                   ElementVariant output_any = composed_fn(get_input_ref(raw_data));
+                   ElementVariant output_any = composed_fn(input_ref);
 
                    return std::make_pair(time, std::move(output_any));
                });

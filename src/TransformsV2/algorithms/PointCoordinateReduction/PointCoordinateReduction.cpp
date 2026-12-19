@@ -39,8 +39,8 @@ std::shared_ptr<AnalogTimeSeries> pointCoordinateReduction(
     // First pass to determine the exact number of unique timeframes
     // so we can reserve our vector exactly
     auto times_with_data = input.getTimesWithData();
-    std::size_t num_frames = times_with_data.size();
-    
+    std::size_t const num_frames = times_with_data.size();
+
     std::vector<float> values;
     std::vector<TimeFrameIndex> times;
     values.reserve(num_frames);
@@ -58,9 +58,9 @@ std::shared_ptr<AnalogTimeSeries> pointCoordinateReduction(
 
     auto push_current_time = [&]() {
         if (!has_current_time || current_count == 0) return;
-        
+
         times.push_back(current_time);
-        
+
         switch (params.reduction) {
             case PointReductionMethod::First:
                 values.push_back(current_first);
@@ -81,45 +81,45 @@ std::shared_ptr<AnalogTimeSeries> pointCoordinateReduction(
                 values.push_back(current_first);
                 break;
         }
-        
+
         current_sum = 0.0f;
         current_max = -std::numeric_limits<float>::infinity();
         current_min = std::numeric_limits<float>::infinity();
         current_count = 0;
     };
 
-    for (auto const & [time, entry]: input.elements()) {
+    for (auto const elem: input.elements()) {
         if (ctx.shouldCancel()) {
             return nullptr;
         }
 
+        TimeFrameIndex const time = elem.time();
         if (has_current_time && time != current_time) {
             push_current_time();
         }
-        
+
         current_time = time;
         has_current_time = true;
-        
-        // Notice `entry.data` here based on how PointCoordinate works
-        float val = coordinateValue(entry.data, params.coordinate);
-        
+
+        float const val = coordinateValue(elem.data(), params.coordinate);
+
         if (current_count == 0) {
             current_first = val;
         }
         current_sum += val;
         if (val > current_max) current_max = val;
         if (val < current_min) current_min = val;
-        
+
         ++current_count;
         ++processed;
     }
-    
+
     push_current_time();
 
     if (processed > 0) {
         ctx.reportProgress(100);
     }
-    
+
     auto output = std::make_shared<AnalogTimeSeries>(std::move(values), std::move(times));
     output->setTimeFrame(input.getTimeFrame());
     return output;

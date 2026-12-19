@@ -37,13 +37,13 @@ std::shared_ptr<RaggedAnalogTimeSeries> pointCoordinate(
     output->setTimeFrame(input.getTimeFrame());
 
     std::size_t processed = 0;
-    for (auto const & [time, entry]: input.elements()) {
+    for (auto const elem: input.elements()) {
         if (ctx.shouldCancel()) {
             return nullptr;
         }
 
-        std::vector<float> values{coordinateValue(entry.data, params.coordinate)};
-        output->appendAtTime(time, std::move(values), NotifyObservers::No);
+        std::vector<float> values{coordinateValue(elem.data(), params.coordinate)};
+        output->appendAtTime(elem.time(), std::move(values), NotifyObservers::No);
         ++processed;
     }
 

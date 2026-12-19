@@ -137,9 +137,10 @@ struct RaggedMethodCatalog {
             throw std::logic_error("RaggedTimeSeries elementsView count != getTotalEntryCount");
         }
         std::size_t view_count = 0;
-        for (auto const & [t, entry]: primary.view()) {
-            (void) t;
-            (void) entry;
+        for (auto const elem: primary.view()) {
+            (void) elem.time();
+            (void) elem.id();
+            (void) elem.data();
             ++view_count;
         }
         if (view_count != flat_count) {

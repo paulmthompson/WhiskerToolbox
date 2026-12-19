@@ -56,7 +56,7 @@ std::shared_ptr<OutContainer> applyElementTransform(
     auto output = std::make_shared<OutContainer>();
     output->setTimeFrame(input.getTimeFrame());
 
-    // Transform each element using elements() which provides (time, entry) pairs
+    // Transform each element using zero-copy elements()
     for (auto const & elem: input.elements()) {
         // Extract the actual data using our helper
         InElement const & data = extractElement<decltype(elem), InElement>(elem);
@@ -65,8 +65,7 @@ std::shared_ptr<OutContainer> applyElementTransform(
         auto result = registry.execute<InElement, OutElement, Params>(
                 transform_name, data, params);
 
-        // Get the time (first element of pair)
-        auto time = elem.first;
+        auto const time = extractTime(elem);
 
         // Add to output
         output->appendAtTime(time, std::vector<OutElement>{result}, NotifyObservers::No);
@@ -219,8 +218,7 @@ auto applyElementTransformView(
                auto result = registry.execute<InElement, OutElement, Params>(
                        transform_name, data, params);
 
-               // Get the time from the element (first element of pair)
-               auto time = elem.first;
+               auto const time = extractTime(elem);
 
                // Return (time, transformed_data) pair
                return std::make_pair(time, result);

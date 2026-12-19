@@ -10,7 +10,7 @@
 std::shared_ptr<LineData> lineIndexGrouping(std::shared_ptr<LineData> line_data,
                                             LineIndexGroupingParameters const * params) {
     // No-op progress callback - delegate to version with callback
-    return ::lineIndexGrouping(std::move(line_data), params, [](int) {/* no progress reporting */});
+    return ::lineIndexGrouping(std::move(line_data), params, [](int) { /* no progress reporting */ });
 }
 
 std::shared_ptr<LineData> lineIndexGrouping(std::shared_ptr<LineData> line_data,
@@ -40,7 +40,7 @@ std::shared_ptr<LineData> lineIndexGrouping(std::shared_ptr<LineData> line_data,
     // Get all time frames with data
     auto times_view = line_data->getTimesWithData();
     std::vector<TimeFrameIndex> const all_times(times_view.begin(), times_view.end());
-    
+
     if (all_times.empty()) {
         std::cerr << "lineIndexGrouping: No data found in LineData" << std::endl;
         return line_data;
@@ -49,19 +49,11 @@ std::shared_ptr<LineData> lineIndexGrouping(std::shared_ptr<LineData> line_data,
     // Report progress at start
     progressCallback(0);
 
-    // Build a map structure for the templated function from flattened data
-    std::map<TimeFrameIndex, std::vector<LineEntry>> data_map;
-    for (auto [time, entity_id, line_ref]: line_data->flattened_data()) {
-        // line_ref is std::reference_wrapper<Line2D const>, implicit conversion to Line2D const&
-        data_map[time].emplace_back(entity_id, static_cast<Line2D const&>(line_ref));
-    }
-
-    // Call the templated grouping function
-    std::size_t const num_groups = ::groupByIndex<std::map<TimeFrameIndex, std::vector<LineEntry>>, LineEntry>(
-        data_map,
-        group_manager,
-        params->group_name_prefix,
-        params->group_description_template);
+    std::size_t const num_groups = ::groupByIndex(
+            *line_data,
+            group_manager,
+            params->group_name_prefix,
+            params->group_description_template);
 
     // Report progress at completion
     progressCallback(100);
@@ -94,7 +86,7 @@ std::unique_ptr<TransformParametersBase> LineIndexGroupingOperation::getDefaultP
 DataTypeVariant LineIndexGroupingOperation::execute(DataTypeVariant const & dataVariant,
                                                     TransformParametersBase const * transformParameters) {
     // Delegate to the version with progress callback (no progress reporting needed for synchronous call)
-    return execute(dataVariant, transformParameters, [](int) {/* no-op */});
+    return execute(dataVariant, transformParameters, [](int) { /* no-op */ });
 }
 
 DataTypeVariant LineIndexGroupingOperation::execute(DataTypeVariant const & dataVariant,

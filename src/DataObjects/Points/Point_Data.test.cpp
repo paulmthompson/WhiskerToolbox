@@ -121,12 +121,12 @@ TEST_CASE("PointData - Timeframe conversion", "[point][data][timeframe]") {
 
     SECTION("Different timeframes with conversion") {
         auto video_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 10, 20, 30, 40});
-        auto data_tf  = std::make_shared<TimeFrame>(std::vector<int>{0, 5, 10, 15, 20, 25, 30, 35, 40});
+        auto data_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 5, 10, 15, 20, 25, 30, 35, 40});
 
         PointData point_data;
         std::vector<Point2D<float>> points = {{100.0f, 200.0f}, {300.0f, 400.0f}};
-        point_data.addAtTime(TimeFrameIndex(2), points, NotifyObservers::No); // data idx 2 → time=10
-        point_data.addAtTime(TimeFrameIndex(4), points, NotifyObservers::No); // data idx 4 → time=20
+        point_data.addAtTime(TimeFrameIndex(2), points, NotifyObservers::No);// data idx 2 → time=10
+        point_data.addAtTime(TimeFrameIndex(4), points, NotifyObservers::No);// data idx 4 → time=20
         point_data.setTimeFrame(data_tf);
 
         // Video frame 1 (time=10) → data idx 2
@@ -137,11 +137,11 @@ TEST_CASE("PointData - Timeframe conversion", "[point][data][timeframe]") {
 
     SECTION("Non-matching conversion returns empty") {
         auto video_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 5, 10});
-        auto data_tf  = std::make_shared<TimeFrame>(std::vector<int>{0, 3, 7, 15, 25});
+        auto data_tf = std::make_shared<TimeFrame>(std::vector<int>{0, 3, 7, 15, 25});
 
         PointData point_data;
         std::vector<Point2D<float>> points = {{100.0f, 200.0f}};
-        point_data.addAtTime(TimeFrameIndex(3), points, NotifyObservers::No); // data idx 3 → time=15
+        point_data.addAtTime(TimeFrameIndex(3), points, NotifyObservers::No);// data idx 3 → time=15
         point_data.setTimeFrame(data_tf);
 
         auto result = point_data.getAtTime(TimeFrameIndex(1), *video_tf);
@@ -169,9 +169,8 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
 
     SECTION("Basic iteration counts all entries") {
         std::size_t count = 0;
-        for (auto [time, entry] : point_data.view()) {
-            static_cast<void>(time);
-            static_cast<void>(entry);
+        for (auto const elem: point_data.view()) {
+            static_cast<void>(elem);
             ++count;
         }
         REQUIRE(count == 5);
@@ -179,9 +178,8 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
 
     SECTION("Per-time entry counts") {
         std::map<TimeFrameIndex, std::size_t> counts;
-        for (auto [time, entry] : point_data.view()) {
-            static_cast<void>(entry);
-            counts[time] += 1;
+        for (auto const elem: point_data.view()) {
+            counts[elem.time()] += 1;
         }
         REQUIRE(counts[TimeFrameIndex(10)] == 2);
         REQUIRE(counts[TimeFrameIndex(20)] == 1);
@@ -193,9 +191,9 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
 
         std::vector<Point2D<float>> all_points;
         std::vector<TimeFrameIndex> all_times;
-        for (auto [time, entry] : flattened) {
-            all_times.push_back(time);
-            all_points.push_back(entry.data);
+        for (auto const elem: flattened) {
+            all_times.push_back(elem.time());
+            all_points.push_back(elem.data());
         }
 
         REQUIRE(all_points.size() == 5);
@@ -208,8 +206,8 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
     SECTION("Empty data yields empty view") {
         PointData empty;
         std::size_t count = 0;
-        for (auto [t, e] : empty.view()) {
-            static_cast<void>(t); static_cast<void>(e);
+        for (auto const elem: empty.view()) {
+            static_cast<void>(elem);
             ++count;
         }
         REQUIRE(count == 0);
@@ -219,35 +217,31 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
         auto flattened = point_data.view().flatten();
 
         auto it = std::ranges::find_if(flattened, [](auto const & elem) {
-            auto [time, entry] = elem;
-            return entry.data.x == Catch::Approx(5.0f) && entry.data.y == Catch::Approx(6.0f);
+            return elem.data().x == Catch::Approx(5.0f) && elem.data().y == Catch::Approx(6.0f);
         });
 
         REQUIRE(it != flattened.end());
-        auto [found_time, found_entry] = *it;
-        REQUIRE(found_time == TimeFrameIndex(20));
+        REQUIRE((*it).time() == TimeFrameIndex(20));
     }
 
     SECTION("views::filter by time") {
         auto flattened = point_data.view().flatten();
         auto at_10 = flattened | std::views::filter([](auto const & elem) {
-            return std::get<0>(elem) == TimeFrameIndex(10);
-        });
+                         return elem.time() == TimeFrameIndex(10);
+                     });
 
         std::size_t count = 0;
-        for (auto [time, entry] : at_10) {
-            static_cast<void>(entry);
-            REQUIRE(time == TimeFrameIndex(10));
+        for (auto const elem: at_10) {
+            REQUIRE(elem.time() == TimeFrameIndex(10));
             ++count;
         }
         REQUIRE(count == 2);
     }
 
     SECTION("views::transform extracts x coordinates") {
-        auto x_coords = point_data.view().flatten()
-            | std::views::transform([](auto const & elem) {
-                  return std::get<1>(elem).data.x;
-              });
+        auto x_coords = point_data.view().flatten() | std::views::transform([](auto const & elem) {
+                            return elem.data().x;
+                        });
 
         std::vector<float> xs(std::ranges::begin(x_coords), std::ranges::end(x_coords));
         REQUIRE(xs == std::vector<float>{1.0f, 3.0f, 5.0f, 7.0f, 9.0f});
@@ -259,8 +253,8 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
         point_data.addAtTime(TimeFrameIndex(40), Point2D<float>{11.0f, 12.0f}, NotifyObservers::No);
 
         std::size_t count = 0;
-        for (auto [t, e] : view) {
-            static_cast<void>(t); static_cast<void>(e);
+        for (auto const elem: view) {
+            static_cast<void>(elem);
             ++count;
         }
         REQUIRE(count == 6);
@@ -268,9 +262,8 @@ TEST_CASE("PointData - View functionality", "[point][data][view][ranges]") {
 
     SECTION("Flattened view exposes EntityIds") {
         std::vector<EntityId> ids;
-        for (auto [time, entry] : point_data.view().flatten()) {
-            static_cast<void>(time);
-            ids.push_back(entry.entity_id);
+        for (auto const elem: point_data.view().flatten()) {
+            ids.push_back(elem.id());
         }
         REQUIRE(ids.size() == 5);
 

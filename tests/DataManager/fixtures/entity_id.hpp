@@ -8,10 +8,8 @@
 template<typename DataType>
 std::vector<EntityId> get_all_entity_ids(DataType const & data) {
     std::vector<EntityId> entity_ids;
-    // Use elements() which provides a flat view of (time, DataEntry) pairs
-    for (auto const & [time, entry]: data.elements()) {
-        static_cast<void>(time);
-        entity_ids.push_back(entry.entity_id);
+    for (auto const elem: data.elements()) {
+        entity_ids.push_back(elem.id());
     }
     return entity_ids;
 }

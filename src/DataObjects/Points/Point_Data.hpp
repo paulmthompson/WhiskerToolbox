@@ -17,9 +17,6 @@
 #include <unordered_set>
 #include <vector>
 
-
-using PointEntry = DataEntry<Point2D<float>>;
-
 /**
  * @brief PointData
  *
