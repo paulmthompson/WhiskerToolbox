@@ -48,7 +48,7 @@ std::shared_ptr<TimeFrame> createLinearTimeFrame(int count, int step = 10) {
 /**
  * @brief Create a simple layout with given center and height
  */
-SeriesLayout createLayout(float y_center, float height, std::string const & id = "test", int index = 0) {
+SeriesLayout createLayout(float y_center, float height, std::string id = "test", int index = 0) {
     // y_transform: offset=center, gain=half_height
     return SeriesLayout{
             std::move(id),

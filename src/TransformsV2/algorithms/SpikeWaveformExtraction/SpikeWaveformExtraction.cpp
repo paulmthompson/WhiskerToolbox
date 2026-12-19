@@ -194,7 +194,8 @@ std::shared_ptr<TensorData> extractWaveformSnippetsImpl(
         auto const & cand = candidates[i];
         int64_t const initial_sample = aligned_sample_indices[i];
         int64_t aligned_sample = initial_sample;
-        float const * center_col = mat.colptr(static_cast<size_t>(cand.center_channel));
+        assert(cand.center_channel >= 0 && "spikeWaveformExtraction: center_channel must be non-negative");
+        float const * center_col = mat.colptr(static_cast<arma::uword>(cand.center_channel));
 
         if (align_mode == WaveformAlignmentMode::LocalNegativeTrough) {
             float min_v = std::numeric_limits<float>::infinity();
@@ -241,7 +242,8 @@ std::shared_ptr<TensorData> extractWaveformSnippetsImpl(
 
         // Extract spatio-temporal snippet across all channels of interest
         for (int const ch: selected_channels) {
-            float const * col = mat.colptr(static_cast<size_t>(ch));
+            assert(ch >= 0 && "spikeWaveformExtraction: channel index must be non-negative");
+            float const * col = mat.colptr(static_cast<arma::uword>(ch));
             for (int k = -w_pre; k <= w_post; ++k) {
                 flat_features.push_back(col[aligned_sample + k]);
             }

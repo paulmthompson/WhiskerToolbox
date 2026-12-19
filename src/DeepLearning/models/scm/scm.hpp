@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace torch::jit {
-class Module;
+struct Module;
 }
 
 namespace dl {

@@ -332,7 +332,8 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
 
             for (size_t const idx: cluster_indices) {
                 int const c = chunk_proto_events[idx].channel;
-                float const * col = mat.colptr(static_cast<size_t>(c));
+                assert(c >= 0 && "swindaleEventDetection: channel index must be non-negative");
+                float const * col = mat.colptr(static_cast<arma::uword>(c));
                 float sum_abs = 0.0f;
                 int64_t const t_start = std::max(int64_t{0}, primary.sample_idx - w_samples);
                 int64_t const t_end = std::min(static_cast<int64_t>(total_samples) - 1, primary.sample_idx + w_samples);
@@ -346,7 +347,8 @@ std::shared_ptr<DigitalEventSeries> swindaleEventDetection(
             }
 
             // Compute aligned timestamp on center channel
-            float const * center_col = mat.colptr(static_cast<size_t>(center_channel));
+            assert(center_channel >= 0 && "swindaleEventDetection: center_channel must be non-negative");
+            float const * center_col = mat.colptr(static_cast<arma::uword>(center_channel));
             int64_t aligned_t = primary.sample_idx;
 
             if (align_method == AlignmentMethod::V2WeightedCOG) {
