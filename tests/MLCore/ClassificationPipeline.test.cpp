@@ -39,14 +39,6 @@ using Catch::Matchers::WithinRel;
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
@@ -56,7 +48,7 @@ std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
  */
 std::shared_ptr<DataManager> makeDM(std::string const & time_key, int frame_count) {
     auto dm = std::make_shared<DataManager>();
-    dm->setTime(TimeKey(time_key), makeTimeFrame(frame_count));
+    dm->setTime(TimeKey(time_key), createLinearTimeFrame(static_cast<std::size_t>(frame_count)));
     return dm;
 }
 
@@ -1064,7 +1056,7 @@ namespace {
  */
 std::shared_ptr<DataManager> makePhase8DM() {
     auto dm = std::make_shared<DataManager>();
-    dm->setTime(TimeKey("cam"), makeTimeFrame(250));
+    dm->setTime(TimeKey("cam"), createLinearTimeFrame(250));
 
     // Build feature tensor: 5 blocks of 50 frames each
     // Block 0 (0-49):   state 0 features ~-2

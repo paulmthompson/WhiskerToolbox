@@ -121,8 +121,8 @@ void applyPolynomialFitToLine(Line2D & line, int order) {
 
     for (std::size_t i = 0; i < line.size(); ++i) {
         t[i] = static_cast<double>(i) / static_cast<double>(line.size() - 1);
-        x_coords[i] = line[i].x;
-        y_coords[i] = line[i].y;
+        x_coords[i] = static_cast<double>(line[i].x);
+        y_coords[i] = static_cast<double>(line[i].y);
     }
 
     std::vector<double> const x_coeffs = fit_polynomial(t, x_coords, order);

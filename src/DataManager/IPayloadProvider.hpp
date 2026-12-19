@@ -158,6 +158,8 @@ public:
         return _base != nullptr ? _base->getPayload(id) : std::nullopt;
     }
 
+    using IPayloadProvider::getClock;
+
     [[nodiscard]] std::shared_ptr<TimeFrame>
     getClock(EntityId clock_id) const override {
         if (!clock_id.isValid()) {

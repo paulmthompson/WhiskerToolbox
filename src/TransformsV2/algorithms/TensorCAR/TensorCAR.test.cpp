@@ -45,14 +45,6 @@ ComputeContext makeCtx() {
     return ComputeContext{};
 }
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
@@ -75,7 +67,7 @@ TensorData makeTimeSeriesTensor(
         }
     }
     auto ts = makeDenseTimeStorage(num_rows);
-    auto tf = makeTimeFrame(static_cast<int>(num_rows + 10));
+    auto tf = createLinearTimeFrame(num_rows + 10);
     return TensorData::createTimeSeries2D(
             flat, num_rows, num_cols, ts, tf, {});
 }
@@ -112,7 +104,7 @@ TensorData makeIntervalTensor(
         auto end = TimeFrameIndex(static_cast<int64_t>(i * 10 + 9));
         intervals.push_back({start, end});
     }
-    auto tf = makeTimeFrame(static_cast<int>(num_rows * 10 + 20));
+    auto tf = createLinearTimeFrame(num_rows * 10 + 20);
     return TensorData::createFromIntervals(flat, num_rows, num_cols, intervals, tf, {});
 }
 
@@ -245,7 +237,7 @@ TEST_CASE("TensorCAR excluded channels not used for reference", "[TransformsV2][
         flat[r * num_cols + 3] = 1000.0F + static_cast<float>(r);// outlier
     }
     auto ts = makeDenseTimeStorage(num_rows);
-    auto tf = makeTimeFrame(static_cast<int>(num_rows + 10));
+    auto tf = createLinearTimeFrame(num_rows + 10);
     TensorData const input = TensorData::createTimeSeries2D(flat, num_rows, num_cols, ts, tf, {});
 
     TensorCARParams params;
@@ -284,7 +276,7 @@ TEST_CASE("TensorCAR preserves shape and column names", "[TransformsV2][TensorCA
     std::vector<std::string> col_names = {"ch0", "ch1", "ch2"};
     std::vector<float> const flat(num_rows * 3, 0.0F);
     auto ts = makeDenseTimeStorage(num_rows);
-    auto tf = makeTimeFrame(static_cast<int>(num_rows));
+    auto tf = createLinearTimeFrame(num_rows);
     TensorData const input = TensorData::createTimeSeries2D(
             flat, num_rows, 3, ts, tf, col_names);
 

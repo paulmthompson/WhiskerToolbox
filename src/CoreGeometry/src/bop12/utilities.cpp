@@ -13,7 +13,7 @@
 
 using namespace cbop;
 
-static int findIntersection (float u0, float u1, float v0, float v1, float w[2])
+static int findIntersection (double u0, double u1, double v0, double v1, double w[2])
 {
 	if ((u1 < v0) || (u0 > v1))
 		return 0;
@@ -40,7 +40,7 @@ int cbop::findIntersection (const Segment_2& seg0, const Segment_2& seg1, Point_
 	Point_2 d0 (seg0.target ().x () - p0.x (), seg0.target ().y () - p0.y ());
 	Point_2 p1 = seg1.source ();
 	Point_2 d1 (seg1.target ().x () - p1.x (), seg1.target ().y () - p1.y ());
-	float sqrEpsilon = 1e-7f; // it was 0.001 before
+	constexpr double sqrEpsilon = 1e-7; // it was 0.001 before
 	Point_2 E (p1.x () - p0.x (), p1.y () - p0.y ());
 	auto kross = d0.x () * d1.y () - d0.y () * d1.x ();
 	auto sqrKross = kross * kross;
@@ -59,10 +59,10 @@ int cbop::findIntersection (const Segment_2& seg0, const Segment_2& seg1, Point_
 		}
 		// intersection of lines is a point an each segment
 		pi0 = Point_2 (p0.x () + s * d0.x (), p0.y () + s * d0.y ());
-		if (pi0.dist (seg0.source ()) < 1e-7f) pi0 = seg0.source ();
-		if (pi0.dist (seg0.target ()) < 1e-7f) pi0 = seg0.target ();
-		if (pi0.dist (seg1.source ()) < 1e-7f) pi0 = seg1.source ();
-		if (pi0.dist (seg1.target ()) < 1e-7f) pi0 = seg1.target ();
+		if (pi0.dist (seg0.source ()) < sqrEpsilon) pi0 = seg0.source ();
+		if (pi0.dist (seg0.target ()) < sqrEpsilon) pi0 = seg0.target ();
+		if (pi0.dist (seg1.source ()) < sqrEpsilon) pi0 = seg1.source ();
+		if (pi0.dist (seg1.target ()) < sqrEpsilon) pi0 = seg1.target ();
 		return 1;
 	}
 
@@ -80,15 +80,15 @@ int cbop::findIntersection (const Segment_2& seg0, const Segment_2& seg1, Point_
 	auto s1 = s0 + (d0.x () * d1.x () + d0.y () * d1.y ()) / sqrLen0;  // s1 = s0 + Dot (D0, D1) * sqrLen0
 	auto smin = std::min (s0, s1);
 	auto smax = std::max (s0, s1);
-	float w[2];
-	int imax = ::findIntersection (0.0f, 1.0f, static_cast<float>(smin), static_cast<float>(smax), w);
+	double w[2];
+	int imax = ::findIntersection (0.0, 1.0, smin, smax, w);
 
 	if (imax > 0) {
 		pi0 = Point_2 (p0.x () + w[0] * d0.x (), p0.y () + w[0] * d0.y ());
-		if (pi0.dist (seg0.source ()) < 1e-7f) pi0 = seg0.source ();
-		if (pi0.dist (seg0.target ()) < 1e-7f) pi0 = seg0.target ();
-		if (pi0.dist (seg1.source ()) < 1e-7f) pi0 = seg1.source ();
-		if (pi0.dist (seg1.target ()) < 1e-7f) pi0 = seg1.target ();
+		if (pi0.dist (seg0.source ()) < sqrEpsilon) pi0 = seg0.source ();
+		if (pi0.dist (seg0.target ()) < sqrEpsilon) pi0 = seg0.target ();
+		if (pi0.dist (seg1.source ()) < sqrEpsilon) pi0 = seg1.source ();
+		if (pi0.dist (seg1.target ()) < sqrEpsilon) pi0 = seg1.target ();
 		if (imax > 1)
 			pi1 = Point_2 (p0.x () + w[1] * d0.x (), p0.y () + w[1] * d0.y ());
 	}

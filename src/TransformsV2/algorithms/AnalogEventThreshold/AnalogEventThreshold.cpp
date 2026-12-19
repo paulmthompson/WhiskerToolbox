@@ -5,6 +5,7 @@
 #include "core/ComputeContext.hpp"
 
 #include <cmath>
+#include <optional>
 
 namespace Neuralyzer::Transforms::V2::Examples {
 
@@ -14,7 +15,7 @@ std::shared_ptr<DigitalEventSeries> analogEventThreshold(
         ComputeContext const & ctx) {
 
     float const threshold = params.threshold_value;
-    float const lockout_time = params.lockout_time.value();
+    auto const lockout_time = static_cast<double>(params.lockout_time.value());
     auto const direction = params.direction;
 
     auto const & values = input.getAnalogTimeSeries();
@@ -26,7 +27,7 @@ std::shared_ptr<DigitalEventSeries> analogEventThreshold(
     }
 
     std::vector<TimeFrameIndex> events;
-    double last_event_time = -lockout_time - 1.0;// Initialize to allow first event
+    std::optional<double> last_event_time;
     size_t const total_samples = values.size();
 
     // Report initial progress
@@ -61,7 +62,7 @@ std::shared_ptr<DigitalEventSeries> analogEventThreshold(
             auto const current_time = static_cast<double>(timestamp.getValue());
 
             // Check if event is outside lockout period
-            if (current_time - last_event_time >= lockout_time) {
+            if (!last_event_time.has_value() || (current_time - *last_event_time >= lockout_time)) {
                 events.push_back(timestamp);
                 last_event_time = current_time;
             }

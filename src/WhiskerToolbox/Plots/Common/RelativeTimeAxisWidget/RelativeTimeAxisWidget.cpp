@@ -9,52 +9,44 @@
 #include <cmath>
 
 RelativeTimeAxisWidget::RelativeTimeAxisWidget(QWidget * parent)
-    : QWidget(parent)
-{
+    : QWidget(parent) {
     setMinimumHeight(kAxisHeight);
     setMaximumHeight(kAxisHeight);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
-void RelativeTimeAxisWidget::setViewStateGetter(ViewStateGetter getter)
-{
+void RelativeTimeAxisWidget::setViewStateGetter(ViewStateGetter getter) {
     _view_state_getter = std::move(getter);
     update();
 }
 
-void RelativeTimeAxisWidget::setAlignmentTarget(QWidget * target)
-{
+void RelativeTimeAxisWidget::setAlignmentTarget(QWidget * target) {
     _alignment_target = target;
     update();
 }
 
-void RelativeTimeAxisWidget::setAxisMapping(CorePlotting::AxisMapping mapping)
-{
+void RelativeTimeAxisWidget::setAxisMapping(CorePlotting::AxisMapping mapping) {
     _axis_mapping = std::move(mapping);
     update();
 }
 
-void RelativeTimeAxisWidget::clearAxisMapping()
-{
+void RelativeTimeAxisWidget::clearAxisMapping() {
     _axis_mapping.reset();
     update();
 }
 
-CorePlotting::AxisMapping const * RelativeTimeAxisWidget::axisMapping() const
-{
+CorePlotting::AxisMapping const * RelativeTimeAxisWidget::axisMapping() const {
     if (_axis_mapping.has_value()) {
         return &_axis_mapping.value();
     }
     return nullptr;
 }
 
-QSize RelativeTimeAxisWidget::sizeHint() const
-{
+QSize RelativeTimeAxisWidget::sizeHint() const {
     return QSize(200, kAxisHeight);
 }
 
-void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */)
-{
+void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
@@ -73,8 +65,8 @@ void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */)
 
     // Get visible world bounds using CorePlotting function
     auto const visible_bounds = CorePlotting::calculateVisibleWorldBounds(view_state);
-    double visible_min = visible_bounds.min_x;
-    double visible_max = visible_bounds.max_x;
+    auto const visible_min = static_cast<double>(visible_bounds.min_x);
+    auto const visible_max = static_cast<double>(visible_bounds.max_x);
     double zoomed_range = visible_max - visible_min;
 
     // Compute alignment offset so tick marks align with the OpenGL canvas
@@ -156,11 +148,11 @@ void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */)
     QString max_label;
     if (_axis_mapping.has_value() && _axis_mapping->isValid()) {
         min_label = QString("min: %1").arg(
-            QString::fromStdString(_axis_mapping->formatLabel(
-                _axis_mapping->worldToDomain(view_state.data_bounds.min_x))));
+                QString::fromStdString(_axis_mapping->formatLabel(
+                        _axis_mapping->worldToDomain(static_cast<double>(view_state.data_bounds.min_x)))));
         max_label = QString("max: %1").arg(
-            QString::fromStdString(_axis_mapping->formatLabel(
-                _axis_mapping->worldToDomain(view_state.data_bounds.max_x))));
+                QString::fromStdString(_axis_mapping->formatLabel(
+                        _axis_mapping->worldToDomain(static_cast<double>(view_state.data_bounds.max_x)))));
     } else {
         min_label = QString("min: %1").arg(static_cast<int>(view_state.data_bounds.min_x));
         max_label = QString("max: %1").arg(static_cast<int>(view_state.data_bounds.max_x));
@@ -173,8 +165,7 @@ void RelativeTimeAxisWidget::paintEvent(QPaintEvent * /* event */)
     painter.drawText(max_rect, Qt::AlignRight | Qt::AlignVCenter, max_label);
 }
 
-double RelativeTimeAxisWidget::computeTickInterval(double range) const
-{
+double RelativeTimeAxisWidget::computeTickInterval(double range) const {
     // Aim for roughly 5-10 ticks
     double target_ticks = 7.0;
     double raw_interval = range / target_ticks;
@@ -197,8 +188,7 @@ double RelativeTimeAxisWidget::computeTickInterval(double range) const
     return nice * magnitude;
 }
 
-int RelativeTimeAxisWidget::alignmentOffset() const
-{
+int RelativeTimeAxisWidget::alignmentOffset() const {
     if (!_alignment_target) {
         return 0;
     }
@@ -208,8 +198,7 @@ int RelativeTimeAxisWidget::alignmentOffset() const
     return target_origin.x() - our_origin.x();
 }
 
-int RelativeTimeAxisWidget::timeToPixelX(double time, CorePlotting::ViewState const & view_state) const
-{
+int RelativeTimeAxisWidget::timeToPixelX(double time, CorePlotting::ViewState const & view_state) const {
     if (!view_state.data_bounds_valid || view_state.viewport_width <= 0) {
         return 0;
     }

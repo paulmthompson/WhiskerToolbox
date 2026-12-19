@@ -65,7 +65,6 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=mismatched-tags
             -Werror=deprecated-declarations
             -Werror=implicit-float-conversion
-            -Wno-error=implicit-int-float-conversion # sub-warning kept advisory until Wave 3+ (56 sites)
             -Werror=unused-function
             -Werror=unused-variable
             -Werror=unused-local-typedef
@@ -96,6 +95,14 @@ if("${CLANG_OPTIONS}" STREQUAL "")
             -Werror=extra-semi
             # Wave 5a: 64-to-32 integer narrowing (Buckets 1A/1B/1C/1T complete; -Wno-error=shorten-64-to-32 removed)
             -Werror=shorten-64-to-32
+            # Wave 5b: signed/unsigned conversions (Buckets 3A–3H + 3T complete)
+            -Werror=sign-conversion
+            # Wave 5c: implicit int-to-float precision loss (Buckets 2A/2B/2T complete; -Wno-error=implicit-int-float-conversion removed)
+            -Werror=implicit-int-float-conversion
+            # Wave 5d: implicit float-to-double promotion (Buckets 4A–4D complete; disabled on tests/ targets due to Catch2 WithinAbs)
+            -Werror=double-promotion
+            # ISO C++20/23 conformance: out-of-order designated initializers (already a hard error on GCC/MSVC)
+            -Werror=reorder-init-list
         )
     else()
         set(CLANG_WARNING_FLOOR "")
@@ -262,6 +269,10 @@ endfunction()
              -Werror=suggest-override
              # Wave 4b: stray semicolons after member function definitions
              -Werror=extra-semi
+             # Wave 5b: signed/unsigned conversions
+             -Werror=sign-conversion
+             # Wave 5d: implicit float-to-double promotion (disabled on tests/ targets due to Catch2 WithinAbs)
+             -Werror=double-promotion
          )
      else()
          set(GCC_WARNING_FLOOR "")
@@ -279,6 +290,13 @@ function(set_target_compiler_warnings target_name)
 
   get_target_property(target_type ${target_name} TYPE)
 
+  # Catch2 floating-point matchers (e.g., WithinAbs(float_val, 1e-5)) routinely
+  # promote float test values to double, producing high-volume test-only noise.
+  set(_is_test_target FALSE)
+  if(CMAKE_CURRENT_SOURCE_DIR MATCHES "^${CMAKE_SOURCE_DIR}/tests(/|$)")
+    set(_is_test_target TRUE)
+  endif()
+
   if(target_type STREQUAL "INTERFACE_LIBRARY")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
       target_compile_options(${target_name} INTERFACE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
@@ -291,8 +309,14 @@ function(set_target_compiler_warnings target_name)
   else()
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
       target_compile_options(${target_name} PRIVATE ${CLANG_OPTIONS} ${CLANG_WARNING_FLOOR})
+      if(_is_test_target)
+        target_compile_options(${target_name} PRIVATE -Wno-double-promotion)
+      endif()
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
       target_compile_options(${target_name} PRIVATE ${GCC_WARNINGS} ${GCC_WARNING_FLOOR})
+      if(_is_test_target)
+        target_compile_options(${target_name} PRIVATE -Wno-double-promotion)
+      endif()
     elseif(MSVC)
       target_compile_options(${target_name} PRIVATE ${MSVC_WARNINGS} ${MSVC_WARNING_FLOOR})
       apply_msvc_analyze_options(${target_name})

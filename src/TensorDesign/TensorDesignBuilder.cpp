@@ -477,7 +477,8 @@ std::optional<TensorData> buildTensor(DataManager & dm, TensorDesignSpec const &
 
         column_sources.push_back(ColumnSource{
                 .name = recipe.column_name,
-                .provider = std::move(provider)});
+                .provider = std::move(provider),
+                .cache = {}});
 
         source_ids.push_back(recipe.interval_property.has_value() || recipe.source_key.empty()
                                      ? EntityId{0}

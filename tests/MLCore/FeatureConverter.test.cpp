@@ -4,8 +4,8 @@
 
 #include "features/FeatureConverter.hpp"
 
-#include "Tensors/TensorData.hpp"
 #include "Tensors/RowDescriptor.hpp"
+#include "Tensors/TensorData.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
@@ -22,14 +22,6 @@ using Catch::Matchers::WithinAbs;
 // ============================================================================
 
 namespace {
-
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
 
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
@@ -60,12 +52,11 @@ TensorData makeKnownTensor() {
  */
 TensorData makeTensorWithNaN() {
     std::vector<float> data = {
-        0.0f, 1.0f,
-        std::numeric_limits<float>::quiet_NaN(), 3.0f,
-        4.0f, 5.0f,
-        std::numeric_limits<float>::quiet_NaN(), 7.0f,
-        8.0f, 9.0f
-    };
+            0.0f, 1.0f,
+            std::numeric_limits<float>::quiet_NaN(), 3.0f,
+            4.0f, 5.0f,
+            std::numeric_limits<float>::quiet_NaN(), 7.0f,
+            8.0f, 9.0f};
     return TensorData::createOrdinal2D(data, 5, 2, {"a", "b"});
 }
 
@@ -74,10 +65,9 @@ TensorData makeTensorWithNaN() {
  */
 TensorData makeTensorWithInf() {
     std::vector<float> data = {
-        1.0f, 2.0f,
-        3.0f, std::numeric_limits<float>::infinity(),
-        5.0f, 6.0f
-    };
+            1.0f, 2.0f,
+            3.0f, std::numeric_limits<float>::infinity(),
+            5.0f, 6.0f};
     return TensorData::createOrdinal2D(data, 3, 2, {"a", "b"});
 }
 
@@ -87,11 +77,11 @@ TensorData makeTensorWithInf() {
 TensorData makeTimeTensor() {
     std::vector<float> data = {10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f};
     auto ts = makeDenseTimeStorage(3);
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     return TensorData::createTimeSeries2D(data, 3, 2, ts, tf, {"feat0", "feat1"});
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // convertTensorToArma — basic conversion
@@ -169,8 +159,8 @@ TEST_CASE("FeatureConverter: drops NaN rows by default", "[FeatureConverter]") {
     auto result = MLCore::convertTensorToArma(tensor);
 
     // 5 original rows, 2 with NaN → 3 surviving
-    CHECK(result.matrix.n_cols == 3);  // observations (surviving rows)
-    CHECK(result.matrix.n_rows == 2);  // features
+    CHECK(result.matrix.n_cols == 3);// observations (surviving rows)
+    CHECK(result.matrix.n_rows == 2);// features
     CHECK(result.rows_dropped == 2);
 
     // Surviving rows: 0, 2, 4
@@ -208,13 +198,13 @@ TEST_CASE("FeatureConverter: keeps NaN rows when drop_nan is false", "[FeatureCo
 
     auto result = MLCore::convertTensorToArma(tensor, config);
 
-    CHECK(result.matrix.n_cols == 5);  // all rows kept
+    CHECK(result.matrix.n_cols == 5);// all rows kept
     CHECK(result.rows_dropped == 0);
     CHECK(result.valid_row_indices.size() == 5);
 
     // NaN values are preserved (mlpack may handle or crash — user's choice)
-    CHECK(std::isnan(result.matrix(0, 1)));  // feature 0, observation 1 = NaN
-    CHECK(std::isnan(result.matrix(0, 3)));  // feature 0, observation 3 = NaN
+    CHECK(std::isnan(result.matrix(0, 1)));// feature 0, observation 1 = NaN
+    CHECK(std::isnan(result.matrix(0, 3)));// feature 0, observation 3 = NaN
 }
 
 TEST_CASE("FeatureConverter: clean tensor has no rows dropped", "[FeatureConverter]") {
@@ -259,14 +249,14 @@ TEST_CASE("FeatureConverter: z-score normalization produces zero-mean unit-varia
         double sd = arma::stddev(row, 0);
 
         CHECK_THAT(mean, WithinAbs(0.0, 1e-6));
-        CHECK_THAT(sd, WithinAbs(1.0, 0.02));  // slight tolerance due to epsilon
+        CHECK_THAT(sd, WithinAbs(1.0, 0.02));// slight tolerance due to epsilon
     }
 
     // Z-score parameters should be populated
     REQUIRE(result.zscore_means.size() == 2);
     REQUIRE(result.zscore_stds.size() == 2);
-    CHECK_THAT(result.zscore_means[0], WithinAbs(49.5, 0.1));    // mean of 0..99
-    CHECK_THAT(result.zscore_means[1], WithinAbs(149.5, 0.1));   // mean of 100..199
+    CHECK_THAT(result.zscore_means[0], WithinAbs(49.5, 0.1)); // mean of 0..99
+    CHECK_THAT(result.zscore_means[1], WithinAbs(149.5, 0.1));// mean of 100..199
 }
 
 TEST_CASE("FeatureConverter: no z-score params when not normalizing", "[FeatureConverter]") {
@@ -320,7 +310,7 @@ TEST_CASE("FeatureConverter: row-major drops NaN rows too", "[FeatureConverter]"
     auto tensor = makeTensorWithNaN();
     auto result = MLCore::convertTensorToArmaRowMajor(tensor);
 
-    CHECK(result.matrix.n_rows == 3);  // 5 - 2 NaN rows
+    CHECK(result.matrix.n_rows == 3);// 5 - 2 NaN rows
     CHECK(result.matrix.n_cols == 2);
     CHECK(result.rows_dropped == 2);
 }
@@ -415,9 +405,9 @@ TEST_CASE("FeatureConverter: applyZscoreNormalization applies saved parameters",
 
     // Apply training normalization parameters
     MLCore::applyZscoreNormalization(
-        test_result.matrix,
-        train_result.zscore_means,
-        train_result.zscore_stds);
+            test_result.matrix,
+            train_result.zscore_means,
+            train_result.zscore_stds);
 
     // Matrix should be finite
     CHECK(test_result.matrix.is_finite());
@@ -428,13 +418,13 @@ TEST_CASE("FeatureConverter: applyZscoreNormalization applies saved parameters",
 }
 
 TEST_CASE("FeatureConverter: applyZscoreNormalization throws on size mismatch", "[FeatureConverter]") {
-    arma::mat mat(3, 5, arma::fill::ones);  // 3 features × 5 observations
-    std::vector<double> wrong_means = {0.0, 0.0};  // only 2, need 3
+    arma::mat mat(3, 5, arma::fill::ones);       // 3 features × 5 observations
+    std::vector<double> wrong_means = {0.0, 0.0};// only 2, need 3
     std::vector<double> stds = {1.0, 1.0};
 
     CHECK_THROWS_AS(
-        MLCore::applyZscoreNormalization(mat, wrong_means, stds),
-        std::invalid_argument);
+            MLCore::applyZscoreNormalization(mat, wrong_means, stds),
+            std::invalid_argument);
 }
 
 // ============================================================================
@@ -451,8 +441,8 @@ TEST_CASE("FeatureConverter: zscoreNormalize returns correct parameters", "[Feat
     REQUIRE(means.size() == 2);
     REQUIRE(stds.size() == 2);
 
-    CHECK_THAT(means[0], WithinAbs(2.5, 1e-6));    // mean of [1,2,3,4]
-    CHECK_THAT(means[1], WithinAbs(25.0, 1e-6));   // mean of [10,20,30,40]
+    CHECK_THAT(means[0], WithinAbs(2.5, 1e-6)); // mean of [1,2,3,4]
+    CHECK_THAT(means[1], WithinAbs(25.0, 1e-6));// mean of [10,20,30,40]
 
     // After normalization, mean should be ≈ 0
     CHECK_THAT(arma::mean(mat.row(0)), WithinAbs(0.0, 1e-6));
@@ -469,8 +459,8 @@ TEST_CASE("FeatureConverter: single row tensor converts correctly", "[FeatureCon
 
     auto result = MLCore::convertTensorToArma(tensor);
 
-    CHECK(result.matrix.n_rows == 3);  // 3 features
-    CHECK(result.matrix.n_cols == 1);  // 1 observation
+    CHECK(result.matrix.n_rows == 3);// 3 features
+    CHECK(result.matrix.n_cols == 1);// 1 observation
     CHECK(result.rows_dropped == 0);
 }
 
@@ -480,8 +470,8 @@ TEST_CASE("FeatureConverter: single column tensor converts correctly", "[Feature
 
     auto result = MLCore::convertTensorToArma(tensor);
 
-    CHECK(result.matrix.n_rows == 1);  // 1 feature
-    CHECK(result.matrix.n_cols == 3);  // 3 observations
+    CHECK(result.matrix.n_rows == 1);// 1 feature
+    CHECK(result.matrix.n_cols == 3);// 3 observations
 }
 
 TEST_CASE("FeatureConverter: all rows NaN results in empty matrix", "[FeatureConverter]") {
@@ -491,7 +481,7 @@ TEST_CASE("FeatureConverter: all rows NaN results in empty matrix", "[FeatureCon
 
     auto result = MLCore::convertTensorToArma(tensor);
 
-    CHECK(result.matrix.n_cols == 0);  // all rows dropped
+    CHECK(result.matrix.n_cols == 0);// all rows dropped
     CHECK(result.rows_dropped == 3);
     CHECK(result.valid_row_indices.empty());
 }

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -70,8 +71,13 @@ std::shared_ptr<DigitalIntervalSeries> interval_threshold(
     // Variables to track interval state
     bool in_interval = false;
     TimeFrameIndex interval_start = TimeFrameIndex{0};
-    double last_interval_end = -thresholdParams.lockoutTime - 1.0;// Initialize to allow first interval
-    TimeFrameIndex last_valid_time = TimeFrameIndex{0};           // Track the last time where we know the interval state
+    std::optional<int64_t> last_interval_end;
+    TimeFrameIndex last_valid_time = TimeFrameIndex{0};// Track the last time where we know the interval state
+
+    auto lockoutElapsed = [&last_interval_end, lockout = thresholdParams.lockoutTime](int64_t t) {
+        return !last_interval_end.has_value() ||
+               static_cast<double>(t - *last_interval_end) >= lockout;
+    };
 
     auto addIntervalIfValid = [&intervals, minDuration](TimeFrameIndex start, TimeFrameIndex end) {
         // Check if the interval meets the minimum duration requirement
@@ -148,7 +154,7 @@ std::shared_ptr<DigitalIntervalSeries> interval_threshold(
                 } else if (!in_interval && zeroMeetsThreshold) {
                     // We're not in an interval but zeros meet threshold - start interval in the gap
                     auto const gap_start = static_cast<int64_t>(prev_time + typical_time_step);
-                    if (static_cast<double>(gap_start) - last_interval_end >= thresholdParams.lockoutTime) {
+                    if (lockoutElapsed(gap_start)) {
                         interval_start = TimeFrameIndex{gap_start};
                         in_interval = true;
                     }
@@ -173,7 +179,7 @@ std::shared_ptr<DigitalIntervalSeries> interval_threshold(
 
         if (threshold_met && !in_interval) {
             // Start of a new interval
-            if (static_cast<double>(timestamps[i].getValue()) - last_interval_end >= thresholdParams.lockoutTime) {
+            if (lockoutElapsed(timestamps[i].getValue())) {
                 interval_start = timestamps[i];
                 in_interval = true;
             }

@@ -134,7 +134,8 @@ private:
             std::vector<float> noise_data(101);
             std::srand(42);// Fixed seed for reproducible tests
             for (size_t i = 0; i < 101; ++i) {
-                noise_data[i] = static_cast<float>(std::rand()) / RAND_MAX * 2.0f - 1.0f;// Range [-1, 1]
+                noise_data[i] = static_cast<float>(
+                        static_cast<double>(std::rand()) / static_cast<double>(RAND_MAX) * 2.0 - 1.0);// Range [-1, 1]
             }
             auto noise_signal = std::make_shared<AnalogTimeSeries>(std::move(noise_data), 101);
             m_data_manager->setData<AnalogTimeSeries>("NoiseSignal", noise_signal, TimeKey("behavior_time"));
@@ -573,8 +574,6 @@ TEST_CASE_METHOD(TimestampValueTestFixture, "DM - TV - TimestampValueComputer wi
         REQUIRE(sine_values[3] == Catch::Approx(-1.0).margin(0.01));// sin(3π/2)
         REQUIRE(sine_values[4] == Catch::Approx(0.0).margin(0.01)); // sin(2π)
     }
-
-
 }
 
 TEST_CASE_METHOD(TimestampValueTableRegistryTestFixture, "DM - TV - TimestampValueComputer via ComputerRegistry", "[TimestampValueComputer][Registry]") {
@@ -893,9 +892,9 @@ TEST_CASE_METHOD(TimestampValueTableRegistryTestFixture, "DM - TV - TimestampVal
             REQUIRE(sine_values[20] == Catch::Approx(0.0).margin(0.01)); // t=20, sin(2π) = 0
 
             // Test some additional points to ensure the pattern continues
-            REQUIRE(sine_values[25] == Catch::Approx(1.0).margin(0.01)); // t=25, sin(5π/2) = 1
-            REQUIRE(sine_values[40] == Catch::Approx(0.0).margin(0.01)); // t=40, sin(4π) = 0
-            
+            REQUIRE(sine_values[25] == Catch::Approx(1.0).margin(0.01));// t=25, sin(5π/2) = 1
+            REQUIRE(sine_values[40] == Catch::Approx(0.0).margin(0.01));// t=40, sin(4π) = 0
+
             std::cout << "Verified sine wave values at key points:" << std::endl;
             std::cout << "  t=0: " << sine_values[0] << " (expected ~0)" << std::endl;
             std::cout << "  t=5: " << sine_values[5] << " (expected ~1)" << std::endl;
@@ -945,52 +944,52 @@ TEST_CASE_METHOD(TimestampValueTableRegistryTestFixture, "DM - TV - TimestampVal
 
         auto & pipeline = getTablePipeline();
         nlohmann::json json_obj = nlohmann::json::parse(json_config);
-        
+
         bool load_success = pipeline.loadFromJson(json_obj);
         REQUIRE(load_success);
 
         auto pipeline_result = pipeline.execute();
-        
+
         if (pipeline_result.success) {
             std::cout << "✓ Specific timestamp pipeline executed successfully!" << std::endl;
-            
+
             auto & registry = getTableRegistry();
             auto built_table = registry.getBuiltTable("specific_timestamp_test");
             REQUIRE(built_table != nullptr);
-            
+
             // Should have 101 rows (behavior_time: 0-100)
             REQUIRE(built_table->getRowCount() == 101);
             REQUIRE(built_table->getColumnCount() == 2);
             REQUIRE(built_table->hasColumn("SquareWaveAtBehaviorTime"));
             REQUIRE(built_table->hasColumn("LinearAtBehaviorTime"));
-            
+
             auto square_values = built_table->getColumnValues<double>("SquareWaveAtBehaviorTime");
             auto linear_values = built_table->getColumnValues<double>("LinearAtBehaviorTime");
-            
+
             REQUIRE(square_values.size() == 101);
             REQUIRE(linear_values.size() == 101);
-            
+
             // Test specific known values
             // Square wave: alternating 1.0 and -1.0 every 10 time units
-            REQUIRE(square_values[0] == Catch::Approx(1.0));   // t=0, period [0-10) = 1.0
-            REQUIRE(square_values[5] == Catch::Approx(1.0));   // t=5, period [0-10) = 1.0  
-            REQUIRE(square_values[10] == Catch::Approx(-1.0)); // t=10, period [10-20) = -1.0
-            REQUIRE(square_values[15] == Catch::Approx(-1.0)); // t=15, period [10-20) = -1.0
-            REQUIRE(square_values[20] == Catch::Approx(1.0));  // t=20, period [20-30) = 1.0
-            
+            REQUIRE(square_values[0] == Catch::Approx(1.0));  // t=0, period [0-10) = 1.0
+            REQUIRE(square_values[5] == Catch::Approx(1.0));  // t=5, period [0-10) = 1.0
+            REQUIRE(square_values[10] == Catch::Approx(-1.0));// t=10, period [10-20) = -1.0
+            REQUIRE(square_values[15] == Catch::Approx(-1.0));// t=15, period [10-20) = -1.0
+            REQUIRE(square_values[20] == Catch::Approx(1.0)); // t=20, period [20-30) = 1.0
+
             // Linear signal values should show cross-timeframe conversion is working
-            // Since LinearSignal is on signal_time (0,2,4,6,...,100) and we're sampling 
+            // Since LinearSignal is on signal_time (0,2,4,6,...,100) and we're sampling
             // at behavior_time (0,1,2,3,...,100), we should get reasonable interpolated values
             REQUIRE(std::isfinite(linear_values[0]));
-            REQUIRE(std::isfinite(linear_values[10])); 
+            REQUIRE(std::isfinite(linear_values[10]));
             REQUIRE(std::isfinite(linear_values[50]));
-            
+
             std::cout << "Cross-timeframe sampling verification:" << std::endl;
             std::cout << "  Square[0]: " << square_values[0] << " (expected 1.0)" << std::endl;
             std::cout << "  Square[10]: " << square_values[10] << " (expected -1.0)" << std::endl;
             std::cout << "  Linear[0]: " << linear_values[0] << " (should be finite)" << std::endl;
             std::cout << "  Linear[10]: " << linear_values[10] << " (should be finite)" << std::endl;
-            
+
         } else {
             FAIL("Specific timestamp pipeline execution failed: " + pipeline_result.error_message);
         }

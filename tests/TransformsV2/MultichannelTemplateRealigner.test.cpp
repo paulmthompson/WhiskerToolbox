@@ -17,8 +17,8 @@ using Catch::Matchers::WithinAbs;
 namespace {
 
 [[nodiscard]] arma::fmat createSyntheticMultichannelRecording(
-        size_t num_samples,
-        size_t num_channels,
+        arma::uword num_samples,
+        arma::uword num_channels,
         std::vector<int64_t> const & spike_times) {
 
     arma::fmat mat(num_samples, num_channels, arma::fill::zeros);
@@ -26,15 +26,15 @@ namespace {
     for (int64_t const t: spike_times) {
         if (t + 10 < static_cast<int64_t>(num_samples)) {
             // Channel 0: Strong biphasic spike (trough @ t, peak @ t+5)
-            mat(static_cast<size_t>(t - 2), 0) = -20.0f;
-            mat(static_cast<size_t>(t), 0) = -100.0f;// trough
-            mat(static_cast<size_t>(t + 2), 0) = -30.0f;
-            mat(static_cast<size_t>(t + 5), 0) = +80.0f; // peak
-            mat(static_cast<size_t>(t + 8), 0) = +10.0f;
+            mat(static_cast<arma::uword>(t - 2), 0) = -20.0f;
+            mat(static_cast<arma::uword>(t), 0) = -100.0f;// trough
+            mat(static_cast<arma::uword>(t + 2), 0) = -30.0f;
+            mat(static_cast<arma::uword>(t + 5), 0) = +80.0f;// peak
+            mat(static_cast<arma::uword>(t + 8), 0) = +10.0f;
 
             // Channel 1: Attenuated spike
-            mat(static_cast<size_t>(t), 1) = -40.0f;
-            mat(static_cast<size_t>(t + 5), 1) = +30.0f;
+            mat(static_cast<arma::uword>(t), 1) = -40.0f;
+            mat(static_cast<arma::uword>(t + 5), 1) = +30.0f;
         }
     }
 
@@ -44,8 +44,8 @@ namespace {
 }// namespace
 
 TEST_CASE("MultichannelTemplateRealigner computeTemplate", "[TransformsV2][MultichannelTemplateRealigner]") {
-    size_t const num_samples = 500;
-    size_t const num_channels = 2;
+    arma::uword const num_samples = 500;
+    arma::uword const num_channels = 2;
     std::vector<int64_t> const spike_times = {100, 200, 300};
 
     auto const mat = createSyntheticMultichannelRecording(num_samples, num_channels, spike_times);
@@ -55,7 +55,7 @@ TEST_CASE("MultichannelTemplateRealigner computeTemplate", "[TransformsV2][Multi
             mat, spike_times, channels, 5, 10);
 
     REQUIRE(tmpl.num_channels == 2);
-    REQUIRE(tmpl.num_points == 16); // 5 + 10 + 1 = 16
+    REQUIRE(tmpl.num_points == 16);// 5 + 10 + 1 = 16
 
     // Trough is at relative offset dt = 0 -> index w_pre = 5
     float const * ch0 = tmpl.channelData(0);
@@ -65,8 +65,8 @@ TEST_CASE("MultichannelTemplateRealigner computeTemplate", "[TransformsV2][Multi
 }
 
 TEST_CASE("MultichannelTemplateRealigner removes temporal jitter and converges", "[TransformsV2][MultichannelTemplateRealigner]") {
-    size_t const num_samples = 1000;
-    size_t const num_channels = 2;
+    arma::uword const num_samples = 1000;
+    arma::uword const num_channels = 2;
     // Ground truth spikes at 200, 400, 600
     std::vector<int64_t> const ground_truth = {200, 400, 600};
     auto const mat = createSyntheticMultichannelRecording(num_samples, num_channels, ground_truth);

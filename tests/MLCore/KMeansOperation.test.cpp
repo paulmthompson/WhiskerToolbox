@@ -49,13 +49,12 @@ namespace {
  * @param seed          Random seed for reproducibility
  */
 struct SyntheticClusterData {
-    arma::mat features;                  // 2 × (3 * n_per_cluster)
-    arma::Row<std::size_t> true_labels;  // ground truth cluster labels
+    arma::mat features;                // 2 × (3 * n_per_cluster)
+    arma::Row<std::size_t> true_labels;// ground truth cluster labels
     std::size_t num_clusters = 3;
 };
 
-SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, int seed = 42)
-{
+SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     arma::mat cluster0 = arma::randn(2, n_per_cluster) * 0.3;
@@ -73,10 +72,10 @@ SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, int seed = 
     SyntheticClusterData data;
     data.features = arma::join_horiz(cluster0, arma::join_horiz(cluster1, cluster2));
     data.true_labels = arma::join_horiz(
-        arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
-        arma::join_horiz(
-            arma::ones<arma::Row<std::size_t>>(n_per_cluster),
-            arma::Row<std::size_t>(n_per_cluster, arma::fill::value(2))));
+            arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
+            arma::join_horiz(
+                    arma::ones<arma::Row<std::size_t>>(n_per_cluster),
+                    arma::Row<std::size_t>(n_per_cluster, arma::fill::value(2))));
 
     return data;
 }
@@ -89,10 +88,9 @@ SyntheticClusterData makeClusterData(std::size_t n_per_cluster = 50, int seed = 
  * label mapping for small k and returns the best accuracy.
  */
 double permutedAccuracy(
-    arma::Row<std::size_t> const & predictions,
-    arma::Row<std::size_t> const & truth,
-    std::size_t k)
-{
+        arma::Row<std::size_t> const & predictions,
+        arma::Row<std::size_t> const & truth,
+        std::size_t k) {
     // Build all permutations of [0..k-1]
     std::vector<std::size_t> perm(k);
     std::iota(perm.begin(), perm.end(), 0);
@@ -121,8 +119,7 @@ struct SyntheticBinaryClusterData {
 };
 
 SyntheticBinaryClusterData makeBinaryClusterData(
-    std::size_t n_per_cluster = 50, int seed = 42)
-{
+        std::size_t n_per_cluster = 50, arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     arma::mat cluster0 = arma::randn(2, n_per_cluster) * 0.3;
@@ -136,34 +133,30 @@ SyntheticBinaryClusterData makeBinaryClusterData(
     SyntheticBinaryClusterData data;
     data.features = arma::join_horiz(cluster0, cluster1);
     data.true_labels = arma::join_horiz(
-        arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
-        arma::ones<arma::Row<std::size_t>>(n_per_cluster));
+            arma::Row<std::size_t>(n_per_cluster, arma::fill::zeros),
+            arma::ones<arma::Row<std::size_t>>(n_per_cluster));
 
     return data;
 }
 
-} // anonymous namespace
+}// anonymous namespace
 
 // ============================================================================
 // Metadata tests
 // ============================================================================
 
-TEST_CASE("KMeansOperation - metadata", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - metadata", "[MLCore][KMeans]") {
     KMeansOperation km;
 
-    SECTION("name is 'K-Means'")
-    {
+    SECTION("name is 'K-Means'") {
         CHECK(km.getName() == "K-Means");
     }
 
-    SECTION("task type is Clustering")
-    {
+    SECTION("task type is Clustering") {
         CHECK(km.getTaskType() == MLTaskType::Clustering);
     }
 
-    SECTION("default parameters are KMeansParameters")
-    {
+    SECTION("default parameters are KMeansParameters") {
         auto params = km.getDefaultParameters();
         REQUIRE(params != nullptr);
 
@@ -175,20 +168,17 @@ TEST_CASE("KMeansOperation - metadata", "[MLCore][KMeans]")
         CHECK_FALSE(km_params->seed.has_value());
     }
 
-    SECTION("not trained initially")
-    {
+    SECTION("not trained initially") {
         CHECK_FALSE(km.isTrained());
         CHECK(km.numClasses() == 0);
         CHECK(km.numFeatures() == 0);
     }
 
-    SECTION("centroids are empty before fitting")
-    {
+    SECTION("centroids are empty before fitting") {
         CHECK(km.centroids().empty());
     }
 
-    SECTION("supervised methods return false")
-    {
+    SECTION("supervised methods return false") {
         arma::mat features = arma::randn(2, 10);
         arma::Row<std::size_t> labels(10, arma::fill::zeros);
         arma::Row<std::size_t> predictions;
@@ -204,22 +194,19 @@ TEST_CASE("KMeansOperation - metadata", "[MLCore][KMeans]")
 // Fitting tests
 // ============================================================================
 
-TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]") {
     KMeansOperation km;
     auto data = makeClusterData(50);
 
-    SECTION("fit with default parameters (nullptr)")
-    {
+    SECTION("fit with default parameters (nullptr)") {
         bool ok = km.fit(data.features, nullptr);
         CHECK(ok);
         CHECK(km.isTrained());
-        CHECK(km.numClasses() == 3);  // default k=3
+        CHECK(km.numClasses() == 3);// default k=3
         CHECK(km.numFeatures() == 2);
     }
 
-    SECTION("fit with explicit parameters")
-    {
+    SECTION("fit with explicit parameters") {
         KMeansParameters params;
         params.k = 3;
         params.max_iterations = 500;
@@ -232,8 +219,7 @@ TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
         CHECK(km.numFeatures() == 2);
     }
 
-    SECTION("centroids have correct dimensions after fitting")
-    {
+    SECTION("centroids have correct dimensions after fitting") {
         KMeansParameters params;
         params.k = 3;
         params.seed = 42;
@@ -241,12 +227,11 @@ TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
         REQUIRE(km.fit(data.features, &params));
 
         auto const & centroids = km.centroids();
-        CHECK(centroids.n_rows == 2);  // 2D features
-        CHECK(centroids.n_cols == 3);  // 3 clusters
+        CHECK(centroids.n_rows == 2);// 2D features
+        CHECK(centroids.n_cols == 3);// 3 clusters
     }
 
-    SECTION("fit with k=2")
-    {
+    SECTION("fit with k=2") {
         KMeansParameters params;
         params.k = 2;
         params.seed = 42;
@@ -256,8 +241,7 @@ TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
         CHECK(km.numClasses() == 2);
     }
 
-    SECTION("refitting resets model")
-    {
+    SECTION("refitting resets model") {
         KMeansParameters params;
         params.k = 3;
         params.seed = 42;
@@ -271,8 +255,7 @@ TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
         CHECK(km.numClasses() == 2);
     }
 
-    SECTION("fit with k=1 (degenerate case)")
-    {
+    SECTION("fit with k=1 (degenerate case)") {
         KMeansParameters params;
         params.k = 1;
         params.seed = 42;
@@ -287,19 +270,16 @@ TEST_CASE("KMeansOperation - fitting", "[MLCore][KMeans]")
 // Fit error handling
 // ============================================================================
 
-TEST_CASE("KMeansOperation - fit error handling", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - fit error handling", "[MLCore][KMeans]") {
     KMeansOperation km;
 
-    SECTION("empty features")
-    {
+    SECTION("empty features") {
         arma::mat empty_features;
         CHECK_FALSE(km.fit(empty_features, nullptr));
         CHECK_FALSE(km.isTrained());
     }
 
-    SECTION("k = 0")
-    {
+    SECTION("k = 0") {
         arma::mat features = arma::randn(2, 10);
         KMeansParameters params;
         params.k = 0;
@@ -307,8 +287,7 @@ TEST_CASE("KMeansOperation - fit error handling", "[MLCore][KMeans]")
         CHECK_FALSE(km.isTrained());
     }
 
-    SECTION("k > number of observations")
-    {
+    SECTION("k > number of observations") {
         arma::mat features = arma::randn(2, 5);
         KMeansParameters params;
         params.k = 10;
@@ -322,8 +301,7 @@ TEST_CASE("KMeansOperation - fit error handling", "[MLCore][KMeans]")
 // ============================================================================
 
 TEST_CASE("KMeansOperation - cluster assignment on well-separated data",
-          "[MLCore][KMeans]")
-{
+          "[MLCore][KMeans]") {
     KMeansOperation km;
 
     auto data = makeClusterData(50, /*seed=*/42);
@@ -334,8 +312,7 @@ TEST_CASE("KMeansOperation - cluster assignment on well-separated data",
 
     REQUIRE(km.fit(data.features, &params));
 
-    SECTION("high accuracy on fitting data (accounting for label permutation)")
-    {
+    SECTION("high accuracy on fitting data (accounting for label permutation)") {
         arma::Row<std::size_t> assignments;
         bool ok = km.assignClusters(data.features, assignments);
         REQUIRE(ok);
@@ -346,8 +323,7 @@ TEST_CASE("KMeansOperation - cluster assignment on well-separated data",
         CHECK(accuracy > 0.95);
     }
 
-    SECTION("high accuracy on new data from same distribution")
-    {
+    SECTION("high accuracy on new data from same distribution") {
         auto test_data = makeClusterData(30, /*seed=*/123);
 
         arma::Row<std::size_t> assignments;
@@ -358,8 +334,7 @@ TEST_CASE("KMeansOperation - cluster assignment on well-separated data",
         CHECK(accuracy > 0.90);
     }
 
-    SECTION("k=2 on 2-cluster data achieves high accuracy")
-    {
+    SECTION("k=2 on 2-cluster data achieves high accuracy") {
         auto binary_data = makeBinaryClusterData(60, /*seed=*/42);
 
         KMeansOperation km2;
@@ -381,19 +356,16 @@ TEST_CASE("KMeansOperation - cluster assignment on well-separated data",
 // Cluster assignment error handling
 // ============================================================================
 
-TEST_CASE("KMeansOperation - assignClusters error handling", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - assignClusters error handling", "[MLCore][KMeans]") {
     KMeansOperation km;
 
-    SECTION("assignClusters before fitting fails")
-    {
+    SECTION("assignClusters before fitting fails") {
         arma::mat features = arma::randn(2, 5);
         arma::Row<std::size_t> assignments;
         CHECK_FALSE(km.assignClusters(features, assignments));
     }
 
-    SECTION("assignClusters with empty features fails")
-    {
+    SECTION("assignClusters with empty features fails") {
         auto data = makeClusterData(30);
         KMeansParameters params;
         params.k = 3;
@@ -405,8 +377,7 @@ TEST_CASE("KMeansOperation - assignClusters error handling", "[MLCore][KMeans]")
         CHECK_FALSE(km.assignClusters(empty_features, assignments));
     }
 
-    SECTION("assignClusters with wrong feature dimension fails")
-    {
+    SECTION("assignClusters with wrong feature dimension fails") {
         auto data = makeClusterData(30);
         KMeansParameters params;
         params.k = 3;
@@ -414,7 +385,7 @@ TEST_CASE("KMeansOperation - assignClusters error handling", "[MLCore][KMeans]")
         km.fit(data.features, &params);
         REQUIRE(km.numFeatures() == 2);
 
-        arma::mat wrong_dim = arma::randn(5, 10);  // 5 features instead of 2
+        arma::mat wrong_dim = arma::randn(5, 10);// 5 features instead of 2
         arma::Row<std::size_t> assignments;
         CHECK_FALSE(km.assignClusters(wrong_dim, assignments));
     }
@@ -424,8 +395,7 @@ TEST_CASE("KMeansOperation - assignClusters error handling", "[MLCore][KMeans]")
 // Centroid tests
 // ============================================================================
 
-TEST_CASE("KMeansOperation - centroid correctness", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - centroid correctness", "[MLCore][KMeans]") {
     KMeansOperation km;
 
     auto data = makeClusterData(100, /*seed=*/42);
@@ -436,8 +406,7 @@ TEST_CASE("KMeansOperation - centroid correctness", "[MLCore][KMeans]")
 
     REQUIRE(km.fit(data.features, &params));
 
-    SECTION("centroids are near true cluster centers")
-    {
+    SECTION("centroids are near true cluster centers") {
         auto const & centroids = km.centroids();
         REQUIRE(centroids.n_cols == 3);
 
@@ -462,8 +431,7 @@ TEST_CASE("KMeansOperation - centroid correctness", "[MLCore][KMeans]")
 // Save / load round-trip
 // ============================================================================
 
-TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]") {
     auto data = makeClusterData(60, /*seed=*/42);
 
     KMeansOperation original;
@@ -475,8 +443,7 @@ TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]")
     arma::Row<std::size_t> original_assignments;
     REQUIRE(original.assignClusters(data.features, original_assignments));
 
-    SECTION("save and load produces identical assignments")
-    {
+    SECTION("save and load produces identical assignments") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -493,8 +460,7 @@ TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]")
         CHECK(arma::all(loaded_assignments == original_assignments));
     }
 
-    SECTION("save and load preserves centroids")
-    {
+    SECTION("save and load preserves centroids") {
         std::stringstream ss;
         REQUIRE(original.save(ss));
 
@@ -502,18 +468,16 @@ TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]")
         REQUIRE(loaded.load(ss));
 
         CHECK(arma::approx_equal(
-            original.centroids(), loaded.centroids(), "absdiff", 1e-10));
+                original.centroids(), loaded.centroids(), "absdiff", 1e-10));
     }
 
-    SECTION("save fails when not fitted")
-    {
+    SECTION("save fails when not fitted") {
         KMeansOperation unfitted;
         std::stringstream ss;
         CHECK_FALSE(unfitted.save(ss));
     }
 
-    SECTION("load from corrupted stream fails")
-    {
+    SECTION("load from corrupted stream fails") {
         std::stringstream ss("garbage data that is not a valid model");
         KMeansOperation loaded;
         CHECK_FALSE(loaded.load(ss));
@@ -525,13 +489,11 @@ TEST_CASE("KMeansOperation - save/load round-trip", "[MLCore][KMeans]")
 // Parameter variations
 // ============================================================================
 
-TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]") {
     auto data = makeClusterData(60, /*seed=*/42);
 
-    SECTION("different k values produce valid models")
-    {
-        for (std::size_t k : {2, 3, 4, 5}) {
+    SECTION("different k values produce valid models") {
+        for (std::size_t k: {2UZ, 3UZ, 4UZ, 5UZ}) {
             KMeansOperation km;
             KMeansParameters params;
             params.k = k;
@@ -550,8 +512,7 @@ TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]")
         }
     }
 
-    SECTION("deterministic with same seed")
-    {
+    SECTION("deterministic with same seed") {
         KMeansParameters params;
         params.k = 3;
         params.seed = 42;
@@ -566,8 +527,7 @@ TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]")
         CHECK(arma::approx_equal(km1.centroids(), km2.centroids(), "absdiff", 1e-10));
     }
 
-    SECTION("different seeds produce valid but possibly different results")
-    {
+    SECTION("different seeds produce valid but possibly different results") {
         KMeansParameters params1;
         params1.k = 3;
         params1.seed = 42;
@@ -599,18 +559,16 @@ TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]")
         CHECK(acc1 > 0.90);
     }
 
-    SECTION("wrong parameter type falls back to defaults")
-    {
+    SECTION("wrong parameter type falls back to defaults") {
         KMeansOperation km;
         RandomForestParameters wrong_params;
         bool ok = km.fit(data.features, &wrong_params);
         CHECK(ok);
         CHECK(km.isTrained());
-        CHECK(km.numClasses() == 3);  // default k=3
+        CHECK(km.numClasses() == 3);// default k=3
     }
 
-    SECTION("custom max_iterations fits successfully")
-    {
+    SECTION("custom max_iterations fits successfully") {
         KMeansOperation km;
         KMeansParameters params;
         params.k = 3;
@@ -627,43 +585,36 @@ TEST_CASE("KMeansOperation - parameter variations", "[MLCore][KMeans]")
 // Registry integration
 // ============================================================================
 
-TEST_CASE("KMeansOperation - registry integration", "[MLCore][KMeans]")
-{
+TEST_CASE("KMeansOperation - registry integration", "[MLCore][KMeans]") {
     MLModelRegistry registry;
 
-    SECTION("model is registered as built-in")
-    {
+    SECTION("model is registered as built-in") {
         CHECK(registry.hasModel("K-Means"));
     }
 
-    SECTION("found under Clustering task")
-    {
+    SECTION("found under Clustering task") {
         auto names = registry.getModelNames(MLTaskType::Clustering);
         CHECK(std::find(names.begin(), names.end(), "K-Means") != names.end());
     }
 
-    SECTION("not listed under BinaryClassification task")
-    {
+    SECTION("not listed under BinaryClassification task") {
         auto names = registry.getModelNames(MLTaskType::BinaryClassification);
         CHECK(std::find(names.begin(), names.end(), "K-Means") == names.end());
     }
 
-    SECTION("not listed under MultiClassClassification task")
-    {
+    SECTION("not listed under MultiClassClassification task") {
         auto names = registry.getModelNames(MLTaskType::MultiClassClassification);
         CHECK(std::find(names.begin(), names.end(), "K-Means") == names.end());
     }
 
-    SECTION("create returns a fresh instance")
-    {
+    SECTION("create returns a fresh instance") {
         auto model = registry.create("K-Means");
         REQUIRE(model != nullptr);
         CHECK(model->getName() == "K-Means");
         CHECK_FALSE(model->isTrained());
     }
 
-    SECTION("created instances are independent")
-    {
+    SECTION("created instances are independent") {
         auto model1 = registry.create("K-Means");
         auto model2 = registry.create("K-Means");
         REQUIRE(model1 != nullptr);
@@ -679,8 +630,7 @@ TEST_CASE("KMeansOperation - registry integration", "[MLCore][KMeans]")
         CHECK_FALSE(model2->isTrained());
     }
 
-    SECTION("registry contains RF, NB, LR, and K-Means")
-    {
+    SECTION("registry contains RF, NB, LR, and K-Means") {
         CHECK(registry.hasModel("Random Forest"));
         CHECK(registry.hasModel("Naive Bayes"));
         CHECK(registry.hasModel("Logistic Regression"));

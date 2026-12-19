@@ -80,12 +80,12 @@ void SCM::_create_memory_tensors() {
         auto memory_label = convert_image_vec_to_tensor(memory_pair.second.memory_label, image_size, 1, true);
         memory_label = (memory_label > 0.0).to(torch::kFloat32);
         memory_label_tensor_list[memory_pair.first] = memory_label;
-        mask_vector[memory_pair.first] = 1.0;
+        mask_vector[memory_pair.first] = 1.0f;
     }
 
     auto const dev = DeviceManager::instance().device();
     for (std::size_t i = 0; i < mask_vector.size(); ++i) {
-        if (mask_vector[i] == 0.0) {
+        if (mask_vector[i] == 0.0f) {
             memory_frame_tensor_list[i] = torch::zeros({1, 3, 256, 256}, torch::kFloat32).to(dev);
             memory_label_tensor_list[i] = torch::zeros({1, 1, 256, 256}, torch::kFloat32).to(dev);
         }

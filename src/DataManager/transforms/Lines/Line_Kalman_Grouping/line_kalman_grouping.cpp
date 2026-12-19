@@ -108,7 +108,8 @@ FeatureStatistics analyzeGroundTruthFeatureStatistics(
     }
 
     // Compute mean
-    stats.mean = std::accumulate(all_values.begin(), all_values.end(), 0.0) / all_values.size();
+    auto const n_values = static_cast<double>(all_values.size());
+    stats.mean = std::accumulate(all_values.begin(), all_values.end(), 0.0) / n_values;
     stats.num_samples = static_cast<int>(all_values.size());
 
     // Compute variance
@@ -117,12 +118,13 @@ FeatureStatistics analyzeGroundTruthFeatureStatistics(
         double diff = val - stats.mean;
         sum_sq_diff += diff * diff;
     }
-    stats.variance = sum_sq_diff / all_values.size();
+    stats.variance = sum_sq_diff / n_values;
     stats.std_dev = std::sqrt(stats.variance);
 
     // Compute frame-to-frame change statistics (process noise estimate)
     if (!all_changes.empty()) {
-        stats.mean_frame_to_frame_change = std::accumulate(all_changes.begin(), all_changes.end(), 0.0) / all_changes.size();
+        auto const n_changes = static_cast<double>(all_changes.size());
+        stats.mean_frame_to_frame_change = std::accumulate(all_changes.begin(), all_changes.end(), 0.0) / n_changes;
         stats.num_transitions = static_cast<int>(all_changes.size());
 
         double sum_sq_change_diff = 0.0;
@@ -130,7 +132,7 @@ FeatureStatistics analyzeGroundTruthFeatureStatistics(
             double diff = change - stats.mean_frame_to_frame_change;
             sum_sq_change_diff += diff * diff;
         }
-        stats.variance_frame_to_frame_change = sum_sq_change_diff / all_changes.size();
+        stats.variance_frame_to_frame_change = sum_sq_change_diff / n_changes;
     }
 
     return stats;
@@ -191,8 +193,9 @@ CrossCorrelationStatistics computeFeatureCrossCorrelation(
     stats.num_paired_samples = static_cast<int>(values_a.size());
 
     // Compute means
-    double mean_a = std::accumulate(values_a.begin(), values_a.end(), 0.0) / values_a.size();
-    double mean_b = std::accumulate(values_b.begin(), values_b.end(), 0.0) / values_b.size();
+    auto const n_paired = static_cast<double>(values_a.size());
+    double mean_a = std::accumulate(values_a.begin(), values_a.end(), 0.0) / n_paired;
+    double mean_b = std::accumulate(values_b.begin(), values_b.end(), 0.0) / n_paired;
 
     // Compute covariance and standard deviations
     double cov_ab = 0.0;
@@ -208,9 +211,9 @@ CrossCorrelationStatistics computeFeatureCrossCorrelation(
         var_b += diff_b * diff_b;
     }
 
-    cov_ab /= values_a.size();
-    var_a /= values_a.size();
-    var_b /= values_b.size();
+    cov_ab /= n_paired;
+    var_a /= n_paired;
+    var_b /= n_paired;
 
     // Compute Pearson correlation: ρ = cov(A,B) / (σ_A × σ_B)
     double std_a = std::sqrt(var_a);
@@ -634,7 +637,10 @@ std::shared_ptr<LineData> lineKalmanGrouping(std::shared_ptr<LineData> line_data
         // After completing this group, notify and update progress
         group_manager->notifyGroupsChanged();
         processed_groups++;
-        int progress = total_groups_to_process > 0 ? static_cast<int>(100.0 * processed_groups / total_groups_to_process) : 100;
+        int progress = total_groups_to_process > 0
+                               ? static_cast<int>(100.0 * static_cast<double>(processed_groups) /
+                                                  static_cast<double>(total_groups_to_process))
+                               : 100;
         progressCallback(progress);
     }
 

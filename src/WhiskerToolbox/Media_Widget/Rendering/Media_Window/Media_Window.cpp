@@ -473,8 +473,8 @@ void Media_Window::_plotTextOverlays() {
         }
 
         // Calculate position based on relative coordinates (0.0-1.0)
-        float const x_pos = overlay.x_position * static_cast<float>(_canvasWidth);
-        float const y_pos = overlay.y_position * static_cast<float>(_canvasHeight);
+        qreal const x_pos = static_cast<qreal>(overlay.x_position) * static_cast<qreal>(_canvasWidth);
+        qreal const y_pos = static_cast<qreal>(overlay.y_position) * static_cast<qreal>(_canvasHeight);
 
         // Create text item
         auto text_item = addText(overlay.text);
@@ -1062,23 +1062,21 @@ void Media_Window::mousePressEvent(QGraphicsSceneMouseEvent * event) {
             }
         }
 
+        qreal const media_x = event->scenePos().x() / static_cast<qreal>(getXAspect());
+        qreal const media_y = event->scenePos().y() / static_cast<qreal>(getYAspect());
+
         // Emit legacy signals (qreal values)
         emit leftClick(event->scenePos().x(), event->scenePos().y());
-        emit leftClickMedia(
-                event->scenePos().x() / getXAspect(),
-                event->scenePos().y() / getYAspect());
+        emit leftClickMedia(media_x, media_y);
 
         // Emit media click signal with modifier information
-        emit leftClickMediaWithEvent(
-                event->scenePos().x() / getXAspect(),
-                event->scenePos().y() / getYAspect(),
-                event->modifiers());
+        emit leftClickMediaWithEvent(media_x, media_y, event->modifiers());
 
         // Emit strong-typed coordinate signals
         CanvasCoordinates const canvas_coords(static_cast<float>(event->scenePos().x()),
                                               static_cast<float>(event->scenePos().y()));
-        MediaCoordinates const media_coords(static_cast<float>(event->scenePos().x() / getXAspect()),
-                                            static_cast<float>(event->scenePos().y() / getYAspect()));
+        MediaCoordinates const media_coords(static_cast<float>(media_x),
+                                            static_cast<float>(media_y));
         emit leftClickCanvas(canvas_coords);
         emit leftClickMediaCoords(media_coords);
 
@@ -1090,17 +1088,18 @@ void Media_Window::mousePressEvent(QGraphicsSceneMouseEvent * event) {
             _is_drawing = true;
         }
 
+        qreal const media_x = event->scenePos().x() / static_cast<qreal>(getXAspect());
+        qreal const media_y = event->scenePos().y() / static_cast<qreal>(getYAspect());
+
         // Emit legacy signals (qreal values)
         emit rightClick(event->scenePos().x(), event->scenePos().y());
-        emit rightClickMedia(
-                event->scenePos().x() / getXAspect(),
-                event->scenePos().y() / getYAspect());
+        emit rightClickMedia(media_x, media_y);
 
         // Emit strong-typed coordinate signals
         CanvasCoordinates const canvas_coords(static_cast<float>(event->scenePos().x()),
                                               static_cast<float>(event->scenePos().y()));
-        MediaCoordinates const media_coords(static_cast<float>(event->scenePos().x() / getXAspect()),
-                                            static_cast<float>(event->scenePos().y() / getYAspect()));
+        MediaCoordinates const media_coords(static_cast<float>(media_x),
+                                            static_cast<float>(media_y));
         emit rightClickCanvas(canvas_coords);
         emit rightClickMediaCoords(media_coords);
 
@@ -1162,8 +1161,9 @@ void Media_Window::mouseMoveEvent(QGraphicsSceneMouseEvent * event) {
     CanvasCoordinates const canvas_coords(static_cast<float>(event->scenePos().x()),
                                           static_cast<float>(event->scenePos().y()));
     emit mouseMoveCanvas(canvas_coords);
-    MediaCoordinates const media_coords(static_cast<float>(event->scenePos().x() / getXAspect()),
-                                        static_cast<float>(event->scenePos().y() / getYAspect()));
+    MediaCoordinates const media_coords(
+            static_cast<float>(event->scenePos().x() / static_cast<qreal>(getXAspect())),
+            static_cast<float>(event->scenePos().y() / static_cast<qreal>(getYAspect())));
     emit mouseMoveMediaCoords(media_coords);
     qint64 const after_mouse_move_canvas_us = _debug_performance ? elapsedMicros(total_timer) : 0;
 
@@ -1334,8 +1334,8 @@ void Media_Window::_plotLineData() {
         auto const factors = computeScalingFactors(
                 _canvasWidth, _canvasHeight, _canvas_coord_system,
                 line_data->getImageSize(), line_config->coordinate_mapping);
-        auto const xAspect = factors.x;
-        auto const yAspect = factors.y;
+        auto const xAspect = static_cast<qreal>(factors.x);
+        auto const yAspect = static_cast<qreal>(factors.y);
 
         if (lineData.empty()) {
             continue;
@@ -1377,18 +1377,18 @@ void Media_Window::_plotLineData() {
 
             QPainterPath path = QPainterPath();
 
-            auto single_line_thres = 1000.0;
+            constexpr float single_line_thres = 1000.0f;
 
-            path.moveTo(QPointF(static_cast<float>(line_to_plot[0].x) * xAspect, static_cast<float>(line_to_plot[0].y) * yAspect));
+            path.moveTo(QPointF(static_cast<qreal>(line_to_plot[0].x) * xAspect, static_cast<qreal>(line_to_plot[0].y) * yAspect));
 
             for (size_t i = 1; i < line_to_plot.size(); i++) {
                 auto dx = line_to_plot[i].x - line_to_plot[i - 1].x;
                 auto dy = line_to_plot[i].y - line_to_plot[i - 1].y;
                 auto d = std::sqrt((dx * dx) + (dy * dy));
                 if (d > single_line_thres) {
-                    path.moveTo(QPointF(static_cast<float>(line_to_plot[i].x) * xAspect, static_cast<float>(line_to_plot[i].y) * yAspect));
+                    path.moveTo(QPointF(static_cast<qreal>(line_to_plot[i].x) * xAspect, static_cast<qreal>(line_to_plot[i].y) * yAspect));
                 } else {
-                    path.lineTo(QPointF(static_cast<float>(line_to_plot[i].x) * xAspect, static_cast<float>(line_to_plot[i].y) * yAspect));
+                    path.lineTo(QPointF(static_cast<qreal>(line_to_plot[i].x) * xAspect, static_cast<qreal>(line_to_plot[i].y) * yAspect));
                 }
             }
 
@@ -1403,8 +1403,8 @@ void Media_Window::_plotLineData() {
             // Add dot at line base (always filled) - use group-aware color
             QColor const dot_color = line_color;
             auto ellipse = addEllipse(
-                    static_cast<float>(line_to_plot[0].x) * xAspect - 2.5,
-                    static_cast<float>(line_to_plot[0].y) * yAspect - 2.5,
+                    static_cast<qreal>(line_to_plot[0].x) * xAspect - 2.5,
+                    static_cast<qreal>(line_to_plot[0].y) * yAspect - 2.5,
                     5.0, 5.0,
                     QPen(dot_color),
                     QBrush(dot_color));
@@ -1422,8 +1422,8 @@ void Media_Window::_plotLineData() {
                 // Start from the second point (first one is already shown as filled)
                 for (size_t i = 1; i < line_to_plot.size(); i++) {
                     auto point_ellipse = addEllipse(
-                            static_cast<float>(line_to_plot[i].x) * xAspect - 2.5,
-                            static_cast<float>(line_to_plot[i].y) * yAspect - 2.5,
+                            static_cast<qreal>(line_to_plot[i].x) * xAspect - 2.5,
+                            static_cast<qreal>(line_to_plot[i].y) * yAspect - 2.5,
                             5.0, 5.0,
                             pointPen,
                             emptyBrush);
@@ -1436,8 +1436,8 @@ void Media_Window::_plotLineData() {
                 float const percentage = static_cast<float>(line_config->position_percentage) / 100.0f;
                 Point2D<float> const marker_pos = get_position_at_percentage(line_to_plot, percentage);
 
-                float const marker_x = marker_pos.x * xAspect;
-                float const marker_y = marker_pos.y * yAspect;
+                qreal const marker_x = static_cast<qreal>(marker_pos.x) * xAspect;
+                qreal const marker_y = static_cast<qreal>(marker_pos.y) * yAspect;
 
                 // Create a distinctive marker (filled circle with border)
                 QPen markerPen(QColor(255, 255, 255));// White border
@@ -1445,9 +1445,9 @@ void Media_Window::_plotLineData() {
                 QBrush const markerBrush(dot_color);// Same color as line but filled
 
                 auto marker = addEllipse(
-                        marker_x - 4.0f,
-                        marker_y - 4.0f,
-                        8.0f, 8.0f,
+                        marker_x - 4.0,
+                        marker_y - 4.0,
+                        8.0, 8.0,
                         markerPen,
                         markerBrush);
                 _points.append(marker);
@@ -1510,8 +1510,8 @@ void Media_Window::_plotMaskData() {
             auto const bb_factors = computeScalingFactors(
                     _canvasWidth, _canvasHeight, _canvas_coord_system,
                     image_size, mask_config->coordinate_mapping);
-            float const xAspect = bb_factors.x;
-            float const yAspect = bb_factors.y;
+            auto const xAspect = static_cast<qreal>(bb_factors.x);
+            auto const yAspect = static_cast<qreal>(bb_factors.y);
 
             // For current time masks
             for (auto const & single_mask: maskData) {
@@ -1521,10 +1521,10 @@ void Media_Window::_plotMaskData() {
                     auto max_point = bounding_box.second;
 
                     // Scale coordinates to canvas using mask image size
-                    float const min_x = static_cast<float>(min_point.x) * xAspect;
-                    float const min_y = static_cast<float>(min_point.y) * yAspect;
-                    float const max_x = static_cast<float>(max_point.x) * xAspect;
-                    float const max_y = static_cast<float>(max_point.y) * yAspect;
+                    qreal const min_x = static_cast<qreal>(min_point.x) * xAspect;
+                    qreal const min_y = static_cast<qreal>(min_point.y) * yAspect;
+                    qreal const max_x = static_cast<qreal>(max_point.x) * xAspect;
+                    qreal const max_y = static_cast<qreal>(max_point.y) * yAspect;
 
                     // Draw bounding box rectangle (no fill, just outline)
                     QPen boundingBoxPen(plot_color);
@@ -1545,10 +1545,10 @@ void Media_Window::_plotMaskData() {
                     auto max_point = bounding_box.second;
 
                     // Scale coordinates to canvas using mask image size
-                    float const min_x = static_cast<float>(min_point.x) * xAspect;
-                    float const min_y = static_cast<float>(min_point.y) * yAspect;
-                    float const max_x = static_cast<float>(max_point.x) * xAspect;
-                    float const max_y = static_cast<float>(max_point.y) * yAspect;
+                    qreal const min_x = static_cast<qreal>(min_point.x) * xAspect;
+                    qreal const min_y = static_cast<qreal>(min_point.y) * yAspect;
+                    qreal const max_x = static_cast<qreal>(max_point.x) * xAspect;
+                    qreal const max_y = static_cast<qreal>(max_point.y) * yAspect;
 
                     // Draw bounding box rectangle (no fill, just outline)
                     QPen boundingBoxPen(plot_color);
@@ -1727,15 +1727,16 @@ void Media_Window::_plotPointData() {
         auto const factors = computeScalingFactors(
                 _canvasWidth, _canvasHeight, _canvas_coord_system,
                 point->getImageSize(), point_config->coordinate_mapping);
-        auto const xAspect = factors.x;
-        auto const yAspect = factors.y;
+        auto const xAspect = static_cast<qreal>(factors.x);
+        auto const yAspect = static_cast<qreal>(factors.y);
 
         // Use TimeIndexAndFrame - conversion handled internally
         auto pointData = point->getAtTime(time_index_and_frame);
         auto entityIds = point->getEntityIdsAtTime(current_position.index, *current_position.time_frame);
 
         // Get configurable point size
-        auto const point_size = static_cast<float>(point_config->point_size);
+        auto const point_size = static_cast<qreal>(point_config->point_size);
+        qreal const half_size = point_size / 2.0;
 
         // Ensure we have matching point data and entity IDs
         size_t const count = std::min(pointData.size(), entityIds.size());
@@ -1749,8 +1750,8 @@ void Media_Window::_plotPointData() {
                 continue;// Skip rendering this entity if its group is not visible
             }
 
-            float const x_pos = single_point.x * xAspect;
-            float const y_pos = single_point.y * yAspect;
+            qreal const x_pos = static_cast<qreal>(single_point.x) * xAspect;
+            qreal const y_pos = static_cast<qreal>(single_point.y) * yAspect;
 
             // Use group-aware color if available, otherwise use default plot color
             QColor const point_color = _getGroupAwareColor(entity_id, QColor::fromRgba(plot_color));
@@ -1764,7 +1765,7 @@ void Media_Window::_plotPointData() {
                 highlight_pen.setWidth(4);
                 QBrush const highlight_brush(Qt::transparent);
                 auto highlight_circle = addEllipse(x_pos - point_size, y_pos - point_size,
-                                                   point_size * 2, point_size * 2,
+                                                   point_size * 2.0, point_size * 2.0,
                                                    highlight_pen, highlight_brush);
                 _points.append(highlight_circle);
             }
@@ -1775,7 +1776,7 @@ void Media_Window::_plotPointData() {
                     QPen pen(point_color);
                     pen.setWidth(2);
                     QBrush const brush(point_color);
-                    auto ellipse = addEllipse(x_pos - point_size / 2, y_pos - point_size / 2,
+                    auto ellipse = addEllipse(x_pos - half_size, y_pos - half_size,
                                               point_size, point_size, pen, brush);
                     _points.append(ellipse);
                     break;
@@ -1784,7 +1785,7 @@ void Media_Window::_plotPointData() {
                     QPen pen(point_color);
                     pen.setWidth(2);
                     QBrush const brush(point_color);
-                    auto rect = addRect(x_pos - point_size / 2, y_pos - point_size / 2,
+                    auto rect = addRect(x_pos - half_size, y_pos - half_size,
                                         point_size, point_size, pen, brush);
                     _points.append(rect);
                     break;
@@ -1796,7 +1797,6 @@ void Media_Window::_plotPointData() {
 
                     // Create triangle polygon
                     QPolygonF triangle;
-                    float const half_size = point_size / 2;
                     triangle << QPointF(x_pos, y_pos - half_size)             // Top point
                              << QPointF(x_pos - half_size, y_pos + half_size) // Bottom left
                              << QPointF(x_pos + half_size, y_pos + half_size);// Bottom right
@@ -1809,7 +1809,6 @@ void Media_Window::_plotPointData() {
                     QPen pen(point_color);
                     pen.setWidth(3);
 
-                    float const half_size = point_size / 2;
                     // Draw horizontal line
                     auto hLine = addLine(x_pos - half_size, y_pos, x_pos + half_size, y_pos, pen);
                     _points.append(hLine);
@@ -1823,7 +1822,6 @@ void Media_Window::_plotPointData() {
                     QPen pen(point_color);
                     pen.setWidth(3);
 
-                    float const half_size = point_size / 2;
                     // Draw vertical tick line
                     auto vLine = addLine(x_pos, y_pos - half_size, x_pos, y_pos + half_size, pen);
                     _points.append(vLine);
@@ -1836,7 +1834,6 @@ void Media_Window::_plotPointData() {
 
                     // Create diamond polygon (rotated square)
                     QPolygonF diamond;
-                    float const half_size = point_size / 2;
                     diamond << QPointF(x_pos, y_pos - half_size) // Top
                             << QPointF(x_pos + half_size, y_pos) // Right
                             << QPointF(x_pos, y_pos + half_size) // Bottom
@@ -2159,7 +2156,7 @@ std::vector<uint8_t> Media_Window::getDrawingMask() {
 
     for (auto const & point: _drawing_points) {
         // Draw a filled circle with the current brush size (hover circle radius)
-        auto const radius = static_cast<float>(_hover_circle_radius);
+        auto const radius = static_cast<qreal>(_hover_circle_radius);
         painter.drawEllipse(point, radius, radius);
     }
     painter.end();
@@ -2295,20 +2292,20 @@ void Media_Window::updateTemporaryLine(std::vector<Point2D<float>> const & point
     } else {
         line_factors = computeScalingFactors(_canvasWidth, _canvasHeight, _canvas_coord_system, ImageSize{}, CoordinateMappingMode::ScaleToCanvas);
     }
-    auto const xAspect = line_factors.x;
-    auto const yAspect = line_factors.y;
+    auto const xAspect = static_cast<qreal>(line_factors.x);
+    auto const yAspect = static_cast<qreal>(line_factors.y);
 
     if (points.size() < 2) {
         // If only one point, just show a marker
         // Convert media coordinates to canvas coordinates
-        float const x = points[0].x * xAspect;
-        float const y = points[0].y * yAspect;
+        qreal const x = static_cast<qreal>(points[0].x) * xAspect;
+        qreal const y = static_cast<qreal>(points[0].y) * yAspect;
 
         QPen pointPen(Qt::yellow);
         pointPen.setWidth(2);
         QBrush const pointBrush(Qt::yellow);
 
-        auto pointItem = addEllipse(x - 3, y - 3, 6, 6, pointPen, pointBrush);
+        auto pointItem = addEllipse(x - 3.0, y - 3.0, 6.0, 6.0, pointPen, pointBrush);
         _temporary_line_points.push_back(pointItem);
         return;
     }
@@ -2318,11 +2315,11 @@ void Media_Window::updateTemporaryLine(std::vector<Point2D<float>> const & point
 
 
     // Move to first point (convert media coordinates to canvas coordinates)
-    path.moveTo(QPointF(points[0].x * xAspect, points[0].y * yAspect));
+    path.moveTo(QPointF(static_cast<qreal>(points[0].x) * xAspect, static_cast<qreal>(points[0].y) * yAspect));
 
     // Add lines to subsequent points
     for (size_t i = 1; i < points.size(); ++i) {
-        path.lineTo(QPointF(points[i].x * xAspect, points[i].y * yAspect));
+        path.lineTo(QPointF(static_cast<qreal>(points[i].x) * xAspect, static_cast<qreal>(points[i].y) * yAspect));
     }
 
     // Create the line path item
@@ -2339,10 +2336,10 @@ void Media_Window::updateTemporaryLine(std::vector<Point2D<float>> const & point
 
     for (auto point: points) {
         // Convert media coordinates to canvas coordinates
-        float const x = point.x * xAspect;
-        float const y = point.y * yAspect;
+        qreal const x = static_cast<qreal>(point.x) * xAspect;
+        qreal const y = static_cast<qreal>(point.y) * yAspect;
 
-        auto pointItem = addEllipse(x - 2.5, y - 2.5, 5, 5, pointPen, pointBrush);
+        auto pointItem = addEllipse(x - 2.5, y - 2.5, 5.0, 5.0, pointPen, pointBrush);
         _temporary_line_points.push_back(pointItem);
     }
 }

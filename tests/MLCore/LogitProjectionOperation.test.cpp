@@ -42,7 +42,7 @@ struct SyntheticData {
 
 SyntheticData makeCircularData(std::size_t num_classes = 3,
                                std::size_t n_per_class = 60,
-                               int seed = 42) {
+                               arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
     double const radius = 6.0;
     double const noise = 0.3;
@@ -192,7 +192,7 @@ TEST_CASE("LogitProjectionOperation - multi-class fitTransform", "[MLCore][Logit
                 ++correct;
             }
         }
-        double const accuracy = static_cast<double>(correct) / data.features.n_cols;
+        double const accuracy = static_cast<double>(correct) / static_cast<double>(data.features.n_cols);
         CHECK(accuracy > 0.95);
     }
 }

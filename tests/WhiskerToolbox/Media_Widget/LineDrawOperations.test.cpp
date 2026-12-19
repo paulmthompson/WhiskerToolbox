@@ -17,17 +17,9 @@
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int num_frames) {
-    std::vector<int> times(num_frames);
-    for (int i = 0; i < num_frames; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 LineData makeLineData(int num_frames, EntityRegistry & registry) {
     LineData line_data;
-    line_data.setTimeFrame(makeTimeFrame(num_frames));
+    line_data.setTimeFrame(createLinearTimeFrame(static_cast<std::size_t>(num_frames)));
     line_data.setIdentityContext("test_lines", &registry);
     return line_data;
 }

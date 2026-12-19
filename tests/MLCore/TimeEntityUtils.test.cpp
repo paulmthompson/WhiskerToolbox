@@ -27,20 +27,12 @@ namespace {
 /**
  * @brief Create a simple identity TimeFrame (index i → time i)
  */
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 /**
  * @brief Create a DataManager with a TimeFrame registered under given key
  */
 std::shared_ptr<DataManager> makeDM(std::string const & time_key, int frame_count) {
     auto dm = std::make_shared<DataManager>();
-    dm->setTime(TimeKey(time_key), makeTimeFrame(frame_count));
+    dm->setTime(TimeKey(time_key), createLinearTimeFrame(static_cast<std::size_t>(frame_count)));
     return dm;
 }
 
@@ -67,7 +59,7 @@ std::shared_ptr<DigitalIntervalSeries> makeIntervalSeries(
         series->addEvent(TimeFrameIndex(s), TimeFrameIndex(e));
         max_end = std::max(max_end, std::max(s, e));
     }
-    series->setTimeFrame(makeTimeFrame(static_cast<int>(max_end + 1)));
+    series->setTimeFrame(createLinearTimeFrame(static_cast<std::size_t>(max_end + 1)));
     return series;
 }
 
@@ -153,7 +145,7 @@ TEST_CASE("registerTimeEntities - preserves input order",
 TEST_CASE("registerTimeEntities - different time keys give different IDs",
           "[mlcore][entity_utils][time_entity]") {
     auto dm = makeDM("camera", 100);
-    dm->setTime(TimeKey("neural"), makeTimeFrame(100));
+    dm->setTime(TimeKey("neural"), createLinearTimeFrame(100));
 
     auto frames = makeFrames({10, 20});
 
@@ -367,7 +359,7 @@ TEST_CASE("timeEntitiesToIntervals - nonexistent group returns nullptr",
 TEST_CASE("timeEntitiesToIntervals - filters by time key",
           "[mlcore][entity_utils][time_entity]") {
     auto dm = makeDM("camera", 100);
-    dm->setTime(TimeKey("neural"), makeTimeFrame(100));
+    dm->setTime(TimeKey("neural"), createLinearTimeFrame(100));
     auto * groups = dm->getEntityGroupManager();
 
     // Register entities on two different clocks
@@ -399,7 +391,7 @@ TEST_CASE("timeEntitiesToIntervals - filters by time key",
 TEST_CASE("timeEntitiesToIntervals - group with only non-matching TimeEntities returns nullptr",
           "[mlcore][entity_utils][time_entity]") {
     auto dm = makeDM("camera", 100);
-    dm->setTime(TimeKey("neural"), makeTimeFrame(100));
+    dm->setTime(TimeKey("neural"), createLinearTimeFrame(100));
     auto * groups = dm->getEntityGroupManager();
 
     auto neural_frames = makeFrames({10, 11});

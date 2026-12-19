@@ -41,14 +41,6 @@ using namespace Neuralyzer::Transforms::V2::Examples;
 
 namespace {
 
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
 std::shared_ptr<TimeIndexStorage> makeDenseTimeStorage(std::size_t count) {
     return TimeIndexStorageFactory::createDenseFromZero(count);
 }
@@ -88,7 +80,7 @@ TensorData makeTimeSeriesTestTensor() {
     }
 
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
 
     return TensorData::createTimeSeries2D(
             data, rows, cols, ts, tf, {"feat_a", "feat_b", "feat_c", "feat_d"});
@@ -112,7 +104,7 @@ TensorData makeIntervalTestTensor() {
         auto end = TimeFrameIndex(static_cast<int64_t>(i * 10 + 9));
         intervals.push_back({start, end});
     }
-    auto tf = makeTimeFrame(static_cast<int>(rows * 10 + 20));
+    auto tf = createLinearTimeFrame(rows * 10 + 20);
 
     return TensorData::createFromIntervals(
             data, rows, cols, intervals, tf, {"feat_a", "feat_b", "feat_c", "feat_d"});
@@ -326,7 +318,7 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors NaN uses Propagate by default
     }
 
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
     auto input = std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(data, rows, cols, ts, tf,
                                            {"f0", "f1", "f2", "f3"}));
@@ -411,7 +403,7 @@ TEST_CASE("TensorPCA after TensorTemporalNeighbors Drop succeeds",
     }
 
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
     auto input = std::make_shared<TensorData>(
             TensorData::createTimeSeries2D(data, rows, cols, ts, tf,
                                            {"f0", "f1", "f2", "f3"}));
@@ -496,7 +488,7 @@ TensorData makeNaNTimeSeriesTensor() {
     data[(rows - 1) * cols + 1] = nan_val;
 
     auto ts = makeDenseTimeStorage(rows);
-    auto tf = makeTimeFrame(static_cast<int>(rows + 10));
+    auto tf = createLinearTimeFrame(rows + 10);
     return TensorData::createTimeSeries2D(data, rows, cols, ts, tf,
                                           {"f0", "f1", "f2", "f3"});
 }

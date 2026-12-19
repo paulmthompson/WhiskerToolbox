@@ -10,10 +10,12 @@
 // Local modifications (WhiskerToolbox):
 // - Deleted copy operations on kdtree_node and DistanceL0/L1/L2 to prevent
 //   double-free of owned raw pointers.
+// - Compute coordinate differences in double via coord_diff() to avoid
+//   implicit float->double promotion and uint32_t unsigned underflow.
 
 #include "KdTree.hpp"
-#include <math.h>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -70,6 +72,11 @@ class kdtree_node {
 // different distance metrics
 //--------------------------------------------------------------
 template<typename T>
+double coord_diff(T a, T b) {
+  return static_cast<double>(a) - static_cast<double>(b);
+}
+
+template<typename T>
 class DistanceMeasure {
  public:
   DistanceMeasure() {}
@@ -96,22 +103,25 @@ class DistanceL0 : virtual public DistanceMeasure<T> {
   }
   double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist, test;
+    double const dx = std::abs(coord_diff(p.x, q.x));
+    double const dy = std::abs(coord_diff(p.y, q.y));
     if (w) {
-      dist = (*w)[0] * fabs(p.x - q.x);
-      test = (*w)[1] * fabs(p.y - q.y);
+      dist = (*w)[0] * dx;
+      test = (*w)[1] * dy;
       if (test > dist) dist = test;
     } else {
-      dist = fabs(p.x - q.x);
-      test = fabs(p.y - q.y);
+      dist = dx;
+      test = dy;
       if (test > dist) dist = test;
     }
     return dist;
   }
   double coordinate_distance(T x, T y, size_t dim) override {
+    double const d = std::abs(coord_diff(x, y));
     if (w)
-      return (*w)[dim] * fabs(x - y);
+      return (*w)[dim] * d;
     else
-      return fabs(x - y);
+      return d;
   }
 };
 // Manhatten distance (L1 norm)
@@ -133,20 +143,23 @@ class DistanceL1 : virtual public DistanceMeasure<T> {
   }
   double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist = 0.0;
+    double const dx = std::abs(coord_diff(p.x, q.x));
+    double const dy = std::abs(coord_diff(p.y, q.y));
     if (w) {
-      dist += (*w)[0] * fabs(p.x - q.x);
-      dist += (*w)[1] * fabs(p.y - q.y);
+      dist += (*w)[0] * dx;
+      dist += (*w)[1] * dy;
     } else {
-      dist += fabs(p.x - q.x);
-      dist += fabs(p.y - q.y);
+      dist += dx;
+      dist += dy;
     }
     return dist;
   }
   double coordinate_distance(T x, T y, size_t dim) override {
+    double const d = std::abs(coord_diff(x, y));
     if (w)
-      return (*w)[dim] * fabs(x - y);
+      return (*w)[dim] * d;
     else
-      return fabs(x - y);
+      return d;
   }
 };
 // Euklidean distance (L2 norm) (squared)
@@ -168,20 +181,23 @@ class DistanceL2 : virtual public DistanceMeasure<T> {
   }
   double distance(const CoordPoint<T>& p, const CoordPoint<T>& q) override {
     double dist = 0.0;
+    double const dx = coord_diff(p.x, q.x);
+    double const dy = coord_diff(p.y, q.y);
     if (w) {
-      dist += (*w)[0] * (p.x - q.x) * (p.x - q.x);
-      dist += (*w)[1] * (p.y - q.y) * (p.y - q.y);
+      dist += (*w)[0] * dx * dx;
+      dist += (*w)[1] * dy * dy;
     } else {
-      dist += (p.x - q.x) * (p.x - q.x);
-      dist += (p.y - q.y) * (p.y - q.y);
+      dist += dx * dx;
+      dist += dy * dy;
     }
     return dist;
   }
   double coordinate_distance(T x, T y, size_t dim) override {
+    double const d = coord_diff(x, y);
     if (w)
-      return (*w)[dim] * (x - y) * (x - y);
+      return (*w)[dim] * d * d;
     else
-      return (x - y) * (x - y);
+      return d * d;
   }
 };
 

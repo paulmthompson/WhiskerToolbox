@@ -217,7 +217,7 @@ TEST_CASE("V2 Container Transform: Analog Hilbert Phase - Happy Path",
             }
         }
         // At least 70% of non-zero values should be close to expected amplitude
-        REQUIRE(count_within_tolerance > amplitude_values.size() * 0.7);
+        REQUIRE(static_cast<double>(count_within_tolerance) > static_cast<double>(amplitude_values.size()) * 0.7);
     }
 
     SECTION("Amplitude extraction - amplitude modulated signal") {
@@ -477,7 +477,7 @@ TEST_CASE("V2 Container Transform: AnalogHilbertPhase - load_data_from_json_conf
                 count_within_tolerance++;
             }
         }
-        REQUIRE(count_within_tolerance > amplitude_values.size() * 0.7);
+        REQUIRE(static_cast<double>(count_within_tolerance) > static_cast<double>(amplitude_values.size()) * 0.7);
     }
 
     SECTION("Execute V2 pipeline with bandpass filter") {

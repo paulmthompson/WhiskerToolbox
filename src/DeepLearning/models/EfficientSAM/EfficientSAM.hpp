@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
-namespace torch::jit {class Module;}
+namespace torch::jit {
+struct Module;
+}
 
 namespace dl {
 
@@ -23,11 +25,11 @@ public:
     std::vector<uint8_t> process_frame(std::vector<uint8_t> const & image, ImageSize image_size, int x, int y);
 
 private:
-    std::shared_ptr<torch::jit::Module> _module {nullptr};
+    std::shared_ptr<torch::jit::Module> _module{nullptr};
     std::string _module_path;
 };
 
 
-}
+}// namespace dl
 
-#endif // EFFICIENTSAM_HPP
+#endif// EFFICIENTSAM_HPP

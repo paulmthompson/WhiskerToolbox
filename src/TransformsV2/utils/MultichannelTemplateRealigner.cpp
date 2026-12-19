@@ -47,7 +47,8 @@ MultichannelTemplate MultichannelTemplateRealigner::computeTemplate(
 
         for (size_t c_idx = 0; c_idx < num_ch; ++c_idx) {
             int const ch = selected_channels[c_idx];
-            float const * col = voltage_matrix.colptr(static_cast<size_t>(ch));
+            assert(ch >= 0 && "computeTemplate: channel index must be non-negative");
+            float const * col = voltage_matrix.colptr(static_cast<arma::uword>(ch));
             float * tmpl_col = tmpl.data.data() + (c_idx * num_pts);
 
             for (int dt = -w_pre; dt <= w_post; ++dt) {
@@ -88,7 +89,8 @@ float MultichannelTemplateRealigner::computeCrossCorrelation(
 
     for (size_t c_idx = 0; c_idx < num_ch; ++c_idx) {
         int const ch = selected_channels[c_idx];
-        float const * col = voltage_matrix.colptr(static_cast<size_t>(ch));
+        assert(ch >= 0 && "computeCrossCorrelation: channel index must be non-negative");
+        float const * col = voltage_matrix.colptr(static_cast<arma::uword>(ch));
         float const * tmpl_col = tmpl.channelData(c_idx);
 
         for (int dt = -w_pre; dt <= w_post; ++dt) {
@@ -156,7 +158,8 @@ double MultichannelTemplateRealigner::findOptimalSubSampleShift(
 
         for (size_t c_idx = 0; c_idx < num_ch; ++c_idx) {
             int const ch = selected_channels[c_idx];
-            float const * col = voltage_matrix.colptr(static_cast<size_t>(ch));
+            assert(ch >= 0 && "findOptimalSubSampleShift: channel index must be non-negative");
+            float const * col = voltage_matrix.colptr(static_cast<arma::uword>(ch));
             std::span<float const> col_span(col, static_cast<size_t>(total_samples));
             float const * tmpl_col = tmpl.channelData(c_idx);
 

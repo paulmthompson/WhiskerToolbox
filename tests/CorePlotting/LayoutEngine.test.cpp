@@ -317,7 +317,7 @@ TEST_CASE("RowLayoutStrategy - Multiple rows", "[CorePlotting][Layout]") {
     float const expected_height = 0.5f;
 
     SECTION("Row spacing is uniform") {
-        for (int i = 0; i < 4; ++i) {
+        for (std::size_t i = 0; i < 4; ++i) {
             auto const & layout = response.layouts[i];
             REQUIRE_THAT(getAllocatedHeight(layout),
                          Catch::Matchers::WithinAbs(expected_height, 0.001f));

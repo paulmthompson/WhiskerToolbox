@@ -1,16 +1,16 @@
 #ifndef LINE_DATA_BUILDER_HPP
 #define LINE_DATA_BUILDER_HPP
 
-#include "Lines/Line_Data.hpp"
 #include "CoreGeometry/lines.hpp"
 #include "CoreGeometry/points.hpp"
+#include "Lines/Line_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "constants.hpp"
 
+#include <cmath>
+#include <map>
 #include <memory>
 #include <vector>
-#include <map>
-#include <cmath>
 
 /**
  * @brief Helper functions for creating common line shapes
@@ -71,7 +71,7 @@ inline Line2D diagonal(float x_start, float y_start, float length, size_t num_po
  * @param x_coords X coordinates
  * @param y_coords Y coordinates (must match x_coords size)
  */
-inline Line2D from_coords(const std::vector<float>& x_coords, const std::vector<float>& y_coords) {
+inline Line2D from_coords(std::vector<float> const & x_coords, std::vector<float> const & y_coords) {
     std::vector<Point2D<float>> points;
     size_t n = std::min(x_coords.size(), y_coords.size());
     for (size_t i = 0; i < n; ++i) {
@@ -109,14 +109,14 @@ inline Line2D parabola(float x_start, float x_end, float a, float b, float c, si
  * @param end_angle Ending angle in radians
  * @param num_points Number of points along the arc
  */
-inline Line2D arc(float center_x, float center_y, float radius, 
+inline Line2D arc(float center_x, float center_y, float radius,
                   float start_angle, float end_angle, size_t num_points = 8) {
     std::vector<Point2D<float>> points;
     float angle_step = (end_angle - start_angle) / static_cast<float>(num_points - 1);
     for (size_t i = 0; i < num_points; ++i) {
         float angle = start_angle + angle_step * static_cast<float>(i);
-        points.emplace_back(center_x + radius * std::cos(angle), 
-                           center_y + radius * std::sin(angle));
+        points.emplace_back(center_x + radius * std::cos(angle),
+                            center_y + radius * std::sin(angle));
     }
     return Line2D(points);
 }
@@ -128,7 +128,7 @@ inline Line2D empty() {
     return Line2D({});
 }
 
-} // namespace line_shapes
+}// namespace line_shapes
 
 /**
  * @brief Lightweight builder for LineData objects
@@ -160,7 +160,7 @@ public:
      * @param time Time index
      * @param line Line2D to add
      */
-    LineDataBuilder& atTime(int time, const Line2D& line) {
+    LineDataBuilder & atTime(int time, Line2D const & line) {
         m_lines_by_time[TimeFrameIndex(time)].push_back(line);
         return *this;
     }
@@ -170,7 +170,7 @@ public:
      * @param time Time index
      * @param line Line2D to add
      */
-    LineDataBuilder& atTime(TimeFrameIndex time, const Line2D& line) {
+    LineDataBuilder & atTime(TimeFrameIndex time, Line2D const & line) {
         m_lines_by_time[time].push_back(line);
         return *this;
     }
@@ -180,8 +180,8 @@ public:
      * @param time Time index
      * @param lines Vector of lines to add
      */
-    LineDataBuilder& atTime(int time, const std::vector<Line2D>& lines) {
-        auto& vec = m_lines_by_time[TimeFrameIndex(time)];
+    LineDataBuilder & atTime(int time, std::vector<Line2D> const & lines) {
+        auto & vec = m_lines_by_time[TimeFrameIndex(time)];
         vec.insert(vec.end(), lines.begin(), lines.end());
         return *this;
     }
@@ -194,7 +194,7 @@ public:
      * @param y Y coordinate (constant)
      * @param num_points Number of points along the line
      */
-    LineDataBuilder& withHorizontal(int time, float x_start, float x_end, float y, size_t num_points = 4) {
+    LineDataBuilder & withHorizontal(int time, float x_start, float x_end, float y, size_t num_points = 4) {
         return atTime(time, line_shapes::horizontal(x_start, x_end, y, num_points));
     }
 
@@ -206,7 +206,7 @@ public:
      * @param y_end Ending y coordinate
      * @param num_points Number of points along the line
      */
-    LineDataBuilder& withVertical(int time, float x, float y_start, float y_end, size_t num_points = 4) {
+    LineDataBuilder & withVertical(int time, float x, float y_start, float y_end, size_t num_points = 4) {
         return atTime(time, line_shapes::vertical(x, y_start, y_end, num_points));
     }
 
@@ -218,7 +218,7 @@ public:
      * @param length Length of the line
      * @param num_points Number of points along the line
      */
-    LineDataBuilder& withDiagonal(int time, float x_start, float y_start, float length, size_t num_points = 4) {
+    LineDataBuilder & withDiagonal(int time, float x_start, float y_start, float length, size_t num_points = 4) {
         return atTime(time, line_shapes::diagonal(x_start, y_start, length, num_points));
     }
 
@@ -228,7 +228,7 @@ public:
      * @param x_coords X coordinates
      * @param y_coords Y coordinates
      */
-    LineDataBuilder& withCoords(int time, const std::vector<float>& x_coords, const std::vector<float>& y_coords) {
+    LineDataBuilder & withCoords(int time, std::vector<float> const & x_coords, std::vector<float> const & y_coords) {
         return atTime(time, line_shapes::from_coords(x_coords, y_coords));
     }
 
@@ -237,7 +237,7 @@ public:
      * @param width Image width
      * @param height Image height
      */
-    LineDataBuilder& withImageSize(uint32_t width, uint32_t height) {
+    LineDataBuilder & withImageSize(uint32_t width, uint32_t height) {
         m_image_width = width;
         m_image_height = height;
         m_has_image_size = true;
@@ -250,17 +250,19 @@ public:
      */
     std::shared_ptr<LineData> build() const {
         auto line_data = std::make_shared<LineData>();
-        
-        for (const auto& [time, lines] : m_lines_by_time) {
-            for (const auto& line : lines) {
+
+        for (auto const & [time, lines]: m_lines_by_time) {
+            for (auto const & line: lines) {
                 line_data->addAtTime(time, line, NotifyObservers::No);
             }
         }
-        
+
         if (m_has_image_size) {
-            line_data->setImageSize(ImageSize(m_image_width, m_image_height));
+            line_data->setImageSize(ImageSize(
+                    static_cast<int>(m_image_width),
+                    static_cast<int>(m_image_height)));
         }
-        
+
         return line_data;
     }
 
@@ -271,4 +273,4 @@ private:
     bool m_has_image_size = false;
 };
 
-#endif // LINE_DATA_BUILDER_HPP
+#endif// LINE_DATA_BUILDER_HPP

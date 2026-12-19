@@ -1,0 +1,35 @@
+{
+  "analyze": [
+    "--analyzers", "clang-tidy",
+    "--disable", "default",
+    "--enable", "bugprone-use-after-move",
+    "--enable", "cppcoreguidelines-slicing",
+    "--enable", "bugprone-dangling-handle",
+    "--enable", "bugprone-unchecked-optional-access",
+    "--enable", "bugprone-infinite-loop",
+    "--enable", "bugprone-suspicious-stringview-data-usage",
+    "--enable", "bugprone-stringview-nullptr",
+    "--enable", "bugprone-copy-constructor-init",
+    "--enable", "bugprone-virtual-near-miss",
+    "--enable", "bugprone-assert-side-effect",
+    "--enable", "bugprone-forwarding-reference-overload",
+    "--enable", "bugprone-parent-virtual-call",
+    "--enable", "bugprone-redundant-branch-condition",
+    "--enable", "bugprone-string-constructor",
+    "--enable", "bugprone-suspicious-semicolon",
+    "--enable", "bugprone-undelegated-constructor",
+    "--enable", "bugprone-unused-raii",
+    "--enable", "misc-throw-by-value-catch-by-reference",
+    "--enable", "misc-uniqueptr-reset-release",
+    "--enable", "performance-for-range-copy",
+    "--enable", "performance-inefficient-vector-operation",
+    "--enable", "performance-move-const-arg",
+    "--enable", "performance-no-automatic-move",
+    "--enable", "performance-unnecessary-copy-initialization",
+    "--analyzer-config", "clang-tidy:cc-verbatim-args-file=tools/static_analysis/tidyargs.txt",
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ],
+  "parse": [
+    "--ignore", "tools/static_analysis/skipfile_prod.txt"
+  ]
+}

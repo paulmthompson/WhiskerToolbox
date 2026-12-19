@@ -673,7 +673,7 @@ void Export_Video_Widget::_onAudioSourceTableItemChanged(QTableWidgetItem * item
                 std::cout << "Audio source " << source.key << " volume set to " << volume << std::endl;
             } else {
                 // Reset to previous value if invalid
-                item->setText(QString::number(source.volume, 'f', 1));
+                item->setText(QString::number(static_cast<double>(source.volume), 'f', 1));
             }
         }
 

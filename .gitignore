@@ -19,7 +19,8 @@ vcpkg_installed
 vcpkg
 vcpkg_cache
 
-tools
+tools/*
+!tools/static_analysis/
 ninja-build/ninja
 
 dist

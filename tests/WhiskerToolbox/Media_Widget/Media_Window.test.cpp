@@ -29,9 +29,7 @@ void ensureQtApplication() {
 std::shared_ptr<DataManager> createDataManager(int num_frames = 10) {
     auto dm = std::make_shared<DataManager>();
 
-    std::vector<int> times(num_frames);
-    std::iota(times.begin(), times.end(), 0);
-    dm->setTime(TimeKey("time"), std::make_shared<TimeFrame>(times), true);
+    dm->setTime(TimeKey("time"), createLinearTimeFrame(static_cast<std::size_t>(num_frames)), true);
 
     return dm;
 }
@@ -114,4 +112,3 @@ TEST_CASE("Media_Window - unregisters observer on destroy", "[Media_Window][Obse
     // Mutate DataManager to trigger notifications; destroyed Media_Window must not be notified
     REQUIRE_NOTHROW(data_manager->setData<PointData>("points_test", TimeKey("time")));
 }
-

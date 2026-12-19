@@ -166,28 +166,28 @@ TEST_CASE("EntityRegistry - Multiple entities with different time indices", "[en
 TEST_CASE("EntityRegistry - Large scale operations", "[entityregistry][scale]") {
     EntityRegistry registry;
 
-    int const num_entities = 1000;
+    std::size_t const num_entities = 1000;
     std::vector<EntityId> ids;
     ids.reserve(num_entities);
 
     // Create many entities
     TimeFrameIndex const time_index(1000);
-    for (int i = 0; i < num_entities; ++i) {
+    for (std::size_t i = 0; i < num_entities; ++i) {
         std::string const data_key = "scale_data_" + std::to_string(i);
         EntityId const id = registry.ensureId(data_key, EntityKind::PointEntity, time_index, 0);
         ids.push_back(id);
     }
 
     // Verify all IDs are unique
-    for (int i = 0; i < num_entities; ++i) {
-        for (int j = i + 1; j < num_entities; ++j) {
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        for (std::size_t j = i + 1; j < ids.size(); ++j) {
             REQUIRE(ids[i] != ids[j]);
         }
     }
 
     // Verify all can be looked up
-    for (int i = 0; i < num_entities; ++i) {
-        auto const loc_opt = registry.findLiveStorageLocation(ids[static_cast<std::size_t>(i)]);
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        auto const loc_opt = registry.findLiveStorageLocation(ids[i]);
         REQUIRE(loc_opt.has_value());
         REQUIRE(registry.keyName(loc_opt->owner_key_id) == "scale_data_" + std::to_string(i));
     }

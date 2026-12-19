@@ -22,17 +22,6 @@
 namespace {
 
 /**
- * @brief Create a simple identity TimeFrame (index i → time i)
- */
-std::shared_ptr<TimeFrame> makeTimeFrame(int count) {
-    std::vector<int> times(count);
-    for (int i = 0; i < count; ++i) {
-        times[i] = i;
-    }
-    return std::make_shared<TimeFrame>(times);
-}
-
-/**
  * @brief Create a DigitalIntervalSeries with given interval bounds
  *
  * Each pair in intervals_vec is (start, end) inclusive.
@@ -109,7 +98,7 @@ std::vector<EntityId> registerDataEntitiesInGroup(
 // ============================================================================
 
 TEST_CASE("LabelAssembler: binary labels from intervals basic", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     // Intervals: [10, 20] and [30, 40]
     auto intervals = makeIntervalSeries({{10, 20}, {30, 40}}, tf);
 
@@ -134,7 +123,7 @@ TEST_CASE("LabelAssembler: binary labels from intervals basic", "[LabelAssembler
 }
 
 TEST_CASE("LabelAssembler: binary labels class names default", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
     auto row_times = makeRowTimes({5, 15});
 
@@ -146,7 +135,7 @@ TEST_CASE("LabelAssembler: binary labels class names default", "[LabelAssembler]
 }
 
 TEST_CASE("LabelAssembler: binary labels custom class names", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
     auto row_times = makeRowTimes({5, 15});
 
@@ -162,7 +151,7 @@ TEST_CASE("LabelAssembler: binary labels custom class names", "[LabelAssembler]"
 }
 
 TEST_CASE("LabelAssembler: binary all inside", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto intervals = makeIntervalSeries({{0, 99}}, tf);
     auto row_times = makeRowTimes({0, 25, 50, 75, 99});
 
@@ -174,7 +163,7 @@ TEST_CASE("LabelAssembler: binary all inside", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: binary all outside", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     // Empty interval series
     auto intervals = makeIntervalSeries({}, tf);
     auto row_times = makeRowTimes({0, 25, 50, 75, 99});
@@ -187,7 +176,7 @@ TEST_CASE("LabelAssembler: binary all outside", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: binary single row_time", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
     auto row_times = makeRowTimes({15});
 
@@ -198,7 +187,7 @@ TEST_CASE("LabelAssembler: binary single row_time", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: binary throws on empty row_times", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
     std::vector<TimeFrameIndex> empty_times;
 
@@ -643,7 +632,7 @@ TEST_CASE("LabelAssembler: getClassNamesFromGroups empty input", "[LabelAssemble
 // ============================================================================
 
 TEST_CASE("LabelAssembler: countRowsInsideIntervals basic", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto intervals = makeIntervalSeries({{10, 20}, {30, 40}}, tf);
 
     auto row_times = makeRowTimes({5, 10, 15, 25, 35, 45});
@@ -655,7 +644,7 @@ TEST_CASE("LabelAssembler: countRowsInsideIntervals basic", "[LabelAssembler]") 
 }
 
 TEST_CASE("LabelAssembler: countRowsInsideIntervals all inside", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto intervals = makeIntervalSeries({{0, 99}}, tf);
 
     auto row_times = makeRowTimes({0, 50, 99});
@@ -664,7 +653,7 @@ TEST_CASE("LabelAssembler: countRowsInsideIntervals all inside", "[LabelAssemble
 }
 
 TEST_CASE("LabelAssembler: countRowsInsideIntervals none inside", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto intervals = makeIntervalSeries({}, tf);
 
     auto row_times = makeRowTimes({0, 50, 99});
@@ -673,7 +662,7 @@ TEST_CASE("LabelAssembler: countRowsInsideIntervals none inside", "[LabelAssembl
 }
 
 TEST_CASE("LabelAssembler: countRowsInsideIntervals empty row_times", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
 
     std::vector<TimeFrameIndex> empty_times;
@@ -686,7 +675,7 @@ TEST_CASE("LabelAssembler: countRowsInsideIntervals empty row_times", "[LabelAss
 // ============================================================================
 
 TEST_CASE("LabelAssembler: interval boundary inclusivity", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     // Single interval [10, 20]
     auto intervals = makeIntervalSeries({{10, 20}}, tf);
 
@@ -702,7 +691,7 @@ TEST_CASE("LabelAssembler: interval boundary inclusivity", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: adjacent intervals", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
     // Adjacent intervals: [10, 19] and [20, 29]
     auto intervals = makeIntervalSeries({{10, 19}, {20, 29}}, tf);
 
@@ -746,7 +735,7 @@ TEST_CASE("LabelAssembler: time entity groups with empty groups", "[LabelAssembl
 // ============================================================================
 
 TEST_CASE("LabelAssembler: binary labels from events basic", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(100);
+    auto tf = createLinearTimeFrame(100);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -774,7 +763,7 @@ TEST_CASE("LabelAssembler: binary labels from events basic", "[LabelAssembler]")
 }
 
 TEST_CASE("LabelAssembler: events with custom class names", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -796,7 +785,7 @@ TEST_CASE("LabelAssembler: events with custom class names", "[LabelAssembler]") 
 }
 
 TEST_CASE("LabelAssembler: events all positive", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -816,7 +805,7 @@ TEST_CASE("LabelAssembler: events all positive", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: events all negative", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -834,7 +823,7 @@ TEST_CASE("LabelAssembler: events all negative", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: events single row", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -856,7 +845,7 @@ TEST_CASE("LabelAssembler: events single row", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: events empty row_times throws", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(50);
+    auto tf = createLinearTimeFrame(50);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);
@@ -868,7 +857,7 @@ TEST_CASE("LabelAssembler: events empty row_times throws", "[LabelAssembler]") {
 }
 
 TEST_CASE("LabelAssembler: events dense", "[LabelAssembler]") {
-    auto tf = makeTimeFrame(20);
+    auto tf = createLinearTimeFrame(20);
 
     DigitalEventSeries events;
     events.setTimeFrame(tf);

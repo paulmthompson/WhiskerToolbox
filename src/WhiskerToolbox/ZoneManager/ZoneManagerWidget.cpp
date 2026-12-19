@@ -1,8 +1,9 @@
 #include "ZoneManagerWidget.hpp"
-#include "ZoneManager.hpp"
 #include "ZoneConfig.hpp"
+#include "ZoneManager.hpp"
 
 #include <QCheckBox>
+#include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -12,14 +13,12 @@
 #include <QPushButton>
 #include <QTextEdit>
 #include <QVBoxLayout>
-#include <QDateTime>
 
 #include "StateManagement/AppFileDialog.hpp"
 
 ZoneManagerWidget::ZoneManagerWidget(ZoneManager * zone_manager, QWidget * parent)
-    : QWidget(parent)
-    , _zone_manager(zone_manager)
-{
+    : QWidget(parent),
+      _zone_manager(zone_manager) {
     setupUi();
     connectSignals();
     updateRatioDisplay();
@@ -43,10 +42,10 @@ void ZoneManagerWidget::setupUi() {
     browse_btn->setMaximumWidth(30);
     connect(browse_btn, &QPushButton::clicked, this, [this]() {
         QString const file_path = AppFileDialog::getOpenFileName(
-            this,
-            QStringLiteral("zone_config"),
-            tr("Select Zone Configuration"),
-            tr("JSON Files (*.json);;All Files (*)"));
+                this,
+                QStringLiteral("zone_config"),
+                tr("Select Zone Configuration"),
+                tr("JSON Files (*.json);;All Files (*)"));
         if (!file_path.isEmpty()) {
             _config_path_edit->setText(file_path);
         }
@@ -114,10 +113,10 @@ void ZoneManagerWidget::setupUi() {
     _browse_autosave_btn->setMaximumWidth(30);
     connect(_browse_autosave_btn, &QPushButton::clicked, this, [this]() {
         QString const file_path = AppFileDialog::getSaveFileName(
-            this,
-            QStringLiteral("zone_config"),
-            tr("Select Auto-save Location"),
-            tr("JSON Files (*.json);;All Files (*)"));
+                this,
+                QStringLiteral("zone_config"),
+                tr("Select Auto-save Location"),
+                tr("JSON Files (*.json);;All Files (*)"));
         if (!file_path.isEmpty()) {
             _autosave_path_edit->setText(file_path);
             onAutoSavePathChanged();
@@ -203,13 +202,13 @@ void ZoneManagerWidget::onLoadConfigClicked() {
 
     if (file_path.isEmpty()) {
         file_path = AppFileDialog::getOpenFileName(
-            this,
-            QStringLiteral("zone_config"),
-            tr("Load Zone Configuration"),
-            tr("JSON Files (*.json);;All Files (*)"));
+                this,
+                QStringLiteral("zone_config"),
+                tr("Load Zone Configuration"),
+                tr("JSON Files (*.json);;All Files (*)"));
 
         if (file_path.isEmpty()) {
-            return;  // User cancelled
+            return;// User cancelled
         }
         _config_path_edit->setText(file_path);
     }
@@ -228,15 +227,15 @@ void ZoneManagerWidget::onSaveConfigClicked() {
 
     if (file_path.isEmpty()) {
         file_path = AppFileDialog::getSaveFileName(
-            this,
-            QStringLiteral("zone_config"),
-            tr("Save Zone Configuration"),
-            tr("JSON Files (*.json);;All Files (*)"),
-            {},
-            QStringLiteral("zone_config.json"));
+                this,
+                QStringLiteral("zone_config"),
+                tr("Save Zone Configuration"),
+                tr("JSON Files (*.json);;All Files (*)"),
+                {},
+                QStringLiteral("zone_config.json"));
 
         if (file_path.isEmpty()) {
-            return;  // User cancelled
+            return;// User cancelled
         }
         _config_path_edit->setText(file_path);
     }
@@ -269,11 +268,11 @@ void ZoneManagerWidget::onApplyRatiosClicked() {
     config.zone_ratios.bottom = bottom;
 
     if (_zone_manager->applyConfig(config)) {
-        logMessage(tr("Applied ratios: L=%.2f C=%.2f R=%.2f B=%.2f")
-                       .arg(config.zone_ratios.left, 0, 'f', 2)
-                       .arg(config.zone_ratios.center, 0, 'f', 2)
-                       .arg(config.zone_ratios.right, 0, 'f', 2)
-                       .arg(config.zone_ratios.bottom, 0, 'f', 2));
+        logMessage(tr("Applied ratios: L=%1 C=%2 R=%3 B=%4")
+                           .arg(static_cast<double>(config.zone_ratios.left), 0, 'f', 2)
+                           .arg(static_cast<double>(config.zone_ratios.center), 0, 'f', 2)
+                           .arg(static_cast<double>(config.zone_ratios.right), 0, 'f', 2)
+                           .arg(static_cast<double>(config.zone_ratios.bottom), 0, 'f', 2));
     } else {
         logMessage(tr("Error: Failed to apply ratios"));
     }

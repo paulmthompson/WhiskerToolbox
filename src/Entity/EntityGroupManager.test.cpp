@@ -349,7 +349,7 @@ TEST_CASE("EntityGroupManager - Performance Scenarios", "[entity][group][manager
         // Create large vector of entity IDs
         std::vector<EntityId> entities;
         entities.reserve(10000);
-        for (int i = 1; i <= 10000; ++i) {
+        for (uint64_t i = 1; i <= 10000; ++i) {
             entities.emplace_back(i);
         }
 

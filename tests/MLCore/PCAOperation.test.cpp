@@ -46,7 +46,7 @@ namespace {
  * @param seed Random seed
  * @return Features in mlpack convention (2 × n_observations)
  */
-auto makeHighVarianceXData(std::size_t n_observations, int seed = 42) -> arma::mat {
+auto makeHighVarianceXData(std::size_t n_observations, arma::arma_rng::seed_type seed = 42) -> arma::mat {
     arma::arma_rng::set_seed(seed);
 
     arma::mat data(2, n_observations);
@@ -64,7 +64,7 @@ auto makeHighVarianceXData(std::size_t n_observations, int seed = 42) -> arma::m
  *
  * @return Features in mlpack convention (3 × n_observations)
  */
-auto make3DData(std::size_t n_observations, int seed = 42) -> arma::mat {
+auto make3DData(std::size_t n_observations, arma::arma_rng::seed_type seed = 42) -> arma::mat {
     arma::arma_rng::set_seed(seed);
 
     arma::mat data(3, n_observations);

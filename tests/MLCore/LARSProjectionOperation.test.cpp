@@ -45,7 +45,7 @@ struct SyntheticData {
 SyntheticData makeClusteredData(std::size_t num_classes = 3,
                                 std::size_t n_per_class = 40,
                                 std::size_t dim = 10,
-                                int seed = 42) {
+                                arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
     std::size_t const total = num_classes * n_per_class;
 

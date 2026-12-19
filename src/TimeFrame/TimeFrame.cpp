@@ -226,3 +226,15 @@ std::shared_ptr<TimeFrame> createTimeFrameFromFilenames(FilenameTimeFrameOptions
         return nullptr;
     }
 }
+
+std::shared_ptr<TimeFrame> createLinearTimeFrame(
+        std::size_t count,
+        int64_t start,
+        int64_t step) {
+    std::vector<ClockTicks> times;
+    times.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        times.emplace_back(start + static_cast<int64_t>(i) * step);
+    }
+    return std::make_shared<TimeFrame>(std::move(times));
+}

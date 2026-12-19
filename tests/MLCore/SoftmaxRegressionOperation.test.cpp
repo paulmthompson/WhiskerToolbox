@@ -59,7 +59,7 @@ struct SyntheticMultiClassData {
 SyntheticMultiClassData makeMultiClassData(
         std::size_t num_classes = 3,
         std::size_t n_per_class = 50,
-        int seed = 42) {
+        arma::arma_rng::seed_type seed = 42) {
     arma::arma_rng::set_seed(seed);
 
     double const radius = 5.0;
@@ -88,7 +88,7 @@ SyntheticMultiClassData makeMultiClassData(
 /**
  * @brief Generate linearly separable binary (2-class) data
  */
-SyntheticMultiClassData makeBinaryData(std::size_t n_per_class = 50, int seed = 42) {
+SyntheticMultiClassData makeBinaryData(std::size_t n_per_class = 50, arma::arma_rng::seed_type seed = 42) {
     return makeMultiClassData(2, n_per_class, seed);
 }
 

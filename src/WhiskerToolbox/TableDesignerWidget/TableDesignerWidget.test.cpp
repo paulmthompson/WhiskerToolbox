@@ -208,7 +208,8 @@ private:
 
         std::srand(12345);// Deterministic random for testing
         for (int i = 0; i < 201; ++i) {
-            float value = static_cast<float>(std::rand()) / RAND_MAX - 0.5f;// [-0.5, 0.5]
+            float value = static_cast<float>(
+                    static_cast<double>(std::rand()) / static_cast<double>(RAND_MAX) - 0.5);// [-0.5, 0.5]
             emg_values.push_back(value);
             emg_indices.emplace_back(i);
         }

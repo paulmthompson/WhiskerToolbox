@@ -1,8 +1,10 @@
 include(FetchContent)
 
-# Disable Google Benchmark's own test suite
+# Disable Google Benchmark's own test suite and -Werror (GCC 15 libstdc++ <regex>
+# triggers false-positive -Wmaybe-uninitialized inside benchmark_register.cc)
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "Disable benchmark tests" FORCE)
 set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "Disable benchmark gtest tests" FORCE)
+set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "Disable -Werror in Google Benchmark" FORCE)
 
 FetchContent_Declare(
     benchmark

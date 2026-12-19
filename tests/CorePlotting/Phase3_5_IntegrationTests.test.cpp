@@ -78,12 +78,7 @@ std::unique_ptr<DigitalEventSeries> createEventSeries(
  * @brief Create a simple TimeFrame with 1:1 index to time mapping
  */
 std::shared_ptr<TimeFrame> createSimpleTimeFrame(int length) {
-    std::vector<int> times;
-    times.reserve(length);
-    for (int i = 0; i < length; ++i) {
-        times.push_back(i);
-    }
-    return std::make_shared<TimeFrame>(times);
+    return createLinearTimeFrame(static_cast<std::size_t>(length));
 }
 
 /**

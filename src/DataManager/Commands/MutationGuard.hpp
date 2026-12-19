@@ -47,7 +47,7 @@ void warnIfOutsideCommand(char const * method_name);
 // In release builds, everything compiles away to nothing
 inline bool isInsideCommand() { return true; }
 
-class CommandGuard {
+class [[maybe_unused]] CommandGuard {
 public:
     CommandGuard() = default;
 };

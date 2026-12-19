@@ -1,14 +1,14 @@
 #ifndef MASK_DATA_BUILDER_HPP
 #define MASK_DATA_BUILDER_HPP
 
-#include "Masks/Mask_Data.hpp"
 #include "CoreGeometry/masks.hpp"
+#include "Masks/Mask_Data.hpp"
 #include "TimeFrame/StrongTimeTypes.hpp"
 #include "constants.hpp"
 
+#include <cmath>
 #include <memory>
 #include <vector>
-#include <cmath>
 
 /**
  * @brief Helper functions for creating common mask shapes
@@ -44,7 +44,7 @@ inline Mask2D circle(uint32_t center_x, uint32_t center_y, uint32_t radius) {
     int r_sq = static_cast<int>(radius * radius);
     int center_x_int = static_cast<int>(center_x);
     int center_y_int = static_cast<int>(center_y);
-    
+
     for (int dy = -static_cast<int>(radius); dy <= static_cast<int>(radius); ++dy) {
         for (int dx = -static_cast<int>(radius); dx <= static_cast<int>(radius); ++dx) {
             if (dx * dx + dy * dy <= r_sq) {
@@ -70,25 +70,26 @@ inline Mask2D circle(uint32_t center_x, uint32_t center_y, uint32_t radius) {
  */
 inline Mask2D line(uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2) {
     std::vector<uint32_t> xs, ys;
-    
+
     int dx = static_cast<int>(x2) - static_cast<int>(x1);
     int dy = static_cast<int>(y2) - static_cast<int>(y1);
     int steps = std::max(std::abs(dx), std::abs(dy));
-    
+
     if (steps == 0) {
         xs.push_back(x1);
         ys.push_back(y1);
         return Mask2D(xs, ys);
     }
-    
+
     float x_step = static_cast<float>(dx) / static_cast<float>(steps);
     float y_step = static_cast<float>(dy) / static_cast<float>(steps);
-    
+
     for (int i = 0; i <= steps; ++i) {
-        xs.push_back(static_cast<uint32_t>(static_cast<int>(x1) + static_cast<int>(x_step * i)));
-        ys.push_back(static_cast<uint32_t>(static_cast<int>(y1) + static_cast<int>(y_step * i)));
+        auto const fi = static_cast<float>(i);
+        xs.push_back(static_cast<uint32_t>(static_cast<int>(x1) + static_cast<int>(x_step * fi)));
+        ys.push_back(static_cast<uint32_t>(static_cast<int>(y1) + static_cast<int>(y_step * fi)));
     }
-    
+
     return Mask2D(xs, ys);
 }
 
@@ -112,7 +113,7 @@ inline Mask2D empty() {
     return Mask2D(xs, ys);
 }
 
-} // namespace mask_shapes
+}// namespace mask_shapes
 
 /**
  * @brief Lightweight builder for MaskData objects
@@ -144,7 +145,7 @@ public:
      * @param time Time index
      * @param mask Mask2D to add
      */
-    MaskDataBuilder& atTime(int time, const Mask2D& mask) {
+    MaskDataBuilder & atTime(int time, Mask2D const & mask) {
         m_masks_by_time[TimeFrameIndex(time)].push_back(mask);
         return *this;
     }
@@ -154,7 +155,7 @@ public:
      * @param time Time index
      * @param mask Mask2D to add
      */
-    MaskDataBuilder& atTime(TimeFrameIndex time, const Mask2D& mask) {
+    MaskDataBuilder & atTime(TimeFrameIndex time, Mask2D const & mask) {
         m_masks_by_time[time].push_back(mask);
         return *this;
     }
@@ -164,8 +165,8 @@ public:
      * @param time Time index
      * @param masks Vector of masks to add
      */
-    MaskDataBuilder& atTime(int time, const std::vector<Mask2D>& masks) {
-        auto& vec = m_masks_by_time[TimeFrameIndex(time)];
+    MaskDataBuilder & atTime(int time, std::vector<Mask2D> const & masks) {
+        auto & vec = m_masks_by_time[TimeFrameIndex(time)];
         vec.insert(vec.end(), masks.begin(), masks.end());
         return *this;
     }
@@ -178,7 +179,7 @@ public:
      * @param width Width of rectangle
      * @param height Height of rectangle
      */
-    MaskDataBuilder& withBox(int time, uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    MaskDataBuilder & withBox(int time, uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
         return atTime(time, mask_shapes::box(x, y, width, height));
     }
 
@@ -189,7 +190,7 @@ public:
      * @param center_y Center y coordinate
      * @param radius Radius of circle
      */
-    MaskDataBuilder& withCircle(int time, uint32_t center_x, uint32_t center_y, uint32_t radius) {
+    MaskDataBuilder & withCircle(int time, uint32_t center_x, uint32_t center_y, uint32_t radius) {
         return atTime(time, mask_shapes::circle(center_x, center_y, radius));
     }
 
@@ -199,7 +200,7 @@ public:
      * @param x X coordinate
      * @param y Y coordinate
      */
-    MaskDataBuilder& withPoint(int time, uint32_t x, uint32_t y) {
+    MaskDataBuilder & withPoint(int time, uint32_t x, uint32_t y) {
         return atTime(time, mask_shapes::point(x, y));
     }
 
@@ -207,7 +208,7 @@ public:
      * @brief Add an empty mask at a specific time
      * @param time Time index
      */
-    MaskDataBuilder& withEmpty(int time) {
+    MaskDataBuilder & withEmpty(int time) {
         return atTime(time, mask_shapes::empty());
     }
 
@@ -216,7 +217,7 @@ public:
      * @param width Image width
      * @param height Image height
      */
-    MaskDataBuilder& withImageSize(uint32_t width, uint32_t height) {
+    MaskDataBuilder & withImageSize(uint32_t width, uint32_t height) {
         m_image_width = width;
         m_image_height = height;
         m_has_image_size = true;
@@ -229,17 +230,19 @@ public:
      */
     std::shared_ptr<MaskData> build() const {
         auto mask_data = std::make_shared<MaskData>();
-        
-        for (const auto& [time, masks] : m_masks_by_time) {
-            for (const auto& mask : masks) {
+
+        for (auto const & [time, masks]: m_masks_by_time) {
+            for (auto const & mask: masks) {
                 mask_data->addAtTime(time, mask, NotifyObservers::No);
             }
         }
-        
+
         if (m_has_image_size) {
-            mask_data->setImageSize(ImageSize(m_image_width, m_image_height));
+            mask_data->setImageSize(ImageSize(
+                    static_cast<int>(m_image_width),
+                    static_cast<int>(m_image_height)));
         }
-        
+
         return mask_data;
     }
 
@@ -250,4 +253,4 @@ private:
     bool m_has_image_size = false;
 };
 
-#endif // MASK_DATA_BUILDER_HPP
+#endif// MASK_DATA_BUILDER_HPP

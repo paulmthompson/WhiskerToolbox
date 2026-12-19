@@ -66,7 +66,7 @@ std::shared_ptr<AnalogTimeSeries> pointCoordinateReduction(
                 values.push_back(current_first);
                 break;
             case PointReductionMethod::Mean:
-                values.push_back(current_sum / current_count);
+                values.push_back(current_sum / static_cast<float>(current_count));
                 break;
             case PointReductionMethod::Sum:
                 values.push_back(current_sum);
