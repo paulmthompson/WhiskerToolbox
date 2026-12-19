@@ -31,7 +31,7 @@
 #include <armadillo>
 
 #include <cstddef>
-#include <iostream>
+#include <iosfwd>
 #include <memory>
 #include <optional>
 #include <string>

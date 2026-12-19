@@ -7,7 +7,7 @@
 
 #include <filesystem>
 #include <functional>
-#include <ostream>
+#include <iosfwd>
 
 /**
  * @brief Write via callback to a temporary file path, then atomically rename over target.

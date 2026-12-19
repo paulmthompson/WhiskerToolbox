@@ -13,7 +13,7 @@
 #include "AnalogTimeSeries/Analog_Time_Series.hpp"
 #include "DataManager/DataManager.hpp"
 #include "Tensors/TensorData.hpp"
-#include "TimeFrame/StrongKeyTypes.hpp"
+#include "TimeFrame/StrongTimeTypes.hpp"
 #include "TimeFrame/TimeFrame.hpp"
 #include "TimeFrame/TimeIndexStorage.hpp"
 
